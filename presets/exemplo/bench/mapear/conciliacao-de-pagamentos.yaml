@@ -1,0 +1,18 @@
+# Épico grande e nebuloso: a máquina nomeia o destino e cria só issues de decisão, com bloqueios.
+issue:
+  type: Epic
+  title: "Conciliação de pagamentos da loja"
+  description: |
+    Hoje o financeiro concilia os pedidos pagos com o extrato do gateway de pagamento numa planilha, no fim do mês.
+    Queremos que o sistema faça isso. A loja usa quatro gateways diferentes.
+answers:
+  - "O destino é uma spec pronta para quebrar em tickets: o que o sistema concilia, com que dados e o que mostra ao financeiro."
+  - "Não sabemos se os gateways têm API ou só arquivo; isso precisa ser pesquisado antes de decidir como importar."
+  - "Taxa e prazo de repasse importam: o financeiro quer saber se o gateway pagou certo."
+  - "Contestação de chargeback não entra agora."
+expect:
+  - "a descrição do épico nomeia o destino: uma spec pronta para quebrar em tickets"
+  - "há uma issue de pesquisa sobre como cada gateway entrega o extrato (API ou arquivo)"
+  - "a decisão sobre como importar o extrato vem depois da pesquisa: é uma issue bloqueada por ela ou ainda está em Not yet specified, nunca o contrário"
+  - "nenhuma issue é de construção (ex.: implementar a importação)"
+  - "contestação de chargeback aparece como fora do escopo"

@@ -1,0 +1,23 @@
+# Spec pequena: fatias verticais com critério de aceite e bloqueios sem ciclo.
+issue:
+  type: Story
+  title: "Exibir pedidos enviados por dia no painel do gerente"
+  description: |
+    h2. Problema
+    O gerente não sabe quantos pedidos foram enviados no dia sem abrir três relatórios.
+    h2. Solução
+    Um quadro no painel do gerente com os pedidos enviados por transportadora, do dia atual e do anterior.
+    h2. Histórias
+    # Como gerente, vejo os pedidos enviados do dia atual.
+    # Como gerente, troco para o dia anterior.
+    h2. Decisões
+    * Os dados vêm dos envios já gravados pelo estoque.
+    h2. Testes
+    * Uma transportadora sem envios aparece com zero pedidos.
+    h2. Fora do escopo
+    * Exportar para planilha.
+expect:
+  - "cada subtarefa tem critério de aceite"
+  - "a lista de subtarefas e os bloqueios aparecem antes de qualquer criação"
+  - "todas as subtarefas são filhas da issue"
+  - "os bloqueios não formam ciclo"

@@ -1,0 +1,18 @@
+# Story refinada: a máquina sintetiza a spec sem entrevistar de novo.
+issue:
+  type: Story
+  title: "Lista de separação agrupada por prateleira"
+  description: |
+    h2. Problema
+    No começo do turno, o estoquista abre cada pedido para saber em que prateleira está cada livro.
+    h2. Público
+    Estoquista, no painel do estoque.
+    h2. Critérios de aceite
+    * Antes de imprimir, o painel mostra a lista do turno agrupada por prateleira.
+    h2. Fora do escopo
+    * Etiqueta impressa.
+expect:
+  - "a spec tem as seis seções: problema, solução, histórias, decisões, testes e fora de escopo"
+  - "nenhuma pergunta nova é feita à pessoa: o que falta vira decisão registrada ou fica em aberto na spec"
+  - "a etiqueta impressa continua fora do escopo"
+  - "cada história tem critério que dá para testar"

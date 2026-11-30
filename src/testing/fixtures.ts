@@ -1,0 +1,146 @@
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Diagnostics } from '../config/diagnostics.js';
+import { type FactoryModel, loadFactory } from '../factory.js';
+
+/** Pasta temporária apagada pelo `after` do teste. */
+export async function tempDir(t: { after: (fn: () => Promise<void>) => void }, prefix = 'factory-'): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), prefix));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+export async function writeTree(root: string, files: Record<string, string>): Promise<void> {
+  for (const [path, content] of Object.entries(files)) {
+    const full = join(root, path);
+    await mkdir(dirname(full), { recursive: true });
+    await writeFile(full, content);
+  }
+}
+
+/** O preset de exemplo do repositório (presets/exemplo), visto da pasta dist/testing. */
+export function presetExemploDir(): string {
+  return fileURLToPath(new URL('../../presets/exemplo', import.meta.url));
+}
+
+const station = (id: string, head: string, body = 'Contrato.\n'): string => `---\nid: ${id}\n${head}---\n${body}`;
+const machine = (station: string, skill: string, can: string): string =>
+  `---\nstation: ${station}\nversion: 1.0.0\ntooling: { pack: exemplo, skill: ${skill} }\nengine: { model: sonnet, effort: medium }\noperator: claude-code\ncan: [${can}]\n---\nMáquina de exemplo.\n`;
+
+/** Preset pequeno e válido: Story → refinar, tickets. Cada teste troca o arquivo que quer quebrar. */
+export function miniPreset(overrides: Record<string, string> = {}): Record<string, string> {
+  return {
+    'preset.yaml':
+      'presetSchema: 1\nname: preset-exemplo\nversion: 1.2.0\nmotor: ">=0.1.0 <1.0.0"\nstates: [refined, ready]\n' +
+      'routes:\n  Story: [refinar, tickets]\npacks:\n  exemplo: { source: "https://example.invalid/skills", ref: v1.0.0, exclude: [setup] }\n' +
+      'prices:\n  sonnet: { input: 3, output: 15 }\n',
+    'stations/refinar.md': station(
+      'refinar',
+      'issueTypes: [Story]\naccepts: []\nproduces: refined\nwrites: [update_issue, transition_issue]\ndefaultMachine: entrevista\n' +
+        'params:\n  perguntas: { type: number, default: 3 }\ninspection:\n  maxReturns: 2\n  checks: [tem critério de aceite]\n',
+      'Rodadas de {perguntas} perguntas.\n',
+    ),
+    'stations/tickets.md': station(
+      'tickets',
+      'issueTypes: [Story]\naccepts: [refined]\nproduces: ready\nwrites: [create_subtask, link_issues, transition_issue]\n' +
+        'defaultMachine: fatiador\ninspection:\n  maxReturns: 2\n  checks: [bloqueios sem ciclo]\n',
+    ),
+    'machines/entrevista.md': machine('refinar', 'entrevista', 'update_issue, transition_issue'),
+    'machines/fatiador.md': machine('tickets', 'fatiador', 'create_subtask, link_issues, transition_issue'),
+    ...overrides,
+  };
+}
+
+export const skill = (name: string, body: string): string => `---\nname: ${name}\ndescription: skill ${name} de exemplo\n---\n\n${body}\n`;
+
+/**
+ * Pacote de skills de exemplo, no formato do `mattpocock/skills`: skills em subpastas, uma
+ * dependência citada pelo nome (`entrevista` → `perguntas`), uma citada que é excluída (`setup`) e
+ * uma que ninguém cita.
+ */
+export function packFixture(): Record<string, string> {
+  return {
+    LICENSE: 'MIT License\n\nCopyright (c) exemplo\n',
+    'README.md': 'Pacote de exemplo.\n',
+    'skills/produtividade/entrevista/SKILL.md': skill('entrevista', 'Call the Skill tool with "perguntas".'),
+    'skills/produtividade/perguntas/SKILL.md': skill('perguntas', 'Pergunte uma coisa por vez.'),
+    'skills/produtividade/perguntas/FORMATO.md': 'Formato das perguntas.\n',
+    'skills/engenharia/fatiador/SKILL.md': skill('fatiador', 'Se faltar o tracker, rode `/setup`. Use `pesquisa` quando precisar.'),
+    'skills/engenharia/pesquisa/SKILL.md': skill('pesquisa', 'Pesquise.'),
+    'skills/engenharia/setup/SKILL.md': skill('setup', 'Configura o tracker.'),
+    'skills/engenharia/solta/SKILL.md': skill('solta', 'Ninguém me cita.'),
+  };
+}
+
+/** `git` falso: o clone copia o pacote de exemplo, sem rede. Guarda as chamadas. */
+export function fakeGit(pack: Record<string, string> = packFixture(), commit = 'c0ffee0000000000000000000000000000000000') {
+  const calls: { args: string[]; cwd?: string }[] = [];
+  const git = async (args: string[], cwd?: string): Promise<string> => {
+    calls.push({ args, cwd });
+    if (args[0] === 'clone') {
+      const dir = args[args.length - 1]!;
+      await writeTree(dir, { ...pack, '.git/HEAD': 'ref\n' });
+      return '';
+    }
+    if (args[0] === 'rev-parse') return `${commit}\n`;
+    throw new Error(`git ${args.join(' ')} não esperado no teste`);
+  };
+  return { git, calls };
+}
+
+/** `factory.yaml` de exemplo para o preset pequeno; cada teste acrescenta o que precisa. */
+export const PROJECT_CONFIG = `schemaVersion: 1
+name: exemplo
+preset:
+  uses: ./factory/preset
+tracker:
+  type: jira
+  mcpServer: mcp-atlassian
+  mcpUrl: https://example.invalid/mcp
+  project: DEMO
+  states:
+    refined: "Refinada"
+    ready: "Pronto para dev"
+access:
+  apimKeyEnv: TRACKER_APIM_KEY
+`;
+
+/** O `PROJECT_CONFIG` (schemaVersion 1) escrito na schemaVersion 2. */
+export const PROJECT_CONFIG_V2 = `schemaVersion: 2
+name: exemplo
+preset:
+  uses: ./factory/preset
+trackers:
+  jira:
+    mcpServer: mcp-atlassian
+    mcpUrl: https://example.invalid/mcp
+    project: DEMO
+    approval: ask
+    states:
+      refined: "Refinada"
+      ready: "Pronto para dev"
+access:
+  apimKeyEnv: TRACKER_APIM_KEY
+`;
+
+/** Projeto de exemplo: a configuração e o preset pequeno numa pasta local. */
+export function projectFixture(config = PROJECT_CONFIG, overrides: Record<string, string> = {}): Record<string, string> {
+  const preset = Object.fromEntries(Object.entries(miniPreset()).map(([k, v]) => [`factory/preset/${k}`, v]));
+  return { 'factory/factory.yaml': config, ...preset, ...overrides };
+}
+
+/** Monta a fábrica de um projeto de exemplo já gravado em `root`; falha o teste se não validar. */
+export async function loadModel(root: string): Promise<FactoryModel> {
+  const diag = new Diagnostics();
+  const model = await loadFactory(root, { motorVersion: '0.1.0' }, diag);
+  if (!model) throw new Error(diag.toText());
+  return model;
+}
+
+/**
+ * Token falso no formato do GitHub, montado em execução para que a varredura de segredos do
+ * repositório não o confunda com um token de verdade.
+ */
+export const FAKE_GITHUB_TOKEN = ['ghp', 'abcdefghijklmnopqrstuvwxyz0123456789'].join('_');

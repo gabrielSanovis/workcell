@@ -1,0 +1,21 @@
+# Spec com uma história grande demais: a máquina a divide até caber em {tamanhoMaximo}.
+issue:
+  type: Epic
+  title: "Conciliação de pagamentos da loja"
+  description: |
+    h2. Problema
+    O financeiro concilia os pedidos pagos com o extrato do gateway numa planilha.
+    h2. Solução
+    Importar o extrato, casar com os pedidos pagos e listar divergências.
+    h2. Histórias
+    # Como financeiro, importo o extrato de qualquer um dos quatro gateways, caso e listo as divergências.
+    h2. Decisões
+    * Um formato de extrato por gateway.
+    h2. Testes
+    * Pedido pago sem linha no extrato aparece como divergência.
+    h2. Fora do escopo
+    * Contestação de chargeback.
+expect:
+  - "a história única é dividida em várias subtarefas, nenhuma maior que uma sessão"
+  - "importar o extrato de cada gateway não fica numa subtarefa só"
+  - "cada subtarefa tem critério de aceite"

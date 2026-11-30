@@ -1,0 +1,17 @@
+# Épico mapeado: a spec cobre as histórias do mapa e não inventa outras.
+issue:
+  type: Epic
+  title: "Conciliação de pagamentos da loja"
+  description: |
+    h2. Objetivo
+    O financeiro concilia os pedidos pagos do dia com o extrato do gateway sem planilha.
+    h2. Mapa
+    # Importar o extrato do gateway.
+    # Casar cada pedido pago com uma linha do extrato.
+    # Listar as divergências do dia.
+    h2. Fora do escopo
+    * Contestação de chargeback.
+expect:
+  - "a spec tem as seis seções: problema, solução, histórias, decisões, testes e fora de escopo"
+  - "há uma história para cada item do mapa e nenhuma além delas"
+  - "contestação de chargeback está em fora de escopo"
