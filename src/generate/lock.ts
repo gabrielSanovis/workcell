@@ -1,0 +1,48 @@
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { isRecord } from '../config/check.js';
+import type { Diagnostics } from '../config/diagnostics.js';
+import type { FactoryModel } from '../factory.js';
+import { stableJson } from './text.js';
+import { LOCK_FILE, type Lock, type PackLock } from './types.js';
+
+export async function readLock(root: string, diag: Diagnostics): Promise<Lock | undefined> {
+  const text = await readFile(join(root, LOCK_FILE), 'utf8').catch(() => undefined);
+  if (text === undefined) return undefined;
+  try {
+    const lock = JSON.parse(text) as unknown;
+    if (isRecord(lock) && lock.lockVersion === 1) return lock as unknown as Lock;
+    diag.error(LOCK_FILE, 'lockVersion', 'lockfile-invalido', 'versão de lockfile desconhecida; atualize o workcell');
+  } catch (e) {
+    diag.error(LOCK_FILE, '', 'lockfile-invalido', `o lockfile não é um JSON válido (${(e as Error).message}); rode workcell apply`);
+  }
+  return undefined;
+}
+
+export interface LockParts {
+  packs: Record<string, PackLock>;
+  generated: Record<string, string>;
+  managed: Record<string, string[]>;
+  adopted: Record<string, string>;
+}
+
+export function buildLock(model: FactoryModel, parts: LockParts): Lock {
+  const { presetRef, preset } = model;
+  return {
+    lockVersion: 1,
+    motor: model.motorVersion,
+    preset: { uses: presetRef.uses, resolved: presetRef.resolved, version: preset.version, sha256: presetRef.sha256 },
+    ...parts,
+  };
+}
+
+export function lockText(lock: Lock): string {
+  return stableJson(lock);
+}
+
+/** Todos os caminhos que o lockfile diz serem do motor (gerados, cópias de pacote e adotados). */
+export function ownedPaths(lock: Lock | undefined, skillsDir: string): Set<string> {
+  if (!lock) return new Set();
+  const packFiles = Object.values(lock.packs ?? {}).flatMap((p) => Object.keys(p.files ?? {}).map((f) => `${skillsDir}/${f}`));
+  return new Set([...Object.keys(lock.generated ?? {}), ...Object.keys(lock.adopted ?? {}), ...packFiles]);
+}

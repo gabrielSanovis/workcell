@@ -1,0 +1,145 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { loadModel, PROJECT_CONFIG, projectFixture, tempDir, writeTree } from '../testing/fixtures.js';
+import { applyBlock, applyJson, applyLines, managedOutput, ownedKeys, SharedFileError } from './managed.js';
+
+async function output(t: Parameters<typeof tempDir>[0], config = PROJECT_CONFIG) {
+  const root = await tempDir(t);
+  await writeTree(root, projectFixture(config));
+  return managedOutput(await loadModel(root));
+}
+
+test('settings.json: leituras em permissions.allow; as escritas do destino ficam com o hook, fora de permissions.ask', async (t) => {
+  const out = await output(t);
+  const settings = out.json.find((j) => j.file === '.claude/settings.json')!;
+  const ask = settings.items.filter((i) => i.path.join('.') === 'permissions.ask').map((i) => i.value);
+  const allow = settings.items.filter((i) => i.path.join('.') === 'permissions.allow').map((i) => i.value);
+  // Uma regra ask nas escritas do destino passaria por cima do allow do hook, e o aval do board não
+  // dispensaria a pergunta (R5). Só o mark_synced, que fecha a escrita sem ir ao destino, pergunta.
+  assert.deepEqual(ask, ['mcp__factory-board__mark_synced']);
+  assert.ok(allow.includes('mcp__factory-board__record_batch'));
+  assert.ok(allow.includes('mcp__mcp-atlassian__jira_get_issue'));
+  assert.ok(!allow.some((t) => /jira_(update|create|add|transition)_/.test(String(t))));
+});
+
+test('.mcp.json: o servidor do board e o do tracker, com a chave só por nome de variável', async (t) => {
+  const out = await output(t);
+  const mcp = out.json.find((j) => j.file === '.mcp.json')!;
+  assert.deepEqual(mcp.items, [
+    { key: 'mcpServers.factory-board', path: ['mcpServers', 'factory-board'], kind: 'set', value: { command: 'node', args: ['.claude/factory/board.mjs', 'serve'] } },
+    {
+      key: 'mcpServers.mcp-atlassian',
+      path: ['mcpServers', 'mcp-atlassian'],
+      kind: 'set',
+      value: { type: 'http', url: 'https://example.invalid/mcp', headers: { 'Ocp-Apim-Subscription-Key': '${TRACKER_APIM_KEY}' } },
+    },
+  ]);
+  const semUrl = await output(t, PROJECT_CONFIG.replace('  mcpUrl: https://example.invalid/mcp\n', ''));
+  assert.deepEqual(semUrl.json[1]!.items.map((i) => i.key), ['mcpServers.factory-board']);
+  const semChave = await output(t, PROJECT_CONFIG.replace('access:\n  apimKeyEnv: TRACKER_APIM_KEY\n', ''));
+  assert.deepEqual(semChave.json[1]!.items[1]!.value, { type: 'http', url: 'https://example.invalid/mcp' });
+});
+
+test('applyJson mexe só nas chaves da fábrica e preserva o resto', () => {
+  const text = '{\n  "model": "opus",\n  "permissions": { "allow": ["Bash(git status)"], "deny": ["Read(.env)"] },\n  "hooks": { "Stop": [] }\n}\n';
+  const items = [
+    { key: 'permissions.ask[x]', path: ['permissions', 'ask'], kind: 'arrayItem' as const, value: 'x' },
+    { key: 'permissions.allow[r]', path: ['permissions', 'allow'], kind: 'arrayItem' as const, value: 'r' },
+    { key: 'statusLine', path: ['statusLine'], kind: 'setIfAbsent' as const, value: { type: 'command' } },
+  ];
+  const after = JSON.parse(applyJson('s.json', text, items, [])!);
+  assert.deepEqual(after, {
+    model: 'opus',
+    permissions: { allow: ['Bash(git status)', 'r'], deny: ['Read(.env)'], ask: ['x'] },
+    hooks: { Stop: [] },
+    statusLine: { type: 'command' },
+  });
+  const kept = applyJson('s.json', '{"statusLine":{"type":"meu"}}', [items[2]!], []);
+  assert.deepEqual(JSON.parse(kept!), { statusLine: { type: 'meu' } });
+});
+
+test('applyJson devolve o texto original quando nada muda e tira as chaves que saíram', () => {
+  const text = '{ "permissions": { "ask": ["x", "y"] }, "mcpServers": { "a": {}, "b": {} } }';
+  const items = [{ key: 'permissions.ask[x]', path: ['permissions', 'ask'], kind: 'arrayItem' as const, value: 'x' }];
+  assert.equal(applyJson('s.json', text, items, []), text);
+  const after = JSON.parse(applyJson('s.json', text, items, ['permissions.ask[y]', 'mcpServers.b', 'nao.existe', 'nao.existe[z]'])!);
+  assert.deepEqual(after, { permissions: { ask: ['x'] }, mcpServers: { a: {} } });
+});
+
+test('applyJson cria o arquivo quando há chave e não cria vazio; recusa JSON inválido', () => {
+  const set = [{ key: 'a.b', path: ['a', 'b'], kind: 'set' as const, value: 1 }];
+  assert.equal(applyJson('s.json', undefined, set, []), '{\n  "a": {\n    "b": 1\n  }\n}\n');
+  assert.equal(applyJson('s.json', undefined, [], []), undefined);
+  assert.throws(() => applyJson('s.json', '{ quebrado', set, []), SharedFileError);
+  assert.throws(() => applyJson('s.json', '[1]', set, []), SharedFileError);
+});
+
+test('bloco do CLAUDE.md: troca entre marcadores, acrescenta ou cria, sem tocar no resto', () => {
+  assert.equal(applyBlock(undefined, 'novo'), '<!-- factory:begin -->\nnovo\n<!-- factory:end -->\n');
+  assert.equal(applyBlock('# Projeto\n\nTexto meu.\n', 'novo'), '# Projeto\n\nTexto meu.\n\n<!-- factory:begin -->\nnovo\n<!-- factory:end -->\n');
+  assert.equal(
+    applyBlock('# P\n\n<!-- factory:begin -->\nvelho\n<!-- factory:end -->\n\n## Depois\n', 'novo'),
+    '# P\n\n<!-- factory:begin -->\nnovo\n<!-- factory:end -->\n\n## Depois\n',
+  );
+});
+
+test('linhas do .gitignore: só as que faltam, no fim', () => {
+  assert.equal(applyLines(undefined, ['a', 'b']), '# fábrica de software (workcell apply)\na\nb\n');
+  assert.equal(applyLines('node_modules/\na\n', ['a', 'b']), 'node_modules/\na\n\n# fábrica de software (workcell apply)\nb\n');
+  assert.equal(applyLines('a\r\nb\r\n', ['a', 'b']), 'a\r\nb\r\n');
+});
+
+test('bloco do CLAUDE.md da fábrica lista os roteiros e as estações', async (t) => {
+  const out = await output(t);
+  assert.match(out.block!.content, /## Fábrica de software \(exemplo\)/);
+  assert.match(out.block!.content, /- Story: refinar → tickets/);
+  assert.match(out.block!.content, /`\/factory-refinar`: refinar \(máquina entrevista@1\.0\.0, sonnet medium\)/);
+  assert.match(out.block!.content, /issue do Jira DEMO/);
+});
+
+test('hooks da fábrica no settings.json: troca as entradas dela e preserva as do projeto', () => {
+  const mine = { matcher: 'Bash', hooks: [{ type: 'command', command: 'meu-hook.sh' }] };
+  const oldFactory = { matcher: '*', hooks: [{ type: 'command', command: 'powershell.exe', args: ['-File', '${CLAUDE_PROJECT_DIR}/.claude/factory/hooks/velho.ps1'] }] };
+  const fresh = { matcher: 'Skill', hooks: [{ type: 'command', command: 'powershell.exe', args: ['-File', '${CLAUDE_PROJECT_DIR}/.claude/factory/hooks/pre-tool-use.ps1'] }] };
+  const item = { key: 'hooks.PreToolUse[factory]', path: ['hooks', 'PreToolUse'], kind: 'factoryHook' as const, value: fresh };
+  const text = JSON.stringify({ hooks: { PreToolUse: [mine, oldFactory], Stop: [mine] } });
+  const after = JSON.parse(applyJson('s.json', text, [item], [])!);
+  assert.deepEqual(after.hooks, { PreToolUse: [mine, fresh], Stop: [mine] });
+  assert.equal(applyJson('s.json', JSON.stringify(after), [item], []), JSON.stringify(after));
+  const removed = JSON.parse(applyJson('s.json', JSON.stringify(after), [], ['hooks.PreToolUse[factory]', 'hooks.Stop[factory]'])!);
+  assert.deepEqual(removed.hooks, { PreToolUse: [mine], Stop: [mine] });
+  const onlyFactory = JSON.parse(applyJson('s.json', JSON.stringify({ model: 'x', hooks: { Stop: [fresh] } }), [], ['hooks.Stop[factory]'])!);
+  assert.deepEqual(onlyFactory, { model: 'x' });
+});
+
+test('chaves da fábrica no lockfile: a linha de status do projeto nunca entra', () => {
+  const items = [
+    { key: 'permissions.ask[x]', path: ['permissions', 'ask'], kind: 'arrayItem' as const, value: 'x' },
+    { key: 'statusLine', path: ['statusLine'], kind: 'setIfAbsent' as const, value: { type: 'command', command: 'fabrica' } },
+  ];
+  assert.deepEqual(ownedKeys('{"statusLine":{"type":"command","command":"fabrica"}}', items), ['permissions.ask[x]', 'statusLine']);
+  assert.deepEqual(ownedKeys('{"statusLine":{"type":"command","command":"meu"}}', items), ['permissions.ask[x]']);
+  assert.deepEqual(ownedKeys(undefined, items), ['permissions.ask[x]']);
+});
+
+test('settings.json da fábrica: hooks em forma exec, matcher do tracker e a linha de status', async (t) => {
+  const settings = (await output(t)).json.find((j) => j.file === '.claude/settings.json')!;
+  const byKey = new Map(settings.items.map((i) => [i.key, i]));
+  const pre = byKey.get('hooks.PreToolUse[factory]')!.value as { matcher: string; hooks: { command: string; args: string[] }[] };
+  assert.equal(pre.matcher, 'Skill|Agent|Task|mcp__mcp-atlassian__.*|mcp__factory-board__record_batch');
+  assert.equal(pre.hooks[0]!.command, 'powershell.exe');
+  assert.deepEqual(pre.hooks[0]!.args, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', '${CLAUDE_PROJECT_DIR}/.claude/factory/hooks/pre-tool-use.ps1']);
+  assert.ok(byKey.has('hooks.UserPromptSubmit[factory]'));
+  const post = byKey.get('hooks.PostToolUse[factory]')!.value as { matcher: string; hooks: { args: string[] }[] };
+  assert.equal(post.matcher, 'Agent|Task|SubagentHandback|mcp__mcp-atlassian__.*');
+  const failure = byKey.get('hooks.PostToolUseFailure[factory]')!.value as { matcher: string; hooks: { args: string[] }[] };
+  assert.equal(failure.matcher, 'mcp__mcp-atlassian__.*');
+  assert.match(failure.hooks[0]!.args.at(-1)!, /post-tool-use.ps1$/);
+  assert.match(post.hooks[0]!.args.at(-1)!, /post-tool-use\.ps1$/);
+  assert.equal((byKey.get('hooks.SubagentStop[factory]')!.value as { matcher: string }).matcher, 'factory-inspetor-.*');
+  const start = byKey.get('hooks.SessionStart[factory]')!.value as { matcher: string; hooks: { args: string[] }[] };
+  assert.equal(start.matcher, 'startup|resume|clear');
+  assert.match(start.hooks[0]!.args.at(-1)!, /session-start\.ps1$/);
+  assert.match(JSON.stringify(byKey.get('hooks.Stop[factory]')!.value), /stop\.ps1/);
+  assert.equal(byKey.get('statusLine')!.kind, 'setIfAbsent');
+});

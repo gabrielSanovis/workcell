@@ -1,0 +1,182 @@
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import type { Diagnostics } from '../config/diagnostics.js';
+import type { FactoryModel } from '../factory.js';
+import { sha256Text } from '../util/hash.js';
+import { generateAgents } from './agents.js';
+import { generateBoard } from './board.js';
+import { generateDocs } from './docs.js';
+import { buildLock, lockText, ownedPaths } from './lock.js';
+import { generateHooks } from './hooks.js';
+import { applyBlock, applyJson, applyLines, BLOCK_KEY, managedOutput, ownedKeys, SharedFileError } from './managed.js';
+import { generateManifest } from './manifest.js';
+import { generateSkills } from './skills.js';
+import { lineDiff } from './text.js';
+import { LOCK_FILE, type Lock, type ManagedOutput, type OwnedFile } from './types.js';
+import { SKILLS_DIR, type Vendored } from './vendor.js';
+
+export type ChangeKind = 'criar' | 'alterar' | 'adotar' | 'remover';
+
+export interface Change {
+  kind: ChangeKind;
+  path: string;
+  detail?: string;
+  diff?: string;
+}
+
+export interface Plan {
+  changes: Change[];
+  /** O que o `apply` grava (`null` apaga), na ordem; o lockfile por último. */
+  writes: { path: string; content: Buffer | string | null }[];
+  lock: Lock;
+}
+
+export interface PlanInput {
+  model: FactoryModel;
+  vendored: Vendored;
+  oldLock: Lock | undefined;
+  mode: 'apply' | 'check';
+}
+
+async function readText(root: string, path: string): Promise<string | undefined> {
+  return readFile(join(root, path), 'utf8').catch(() => undefined);
+}
+
+function generatedFiles(model: FactoryModel): OwnedFile[] {
+  return [...generateSkills(model), ...generateAgents(model), ...generateDocs(model), ...generateManifest(model), ...generateHooks(), ...generateBoard(model)].map((f) => {
+    const content = Buffer.from(f.content, 'utf8');
+    return { path: f.path, content, sha256: sha256Text(content), origin: 'gerado' as const };
+  });
+}
+
+/** Compara o que a configuração gera com o disco e o lockfile anterior (FR-006 a FR-009). */
+export async function computePlan(input: PlanInput, diag: Diagnostics): Promise<Plan> {
+  const { model, vendored, oldLock } = input;
+  const owned = [...generatedFiles(model), ...vendored.files].sort((a, b) => (a.path < b.path ? -1 : 1));
+  const ctx: Ctx = { input, diag, before: ownedPaths(oldLock, SKILLS_DIR), changes: [], writes: [], adopted: {} };
+  for (const f of owned) await planOwned(ctx, f);
+  await planRemovals(ctx, new Set(owned.map((f) => f.path)));
+  const managed = await planManaged(ctx, managedOutput(model));
+  const keep = new Set(owned.map((f) => f.path));
+  const adopted = { ...Object.fromEntries(Object.entries(oldLock?.adopted ?? {}).filter(([p]) => keep.has(p))), ...ctx.adopted };
+  const generated = Object.fromEntries(owned.filter((f) => f.origin !== 'pacote').map((f) => [f.path, f.sha256]));
+  const lock = buildLock(model, { packs: vendored.packs, generated, managed, adopted });
+  await planLock(ctx, lock);
+  return { changes: ctx.changes, writes: ctx.writes, lock };
+}
+
+interface Ctx {
+  input: PlanInput;
+  diag: Diagnostics;
+  before: Set<string>;
+  changes: Change[];
+  writes: Plan['writes'];
+  adopted: Record<string, string>;
+}
+
+function isAdoptable(path: string, roots: string[]): boolean {
+  return roots.some((r) => path.startsWith(`${SKILLS_DIR}/${r}/`));
+}
+
+function textDiff(before: Buffer | undefined, after: Buffer | undefined): string | undefined {
+  return before && after ? lineDiff(before.toString('utf8').replace(/\r\n/g, '\n'), after.toString('utf8')) : undefined;
+}
+
+async function planOwned(ctx: Ctx, f: OwnedFile): Promise<void> {
+  const disk = await readFile(join(ctx.input.model.root, f.path)).catch(() => undefined);
+  const write = () => f.content && ctx.writes.push({ path: f.path, content: f.content });
+  if (!disk) {
+    ctx.changes.push({ kind: 'criar', path: f.path });
+    write();
+    return;
+  }
+  const diskSha = sha256Text(disk);
+  const ownedBefore = ctx.before.has(f.path);
+  if (diskSha === f.sha256 && ownedBefore) return;
+  if (!ownedBefore && !isAdoptable(f.path, ctx.input.vendored.roots) && diskSha !== f.sha256) {
+    ctx.diag.error(
+      f.path,
+      '',
+      'conflito-com-arquivo-manual',
+      'o arquivo já existe e não foi gerado pela fábrica, e a configuração não cita a ferramenta dele. Mova ou apague o arquivo, ou cite a skill numa máquina para adotá-la.',
+    );
+    return;
+  }
+  if (!ownedBefore) {
+    ctx.adopted[f.path] = diskSha;
+    ctx.changes.push({ kind: 'adotar', path: f.path, detail: diskSha === f.sha256 ? 'sem mudança no conteúdo' : undefined, diff: textDiff(disk, f.content) });
+  } else {
+    ctx.changes.push({ kind: 'alterar', path: f.path, detail: f.content ? undefined : 'difere do lockfile', diff: textDiff(disk, f.content) });
+  }
+  write();
+}
+
+async function planRemovals(ctx: Ctx, keep: Set<string>): Promise<void> {
+  for (const path of [...ctx.before].sort()) {
+    if (keep.has(path)) continue;
+    const disk = await readText(ctx.input.model.root, path);
+    if (disk === undefined) continue;
+    ctx.changes.push({ kind: 'remover', path });
+    ctx.writes.push({ path, content: null });
+  }
+}
+
+/** Planeja a mudança num arquivo compartilhado e devolve como ele fica (o atual, se nada muda). */
+async function planShared(ctx: Ctx, file: string, next: (text: string | undefined) => string | undefined): Promise<string | undefined> {
+  const text = await readText(ctx.input.model.root, file);
+  let after: string | undefined;
+  try {
+    after = next(text);
+  } catch (e) {
+    if (!(e instanceof SharedFileError)) throw e;
+    ctx.diag.error(e.file, '', 'arquivo-compartilhado-invalido', e.message);
+    return undefined;
+  }
+  if (after === undefined || after === text) return text;
+  const diff = lineDiff((text ?? '').replace(/\r\n/g, '\n'), after);
+  ctx.changes.push({ kind: text === undefined ? 'criar' : 'alterar', path: file, detail: 'chaves da fábrica', diff });
+  ctx.writes.push({ path: file, content: after });
+  return after;
+}
+
+/** Planeja os arquivos compartilhados e devolve as chaves que ficam com a fábrica, para o lockfile. */
+async function planManaged(ctx: Ctx, out: ManagedOutput): Promise<Record<string, string[]>> {
+  const owned = await planManagedJson(ctx, out);
+  if (out.block) {
+    await planShared(ctx, out.block.file, (text) => applyBlock(text, out.block!.content));
+    owned[out.block.file] = [BLOCK_KEY];
+  }
+  if (out.lines) {
+    await planShared(ctx, out.lines.file, (text) => applyLines(text, out.lines!.lines));
+    owned[out.lines.file] = [...out.lines.lines];
+  }
+  return owned;
+}
+
+/** JSONs compartilhados: aplica as chaves atuais, tira as que saíram e solta arquivos que deixaram de ter chave. */
+async function planManagedJson(ctx: Ctx, out: ManagedOutput): Promise<Record<string, string[]>> {
+  const oldManaged = ctx.input.oldLock?.managed ?? {};
+  const owned: Record<string, string[]> = {};
+  for (const { file, items } of out.json) {
+    const keys = new Set(items.map((i) => i.key));
+    // Uma chave "só se ausente" que já era da fábrica volta a ser escrita: assim o valor dela muda
+    // quando o motor muda (ex.: o comando da linha de status), sem pisar no valor de quem configura.
+    const refreshed = new Set(items.filter((i) => i.kind === 'setIfAbsent').map((i) => i.key));
+    const stale = (oldManaged[file] ?? []).filter((k) => !keys.has(k) || refreshed.has(k));
+    const final = await planShared(ctx, file, (text) => applyJson(file, text, items, stale));
+    if (final !== undefined) owned[file] = ownedKeys(final, items);
+  }
+  const dropped = Object.entries(oldManaged).filter(([file]) => file.endsWith('.json') && !out.json.some((j) => j.file === file));
+  for (const [file, keys] of dropped) await planShared(ctx, file, (text) => (text === undefined ? undefined : applyJson(file, text, [], keys)));
+  return owned;
+}
+
+async function planLock(ctx: Ctx, lock: Lock): Promise<void> {
+  const text = lockText(lock);
+  const disk = await readText(ctx.input.model.root, LOCK_FILE);
+  // No --check, a versão do motor que gerou não é diferença: só o conteúdo conta.
+  const comparable = ctx.input.mode === 'check' && ctx.input.oldLock ? lockText({ ...ctx.input.oldLock, motor: lock.motor }) : disk?.replace(/\r\n/g, '\n');
+  if (comparable === text) return;
+  ctx.changes.push({ kind: disk === undefined ? 'criar' : 'alterar', path: LOCK_FILE, diff: disk === undefined ? undefined : lineDiff(comparable ?? '', text) });
+  ctx.writes.push({ path: LOCK_FILE, content: text });
+}
