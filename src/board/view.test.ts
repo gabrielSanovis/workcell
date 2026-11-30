@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { lineHashes } from './items.js';
 import { parseBoardConfig } from './config.js';
 import type { Item } from './items.js';
 import { boardData, copyText, MAX_ITEMS, pendingWrites, summaryText, toCard, type BoardConfig } from './view.js';
@@ -105,7 +106,8 @@ test('tela: aval com os hashes do texto mostrado; sem o detalhe não há aval; r
   });
   const detail = toCard(pendingItem, true);
   assert.deepEqual(openTargetNames(detail), ['jira']);
-  assert.equal(approveLine(detail, 'jira'), 'Aprovo subir jira-D-1 para jira (sha256 h1,h2)');
+  const line = [0, 1].flatMap((i) => lineHashes(pendingItem.writes[i]!.targets.jira!));
+  assert.equal(approveLine(detail, 'jira'), `Aprovo subir jira-D-1 para jira (sha256 ${line.join(',')})`);
   assert.equal(approveLine(toCard(pendingItem), 'jira'), undefined);
   assert.equal(approveLine(detail, 'trello'), undefined);
   assert.deepEqual(openTargets(detail, 'jira').map((tw) => tw.approved ?? false), [false, true]);
@@ -122,7 +124,7 @@ test('tela: texto para colar à mão, linha da chave e pedido de releitura dos i
   const card = toCard(item('jira-D-1', { keys: { jira: 'D-1' }, source: { name: 'jira', key: 'D-1', readAt: 't' }, writes: [w] }), true, { stampFormats: {}, person: 'Ana' });
   assert.match(copyBlock(card, 'jira')!, /^summary:\nT[\s\S]*aval de Ana \(à mão\)$/);
   assert.equal(copyBlock(toCard(item('x', { writes: [w] })), 'jira'), undefined);
-  assert.equal(syncedLine(card, 'jira', ' D-9 '), 'Sincronizei à mão jira-D-1 no jira com a chave D-9 (sha256 h)');
+  assert.equal(syncedLine(card, 'jira', ' D-9 '), `Sincronizei à mão jira-D-1 no jira com a chave D-9 (sha256 ${lineHashes(w.targets.jira!).join(',')})`);
   assert.equal(syncedLine(card, 'jira', 'D 9'), undefined);
   assert.equal(syncedLine(toCard(item('x', { writes: [w] })), 'jira', 'D-9'), undefined, 'sem o detalhe, a tela não tem os hashes do texto');
   const local = toCard(item('local-1', { source: { name: 'local', key: 'local-1', readAt: 't' } }));

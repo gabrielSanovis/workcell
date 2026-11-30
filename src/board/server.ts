@@ -14,7 +14,7 @@ import { boardData, itemDetailText, pendingText, pendingWrites, summaryText, toC
 
 /**
  * Servidor MCP do board, por stdio, sem porta de rede (FR-007) e sem cliente de destino nem de origem
- * (FR-030): ele só lê e grava o armazenamento local (specs/005-board-local/contracts/board.md).
+ * (FR-030): ele só lê e grava o armazenamento local (docs/specs/005-board-local/contracts/board.md).
  */
 
 export const BOARD_UI_URI = 'ui://factory-board/board.html';

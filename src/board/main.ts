@@ -3,12 +3,12 @@ import { BoardConfigError, projectRoot, readBoardConfig } from './config.js';
 import { renderForHook } from './render.js';
 import { recordResult, type HookPayload } from './result.js';
 import { serve } from './server.js';
-import { BoardBusyError, boardDir, BoardReadOnlyError, BoardStore } from './store.js';
+import { BoardBusyError, boardDir, BoardReadOnlyError, BoardStore, InvalidItemIdError } from './store.js';
 
 /**
  * Entrada do bundle do board (`.claude/factory/board.mjs` no projeto): `serve` é o servidor MCP por
  * stdio; os outros comandos são chamados pelos hooks, com JSON na entrada e na saída
- * (specs/005-board-local/contracts/board.md).
+ * (docs/specs/005-board-local/contracts/board.md).
  */
 export const BOARD_COMMANDS = ['serve', 'render', 'result', 'command', 'reserve'] as const;
 type BoardCommand = (typeof BOARD_COMMANDS)[number];
@@ -35,13 +35,23 @@ const DEFAULT_DEPS: MainDeps = {
   env: process.env,
 };
 
+/** Entrada do hook que não dá para usar: o erro é de quem chamou, não do board. */
+class InputError extends Error {}
+
 function parseInput(text: string): Record<string, unknown> {
-  const value: unknown = JSON.parse(text.replace(/^﻿/, ''));
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new Error('a entrada não é um objeto JSON');
+  let value: unknown;
+  try {
+    value = JSON.parse(text.replace(/^﻿/, ''));
+  } catch (e) {
+    throw new InputError(`a entrada não é JSON (${(e as Error).message})`);
+  }
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new InputError('a entrada não é um objeto JSON');
   return value as Record<string, unknown>;
 }
 
-const HOOK_COMMANDS: Partial<Record<BoardCommand, (input: Record<string, unknown>, deps: MainDeps) => Promise<unknown>>> = {
+type HookCommand = Exclude<BoardCommand, 'serve'>;
+
+const HOOK_COMMANDS: Record<HookCommand, (input: Record<string, unknown>, deps: MainDeps) => Promise<unknown>> = {
   render: async (input, deps) => renderForHook(String(input.lote ?? ''), (await readBoardConfig(deps.root)).manifest),
   result: async (input, deps) => {
     const { factory, manifest } = await readBoardConfig(deps.root);
@@ -70,13 +80,21 @@ const HOOK_COMMANDS: Partial<Record<BoardCommand, (input: Record<string, unknown
   },
 };
 
-/** Os hooks leem a saída como JSON: erro conhecido também sai como JSON, com o código. */
-async function runHookCommand(command: BoardCommand, deps: MainDeps): Promise<number> {
+/** O código que o hook mostra para cada erro conhecido; o resto é defeito do board. */
+function errorCode(e: unknown): string | undefined {
+  if (e instanceof BoardConfigError) return 'board-indisponivel';
+  if (e instanceof BoardBusyError) return 'board-ocupado';
+  if (e instanceof BoardReadOnlyError) return 'board-so-leitura';
+  if (e instanceof InputError || e instanceof InvalidItemIdError) return 'entrada-invalida';
+  return undefined;
+}
+
+/**
+ * Os hooks leem a saída como JSON: todo erro sai como JSON, com o código. Erro conhecido sai com 0;
+ * defeito do board sai como `erro-interno`, com o detalhe no stderr e saída 1.
+ */
+async function runHookCommand(command: HookCommand, deps: MainDeps): Promise<number> {
   const handler = HOOK_COMMANDS[command];
-  if (!handler) {
-    process.stderr.write(`board: o comando ${command} ainda não foi implementado\n`);
-    return 1;
-  }
   if (Number(process.versions.node.split('.')[0]) < 24) {
     deps.out(JSON.stringify({ ok: false, error: `node-antigo: o board precisa do Node 24 ou mais novo (este é ${process.version})` }));
     return 0;
@@ -84,8 +102,11 @@ async function runHookCommand(command: BoardCommand, deps: MainDeps): Promise<nu
   try {
     deps.out(JSON.stringify(await handler(parseInput(await deps.stdin()), deps)));
   } catch (e) {
-    if (!(e instanceof BoardConfigError) && !(e instanceof SyntaxError)) throw e;
-    deps.out(JSON.stringify({ ok: false, error: `board-indisponivel: ${e.message}` }));
+    const code = errorCode(e);
+    deps.out(JSON.stringify({ ok: false, error: `${code ?? 'erro-interno'}: ${(e as Error).message}` }));
+    if (code) return 0;
+    process.stderr.write(`${(e as Error).stack ?? String(e)}\n`);
+    return 1;
   }
   return 0;
 }
@@ -101,7 +122,7 @@ export async function main(argv: string[], deps: MainDeps = DEFAULT_DEPS): Promi
     await deps.serve();
     return 0;
   }
-  return runHookCommand(command as BoardCommand, deps);
+  return runHookCommand(command as HookCommand, deps);
 }
 
 if (process.argv[1] && /board\.(mjs|js)$/.test(process.argv[1])) process.exitCode = await main(process.argv.slice(2));
