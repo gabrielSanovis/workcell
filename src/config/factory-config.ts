@@ -1,0 +1,377 @@
+import type { Engine, Machine, Preset, Station } from '../preset/model.js';
+import { parsePresetSource } from '../preset/resolve.js';
+import { isRecord, Reader, rejectSecrets } from './check.js';
+import { type Diagnostics, UNKNOWN_SCHEMA } from './diagnostics.js';
+import { FileFormatError, parseYamlText } from './files.js';
+import { checkMachineFitsStation, readEngine } from './machine.js';
+import { type ExternalTarget, type LocalTarget, readTrackersV1, readTrackersV2, type Targets } from './trackers.js';
+
+export const CONFIG_FILE = 'factory/factory.yaml';
+/** Aviso da `schemaVersion` 1: ela continua aceita até a próxima MAJOR, mas existe a 2 (`workcell migrate`). */
+export const SCHEMA_OLD = 'schema-antiga';
+export const SCHEMA_VERSIONS: readonly number[] = [1, 2];
+
+export interface Limits {
+  usdPerRun?: number;
+  minutesPerRun?: number;
+}
+
+export interface FactoryConfig {
+  schemaVersion: 1 | 2;
+  name: string;
+  preset: { uses: string };
+  /** O destino externo habilitado (nesta versão, um só), que também é a origem das issues. */
+  tracker: ExternalTarget;
+  /** Todos os destinos externos declarados, habilitados ou não (spec 005). */
+  trackers: Record<string, ExternalTarget>;
+  /** O board local, que recebe toda escrita antes dos destinos externos. */
+  local: LocalTarget;
+  stations: Record<string, { machine?: string; with: Record<string, unknown> }>;
+  defaults: { engine?: Engine };
+  limits?: Limits & { stations: Record<string, Limits>; enforce: { env?: string; default: boolean } };
+  access: { apimKeyEnv?: string };
+}
+
+const ROOT_KEYS = ['schemaVersion', 'name', 'preset', 'stations', 'defaults', 'limits', 'access'];
+/** A chave dos destinos muda na schemaVersion 2: `tracker` (um só) vira `trackers` (um bloco por destino). */
+const TARGETS_KEY: Record<number, string> = { 1: 'tracker', 2: 'trackers' };
+/** Campos de estrutura: são do preset (blueprint), nunca do projeto (FR-002, FR-002a). */
+const STRUCTURE_KEYS = new Set(['routes', 'inspection', 'accepts', 'produces', 'writes', 'issueTypes', 'states', 'params']);
+const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+
+export const CHANGE_STRUCTURE =
+  'Para mudar as estações: peça a quem mantém o preset, instale um fork do preset ou crie um preset local (https://github.com/gabrielSanovis/workcell/blob/main/docs/guia.md#mudar-a-linha).';
+
+/** Primeira etapa: o formato do arquivo, sem olhar o preset. */
+function readRoot(text: string, diag: Diagnostics): { value: unknown } | undefined {
+  try {
+    return { value: parseYamlText(text, CONFIG_FILE) };
+  } catch (e) {
+    if (!(e instanceof FileFormatError)) throw e;
+    diag.error(CONFIG_FILE, '', 'sintaxe', e.message);
+    return undefined;
+  }
+}
+
+/** Chaves da raiz: a dos destinos depende da versão; `tracker` na 2 ganha uma mensagem própria. */
+function checkRootKeys(r: Reader, root: Record<string, unknown>, schemaVersion: 1 | 2): void {
+  rejectStructure(r, root, '');
+  if (schemaVersion === 2 && root.tracker !== undefined) {
+    r.diag.error(CONFIG_FILE, 'tracker', 'use-trackers', 'na schemaVersion 2 os destinos ficam em trackers, um bloco por destino (ex.: trackers.jira)');
+  }
+  r.onlyKeys(withoutStructure(root), '', [...ROOT_KEYS, TARGETS_KEY[schemaVersion]!, ...(schemaVersion === 2 ? ['tracker'] : [])]);
+  rejectSecrets(r.diag, CONFIG_FILE, root);
+}
+
+export function parseFactoryConfig(text: string, diag: Diagnostics): FactoryConfig | undefined {
+  const raw = readRoot(text, diag);
+  if (!raw) return undefined;
+  const r = new Reader(diag, CONFIG_FILE);
+  const root = r.record(raw.value, '');
+  if (!root || !readSchema(r, root.schemaVersion)) return undefined;
+  const schemaVersion = root.schemaVersion as 1 | 2;
+  if (schemaVersion === 1) diag.warn(CONFIG_FILE, 'schemaVersion', SCHEMA_OLD, 'existe a schemaVersion 2 (um bloco por destino em trackers); rode workcell migrate e workcell apply');
+  const before = diag.errors.length;
+  checkRootKeys(r, root, schemaVersion);
+  const name = readName(r, root.name);
+  const parts = {
+    preset: readPresetRef(r, root.preset),
+    targets: schemaVersion === 1 ? readTrackersV1(r, root.tracker) : readTrackersV2(r, root.trackers),
+    stations: readStations(r, root.stations),
+    defaults: readDefaults(r, root.defaults),
+    limits: readLimits(r, root.limits),
+    access: readAccess(r, root.access),
+  };
+  if (diag.errors.length !== before || !name || !complete(parts)) return undefined;
+  const { limits, targets, ...required } = parts;
+  return { schemaVersion, name, ...required, ...targets, ...(limits ? { limits } : {}) };
+}
+
+type Parts = Omit<FactoryConfig, 'schemaVersion' | 'name' | keyof Targets> & { targets: Targets };
+
+function complete(parts: { [K in keyof Parts]: Parts[K] | undefined }): parts is Parts {
+  return [parts.preset, parts.targets, parts.stations, parts.defaults, parts.access].every((p) => p !== undefined);
+}
+
+function readName(r: Reader, value: unknown): string | undefined {
+  const name = r.string(value, 'name');
+  if (name === undefined || NAME.test(name)) return name;
+  r.diag.error(r.file, 'name', 'nome-invalido', 'use letras, números, ponto, hífen e _');
+  return undefined;
+}
+
+function readSchema(r: Reader, value: unknown): boolean {
+  if (value === undefined) {
+    r.missing('schemaVersion');
+    return false;
+  }
+  if (typeof value !== 'number' || !SCHEMA_VERSIONS.includes(value)) {
+    r.diag.error(
+      r.file,
+      'schemaVersion',
+      UNKNOWN_SCHEMA,
+      `este CLI conhece schemaVersion ${SCHEMA_VERSIONS.join(', ')}; a configuração declara ${String(value)}. Atualize o workcell.`,
+    );
+    return false;
+  }
+  return true;
+}
+
+function rejectStructure(r: Reader, obj: Record<string, unknown>, prefix: string): void {
+  for (const key of Object.keys(obj)) {
+    if (!STRUCTURE_KEYS.has(key)) continue;
+    r.diag.error(r.file, prefix ? `${prefix}.${key}` : key, 'estrutura-do-preset', `estações, roteiros e inspeções são do preset e não se configuram no projeto. ${CHANGE_STRUCTURE}`);
+  }
+}
+
+function withoutStructure(obj: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(obj).filter(([k]) => !STRUCTURE_KEYS.has(k)));
+}
+
+function readPresetRef(r: Reader, value: unknown): FactoryConfig['preset'] | undefined {
+  const preset = r.record(value, 'preset');
+  if (!preset) return undefined;
+  r.onlyKeys(preset, 'preset', ['uses']);
+  const uses = r.string(preset.uses, 'preset.uses');
+  if (uses !== undefined && !parsePresetSource(uses)) {
+    r.diag.error(
+      r.file,
+      'preset.uses',
+      'origem-invalida',
+      'use um pacote do feed (@escopo/nome@1.2.3), um fork em git (git+https://…#tag) ou uma pasta local (./caminho)',
+    );
+    return undefined;
+  }
+  return uses === undefined ? undefined : { uses };
+}
+
+/** Tipo de subtarefa: o adaptador usa este nome quando o projeto não traduz `Subtask`. */
+export const SUBTASK_TYPE = 'Subtask';
+/** Tipo das issues de decisão que a estação mapear cria; sem tradução, `Task`. */
+export const DECISION_TYPE = 'Decision';
+const DECISION_DEFAULT = 'Task';
+
+/** Nome real do tipo das issues de decisão. */
+export function decisionTypeName(config: FactoryConfig): string {
+  return config.tracker.issueTypes?.[DECISION_TYPE] ?? DECISION_DEFAULT;
+}
+
+/** Nome real do tipo de issue no tracker; sem tradução, vale o nome do preset. */
+export function issueTypeName(config: FactoryConfig, type: string): string {
+  return config.tracker.issueTypes?.[type] ?? type;
+}
+
+/** Com tradução de tipos, um roteiro cujo tipo não foi traduzido não tem issue no tracker. */
+export function isRouteAvailable(config: FactoryConfig, type: string): boolean {
+  return config.tracker.issueTypes === undefined || config.tracker.issueTypes[type] !== undefined;
+}
+
+function readStations(r: Reader, value: unknown): FactoryConfig['stations'] | undefined {
+  const stations = r.record(value ?? {}, 'stations');
+  if (!stations) return undefined;
+  const out: FactoryConfig['stations'] = {};
+  for (const [id, v] of Object.entries(stations)) {
+    const field = `stations.${id}`;
+    const s = r.record(v ?? {}, field);
+    if (!s) continue;
+    rejectStructure(r, s, field);
+    r.onlyKeys(withoutStructure(s), field, ['machine', 'with']);
+    const machine = r.string(s.machine, `${field}.machine`, false);
+    const params = r.record(s.with ?? {}, `${field}.with`);
+    out[id] = { with: params ?? {}, ...(machine ? { machine } : {}) };
+  }
+  return out;
+}
+
+function readDefaults(r: Reader, value: unknown): FactoryConfig['defaults'] | undefined {
+  const d = r.record(value ?? {}, 'defaults');
+  if (!d) return undefined;
+  r.onlyKeys(d, 'defaults', ['engine']);
+  if (d.engine === undefined) return {};
+  const engine = readEngine(r, d.engine, 'defaults.engine');
+  return engine ? { engine } : undefined;
+}
+
+function readLimitPair(r: Reader, obj: Record<string, unknown>, field: string): Limits {
+  const usdPerRun = r.positive(obj.usdPerRun, `${field}usdPerRun`, false);
+  const minutesPerRun = r.positive(obj.minutesPerRun, `${field}minutesPerRun`, false);
+  return { ...(usdPerRun ? { usdPerRun } : {}), ...(minutesPerRun ? { minutesPerRun } : {}) };
+}
+
+function readLimits(r: Reader, value: unknown): FactoryConfig['limits'] {
+  const l = r.record(value, 'limits', false);
+  if (!l) return undefined;
+  r.onlyKeys(l, 'limits', ['usdPerRun', 'minutesPerRun', 'stations', 'enforce']);
+  const stations: Record<string, Limits> = {};
+  for (const [id, v] of Object.entries(r.record(l.stations ?? {}, 'limits.stations') ?? {})) {
+    const s = r.record(v, `limits.stations.${id}`);
+    if (!s) continue;
+    r.onlyKeys(s, `limits.stations.${id}`, ['usdPerRun', 'minutesPerRun']);
+    stations[id] = readLimitPair(r, s, `limits.stations.${id}.`);
+  }
+  return { ...readLimitPair(r, l, 'limits.'), stations, enforce: readEnforce(r, l.enforce) };
+}
+
+function readEnforce(r: Reader, value: unknown): { env?: string; default: boolean } {
+  const e = r.record(value ?? {}, 'limits.enforce');
+  if (!e) return { default: true };
+  r.onlyKeys(e, 'limits.enforce', ['env', 'default']);
+  const env = r.envName(e.env, 'limits.enforce.env', false);
+  const def = r.boolean(e.default, 'limits.enforce.default', false) ?? true;
+  return { default: def, ...(env ? { env } : {}) };
+}
+
+function readAccess(r: Reader, value: unknown): FactoryConfig['access'] | undefined {
+  const a = r.record(value ?? {}, 'access');
+  if (!a) return undefined;
+  r.onlyKeys(a, 'access', ['apimKeyEnv']);
+  const apimKeyEnv = r.envName(a.apimKeyEnv, 'access.apimKeyEnv', false);
+  return apimKeyEnv ? { apimKeyEnv } : {};
+}
+
+/** Estação do preset com a máquina escolhida e os parâmetros já resolvidos. */
+export interface StationSetup {
+  station: Station;
+  machine: Machine;
+  engine: Engine;
+  params: Record<string, string | number | boolean>;
+}
+
+/**
+ * Segunda etapa: a configuração contra o preset e as máquinas do projeto. Devolve a montagem de
+ * cada estação do preset, na ordem do preset.
+ */
+export function checkAgainstPreset(
+  config: FactoryConfig,
+  preset: Preset,
+  presetLabel: string,
+  projectMachines: Machine[],
+  diag: Diagnostics,
+): StationSetup[] {
+  const r = new Reader(diag, CONFIG_FILE);
+  const catalog = machineCatalog(preset, projectMachines, diag);
+  checkStationIds(config, preset, presetLabel, diag);
+  checkStates(config, preset, diag);
+  for (const target of Object.values(config.trackers).filter((t) => t.enabled)) checkIssueTypes(target, preset, diag);
+  const setups: StationSetup[] = [];
+  for (const station of preset.stations) {
+    const setup = stationSetup(r, config, station, catalog);
+    if (setup) setups.push(setup);
+    if (station.deprecated) warnDeprecated(diag, station, config.stations[station.id] !== undefined);
+  }
+  return setups;
+}
+
+function checkStationIds(config: FactoryConfig, preset: Preset, presetLabel: string, diag: Diagnostics): void {
+  const byId = new Set(preset.stations.map((s) => s.id));
+  for (const id of Object.keys(config.stations)) {
+    if (!byId.has(id)) diag.error(CONFIG_FILE, `stations.${id}`, 'estacao-desconhecida', `a estação não existe no preset ${presetLabel}@${preset.version}.\n${CHANGE_STRUCTURE}`);
+  }
+  for (const id of Object.keys(config.limits?.stations ?? {})) {
+    if (!byId.has(id)) diag.error(CONFIG_FILE, `limits.stations.${id}`, 'estacao-desconhecida', `a estação não existe no preset ${presetLabel}@${preset.version}`);
+  }
+}
+
+function machineCatalog(preset: Preset, projectMachines: Machine[], diag: Diagnostics): Map<string, Machine> {
+  const catalog = new Map(preset.machines.map((m) => [m.name, m]));
+  const stations = new Set(preset.stations.map((s) => s.id));
+  for (const m of projectMachines) {
+    if (catalog.has(m.name)) {
+      diag.error(m.file, '', 'maquina-duplicada', `já existe uma máquina ${m.name} no catálogo do preset; dê outro nome à máquina do projeto`);
+      continue;
+    }
+    if (!stations.has(m.station)) diag.error(m.file, 'station', 'estacao-desconhecida', `a estação ${m.station} não existe no preset`);
+    if ('pack' in m.tooling && !preset.packs[m.tooling.pack]) {
+      diag.error(m.file, 'tooling.pack', 'pacote-desconhecido', `o pacote ${m.tooling.pack} não está em packs do preset`);
+    }
+    catalog.set(m.name, m);
+  }
+  return catalog;
+}
+
+function checkIssueTypes(target: ExternalTarget, preset: Preset, diag: Diagnostics): void {
+  const map = target.issueTypes;
+  if (!map) return;
+  const known = [...Object.keys(preset.routes), SUBTASK_TYPE, DECISION_TYPE];
+  for (const key of Object.keys(map)) {
+    if (!known.includes(key)) {
+      diag.error(CONFIG_FILE, `${target.path}.issueTypes.${key}`, 'tipo-desconhecido', `o preset não tem roteiro para ${key}; os tipos são ${known.join(', ')}`);
+    }
+  }
+  for (const type of Object.keys(preset.routes)) {
+    if (map[type] === undefined) {
+      diag.warn(CONFIG_FILE, `${target.path}.issueTypes`, 'roteiro-sem-tipo', `o roteiro ${type} fica indisponível: falta em ${target.path}.issueTypes o tipo de issue real para ele`);
+    }
+  }
+}
+
+function checkUnknownStates(states: Record<string, string>, path: string, preset: Preset, diag: Diagnostics): void {
+  for (const key of Object.keys(states)) {
+    if (!preset.states.includes(key)) {
+      diag.error(CONFIG_FILE, `${path}.states.${key}`, 'estado-desconhecido', `o preset não tem o estado ${key}; os estados são ${preset.states.join(', ')}`);
+    }
+  }
+}
+
+/** Todo destino habilitado traduz todo estado que alguma estação produz; o local tem padrão. */
+function checkStates(config: FactoryConfig, preset: Preset, diag: Diagnostics): void {
+  const produced = [...new Set(preset.stations.map((s) => s.produces))];
+  checkUnknownStates(config.local.states, 'trackers.local', preset, diag);
+  for (const target of Object.values(config.trackers).filter((t) => t.enabled)) {
+    checkUnknownStates(target.states, target.path, preset, diag);
+    for (const state of produced) {
+      if (target.states[state] === undefined) {
+        diag.error(CONFIG_FILE, `${target.path}.states.${state}`, 'estado-sem-traducao', `informe o status real do ${target.type} para o estado ${state} da fábrica`);
+      }
+    }
+  }
+}
+
+function stationSetup(r: Reader, config: FactoryConfig, station: Station, catalog: Map<string, Machine>): StationSetup | undefined {
+  const field = `stations.${station.id}`;
+  const chosen = config.stations[station.id];
+  const name = chosen?.machine ?? station.defaultMachine;
+  const machine = catalog.get(name);
+  if (!machine) {
+    r.diag.error(r.file, `${field}.machine`, 'maquina-desconhecida', `a máquina ${name} não está no catálogo do preset nem em factory/machines/`);
+    return undefined;
+  }
+  const before = r.diag.errors.length;
+  checkMachineFitsStation(machine, station, r.diag, machine.origin === 'projeto' ? 'can' : `${field}.machine`);
+  const params = readParamValues(r, station, chosen?.with ?? {}, `${field}.with`);
+  const engine = engineFor(r, machine, config, field);
+  return r.diag.errors.length === before && engine ? { station, machine, engine, params } : undefined;
+}
+
+function engineFor(r: Reader, machine: Machine, config: FactoryConfig, field: string): Engine | undefined {
+  const engine = machine.engine ?? config.defaults.engine;
+  if (!engine) r.diag.error(r.file, `${field}.machine`, 'motor-ausente', `a máquina ${machine.name} não declara engine e não há defaults.engine`);
+  return engine;
+}
+
+function readParamValues(r: Reader, station: Station, values: Record<string, unknown>, field: string): StationSetup['params'] {
+  const out: StationSetup['params'] = Object.fromEntries(Object.entries(station.params).map(([k, p]) => [k, p.default]));
+  for (const [key, value] of Object.entries(values)) {
+    const param = station.params[key];
+    if (!param) {
+      const known = Object.keys(station.params);
+      r.diag.error(r.file, `${field}.${key}`, 'parametro-desconhecido', `a estação ${station.id} não tem esse parâmetro; ${known.length ? `os parâmetros são ${known.join(', ')}` : 'ela não tem parâmetros'}`);
+    } else if (typeof value !== param.type || isRecord(value)) {
+      r.diag.error(r.file, `${field}.${key}`, 'tipo-invalido', `deveria ser do tipo ${param.type}`);
+    } else {
+      out[key] = value as string | number | boolean;
+    }
+  }
+  return out;
+}
+
+function warnDeprecated(diag: Diagnostics, station: Station, configured: boolean): void {
+  const d = station.deprecated!;
+  const replaced = d.replacedBy ? `; use ${d.replacedBy}` : '';
+  diag.warn(
+    configured ? CONFIG_FILE : station.file,
+    configured ? `stations.${station.id}` : '',
+    'estacao-depreciada',
+    `a estação ${station.id} está depreciada desde ${d.since} e sai na ${d.removedIn}${replaced}. ${d.reason}`,
+  );
+}

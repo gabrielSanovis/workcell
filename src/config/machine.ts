@@ -1,0 +1,103 @@
+import { EFFORTS, WRITES, type Effort, type Engine, type Machine, type Station, type Tooling, type Write } from '../preset/model.js';
+import { allDefined, Reader, readMarkdownHead } from './check.js';
+import type { Diagnostics } from './diagnostics.js';
+import { parseVersion } from './semver.js';
+
+const MACHINE_KEYS = ['station', 'version', 'tooling', 'engine', 'operator', 'can'] as const;
+export const MACHINE_NAME = /^[a-z0-9][a-z0-9-]*$/;
+
+/** Lê `machines/<nome>.md` (do preset ou do projeto). O nome da máquina é o do arquivo. */
+export function parseMachine(
+  name: string,
+  text: string,
+  file: string,
+  origin: Machine['origin'],
+  diag: Diagnostics,
+): Machine | undefined {
+  const r = new Reader(diag, file);
+  const parsed = readMarkdownHead(text, r);
+  if (!parsed) return undefined;
+  const { head } = parsed;
+  const before = diag.errors.length;
+  if (!MACHINE_NAME.test(name)) diag.error(file, '', 'nome-invalido', 'o nome do arquivo da máquina usa só letras minúsculas, números e hífen');
+  r.onlyKeys(head, '', MACHINE_KEYS);
+  const station = r.string(head.station, 'station');
+  const version = readVersion(r, head.version, 'version');
+  const tooling = readTooling(r, head.tooling);
+  const engine = head.engine === undefined ? undefined : readEngine(r, head.engine, 'engine');
+  if (head.operator !== 'claude-code') diag.error(file, 'operator', 'operador-invalido', 'o único operador do primeiro corte é claude-code');
+  const can = readWrites(r, head.can, 'can');
+  if (diag.errors.length !== before || !allDefined(station, version, tooling, can)) return undefined;
+  return { name, station: station!, version: version!, tooling: tooling!, engine, operator: 'claude-code', can: can!, body: parsed.body, origin, file };
+}
+
+/** A máquina ocupa a estação certa e só pede escritas que a estação permite (FR-005, FR-011). */
+export function checkMachineFitsStation(machine: Machine, station: Station, diag: Diagnostics, field = 'can'): void {
+  if (machine.station !== station.id) {
+    diag.error(machine.file, 'station', 'maquina-de-outra-estacao', `a máquina ${machine.name} é da estação ${machine.station}, não de ${station.id}`);
+  }
+  const extra = machine.can.filter((w) => !station.writes.includes(w));
+  if (extra.length > 0) {
+    diag.error(
+      machine.file,
+      field,
+      'permissao-fora-da-estacao',
+      `a estação ${station.id} não permite ${extra.join(', ')}; ela aceita só ${station.writes.join(', ') || 'nenhuma escrita'}`,
+    );
+  }
+}
+
+function readTooling(r: Reader, value: unknown): Tooling | undefined {
+  const t = r.record(value, 'tooling');
+  if (!t) return undefined;
+  if ('local' in t) {
+    r.onlyKeys(t, 'tooling', ['local']);
+    const local = r.string(t.local, 'tooling.local');
+    if (local !== undefined && !/^\.\.?\//.test(local)) {
+      r.diag.error(r.file, 'tooling.local', 'caminho-invalido', 'use um caminho relativo que comece com ./');
+      return undefined;
+    }
+    return local === undefined ? undefined : { local };
+  }
+  r.onlyKeys(t, 'tooling', ['pack', 'skill']);
+  const pack = r.string(t.pack, 'tooling.pack');
+  const skill = r.string(t.skill, 'tooling.skill');
+  return pack && skill ? { pack, skill } : undefined;
+}
+
+export function readEngine(r: Reader, value: unknown, field: string): Engine | undefined {
+  const e = r.record(value, field);
+  if (!e) return undefined;
+  r.onlyKeys(e, field, ['model', 'effort']);
+  const model = r.string(e.model, `${field}.model`);
+  const effort = r.string(e.effort, `${field}.effort`);
+  if (effort !== undefined && !(EFFORTS as readonly string[]).includes(effort)) {
+    r.diag.error(r.file, `${field}.effort`, 'valor-invalido', `deveria ser um destes: ${EFFORTS.join(', ')}`);
+    return undefined;
+  }
+  return model && effort ? { model, effort: effort as Effort } : undefined;
+}
+
+export function readWrites(r: Reader, value: unknown, field: string): Write[] | undefined {
+  const list = r.stringList(value ?? [], field);
+  if (!list) return undefined;
+  const unknown = list.filter((w) => !(WRITES as readonly string[]).includes(w));
+  if (unknown.length > 0) {
+    r.diag.error(r.file, field, 'escrita-desconhecida', `escrita desconhecida: ${unknown.join(', ')}; as conhecidas são ${WRITES.join(', ')}`);
+    return undefined;
+  }
+  return [...new Set(list)] as Write[];
+}
+
+/** YAML lê `1.0` como número; os dois casos viram o mesmo erro, com o formato esperado. */
+export function readVersion(r: Reader, value: unknown, field: string): string | undefined {
+  if (value === undefined || value === null) {
+    r.missing(field);
+    return undefined;
+  }
+  if (typeof value !== 'string' || !parseVersion(value)) {
+    r.diag.error(r.file, field, 'versao-invalida', 'deveria ser uma versão semântica (ex.: 1.0.0)');
+    return undefined;
+  }
+  return value;
+}
