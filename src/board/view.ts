@@ -1,5 +1,5 @@
 import type { BoardConfig as FullConfig } from './config.js';
-import { TARGET_STATUSES, type Item, type TargetStatus } from './items.js';
+import { lineHashes, TARGET_STATUSES, type Item, type TargetStatus } from './items.js';
 
 /** Do que a fábrica sabe, a vista do board só precisa do nome, das colunas e dos destinos. */
 export type BoardConfig = Pick<FullConfig, 'factory' | 'columns' | 'targets'>;
@@ -126,7 +126,7 @@ function cardTarget(write: Item['writes'][number], name: string, detail: boolean
   if (tw.key) out.key = tw.key;
   if (tw.reason) out.reason = tw.reason;
   if (tw.approval && !tw.approval.used) out.approved = true;
-  if (detail) Object.assign(out, { fields: tw.fields, hashes: Object.values(tw.hashes) });
+  if (detail) Object.assign(out, { fields: tw.fields, hashes: lineHashes(tw) });
   if (detail && copy && OPEN.includes(tw.status)) out.copy = copyText(write, tw, name, copy);
   return out;
 }

@@ -44,24 +44,79 @@ function parseObject(text: string): Record<string, unknown> | undefined {
   }
 }
 
-/** Todos os textos de um valor, abrindo os argumentos que chegam como texto JSON. */
-function leaves(value: unknown): string[] {
-  if (typeof value === 'string') {
-    const inner = /^\s*[[{]/.test(value) ? (() => { try { return JSON.parse(value) as unknown; } catch { return undefined; } })() : undefined;
-    return inner === undefined ? [value] : leaves(inner);
+/** Argumento que chega como texto JSON (`fields`, `additional_fields`) é comparado aberto. */
+function openJson(value: unknown): unknown {
+  if (typeof value !== 'string' || !/^\s*[[{]/.test(value)) return value;
+  try {
+    return JSON.parse(value) as unknown;
+  } catch {
+    return value;
   }
-  if (Array.isArray(value)) return value.flatMap(leaves);
-  if (isRecord(value)) return Object.values(value).flatMap(leaves);
-  return value === undefined || value === null ? [] : [String(value)];
 }
 
-/** A chamada feita é a da escrita: cada valor dela (menos os marcadores `<...>`) está na entrada. */
-function matchesCall(tw: TargetWrite, tool: string, input: unknown): boolean {
+const PLACEHOLDER = /^<[^>]*>$/;
+
+/** Quantos argumentos foram conferidos de fato; `undefined` quando algum não bate. */
+type Checked = number | undefined;
+
+/**
+ * O texto da entrada é o da escrita, ou o da escrita mais o carimbo que o hook acrescentou no fim
+ * (o carimbo do Jira começa pela régua `----`).
+ */
+function sameText(expected: string, actual: string): boolean {
+  const e = normalizeText(expected);
+  const a = normalizeText(actual);
+  return a === e || (a.startsWith(e) && a.slice(e.length).trimStart().startsWith('----'));
+}
+
+type KeyOf = (marker: string) => string | undefined;
+
+/** Marcador de chave de um item criado no mesmo lote: confere quando a chave já é conhecida. */
+function comparePlaceholder(marker: string, actual: unknown, keyOf: KeyOf): Checked {
+  const key = keyOf(marker);
+  if (key === undefined) return 0;
+  return actual === key ? 1 : undefined;
+}
+
+function compareList(expected: unknown[], actual: unknown, keyOf: KeyOf): Checked {
+  if (!Array.isArray(actual) || actual.length !== expected.length) return undefined;
+  return sumChecked(expected.map((v, i) => compareArg(v, actual[i], keyOf)));
+}
+
+function compareRecord(expected: Record<string, unknown>, actual: unknown, keyOf: KeyOf): Checked {
+  if (!isRecord(actual) || Object.keys(actual).some((k) => !(k in expected))) return undefined;
+  return sumChecked(Object.keys(expected).map((k) => compareArg(expected[k], actual[k], keyOf)));
+}
+
+function compareScalar(expected: unknown, actual: unknown): Checked {
+  const absent = (v: unknown) => v === undefined || v === null;
+  if (absent(expected)) return absent(actual) ? 0 : undefined;
+  if (absent(actual) || typeof actual === 'object') return undefined;
+  return sameText(String(expected), String(actual)) ? 1 : undefined;
+}
+
+function compareArg(expected: unknown, actual: unknown, keyOf: KeyOf): Checked {
+  const exp = openJson(expected);
+  const act = openJson(actual);
+  if (typeof exp === 'string' && PLACEHOLDER.test(exp.trim())) return comparePlaceholder(exp.trim(), act, keyOf);
+  if (Array.isArray(exp)) return compareList(exp, act, keyOf);
+  if (isRecord(exp)) return compareRecord(exp, act, keyOf);
+  return compareScalar(exp, act);
+}
+
+function sumChecked(values: Checked[]): Checked {
+  return values.some((v) => v === undefined) ? undefined : values.reduce<number>((a, v) => a + v!, 0);
+}
+
+/**
+ * A chamada feita é a da escrita: cada argumento, pelo nome, igual ao da escrita depois de normalizar.
+ * Uma escrita sem nenhum argumento conferido (só marcadores ainda sem chave) não casa com nada: a
+ * comparação por trecho de texto casava `DEMO-1` com `DEMO-12` e "Nova" com "Nova tela".
+ */
+function matchesCall(tw: TargetWrite, tool: string, input: unknown, keyOf: (marker: string) => string | undefined): boolean {
   if (!tw.call || tw.call.tool !== tool || (tw.status !== 'a-subir' && tw.status !== 'pendente')) return false;
-  const blob = leaves(input).map(normalizeText).join('\n');
-  return leaves(tw.call.args)
-    .filter((v) => !/^<[^>]*>$/.test(v.trim()))
-    .every((v) => blob.includes(normalizeText(v)));
+  const checked = compareArg(tw.call.args, input, keyOf);
+  return checked !== undefined && checked > 0;
 }
 
 function targetOf(manifest: Manifest, tool: string): [string, ManifestTarget] | undefined {
@@ -125,8 +180,16 @@ function settle(tw: TargetWrite, failed: boolean, reason: string, at: string, ke
 async function recordWrite(store: BoardStore, name: string, target: ManifestTarget, payload: HookPayload, at: string): Promise<ResultOutcome> {
   const tool = payload.tool_name!;
   const items = await store.listItems<Item>();
+  const byId = new Map(items.map((i) => [i.id, i]));
   for (const item of items.sort((a, b) => (a.id < b.id ? -1 : 1))) {
-    const index = item.writes.findIndex((w) => w.targets[name] && matchesCall(w.targets[name]!, tool, payload.tool_input));
+    const index = item.writes.findIndex((w) => {
+      const tw = w.targets[name];
+      const keyOf = (marker: string) => {
+        const id = tw?.call?.placeholders?.[marker];
+        return id === undefined ? undefined : byId.get(id)?.keys[name];
+      };
+      return tw !== undefined && matchesCall(tw, tool, payload.tool_input, keyOf);
+    });
     if (index === -1) continue;
     const failed = payload.hook_event_name === 'PostToolUseFailure';
     const key = !failed && item.writes[index]!.op.startsWith('create_') ? createdKey(target, payload) : undefined;

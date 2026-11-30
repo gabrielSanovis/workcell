@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { LoteWrite } from '../lote/envelope.js';
 import { getAdapter, type CallContext } from '../tracker/registry.js';
 import { sourceItemId, type Item, type ItemWrite, type TargetWrite } from './items.js';
@@ -8,7 +8,7 @@ import type { BoardStore } from './store.js';
 
 /**
  * `record_batch`: grava no board o lote aprovado e devolve, por escrita e por destino externo, a
- * chamada pronta (specs/005-board-local/contracts/board.md). O board não chama destino nenhum: quem
+ * chamada pronta (docs/specs/005-board-local/contracts/board.md). O board não chama destino nenhum: quem
  * grava no Jira é o Claude, com estas chamadas, e o hook confere cada uma (Princípio I).
  */
 
@@ -89,26 +89,52 @@ function ownerRef(write: LoteWrite): string | undefined {
 
 const isCreate = (write: LoteWrite) => write.op === 'create_issue' || write.op === 'create_subtask';
 
+const OPEN = new Set(['a-subir', 'pendente']);
+
+/** A criação do item ainda não chegou a um destino e pode subir: a nova tentativa a reaproveita. */
+function creationOpen(item: Item): boolean {
+  return Object.values(item.writes[0]?.targets ?? {}).some((tw) => OPEN.has(tw.status));
+}
+
 /**
- * A subtarefa que uma tentativa anterior já criou no destino: mesmo pai, mesma escrita e mesmo
- * título, e com chave em algum destino. A nova tentativa reaproveita o item em vez de criar outro.
+ * A subtarefa que uma tentativa anterior já gravou: mesmo pai, mesma escrita e mesmo título, e com
+ * chave em algum destino ou com a criação ainda por subir. A nova tentativa reaproveita o item em vez
+ * de criar outro: dois itens com a mesma chamada deixavam a chave criada cair no item errado.
  */
 async function created(ctx: Ctx, write: LoteWrite, parent: string): Promise<Item | undefined> {
   const summary = write.fields.find((f) => f.name === 'summary' && f.kind === 'text');
   if (!summary || summary.kind !== 'text') return undefined;
   const all = await ctx.store.listItems<Item>();
-  const found = all.find((i) => i.parent === parent && i.writes[0]?.op === write.op && i.writes[0]?.html.summary === summary.text && Object.keys(i.keys).length > 0);
+  const found = all.find((i) => i.parent === parent && i.writes[0]?.op === write.op && i.writes[0]?.html.summary === summary.text && (Object.keys(i.keys).length > 0 || creationOpen(i)));
   if (!found) return undefined;
   ctx.items.set(found.id, found);
   ctx.loaded.set(found.id, found.writes.length);
   return found;
 }
 
-async function owner(ctx: Ctx, write: LoteWrite, station: string): Promise<Item> {
+/** O item que já tem esta escrita deste lote: uma tentativa anterior gravou o lote, ao menos em parte. */
+async function fromBatch(ctx: Ctx, batch: string, index: number): Promise<Item | undefined> {
+  const found = (await ctx.store.listItems<Item>()).find((i) => i.writes.some((w) => w.batch === batch && w.batchIndex === index));
+  if (!found) return undefined;
+  if (!ctx.items.has(found.id)) {
+    ctx.items.set(found.id, found);
+    ctx.loaded.set(found.id, found.writes.length);
+  }
+  return ctx.items.get(found.id);
+}
+
+/** O item de uma criação que uma tentativa anterior já gravou: pelo lote, ou pela subtarefa igual. */
+async function previous(ctx: Ctx, write: LoteWrite, parent: string | undefined, batch: string, index: number): Promise<Item | undefined> {
+  const same = await fromBatch(ctx, batch, index);
+  if (same) return same;
+  return parent && write.op === 'create_subtask' ? created(ctx, write, parent) : undefined;
+}
+
+async function owner(ctx: Ctx, write: LoteWrite, station: string, batch: string, index: number): Promise<Item> {
   const ref = ownerRef(write);
   if (ref) return itemFor(ctx, ref);
   const parent = write.attrs.parent ? (await itemFor(ctx, write.attrs.parent)).id : undefined;
-  const again = parent && write.op === 'create_subtask' ? await created(ctx, write, parent) : undefined;
+  const again = await previous(ctx, write, parent, batch, index);
   if (again) {
     if (write.attrs.ref) ctx.refs.set(write.attrs.ref, again.id);
     return again;
@@ -119,7 +145,7 @@ async function owner(ctx: Ctx, write: LoteWrite, station: string): Promise<Item>
   return item;
 }
 
-function callContext(ctx: Ctx, name: string, target: ManifestTarget, created: Set<string>): CallContext {
+function callContext(ctx: Ctx, name: string, target: ManifestTarget, created: Set<string>, placeholders: Record<string, string>): CallContext {
   return {
     project: target.project,
     issueType: (type) => target.issueTypes[type] ?? type,
@@ -130,7 +156,11 @@ function callContext(ctx: Ctx, name: string, target: ManifestTarget, created: Se
       if (!item) throw new WaitingKey(`o item ${ref} não está no board`);
       const key = item.keys[name];
       if (key) return key;
-      if (created.has(item.id)) return `<chave de ${item.ref ?? item.id} no ${name}>`;
+      if (created.has(item.id)) {
+        const marker = `<chave de ${item.ref ?? item.id} no ${name}>`;
+        placeholders[marker] = item.id;
+        return marker;
+      }
       throw new WaitingKey(`aguardando a issue de ${item.id} no ${target.displayName}`);
     },
   };
@@ -144,9 +174,11 @@ function targetWrite(ctx: Ctx, name: string, write: LoteWrite, render: LoteRende
   const adapter = getAdapter(target.type);
   if (!adapter) throw new BatchError(`o destino ${name} é de um tipo sem adaptador: ${target.type}`);
   try {
-    const built = adapter.buildCall(write.op, write.attrs, rendered.fields, callContext(ctx, name, target, created));
+    const placeholders: Record<string, string> = {};
+    const built = adapter.buildCall(write.op, write.attrs, rendered.fields, callContext(ctx, name, target, created, placeholders));
     const tool = target.ops[write.op] ?? built.tool;
-    return { status: 'a-subir', ...base, call: { tool, args: built.args, ...(built.note ? { note: built.note } : {}) } };
+    const marks = Object.keys(placeholders).length ? { placeholders } : {};
+    return { status: 'a-subir', ...base, call: { tool, args: built.args, ...(built.note ? { note: built.note } : {}), ...marks } };
   } catch (e) {
     if (!(e instanceof WaitingKey)) throw e;
     return { status: 'a-subir', reason: e.message, ...base };
@@ -179,11 +211,17 @@ export async function recordBatch(store: BoardStore, manifest: Manifest, input: 
   const ctx: Ctx = { store, manifest, source, items: new Map(), refs: new Map(), loaded: new Map() };
   const main = await itemFor(ctx, input.issue);
   const warnings = main.changedAtSource ? [`a issue ${input.issue} mudou na origem desde a última escrita da fábrica: diga isso à pessoa antes de pedir o aval`] : [];
-  const step: Step = { ctx, render, input, created: new Set(), stamp: stationStamp(manifest.factory, input.station, station), result: { items: [], calls: [], waiting: [], skipped: [], warnings } };
+  const batch = createHash('sha256').update(JSON.stringify([input.station, input.issue, input.lote]), 'utf8').digest('hex');
+  const step: Step = { ctx, render, input, batch, replaced: new Map(), created: new Set(), stamp: stationStamp(manifest.factory, input.station, station), result: { items: [], calls: [], waiting: [], skipped: [], warnings } };
   for (const [index, write] of render.lote.writes.entries()) await addWrite(step, write, index);
-  for (const item of ctx.items.values()) await saveItem(store, item, ctx.loaded.get(item.id) ?? 0);
+  for (const item of ctx.items.values()) await saveItem(store, item, ctx.loaded.get(item.id) ?? 0, step.replaced.get(item.id) ?? []);
   step.result.items = [...ctx.items.keys()];
   return step.result;
+}
+
+interface Replaced {
+  old: ItemWrite;
+  next: ItemWrite;
 }
 
 interface Step {
@@ -192,38 +230,95 @@ interface Step {
   input: BatchInput;
   /** Itens criados por este lote: a chave deles no destino vem da chamada que os cria. */
   created: Set<string>;
+  /** Identidade do lote (estação, issue e texto): a mesma em cada nova tentativa. */
+  batch: string;
+  /** Por item, as escritas já gravadas que este lote refez no lugar. */
+  replaced: Map<string, Replaced[]>;
   stamp: string;
   result: BatchResult;
 }
 
+/**
+ * A escrita que esta já substitui no item: a do mesmo lote numa tentativa anterior (a gravação pode
+ * ter parado no meio), ou a criação deste item que outro lote deixou por subir. Ela é refeita no
+ * lugar, em vez de entrar outra vez e ficar `a-subir` para sempre ao lado da primeira.
+ */
+function priorWrite(step: Step, item: Item, write: LoteWrite, index: number): ItemWrite | undefined {
+  const same = item.writes.find((w) => w.batch === step.batch && w.batchIndex === index);
+  if (same) return same;
+  const open = isCreate(write) && Object.keys(item.keys).length === 0 && creationOpen(item) ? item.writes[0] : undefined;
+  if (open) step.result.warnings.push(`a criação de ${item.id} já estava no board por subir: o lote a refaz no lugar em vez de criar outra`);
+  return open;
+}
+
+/** O destino desta escrita: já criado, já enviado na tentativa anterior, ou a chamada (ou espera) de agora. */
+function addTarget(step: Step, item: Item, write: LoteWrite, index: number, name: string, prior: ItemWrite | undefined): TargetWrite | undefined {
+  const key = isCreate(write) ? item.keys[name] : undefined;
+  if (key) {
+    step.result.skipped.push({ write: index + 1, item: item.id, target: name, key });
+    return undefined;
+  }
+  const before = prior?.targets[name];
+  if (before && !OPEN.has(before.status)) return undefined;
+  const tw = targetWrite(step.ctx, name, write, step.render, index, step.created);
+  if (tw.call) step.result.calls.push({ write: index + 1, item: item.id, target: name, ...tw.call });
+  else step.result.waiting.push({ write: index + 1, item: item.id, target: name, reason: tw.reason ?? '' });
+  return keepApproval(before, tw);
+}
+
+/** O aval dado à tentativa anterior vale para a refeita se o texto é o mesmo. */
+function keepApproval(before: TargetWrite | undefined, tw: TargetWrite): TargetWrite {
+  if (!before?.approval || JSON.stringify(Object.values(before.hashes)) !== JSON.stringify(Object.values(tw.hashes))) return tw;
+  return { ...tw, approval: before.approval };
+}
+
 /** Uma escrita do lote: o histórico no item e, por destino, a chamada pronta ou o motivo de esperar. */
 async function addWrite(step: Step, write: LoteWrite, index: number): Promise<void> {
-  const { ctx, input, result } = step;
-  const item = await owner(ctx, write, input.station);
+  const { ctx, input } = step;
+  const item = await owner(ctx, write, input.station, step.batch, index);
+  const prior = priorWrite(step, item, write, index);
   const targets: Record<string, TargetWrite> = {};
   for (const name of Object.keys(ctx.manifest.targets)) {
-    const key = isCreate(write) ? item.keys[name] : undefined;
-    if (key) {
-      result.skipped.push({ write: index + 1, item: item.id, target: name, key });
-      continue;
-    }
-    const tw = targetWrite(ctx, name, write, step.render, index, step.created);
-    targets[name] = tw;
-    if (tw.call) result.calls.push({ write: index + 1, item: item.id, target: name, ...tw.call });
-    else result.waiting.push({ write: index + 1, item: item.id, target: name, reason: tw.reason ?? '' });
+    const tw = addTarget(step, item, write, index, name, prior);
+    if (tw) targets[name] = tw;
   }
+  if (isCreate(write) && (Object.keys(targets).length || prior)) step.created.add(item.id);
   if (Object.keys(targets).length === 0) return;
-  if (isCreate(write)) step.created.add(item.id);
-  const entry: ItemWrite = { at: input.at, station: input.station, stamp: step.stamp, op: write.op, html: step.render.html[index]!, targets };
-  item.writes.push(entry);
+  const base: ItemWrite = { at: input.at, station: input.station, stamp: step.stamp, op: write.op, html: step.render.html[index]!, targets: { ...prior?.targets, ...targets }, batch: step.batch, batchIndex: index };
+  const entry = withIds(item.id, base, Object.keys(targets));
+  if (prior) {
+    item.writes[item.writes.indexOf(prior)] = entry;
+    step.replaced.set(item.id, [...(step.replaced.get(item.id) ?? []), { old: prior, next: entry }]);
+  } else item.writes.push(entry);
   applyState(item, write, input.station);
 }
 
-/** Grava o item sob a trava; as escritas novas entram depois das que outra sessão gravou. */
-async function saveItem(store: BoardStore, item: Item, known: number): Promise<void> {
+/**
+ * Identidade de cada escrita nova num destino, para a linha de aval da tela (`lineHashes`): o item, a
+ * escrita e a chamada. Calculada aqui, no Node, porque a tela roda no navegador.
+ */
+function withIds(itemId: string, write: ItemWrite, names: string[]): ItemWrite {
+  const targets = { ...write.targets };
+  for (const name of names) {
+    const tw = targets[name]!;
+    const identity = [itemId, name, write.at, write.station, write.op, write.batch ?? null, write.batchIndex ?? null, write.html, tw.fields, tw.call?.args ?? null];
+    targets[name] = { ...tw, id: createHash('sha256').update(JSON.stringify(identity), 'utf8').digest('hex') };
+  }
+  return { ...write, targets };
+}
+
+/** A mesma escrita em duas leituras do item: pelo lote e pela posição, ou pelo instante e a escrita. */
+const sameWrite = (a: ItemWrite, b: ItemWrite) => (a.batch !== undefined ? a.batch === b.batch && a.batchIndex === b.batchIndex : a.at === b.at && a.op === b.op && a.station === b.station);
+
+/**
+ * Grava o item sob a trava: as escritas novas entram depois das que outra sessão gravou, e as refeitas
+ * no lugar (nova tentativa) trocam a versão anterior.
+ */
+async function saveItem(store: BoardStore, item: Item, known: number, replaced: Replaced[]): Promise<void> {
   await store.updateItem<Item>(item.id, (current) => {
     if (!current) return item;
-    return { ...current, ...item, keys: { ...current.keys, ...item.keys }, writes: [...current.writes, ...item.writes.slice(known)] };
+    const writes = current.writes.map((w) => replaced.find((r) => sameWrite(r.old, w))?.next ?? w);
+    return { ...current, ...item, keys: { ...current.keys, ...item.keys }, writes: [...writes, ...item.writes.slice(known)] };
   });
   const keys = Object.entries(item.keys).map(([target, key]) => [`${target}:${key}`, item.id]);
   if (keys.length) await store.addKeys(Object.fromEntries(keys));

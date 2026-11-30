@@ -4,7 +4,7 @@ import { MANIFEST_VERSION, type Manifest } from './manifest.js';
 
 /**
  * O que o servidor do board sabe da fábrica. Vem do manifest gerado pelo `apply`: o servidor roda no
- * projeto sem o CLI e sem ler o `factory.yaml` (specs/005-board-local/data-model.md).
+ * projeto sem o CLI e sem ler o `factory.yaml` (docs/specs/005-board-local/data-model.md).
  */
 export interface BoardConfig {
   /** Nome da fábrica; é também o nome da pasta do board. */
@@ -79,6 +79,7 @@ export async function readBoardConfig(root: string): Promise<BoardConfig> {
  */
 export async function readPerson(root: string): Promise<string> {
   const text = await readFile(join(root, 'factory/local.yaml'), 'utf8').catch(() => '');
-  const m = /^person:\s*(?:"([^"]*)"|'([^']*)'|([^#\r\n]*?))\s*(?:#.*)?$/m.exec(text);
+  // [ \t]* e não \s*: com `person:` vazio, \s* atravessaria a quebra e leria a linha seguinte.
+  const m = /^person:[ \t]*(?:"([^"\r\n]*)"|'([^'\r\n]*)'|([^#\r\n]*?))[ \t]*(?:#.*)?$/m.exec(text);
   return (m?.[1] ?? m?.[2] ?? m?.[3] ?? '').trim();
 }

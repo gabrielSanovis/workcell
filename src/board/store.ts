@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { link, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 
 /**
- * Armazenamento do board local (specs/005-board-local/contracts/board.md#armazenamento): JSON em
+ * Armazenamento do board local (docs/specs/005-board-local/contracts/board.md#armazenamento): JSON em
  * arquivos na pasta do usuário, um por item, para o hook em PowerShell ler sem iniciar o Node (R3).
  * Gravação atômica (temporário + rename) e uma trava por arquivo, para duas sessões não perderem
  * escrita no mesmo item.
@@ -15,6 +15,8 @@ const ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
 export class BoardBusyError extends Error {}
 export class BoardReadOnlyError extends Error {}
+/** Id de item fora do formato: vem da entrada (do hook ou da tela), não de um defeito do board. */
+export class InvalidItemIdError extends Error {}
 
 /** Pasta do board da fábrica neste computador, fora do repositório (FR-001). */
 export function boardDir(factory: string, env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform, home = homedir()): string {
@@ -37,6 +39,8 @@ interface BoardInfo {
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Erros do Windows quando outro processo está com o arquivo aberto ou apagando-o. */
+const TRANSIENT = ['EPERM', 'EACCES', 'EBUSY'];
 
 function isCode(e: unknown, ...codes: string[]): boolean {
   return typeof e === 'object' && e !== null && codes.includes((e as { code?: string }).code ?? '');
@@ -90,7 +94,7 @@ export class BoardStore {
   }
 
   private itemFile(id: string): string {
-    if (!ID.test(id)) throw new Error(`id de item inválido: ${id}`);
+    if (!ID.test(id)) throw new InvalidItemIdError(`id de item inválido: ${id}`);
     return join(this.dir, 'items', `${id}.json`);
   }
 
@@ -137,31 +141,63 @@ export class BoardStore {
     }
   }
 
+  /**
+   * A trava é um arquivo criado com `wx` com um token (pid, uuid e o instante de `now()`). Só quem tem
+   * o token a apaga, e a trava velha sai por `rename` para um nome único: de duas sessões que a acham
+   * velha ao mesmo tempo, só uma consegue tirá-la do lugar.
+   */
   private async lock(file: string): Promise<() => Promise<void>> {
     const lockFile = `${file}.lock`;
+    const token = `${process.pid}:${randomUUID()}:${this.opts.now()}`;
     const deadline = this.opts.now() + this.opts.lockWaitMs;
     for (;;) {
       try {
-        const handle = await open(lockFile, 'wx');
-        await handle.close();
-        return () => rm(lockFile, { force: true });
+        await writeFile(lockFile, token, { flag: 'wx' });
+        return () => this.unlock(lockFile, token);
       } catch (e) {
         if (!isCode(e, 'EEXIST', 'EPERM')) throw e;
       }
-      if (await this.isStale(lockFile)) {
-        await rm(lockFile, { force: true });
-        continue;
-      }
+      if (await this.breakStale(lockFile)) continue;
       if (this.opts.now() > deadline) throw new BoardBusyError(`o board está ocupado por outra sessão (${lockFile}); tente de novo`);
       await sleep(15);
     }
   }
 
-  private async isStale(lockFile: string): Promise<boolean> {
+  private async unlock(lockFile: string, token: string): Promise<void> {
+    // No Windows, um leitor da trava (outra sessão conferindo a idade) faz a leitura falhar por um instante.
+    for (let attempt = 0; ; attempt++) {
+      try {
+        if ((await readFile(lockFile, 'utf8')) === token) await rm(lockFile, { force: true });
+        return;
+      } catch (e) {
+        if (isCode(e, 'ENOENT') || attempt >= 20 || !isCode(e, ...TRANSIENT)) return;
+        await sleep(10);
+      }
+    }
+  }
+
+  /** Idade da trava pelo instante gravado nela; trava sem instante legível usa a data do arquivo. */
+  private async lockAge(lockFile: string, content: string): Promise<number> {
+    const at = Number(content.split(':')[2]);
+    if (Number.isFinite(at) && content.split(':').length === 3) return this.opts.now() - at;
+    return Date.now() - (await stat(lockFile)).mtimeMs;
+  }
+
+  /** Tira do lugar uma trava de processo que morreu; `true` quando vale tentar travar de novo já. */
+  private async breakStale(lockFile: string): Promise<boolean> {
     try {
-      return this.opts.now() - (await stat(lockFile)).mtimeMs > this.opts.staleLockMs;
+      const content = await readFile(lockFile, 'utf8');
+      if ((await this.lockAge(lockFile, content)) <= this.opts.staleLockMs) return false;
+      const moved = `${lockFile}.${randomUUID()}.stale`;
+      await rename(lockFile, moved);
+      // Entre ler e renomear, outra sessão pode ter trocado a trava velha por uma nova: devolve.
+      if ((await readFile(moved, 'utf8')) !== content) await link(moved, lockFile).catch(() => undefined);
+      await rm(moved, { force: true });
+      return true;
     } catch (e) {
-      if (isCode(e, 'ENOENT')) return false;
+      if (isCode(e, 'ENOENT')) return true;
+      // Trava sendo apagada ou aberta por outra sessão no Windows: espera e tenta de novo.
+      if (isCode(e, ...TRANSIENT)) return false;
       throw e;
     }
   }

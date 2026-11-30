@@ -1,10 +1,10 @@
 import { getFormat } from '../tracker/registry.js';
-import { moveTarget, type Item, type TargetWrite } from './items.js';
+import { lineHashes, moveTarget, type Item, type TargetWrite } from './items.js';
 import type { Manifest } from './manifest.js';
-import type { BoardStore } from './store.js';
+import { BoardBusyError, BoardReadOnlyError, type BoardStore } from './store.js';
 
 /**
- * As linhas que a pessoa envia na conversa, vindas da tela (specs/005-board-local/contracts/
+ * As linhas que a pessoa envia na conversa, vindas da tela (docs/specs/005-board-local/contracts/
  * board.md#ações-da-tela). O hook `UserPromptSubmit` as manda para `board.mjs command`: aprovar,
  * retirar o aval e informar a chave não passam pelo modelo, que não escreve mensagens da pessoa (R10).
  */
@@ -34,10 +34,10 @@ class Refused extends Error {}
 const OPEN = new Set(['a-subir', 'pendente']);
 
 /** As escritas daquele destino que ainda não chegaram lá, com a posição de cada uma no item. */
-function openWrites(item: Item, target: string): { index: number; tw: TargetWrite }[] {
+function openWrites(item: Item, target: string): { index: number; tw: TargetWrite; line: string[] }[] {
   return item.writes.flatMap((w, index) => {
     const tw = w.targets[target];
-    return tw && OPEN.has(tw.status) ? [{ index, tw }] : [];
+    return tw && OPEN.has(tw.status) ? [{ index, tw, line: lineHashes(tw) }] : [];
   });
 }
 
@@ -57,10 +57,18 @@ function setTarget(item: Item, target: string, change: (tw: TargetWrite) => Targ
   return { ...item, writes };
 }
 
-/** Os hashes da linha cobrem o texto atual de cada escrita aberta (a tela mostrou esse texto). */
+/**
+ * A linha cita cada escrita aberta: os hashes do texto e a identidade dela (`lineHashes`), que existe
+ * também para a escrita sem texto. Uma escrita que a tela não mostrou não está na linha e a recusa.
+ * Roda de novo dentro da trava, sobre o item relido: o que outra sessão gravou no meio também conta.
+ */
 function checkHashes(item: Item, target: string, list: string, what: string): void {
   const hashes = new Set(list.split(',').map((h) => h.trim()).filter(Boolean));
-  const stale = openWrites(item, target).filter(({ tw }) => !Object.values(tw.hashes).every((h) => hashes.has(h)));
+  const open = openWrites(item, target);
+  if (open.length === 0) throw new Refused(`o item ${item.id} não tem nada a subir para ${target}`);
+  // Escrita gravada antes da identidade e sem texto: nada na linha a prende a ela; só a conversa aprova.
+  if (open.some(({ line }) => line.length === 0)) throw new Refused(`o item ${item.id} tem uma escrita sem texto e sem identidade para ${target}: aprove-a na conversa`);
+  const stale = open.filter(({ line }) => !line.every((h) => hashes.has(h)));
   if (stale.length) throw new Refused(`o texto de ${item.id} para ${target} não é o que a linha ${what} (hash diferente): abra o board de novo e use a linha do texto atual`);
 }
 
@@ -71,9 +79,11 @@ function checkHashes(item: Item, target: string, list: string, what: string): vo
 async function approve(ctx: CommandContext, id: string, target: string, list: string): Promise<string> {
   const item = await load(ctx, id, target);
   checkHashes(item, target, list, 'aprovou');
-  await ctx.store.updateItem<Item>(id, (current) =>
-    setTarget(current ?? item, target, (tw) => ({ ...tw, approval: { by: ctx.person, at: ctx.at, hashes: Object.values(tw.hashes), used: false } })),
-  );
+  await ctx.store.updateItem<Item>(id, (current) => {
+    const base = current ?? item;
+    checkHashes(base, target, list, 'aprovou');
+    return setTarget(base, target, (tw) => ({ ...tw, approval: { by: ctx.person, at: ctx.at, hashes: Object.values(tw.hashes), used: false } }));
+  });
   return `aval gravado: ${id} pode subir para ${target} sem nova pergunta enquanto o texto não mudar`;
 }
 
@@ -100,6 +110,7 @@ async function markSynced(ctx: CommandContext, id: string, target: string, key: 
   const format = getFormat(ctx.manifest.targets[target]!.type);
   if (format && !new RegExp(format.keyPattern).test(key)) throw new Refused(`a chave ${key} não tem o formato do ${format.displayName}`);
   await ctx.store.updateItem<Item>(id, (current) => {
+    if (list !== undefined) checkHashes(current ?? item, target, list, 'informou');
     const base = setTarget(current ?? item, target, (tw) => moveTarget(tw, 'sincronizado-a-mao', { key, sentAt: ctx.at }));
     return { ...base, keys: { ...base.keys, [target]: key } };
   });
@@ -117,11 +128,15 @@ async function runLine(ctx: CommandContext, line: string): Promise<string> {
   throw new Refused('a linha não está no formato do board; use o botão da tela ou copie a linha sem mudar');
 }
 
+/**
+ * Recusa, board ocupado e board só leitura valem para a linha: as linhas anteriores da mesma mensagem
+ * já foram gravadas, e o resultado delas precisa chegar à pessoa.
+ */
 async function settled(work: () => Promise<string>): Promise<{ ok: boolean; message: string }> {
   try {
     return { ok: true, message: await work() };
   } catch (e) {
-    if (!(e instanceof Refused)) throw e;
+    if (!(e instanceof Refused) && !(e instanceof BoardBusyError) && !(e instanceof BoardReadOnlyError)) throw e;
     return { ok: false, message: e.message };
   }
 }

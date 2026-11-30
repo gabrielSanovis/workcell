@@ -35,13 +35,13 @@ function canonical(field: LoteField): FieldText {
   return toHtml(field.blocks);
 }
 
-function renderWrite(type: string, fields: LoteField[]): RenderedWrite {
+function renderWrite(type: string, op: string, fields: LoteField[]): RenderedWrite {
   const format = getFormat(type);
   if (!format) throw new Error(`destino de tipo desconhecido: ${type}`);
   const out: RenderedWrite = { fields: {}, hashes: {} };
   const missing: string[] = [];
   for (const field of fields) {
-    const value = renderField(format, field);
+    const value = renderField(format, field, op);
     if ('notCovered' in value) missing.push(`${field.name}: ${value.notCovered}`);
     else if ('items' in value) out.fields[field.name] = value.items;
     else {
@@ -56,7 +56,7 @@ function renderWrite(type: string, fields: LoteField[]): RenderedWrite {
 /** Converte o lote para todos os destinos do manifest. Lote recusado pelo parser lança `LoteError`. */
 export function renderLote(text: string, manifest: Pick<Manifest, 'targets'>): LoteRender {
   const lote = parseLote(text);
-  const targets = Object.fromEntries(Object.entries(manifest.targets).map(([name, t]) => [name, lote.writes.map((w) => renderWrite(t.type, w.fields))]));
+  const targets = Object.fromEntries(Object.entries(manifest.targets).map(([name, t]) => [name, lote.writes.map((w) => renderWrite(t.type, w.op, w.fields))]));
   const html = lote.writes.map((w) => Object.fromEntries(w.fields.map((f) => [f.name, canonical(f)])));
   return { lote, html, targets };
 }

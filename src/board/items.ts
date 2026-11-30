@@ -1,7 +1,7 @@
 import type { BoardStore } from './store.js';
 
 /**
- * O item do board e as regras dele (specs/005-board-local/data-model.md#item). Funções puras sobre o
+ * O item do board e as regras dele (docs/specs/005-board-local/data-model.md#item). Funções puras sobre o
  * item, mais as gravações no `BoardStore`.
  */
 
@@ -33,6 +33,8 @@ export interface TargetWrite {
   fields: Record<string, string | string[]>;
   /** sha256 do texto normalizado de cada campo de texto. */
   hashes: Record<string, string>;
+  /** Identidade da escrita neste destino (sha256 do item, da escrita e da chamada), gravada com o lote. */
+  id?: string;
   reason?: string;
   key?: string;
   sentAt?: string;
@@ -41,7 +43,13 @@ export interface TargetWrite {
    * A chamada pronta para o servidor MCP do destino (nome completo da ferramenta), com os marcadores
    * de chave que a estação completa. Sem ela, a escrita espera a chave de outro item no destino.
    */
-  call?: { tool: string; args: Record<string, unknown>; note?: string };
+  call?: {
+    tool: string;
+    args: Record<string, unknown>;
+    note?: string;
+    /** Marcador de chave na chamada → item criado no mesmo lote: o resultado confere a chave dele. */
+    placeholders?: Record<string, string>;
+  };
 }
 
 export interface ItemWrite {
@@ -52,6 +60,19 @@ export interface ItemWrite {
   /** Os campos como foram aprovados, no formato único (HTML canônico ou texto). */
   html: Record<string, string | string[]>;
   targets: Record<string, TargetWrite>;
+  /** sha256 da estação, da issue e do texto do lote: uma nova tentativa do mesmo lote não duplica a escrita. */
+  batch?: string;
+  /** Posição da escrita no lote, a partir de 0. */
+  batchIndex?: number;
+}
+
+/**
+ * O que a linha de aval da tela cita de uma escrita: os hashes do texto e a identidade dela (`id`), que
+ * existe também para a escrita sem campo de texto (transição ou link sem comentário). Sem isso, uma
+ * escrita sem texto passava com qualquer linha.
+ */
+export function lineHashes(tw: TargetWrite): string[] {
+  return [...Object.values(tw.hashes), ...(tw.id ? [tw.id] : [])];
 }
 
 export interface SourceInfo {

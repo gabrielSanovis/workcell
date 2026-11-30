@@ -1,5 +1,5 @@
 /**
- * O `manifest.json` na versão 2 (specs/005-board-local/data-model.md#manifest-manifestversion-2): o
+ * O `manifest.json` na versão 2 (docs/specs/005-board-local/data-model.md#manifest-manifestversion-2): o
  * que os hooks em PowerShell e o servidor do board leem da fábrica, sem ler YAML nem o preset. O
  * gerador (`generate/manifest.ts`) escreve este formato; o board só lê.
  */
