@@ -1,4 +1,4 @@
-Texto com **forte**, _ênfase_ e **os dois**.
+Texto com **forte**, *ênfase* e **Rótulo:** valor.
 
 Linha um
 linha dois

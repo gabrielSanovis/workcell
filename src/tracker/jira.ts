@@ -1,6 +1,7 @@
 import type { Write } from '../preset/model.js';
 import { type BuiltCall, type CallContext, type CallFields, mcpToolName, type TrackerAdapter, type TrackerDocContext, type WriteTool } from './adapter.js';
-import { jiraMarkdown } from './jira-markdown.js';
+import { ACCEPTED_TAGS } from '../lote/html.js';
+import { jiraMarkdown, jiraPlainWiki } from './jira-markdown.js';
 
 /** Tipos de link que as estações usam: bloqueio entre decisões e subtarefas, e decisão ligada ao épico. */
 export const LINK_TYPES = ['Blocks', 'Relates'];
@@ -22,9 +23,9 @@ const CREATE: WriteTool = {
 };
 
 /**
- * Ferramentas do `mcp-atlassian` 0.24.1 (as de escrita liberadas no PR 27754). Os argumentos de
- * cada uma são os que as estações usam; o resto (`attachments`, que lê arquivos do disco do
- * servidor, `assignee`, `fields` da transição) é recusado pelo hook.
+ * Ferramentas de escrita do `mcp-atlassian` 0.24.8 ou mais novo. Os argumentos de cada uma são os que
+ * as estações usam; o resto (`attachments`, que lê arquivos do disco do servidor, `assignee`, `fields`
+ * da transição) é recusado pelo hook.
  */
 const WRITE_TOOLS: Record<Write, WriteTool> = {
   update_issue: {
@@ -36,6 +37,8 @@ const WRITE_TOOLS: Record<Write, WriteTool> = {
   create_issue: CREATE,
   // O tipo real da subtarefa vem de tracker.issueTypes.Subtask; o docs/agents/issue-tracker.md o informa às skills.
   create_subtask: CREATE,
+  // O jira_create_issue_link grava o comment sem passar pelo conversor de Markdown do servidor, ao
+  // contrário das outras escritas: o campo vai convertido direto para wiki markup (jiraPlainWiki).
   link_issues: {
     tool: 'jira_create_issue_link',
     textField: 'comment',
@@ -67,8 +70,8 @@ function createCall(issueType: string, fields: CallFields, ctx: CallContext, par
 
 /**
  * Cada escrita do lote como chamada do `mcp-atlassian`. `from`/`to` de um link: `from` vai em
- * `inward_issue_key` e `to` em `outward_issue_key` ("from Blocks to": from bloqueia to); a conferir
- * no jira-dev (T044). A transição precisa do id lido em `jira_get_transitions`, que só existe na hora.
+ * `inward_issue_key` e `to` em `outward_issue_key` ("from Blocks to": from bloqueia to). A transição
+ * precisa do id lido em `jira_get_transitions`, que só existe na hora.
  */
 function buildCall(write: Write, attrs: Record<string, string>, fields: CallFields, ctx: CallContext): BuiltCall {
   switch (write) {
@@ -111,9 +114,9 @@ export const jira: TrackerAdapter = {
   getIssueTool: 'jira_get_issue',
   listSubtasks: { tool: 'jira_search', how: 'JQL `parent = <chave>`' },
   getTransitionsTool: 'jira_get_transitions',
-  textFormat: 'formatação de texto do Jira (wiki markup do Jira Server)',
+  textFormat: 'HTML restrito do lote, que a fábrica converte para o Jira',
   formatStamp: (stamp) => `\n\n----\n_${stamp}_`,
-  renderHtml: jiraMarkdown,
+  renderHtml: (blocks, where) => (where?.op === 'link_issues' && where.field === 'comment' ? jiraPlainWiki(blocks) : jiraMarkdown(blocks)),
   keyPattern: '^[A-Z][A-Z0-9_]*-\\d+$',
   issueUpdatedField: 'updated',
   issueTrackerDoc,
@@ -161,10 +164,10 @@ Como a skill wayfinder (estação mapear) se expressa neste Jira. A estação s�
 não resolve tickets, não dispara pesquisa em subagente e não cria branch.
 
 - **O mapa é o próprio épico.** Destination, Notes, Decisions so far, Not yet specified e Out of
-  scope vão na descrição do épico (${tool('jira_update_issue')}), como seções \`h2.\`. Não crie outra
+  scope vão na descrição do épico (${tool('jira_update_issue')}), como seções \`<h2>\`. Não crie outra
   issue para o mapa nem o rótulo \`wayfinder:map\`.
 - **Ticket de decisão:** ${tool('jira_create_issue')} com \`issue_type: ${ctx.decisionType}\`, \`project_key: ${ctx.project}\`,
-  o título com a pergunta, a descrição com a seção \`h2. Question\` e o rótulo do tipo em
+  o título com a pergunta, a descrição com a seção \`<h2>Question</h2>\` e o rótulo do tipo em
   \`additional_fields\`, ex.: \`{"labels": ["wayfinder-grilling"]}\` (\`wayfinder-research\`,
   \`wayfinder-prototype\`, \`wayfinder-grilling\`, \`wayfinder-task\`).
 - **Ligado ao épico:** ${tool('jira_create_issue_link')} do ticket com o épico, tipo \`Relates\`.
@@ -185,18 +188,22 @@ ${states}
 
 ## Formato do texto
 
-Descrições e comentários usam a formatação de texto do Jira (wiki markup), não Markdown:
+Descrições e comentários são escritos no HTML restrito do lote da estação, nunca em wiki markup nem
+em Markdown: a fábrica converte o lote para o Jira por código, e o hook confere a gravação contra
+essa conversão. Tags aceitas: ${ACCEPTED_TAGS.map((t) => `\`<${t}>\``).join(', ')}; atributos só
+\`href\` (http ou https) em \`<a>\` e \`class="language-<nome>"\` no \`<code>\` dentro de \`<pre>\`.
 
 | Para | Escreva |
 |---|---|
-| Título | \`h2. Título\` |
-| Negrito, itálico | \`*negrito*\`, \`_itálico_\` |
-| Código na linha | \`{{codigo}}\` |
-| Bloco de código | \`{code}\` ... \`{code}\` |
-| Lista | \`* item\` (nível 2: \`** item\`); numerada: \`# item\` |
-| Link | \`[texto|https://endereco]\` |
-| Tabela | \`||cabeçalho||cabeçalho||\` e \`|célula|célula|\` |
+| Título | \`<h2>Título</h2>\` |
+| Negrito, itálico | \`<strong>negrito</strong>\`, \`<em>itálico</em>\` |
+| Código na linha | \`<code>codigo</code>\` |
+| Bloco de código | \`<pre><code class="language-ts">...</code></pre>\` |
+| Lista | \`<ul><li>item</li></ul>\`; numerada: \`<ol>\` |
+| Link | \`<a href="https://endereco">texto</a>\` |
+| Tabela | \`<table>\` com uma linha de \`<th>\` e as linhas de \`<td>\` |
 
-O carimbo da fábrica fecha cada texto gravado; ele é acrescentado na confirmação, não o escreva.
+Quando o Jira não consegue gravar uma marcação sem mudar o texto, a escrita fica pendente com o
+motivo. O carimbo da fábrica fecha cada texto gravado; ele é acrescentado na confirmação, não o escreva.
 `;
 }

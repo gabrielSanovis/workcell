@@ -11,8 +11,11 @@ export type Rendered = { text: string } | { notCovered: string };
 export interface TargetFormat {
   type: string;
   displayName: string;
-  /** Converte os blocos de um campo HTML, sempre com o mesmo resultado para a mesma árvore (FR-016). */
-  renderHtml(blocks: Block[]): Rendered;
+  /**
+   * Converte os blocos de um campo HTML, sempre com o mesmo resultado para a mesma árvore (FR-016).
+   * `where` diz a escrita e o campo: um destino pode converter um campo de um jeito diferente.
+   */
+  renderHtml(blocks: Block[], where?: { op: string; field: string }): Rendered;
   /** Expressão regular de uma chave de item no destino (FR-033). */
   keyPattern: string;
   formatStamp(stamp: string): string;
@@ -21,8 +24,8 @@ export interface TargetFormat {
 /** Valor de um campo do lote no destino: texto, lista (rótulos) ou o motivo de não cobrir. */
 export type FieldValue = { text: string } | { items: string[] } | { notCovered: string };
 
-export function renderField(format: TargetFormat, field: LoteField): FieldValue {
+export function renderField(format: TargetFormat, field: LoteField, op?: string): FieldValue {
   if (field.kind === 'text') return { text: field.text };
   if (field.kind === 'list') return { items: field.items };
-  return format.renderHtml(field.blocks);
+  return format.renderHtml(field.blocks, op === undefined ? undefined : { op, field: field.name });
 }

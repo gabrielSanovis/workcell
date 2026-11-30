@@ -25,10 +25,10 @@ test('todo tipo de destino tem padrão de texto; só os externos têm adaptador'
 });
 
 test('campo do lote no destino: texto, lista ou HTML convertido', () => {
-  const [write] = parseLote('<<<LOTE\n<write op="create_issue" type="Decision"><field name="summary">T</field><field name="labels">a, b</field><field name="description"><p>**x**</p></field></write>\nLOTE>>>').writes;
+  const [write] = parseLote('<<<LOTE\n<write op="create_issue" type="Decision"><field name="summary">T</field><field name="labels">a, b</field><field name="description"><p>x &amp; <strong>y</strong></p></field></write>\nLOTE>>>').writes;
   const jiraFormat = getFormat('jira')!;
   assert.deepEqual(
     write!.fields.map((f) => renderField(jiraFormat, f)),
-    [{ text: 'T' }, { items: ['a', 'b'] }, { text: '\\*\\*x\\*\\*' }],
+    [{ text: 'T' }, { items: ['a', 'b'] }, { text: 'x & **y**' }],
   );
 });
