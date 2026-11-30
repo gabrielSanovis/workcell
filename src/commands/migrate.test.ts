@@ -9,7 +9,9 @@ import { fakeGit, PROJECT_CONFIG, PROJECT_CONFIG_V2, projectFixture, tempDir, wr
 import { migrateText } from './migrate.js';
 
 const DIR = new URL('../../src/commands/testdata/migrate/', import.meta.url);
-const fixture = (name: string) => readFile(new URL(name, DIR), 'utf8');
+// O checkout do Windows pode trazer as fixtures em CRLF; o teste compara em LF e cobre o CRLF à parte.
+const fixture = async (name: string) => (await readFile(new URL(name, DIR), 'utf8')).replace(/\r\n/g, '\n');
+const crlf = (text: string) => text.replace(/\n/g, '\r\n');
 
 async function cli(t: Parameters<typeof tempDir>[0], config: string, ...args: string[]) {
   const root = await tempDir(t);
@@ -38,6 +40,12 @@ test('migra o factory.yaml do piloto: comentários e ordem ficam, approval: ask 
   assert.deepEqual(diag.errors, []);
   assert.deepEqual([config!.schemaVersion, config!.tracker.name, config!.tracker.approval, config!.tracker.project], [2, 'jira', 'ask', 'DEMO']);
   assert.equal(migrateText(after), undefined);
+});
+
+test('arquivo em CRLF continua em CRLF depois da migração, sem linha em LF no meio', async () => {
+  const after = migrateText(crlf(await fixture('piloto-v1.yaml')))!;
+  assert.equal(after, crlf(await fixture('piloto-v2.yaml')));
+  assert.doesNotMatch(after, /[^\r]\n/);
 });
 
 test('workcell migrate grava, lembra do apply, e rodar de novo não muda nada', async (t) => {

@@ -57,7 +57,9 @@ function migrateTracker(text: string, pair: Pair): string {
   }
   const pad = ' '.repeat(indent);
   const indented = block.replace(/^(?=.)/gm, '  ');
-  const header = `${pad}${type}:\n${pad}  approval: ask\n`;
+  // Num clone do Windows com core.autocrlf o arquivo vem em CRLF: as linhas novas seguem o arquivo.
+  const eol = text.includes('\r\n') ? '\r\n' : '\n';
+  const header = `${pad}${type}:${eol}${pad}  approval: ask${eol}`;
   const keyLine = text.slice(key.start, lineEnd(text, key.end)).replace(/^tracker(\s*):/, 'trackers$1:');
   return text.slice(0, key.start) + keyLine + header + indented + text.slice(blockEnd);
 }
