@@ -1,0 +1,136 @@
+# Contrato: servidor do board
+
+O servidor do board é o bundle `.claude/factory/board.mjs`, gerado pelo `apply` e commitado. Ele
+roda de dois jeitos:
+
+- `node .claude/factory/board.mjs serve`: servidor MCP por stdio, registrado no `.mcp.json` como
+  `factory-board` (sem porta de rede, FR-007);
+- `node .claude/factory/board.mjs <comando>`: comandos curtos que os hooks chamam (abaixo), com
+  JSON na entrada padrão e na saída.
+
+O servidor não tem cliente de nenhum destino externo nem de origem: ele só lê e grava o
+armazenamento local (FR-030). Quem fala com o Jira é sempre o Claude.
+
+## Skill `/factory`
+
+Gerada em `.claude/skills/factory/SKILL.md`. Sem texto, chama `open_board`. Com uma issue ou
+tarefa, escolhe a estação (FR-002a): lê a issue, acha o roteiro pelo tipo e a posição pelo último
+carimbo (`fábrica <nome> · estação <id> · ...`), e chama a ferramenta Skill com `factory-<estação>`.
+A tabela dos roteiros (estação, estado de entrada e de saída, com o status no destino) vai no texto
+da skill, gerada do preset. Quando nada indica o roteiro, a skill traz a regra de dimensão, na
+ordem: defeito → Bug, grande demais para uma entrega → Épico, o resto → História (a ordem e os
+sinais ficam em `ROUTE_HINTS`, em `src/generate/board.ts`). O início da estação passa pelo `pre-tool-use.ps1` como na spec 004.
+
+## Ferramentas MCP
+
+Prefixo no Claude Code: `mcp__factory-board__`. Todas são chamadas pelo modelo. A tela não chama
+ferramenta nenhuma: na aba Code, a chamada da tela ao servidor não chega (R1, R10).
+
+| Ferramenta | Quem chama | Entrada | Saída | Hook |
+|---|---|---|---|---|
+| `open_board` | modelo (skill `/factory`) | `filter?` (estado, destino, situação) | resumo em texto (o que aparece quando o Claude Code não desenha a tela), os itens compactos em `structuredContent` (no máximo 200) e a tela `ui://factory-board/board.html` | livre |
+| `record_batch` | modelo (estação, depois da inspeção) | `station`, `issue`, `lote` (o envelope completo) | por escrita e por destino: a ferramenta e os argumentos prontos para chamar, já convertidos | só com inspeção APROVADA e o `lote` igual ao aprovado; sem pergunta (FR-020) |
+| `pending` | modelo | `target?`, `item?` (id ou chave num destino), `status?` | por escrita a subir ou pendente: a chamada pronta (`call`), se há aval do board (`approved`) e o texto para colar à mão (`copy`), com o carimbo no formato do destino e a origem "(à mão)" | livre |
+| `create_item` | modelo (skill `/factory`, tarefa colada sem chave) | `title`, `type` (inferido), `text` (como veio) | a chave `local-<n>`; grava só no board | livre (não é lote; é o registro da origem, como a leitura de uma issue) |
+| `get_item` | modelo (estação e inspetor, chave `local-<n>`) | `item` (chave local, id ou chave num destino) | o item em texto: título, tipo, texto da origem, estado e escritas | livre |
+| `mark_synced` | modelo (pedido da pessoa na conversa) | `item`, `target`, `key` | o item | `permissions.ask`: a pessoa confirma cada chamada, porque ela fecha a escrita sem ir ao destino; confere o formato da chave pelo adaptador (FR-033) |
+
+Aprovar e retirar o aval não são ferramentas: são linhas que a pessoa envia na conversa, gravadas
+pelo hook `UserPromptSubmit` (abaixo). Assim o modelo não tem como aprovar.
+
+- `record_batch` grava o lote no item (e cria os itens das escritas com `ref`), muda o estado da
+  fábrica, guarda o carimbo e marca cada destino externo habilitado como "a subir". Ele recusa o
+  lote se o parser recusar (FR-014), se uma escrita estiver fora do `can` da máquina ou se a chave
+  `local-<n>` não existir, sem gravar nada.
+- A saída de `record_batch` traz, na ordem do lote, cada chamada (`write`, `item`, `target`,
+  `tool`, `args`, `note`) e as escritas que esperam (`waiting`, com o motivo). Marcadores nos
+  argumentos: `<chave de <ref> no <destino>>`, a chave que a criação daquele item devolve, e
+  `<id da transição para "<status>">`, lido com a ferramenta de transições. Escrita de um item sem
+  chave no destino (um `local-<n>`) não tem chamada: fica "a subir" até o item subir.
+- O `result` acha a escrita pela chamada feita: mesma ferramenta, e todo valor dos argumentos
+  devolvidos (menos os marcadores) presente na entrada, que também traz o carimbo.
+- A saída de `record_batch` e de `pending` é o que a estação manda para cada destino: o modelo copia
+  os argumentos; ele não converte nada.
+- A releitura (botão na tela) não chama nenhuma origem: a tela pede, numa mensagem para a conversa,
+  que o Claude releia os itens visíveis com a ferramenta de leitura da origem; o hook depois da
+  leitura registra cada item no board (FR-006, FR-010, Princípio VII). A mensagem da tela vai para
+  a caixa de entrada da pessoa, que decide enviar (R1).
+- Os itens de origem entram no board pelo hook depois da leitura da issue ([hooks.md](hooks.md)),
+  não por uma ferramenta do modelo: o registro não depende de o modelo lembrar.
+
+## Comandos para os hooks
+
+| Comando | Quem chama | Entrada | Saída |
+|---|---|---|---|
+| `render` | `post-tool-use.ps1`, quando o inspetor aprova | o lote aprovado e o manifest | `ok`, ou o erro do parser; por destino, o texto normalizado de cada campo e o hash dele |
+| `result` | hook depois de uma leitura de issue na origem ou de uma escrita num destino externo | a ferramenta, a entrada e a resposta | registra ou atualiza o item lido; ou grava na escrita a situação (enviado ou pendente com motivo) e a chave devolvida |
+| `reserve` | `pre-tool-use.ps1`, antes de liberar com `allow` uma escrita com aval do board | `item`, `target`, `write` (posição da escrita no item) e os `hashes` do aval | `reserved: true` se o aval estava valendo e agora está gasto (`used`, `usedAt`); `false` com o motivo, e aí o hook pergunta |
+| `command` | `UserPromptSubmit`, quando a mensagem enviada tem linhas de ação da tela | `prompt` (a mensagem) e `person` | por linha de comando: gravada, ou o motivo da recusa (hash diferente, item ou destino desconhecido, nada a subir, chave com formato errado, linha fora do formato, sem nome) |
+
+O aval é gasto antes da chamada sair (`reserve`), não depois: um aval do board libera uma chamada
+só, mesmo se o registro do resultado falhar (Node com erro, board ocupado, chamada interrompida).
+Escrita que falha volta a pedir o aval, na tela ou na conversa.
+
+O aval vale para todas as escritas abertas (a subir ou pendentes) daquele item e destino, e a
+linha precisa trazer o hash de cada campo de texto delas. O `pending` devolve, por escrita, a
+chamada pronta (`call`) e se há aval do board (`approved`); o detalhe do `open_board`
+(`filter.item`) traz, por destino, o texto convertido (`fields`) e os hashes que a tela põe na
+linha de aval.
+
+Os hooks não leem o armazenamento por conta própria, com uma exceção: o `pre-tool-use.ps1` lê o
+arquivo do item para achar o aval do board e o texto aprovado de um item pendente (contracts/
+hooks.md), porque precisa responder em menos de 300 ms sem iniciar o Node.
+
+## A tela (MCP App)
+
+Recurso `ui://factory-board/board.html`: um arquivo HTML com tudo embutido (sem script externo).
+
+- Colunas por estado da fábrica, com o nome do bloco `local`; cartão com chave de cada destino,
+  estação e situação por destino; abrir o cartão mostra o texto (o HTML do lote), a origem e o
+  histórico com carimbos.
+- Os dados vêm só do resultado de `open_board` (`ontoolresult`); filtro por situação e destino
+  na própria tela. Sem `filter.item`, cada item vem sem o texto das escritas (para o resultado
+  caber); o detalhe mostra o histórico e o botão "Ver o texto das escritas".
+- Para cada pendente: "copiar texto", que copia o texto convertido com o carimbo.
+- Os botões de ação escrevem uma mensagem na caixa de entrada da pessoa (`ui/message`), e nada
+  acontece até ela enviar. Se o host recusar a mensagem (clique de menos de 5 s atrás, ou outro
+  pedido no mesmo clique), a tela mostra o motivo e pede outro clique (R1).
+- A tela nunca grava nada, nem no board nem em destino externo.
+
+## Ações da tela
+
+Cada botão gera uma mensagem. As linhas marcadas como "comando" seguem o formato exato abaixo e
+são gravadas pelo hook `UserPromptSubmit` (`board.mjs command`), sem passar pelo modelo. As outras
+são pedidos ao Claude.
+
+| Botão | Linha | Quem trata |
+|---|---|---|
+| Aprovar para `<destino>` | `Aprovo subir <item> para <destino> (sha256 <h1>,<h2>...)` | comando: grava o aval do board se os hashes baterem com os campos atuais da escrita (FR-028) |
+| Retirar aval | `Retiro o aval de <item> para <destino>` | comando |
+| Informar chave | `Sincronizei à mão <item> no <destino> com a chave <chave> (sha256 <h1>,<h2>...)` | comando: confere os hashes, como no aval, e o `keyPattern`, e marca `sincronizado-a-mao` (FR-033) |
+| Subir | `Suba <item> para <destino>.` | Claude: `pending`, depois a escrita no destino com o hook do R5 |
+| Reler | `Releia na origem: <chave>, <chave>...` | Claude: ferramenta de leitura da origem |
+| Ver o texto das escritas | `Abra no board o item <item>.` | Claude: `open_board` com `filter.item`, que traz o texto de cada escrita e o da origem |
+
+- `<item>` é o id do item no board, e `<h1>...` são os hashes de cada campo de texto, na ordem da
+  escrita, como a tela mostrou.
+- Uma linha de comando editada (hash, item ou destino trocado) não grava nada. O hook responde,
+  no contexto da conversa, o motivo de cada linha recusada.
+- A pessoa também pode digitar essas linhas à mão. Vale igual, porque é ela quem envia.
+
+## Armazenamento
+
+Pasta `%LOCALAPPDATA%\workcell\boards\<fábrica>\` (fora do repositório, FR-001; em outros
+sistemas, `~/.local/share/workcell/boards/<fábrica>/`):
+
+```text
+board.json             # versão do formato, nome da fábrica, data de criação
+items/<id>.json        # um item (data-model.md), com escritas, avais e situação por destino
+keys.json              # "<destino>:<chave>" → id do item
+```
+
+- Toda gravação é atômica: escreve um arquivo temporário na mesma pasta e renomeia.
+- Uma trava por arquivo (`<arquivo>.lock`, criado de forma exclusiva, com espera de até 2 s e
+  descarte de trava com mais de 30 s) impede que duas sessões gravem o mesmo item ao mesmo tempo.
+- O formato tem versão em `board.json`; uma versão do motor que não conhece o formato abre o board
+  só para leitura e avisa.

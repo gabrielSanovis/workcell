@@ -1,0 +1,112 @@
+# Data Model: board local da fábrica
+
+Entidades novas ou que mudam em relação à [spec 004](../004-fabrica-primeiro-corte/data-model.md).
+Formatos de arquivo em [contracts/](contracts/).
+
+## Destino (`trackers.<nome>`)
+
+| Campo | Regra |
+|---|---|
+| nome | chave do bloco; `[a-z][a-z0-9-]*`; `local` é reservado para o board |
+| `type` | padrão: o nome; um dos tipos conhecidos (`local`, `jira`) |
+| `enabled` | padrão `true`; `local` não aceita `false` |
+| `approval` | só `ask` para destino externo; não existe no `local` |
+| `source` | padrão `true` para `jira`; o destino também é lido como origem |
+| `mcpServer`, `mcpUrl`, `project` | obrigatórios em `jira`, como o `tracker` da spec 004 |
+| `issueTypes` | obrigatório em `jira` (Story, Epic, Decision...); o `local` usa os tipos da origem |
+| `states` | estado da fábrica → nome no destino; todo estado que as estações produzem precisa de tradução em cada destino habilitado; o `local` padrão usa o próprio nome do estado |
+
+Validação recusa: tipo desconhecido, `local` desabilitado, `approval` diferente de `ask` num
+destino externo, estado sem tradução, dois blocos com o mesmo `mcpServer`.
+
+## Item
+
+Um arquivo `items/<id>.json` no board.
+
+| Campo | Regra |
+|---|---|
+| `id` | `<origem>-<chave>` para item de origem (ex.: `jira-DEMO-123`); `new-<uuid>` para item criado por um lote; `local-<n>` para tarefa colada no `/factory` sem chave (a origem é o próprio board, `source.name = "local"`, e `n` vem de `seq.json`) |
+| `source` | `{ name, key, type, status, summary, description, readAt }`; texto da origem guardado como dado |
+| `parent` | id do item pai (subtarefa, decisão do épico) ou ausente |
+| `ref` | o `ref` do lote que criou o item, quando houver |
+| `state` | estado da fábrica (`refined`, `mapped`, `specified`, `ready`...) |
+| `station` | última estação que gravou |
+| `keys` | destino → chave (ex.: `{ "jira": "DEMO-130" }`) |
+| `writes` | lista de escritas (abaixo), em ordem |
+| `changedAtSource` | `true` quando a releitura viu a origem diferente da última escrita da fábrica |
+| `missingAtSource` | `true` quando a releitura não achou a issue (edge case: não apaga o item) |
+
+### Escrita (`writes[]`)
+
+| Campo | Regra |
+|---|---|
+| `at`, `station`, `stamp` | quando, qual estação e o carimbo (sem formatação de destino) |
+| `op` | escrita abstrata do envelope (`update_issue`, `create_subtask`...) |
+| `html` | os campos da escrita no formato único, como aprovados |
+| `targets.<destino>` | `{ status, fields, hashes, reason?, key?, approval? }` |
+
+`fields` é o texto de cada campo já convertido para o destino (normalizado), e `hashes`, o sha256
+de cada um ([contracts/lote.md](contracts/lote.md)).
+
+### Situação por destino (`targets.<destino>.status`)
+
+```text
+a-subir ──(gravação ok)──────────────► enviado
+   │  └──(destino falhou)───────────► pendente (reason)
+   │                                     │
+   │                                     ├─(nova tentativa ok)──► enviado
+   │                                     └─(chave informada)────► sincronizado-a-mao
+   └──(chave informada à mão)────────────────────────────────────► sincronizado-a-mao
+```
+
+- Uma escrita nova da fábrica no mesmo item não apaga a anterior: cada uma tem a própria situação.
+- `enviado` e `sincronizado-a-mao` são finais para aquela escrita.
+- A recusa do aval na conversa deixa a escrita em `a-subir`.
+
+### Aval do board (`targets.<destino>.approval`)
+
+| Campo | Regra |
+|---|---|
+| `by`, `at` | a pessoa (nome do `factory/local.yaml`) e quando |
+| `hashes` | o hash de cada campo de texto mostrado na tela |
+| `used`, `usedAt` | gasto pelo hook antes da chamada que ele liberou sair (`board.mjs reserve`), e quando |
+
+Vale só para aquele item, destino e escrita, e só enquanto os hashes baterem com os `fields`
+atuais. Retirar o aval apaga o registro.
+
+## Estado da sessão (`.claude/factory/state/<sessão>.json`)
+
+O `inspection` da spec 004 ganha:
+
+| Campo | Regra |
+|---|---|
+| `lote` | o envelope aprovado, inteiro |
+| `rendered.<destino>` | texto normalizado de todos os campos convertidos para aquele destino (o que o hook procura com `Contains`) |
+| `renderError` | erro do parser ou do Node (`node-ausente`, `marcacao-recusada: <tag> linha <n>`); com ele, nenhuma escrita é liberada |
+
+## Manifest (`manifestVersion: 2`)
+
+O `tracker` único (e `states`, `writeTools`, `transitionTool` e `stampFormat` da raiz) vira
+`targets.<nome>`, um por destino externo habilitado, com:
+
+- `type`, `displayName`, `mcpServer`, `mcpUrl`, `project` e `source`;
+- `readToolPattern`, `getIssueTool` (nome completo) e `issueUpdatedField`;
+- `ops` (escrita do lote → ferramenta) e `writeTools` (ferramenta → `textField`, `jsonContainer`,
+  `args`);
+- `transitionTool`, `stampFormat`, `states`, `issueTypes` (tipo do preset → nome real) e
+  `subtaskType`.
+
+Entra `board`: `{ server: "factory-board", dir: "<fábrica>", bundle: ".claude/factory/board.mjs",
+columns }`, com `columns` na ordem dos estados do preset (`{ state, name }`, o nome vindo do bloco
+`local`). `stations.<id>` perde `status`, que depende do destino. O resto segue a spec 004. O hook e
+o servidor do board leem só este arquivo; o servidor recusa um manifest de outra versão e pede o
+`workcell apply`.
+
+## Configuração: `schemaVersion` 1 → 2
+
+| `schemaVersion: 1` | `schemaVersion: 2` |
+|---|---|
+| `tracker.type: jira` e o resto do bloco | `trackers.jira:` com os mesmos campos, sem `type` |
+| (não existe) | `trackers.local` padrão, só escrito se a pessoa quiser traduzir os estados |
+
+Lida a 1, o motor monta o mesmo modelo da 2; a geração dá o mesmo resultado para as duas.
