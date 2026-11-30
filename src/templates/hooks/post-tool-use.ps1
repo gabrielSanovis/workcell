@@ -15,7 +15,10 @@
 function Get-ResponseText($response) {
   if ($response -is [string]) { return $response }
   if ($null -eq $response) { return '' }
-  $blocks = @($response.content | Where-Object { $_ -and $_.text })
+  # Ferramenta MCP: a resposta pode ser a lista de blocos direto, sem o { content }.
+  $source = $response.content
+  if ($response -is [array]) { $source = $response }
+  $blocks = @($source | Where-Object { $_ -and $_.text })
   return (($blocks | ForEach-Object { [string]$_.text }) -join "`n")
 }
 
@@ -51,10 +54,33 @@ $project = Get-ProjectDir $payload
 $manifest = Read-JsonFile (Join-Path $project '.claude/factory/manifest.json')
 if ($null -eq $manifest) { exit 0 }
 
-# Leitura de issue ou escrita num destino externo (com sucesso ou falha): o board registra.
+# O que o PreToolUse só marca como pendente é confirmado aqui, depois que a ferramenta deu certo: o
+# lote no board (record_batch) e a transição final da estação. Se o board recusar o lote, ou a pessoa
+# recusar a transição na caixa de confirmação, nada fica marcado.
+function Confirm-Pending([scriptblock]$apply) {
+  if ($payload.hook_event_name -ne 'PostToolUse') { return }
+  $script:paths = Get-StatePaths $project $payload.session_id
+  $script:state = Read-JsonFile $paths.State
+  if ($null -eq $state) { return }
+  & $apply
+  Write-JsonFile $paths.State $state
+}
+
 $tool = [string]$payload.tool_name
+if ($tool -eq "mcp__$($manifest.board.server)__record_batch") {
+  # O board responde "Lote gravado no board" só quando gravou; recusa e erro não marcam nada.
+  if ((Get-ResponseText $payload.tool_response) -match 'Lote gravado no board') {
+    Confirm-Pending { if ($state.inspection) { $state.inspection | Add-Member -NotePropertyName recorded -NotePropertyValue $true -Force } }
+  }
+  exit 0
+}
+
+# Leitura de issue ou escrita num destino externo (com sucesso ou falha): o board registra.
 $target = Find-Target $manifest $tool
 if ($null -ne $target) {
+  if ($tool -eq [string]$target.Target.transitionTool) {
+    Confirm-Pending { if ($state.transitionPending) { $state | Add-Member -NotePropertyName transitioned -NotePropertyValue $true -Force } }
+  }
   # As outras leituras (busca, transições) não mudam o board: o Node só inicia quando precisa.
   $isRead = $tool -eq [string]$target.Target.getIssueTool -and $target.Target.source
   if (-not $isRead -and $null -eq $target.Target.writeTools.$tool) { exit 0 }
@@ -79,14 +105,18 @@ if ($payload.hook_event_name -eq 'SubagentStop' -and (Get-AgentName $payload.age
 } elseif ([string]$payload.tool_name -eq 'SubagentHandback' -and (Get-AgentName $payload.agent_type) -eq $inspector) {
   $early = Get-Verdict ([string]$payload.tool_input.message)
 }
+# Sempre grava, mesmo vazio, com o instante: um APROVADA de uma chamada interrompida não pode valer
+# para a próxima inspeção.
 if ($payload.hook_event_name -eq 'SubagentStop' -or [string]$payload.tool_name -eq 'SubagentHandback') {
-  if ($early -ne '') { Save-State @{ pendingVerdict = $early } }
+  if ((Get-AgentName $payload.agent_type) -eq $inspector) { Save-State @{ pendingVerdict = $early; pendingAt = (Get-NowSeconds) } }
   exit 0
 }
 
 if ((Get-AgentName $payload.tool_input.subagent_type) -ne $inspector) { exit 0 }
 $verdict = Get-Verdict (Get-ResponseText $payload.tool_response)
-if ($verdict -eq '') { $verdict = [string]$state.pendingVerdict }
+# O pendente vem do fim da mesma chamada, segundos antes; um mais velho é de outra.
+$pendingAge = (Get-NowSeconds) - [long]$state.pendingAt
+if ($verdict -eq '' -and $pendingAge -le 120) { $verdict = [string]$state.pendingVerdict }
 if ($verdict -eq '') { $verdict = 'SEM-VEREDITO' }
 
 $rejections = [int]$state.rejections

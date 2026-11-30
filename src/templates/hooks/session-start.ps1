@@ -1,13 +1,13 @@
 # Hook SessionStart da fábrica: confere se o computador está com a fábrica da main, se a variável da
-# chave do APIM existe, se os gerados batem com o lockfile, e avisa estação depreciada e limites
+# chave do servidor MCP existe, se os gerados batem com o lockfile, e avisa estação depreciada e limites
 # desligados. Nunca bloqueia a sessão (FR-023, FR-024a, FR-002f, FR-034, contracts/hooks.md).
 #
 # Com FACTORY_DOCTOR=1 (o `workcell doctor`), imprime as checagens em JSON e não atualiza o clone.
 
 $FactoryPaths = 'factory .claude docs/agents .mcp.json CLAUDE.md'
 $MainBranch = 'main'
-# Em alguns servidores git (Azure DevOps, por exemplo), o Git Credential Manager leva de 8 a 10 s para autenticar cada fetch (medido
-# no projeto piloto); 15 s dá folga sem prender a sessão para sempre quando não há rede.
+# Em alguns servidores git, o Git Credential Manager leva de 8 a 10 s para autenticar cada fetch (medido
+# num projeto real); 15 s dá folga sem prender a sessão para sempre quando não há rede.
 $FetchTimeoutSeconds = 15
 $Issues = New-Object System.Collections.ArrayList
 $Notes = New-Object System.Collections.ArrayList
@@ -205,9 +205,9 @@ function Test-TargetServers {
 }
 
 function Test-Environment {
-  $apim = [string]$manifest.apimKeyEnv
-  if ($apim -ne '' -and [string]::IsNullOrEmpty([Environment]::GetEnvironmentVariable($apim))) {
-    Add-Issue 'error' 'chave-ausente' 'variáveis de ambiente' "A variável $apim não está definida: o servidor MCP do tracker não vai autenticar. Defina-a nas variáveis de ambiente do usuário (peça o valor a quem configura) e reabra o Claude Code."
+  $keyEnv = [string]$manifest.keyEnv
+  if ($keyEnv -ne '' -and [string]::IsNullOrEmpty([Environment]::GetEnvironmentVariable($keyEnv))) {
+    Add-Issue 'error' 'chave-ausente' 'variáveis de ambiente' "A variável $keyEnv não está definida: o servidor MCP do tracker não vai autenticar. Defina-a nas variáveis de ambiente do usuário (peça o valor a quem configura) e reabra o Claude Code."
   }
   Test-Node
   Test-Board

@@ -1,6 +1,6 @@
 # Hook PreToolUse (e UserPromptSubmit) da fábrica: início de estação, limites, permissões da
 # máquina, inspeção aprovada e carimbo. Lê só a entrada do hook, o manifest.json e o factory/local.yaml
-# (specs/004-fabrica-primeiro-corte/contracts/hooks.md).
+# (docs/specs/004-fabrica-primeiro-corte/contracts/hooks.md).
 
 function Write-Decision([string]$decision, [string]$reason) {
   $out = [ordered]@{ hookSpecificOutput = [ordered]@{ hookEventName = 'PreToolUse'; permissionDecision = $decision; permissionDecisionReason = $reason } }
@@ -300,8 +300,9 @@ function Approve-BoardWrite($found, $toolInput, $write, $target) {
 }
 
 # Linhas de comando do board na mensagem da pessoa (aprovar, retirar o aval, informar a chave): o
-# board grava, e o resultado de cada linha volta como contexto (R10). O modelo não envia mensagens
-# da pessoa, por isso não consegue aprovar.
+# board grava, e o resultado de cada linha volta como contexto (R10). O modelo não escreve mensagens
+# da pessoa; chamar o board.mjs direto pelo Bash ou editar os arquivos do board é barrado pelas
+# regras permissions.deny do settings.json gerado (contracts/hooks.md fala do que elas não cobrem).
 function Invoke-BoardCommands([string]$prompt) {
   if ($prompt -notmatch '(?m)^\s*(Aprovo subir|Retiro o aval de|Sincronizei à mão)\s') { return }
   $json = ([ordered]@{ prompt = $prompt; person = [string]$localConfig['person'] } | ConvertTo-Json -Compress)
@@ -339,8 +340,8 @@ function Approve-BoardBatch($state) {
   if ((Get-Normalized $body) -cne (Get-Normalized ([string]$state.inspection.lote))) {
     Deny "O lote enviado ao board não é o que o inspetor $($station.inspector) aprovou. Mande exatamente o lote aprovado, com as linhas <<<LOTE e LOTE>>>, ou passe o novo lote pelo inspetor."
   }
-  $state.inspection | Add-Member -NotePropertyName recorded -NotePropertyValue $true -Force
-  Write-JsonFile $paths.State $state
+  # O PostToolUse marca recorded quando o board responde que gravou: se o board recusar o lote, as
+  # escritas no destino continuam bloqueadas.
   Write-Decision 'allow' "Fábrica $($manifest.factory): o lote aprovado da estação $id vai para o board local."
 }
 
@@ -456,7 +457,8 @@ if (-not (Add-Stamp $toolInput $write $formatted)) {
   Deny "Esta escrita não tem texto para o carimbo ($($write.textField)). Grave o texto junto ou registre a mudança num comentário."
 }
 if ($tool -eq [string]$found.Target.transitionTool) {
-  $state.transitioned = $true
+  # Só pendente: a transição pode ser recusada na caixa de confirmação. O PostToolUse confirma.
+  $state | Add-Member -NotePropertyName transitionPending -NotePropertyValue $true -Force
   Write-JsonFile $paths.State $state
 }
 

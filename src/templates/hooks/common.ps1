@@ -163,6 +163,9 @@ function Get-Sha256Hex([string]$text) {
 # é contexto e não conta como texto aprovado.
 function Get-Batch([string]$text) {
   $found = [regex]::Matches($text, '<<<LOTE\s*([\s\S]*?)\s*LOTE>>>')
+  # Dois lotes no mesmo texto: devolve o texto todo, que o board recusa (mais de um <<<LOTE), como o
+  # parser faz com o lote da estação. Juntar os dois aprovaria o que o board não grava.
+  if ($found.Count -gt 1) { return $text }
   return (($found | ForEach-Object { $_.Groups[1].Value }) -join "`n")
 }
 
