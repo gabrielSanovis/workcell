@@ -1,7 +1,7 @@
-import { type Block, LoteError, parseHtml } from './html.js';
+import { type Block, LoteError, lineIndex, parseHtml } from './html.js';
 
 /**
- * Envelope do lote (specs/005-board-local/contracts/lote.md): as escritas da estação entre
+ * Envelope do lote (docs/specs/005-board-local/contracts/lote.md): as escritas da estação entre
  * `<<<LOTE` e `LOTE>>>`, cada uma com os campos de texto. O envelope não é HTML do conteúdo: `write`
  * e `field` só existem aqui.
  */
@@ -46,10 +46,12 @@ const KEY = /^[A-Z][A-Z0-9_]*-\d+$/;
 export const LOCAL_KEY = /^local-\d+$/;
 const REF = /^[a-z][a-z0-9-]*$/;
 
+let lastIndex: { text: string; firstLine: number; at: (index: number) => number } | undefined;
+
+/** Linha de uma posição; o índice das quebras do último texto consultado fica guardado. */
 function lineOf(text: string, index: number, firstLine: number): number {
-  let line = firstLine;
-  for (let i = 0; i < index; i++) if (text.charCodeAt(i) === 10) line++;
-  return line;
+  if (lastIndex?.text !== text || lastIndex.firstLine !== firstLine) lastIndex = { text, firstLine, at: lineIndex(text, firstLine) };
+  return lastIndex.at(index);
 }
 
 const ATTR = /([a-z]+)="([^"]*)"/g;
@@ -115,12 +117,17 @@ function checkAttrs(op: LoteOp, attrs: Record<string, string>, refs: Set<string>
   checkNewRef(attrs.ref, refs, line, raw);
 }
 
-/** Texto entre `<<<LOTE` e `LOTE>>>`, ou o texto todo se não houver marcadores. */
+/**
+ * Texto entre `<<<LOTE` e `LOTE>>>`, ou o texto todo se não houver marcadores. Um segundo lote no
+ * mesmo texto (rascunho e "lote corrigido") é recusado: o hook e o board precisam aprovar o mesmo.
+ */
 export function loteBody(text: string): { body: string; firstLine: number } {
   const start = text.indexOf('<<<LOTE');
   if (start === -1) return { body: text, firstLine: 1 };
   const end = text.indexOf('LOTE>>>', start);
   if (end === -1) throw new LoteError('falta a linha LOTE>>> que fecha o lote', lineOf(text, text.length, 1));
+  const second = text.indexOf('<<<LOTE', start + 1);
+  if (second !== -1) throw new LoteError('o texto tem mais de um <<<LOTE; mande um lote só, com todas as escritas', lineOf(text, second, 1), '<<<LOTE');
   const bodyStart = start + '<<<LOTE'.length;
   return { body: text.slice(bodyStart, end), firstLine: lineOf(text, bodyStart, 1) };
 }

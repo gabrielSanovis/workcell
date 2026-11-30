@@ -86,3 +86,28 @@ test('recusa estrutura errada', () => {
   rejects('<pre>sem code</pre>', /só um <code>/);
   rejects('<p>a < b</p>', /fora de uma tag/);
 });
+
+test('espaço na borda de dentro de strong, em e a separa palavras e fica', () => {
+  const html = (s: string) => toHtml(parseHtml(s));
+  assert.equal(html('<p>Texto <strong>forte </strong>depois</p>'), '<p>Texto <strong>forte </strong>depois</p>');
+  assert.equal(html('<p>Veja<a href="https://x.com"> o link</a></p>'), '<p>Veja<a href="https://x.com"> o link</a></p>');
+  assert.equal(html('<p><strong>Rótulo: </strong>valor</p>'), '<p><strong>Rótulo: </strong>valor</p>');
+  assert.equal(html('<p>  <em>  borda do bloco  </em>  </p>'), '<p><em>borda do bloco</em></p>');
+});
+
+test('tabela: célula do tipo errado ou linha mista é recusada, não trocada', () => {
+  rejects('<table><tr><th>Campo</th><td>valor</td></tr><tr><th>Outro</th><td>v2</td></tr></table>', /<th> só cabe na linha de cabeçalho/);
+  rejects('<table><thead><tr><td>A</td></tr></thead></table>', /cabeçalho da tabela aceita só <th>/);
+  rejects('<table><tbody><tr><th>A</th></tr></tbody></table>', /<th> só cabe na linha de cabeçalho/);
+  rejects('<table><tr><th>A</th></tr><tr><th>B</th></tr></table>', /<th> só cabe na linha de cabeçalho/);
+});
+
+test('campo grande é lido em tempo linear', () => {
+  const cell = '<p>linha <strong>com</strong> marcação &amp; texto</p>\n';
+  const source = cell.repeat(Math.ceil(200_000 / cell.length));
+  const started = performance.now();
+  const blocks = parseHtml(source);
+  assert.equal(blocks.length, Math.ceil(200_000 / cell.length));
+  assert.ok(performance.now() - started < 2000, `levou ${Math.round(performance.now() - started)} ms`);
+  rejects(`${source}<div>x</div>`, '<div>', blocks.length + 1);
+});

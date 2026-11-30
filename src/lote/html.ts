@@ -1,5 +1,5 @@
 /**
- * HTML restrito do lote (specs/005-board-local/contracts/lote.md): um tokenizador estrito que só
+ * HTML restrito do lote (docs/specs/005-board-local/contracts/lote.md): um tokenizador estrito que só
  * conhece as tags, os atributos e as entidades da tabela do contrato. Qualquer outra coisa é erro com
  * a marcação e a linha, porque um parser tolerante mudaria a saída de jeitos que o hook não confere
  * (FR-014, R4).
@@ -50,11 +50,23 @@ type Token =
   | { type: 'open'; name: string; attrs: Record<string, string>; selfClosing: boolean; raw: string; line: number }
   | { type: 'close'; name: string; raw: string; line: number };
 
-/** Linha (a partir de 1) de uma posição do texto, somada à linha onde o texto começa. */
-function lineAt(source: string, index: number, firstLine: number): number {
-  let line = firstLine;
-  for (let i = 0; i < index; i++) if (source.charCodeAt(i) === 10) line++;
-  return line;
+/**
+ * Linha (a partir de `firstLine`) de cada posição do texto. As quebras são indexadas uma vez e cada
+ * consulta é uma busca binária: contar do começo a cada token deixava um campo grande quadrático.
+ */
+export function lineIndex(source: string, firstLine = 1): (index: number) => number {
+  const breaks: number[] = [];
+  for (let i = source.indexOf('\n'); i !== -1; i = source.indexOf('\n', i + 1)) breaks.push(i);
+  return (index) => {
+    let lo = 0;
+    let hi = breaks.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (breaks[mid]! < index) lo = mid + 1;
+      else hi = mid;
+    }
+    return firstLine + lo;
+  };
 }
 
 function decodeText(raw: string, line: number): string {
@@ -100,18 +112,18 @@ function readTag(source: string, at: number, line: number): { token: Token; end:
   return { token: { type: 'open', name, attrs, selfClosing: selfClose === '/', raw, line }, end: TAG.lastIndex };
 }
 
-export function tokenize(source: string, firstLine = 1): Token[] {
+function tokenize(source: string, lineAt: (index: number) => number): Token[] {
   const tokens: Token[] = [];
   let pos = 0;
   while (pos < source.length) {
     const lt = source.indexOf('<', pos);
     const textEnd = lt === -1 ? source.length : lt;
     if (textEnd > pos) {
-      const line = lineAt(source, pos, firstLine);
+      const line = lineAt(pos);
       tokens.push({ type: 'text', text: decodeText(source.slice(pos, textEnd), line), line });
     }
     if (lt === -1) break;
-    const { token, end } = readTag(source, lt, lineAt(source, lt, firstLine));
+    const { token, end } = readTag(source, lt, lineAt(lt));
     tokens.push(token);
     pos = end;
   }
@@ -309,20 +321,23 @@ class Parser {
     this.noAttrs(n);
     if (n.name === 'tr') {
       const isHead = body.length === 0 && head.length === 0 && this.isHeaderRow();
-      (isHead ? head : body).push(this.row());
+      (isHead ? head : body).push(this.row(isHead ? 'th' : 'td'));
     } else {
       this.rows(n, n.name === 'thead' ? head : body);
     }
   }
 
-  /** Linha solta no começo da tabela só com <th> vira cabeçalho. */
+  /** Linha solta no começo da tabela vira cabeçalho só se todas as células forem <th>. */
   private isHeaderRow(): boolean {
+    let cells = 0;
     for (let j = this.i; j < this.tokens.length; j++) {
       const t = this.tokens[j]!;
-      if (t.type === 'text' && /^\s*$/.test(t.text)) continue;
-      return t.type === 'open' && t.name === 'th';
+      if (t.type === 'close' && t.name === 'tr') break;
+      if (t.type !== 'open') continue;
+      if (t.name === 'td') return false;
+      if (t.name === 'th') cells++;
     }
-    return false;
+    return cells > 0;
   }
 
   private rows(group: Token & { type: 'open' }, into: Inline[][][]): void {
@@ -332,42 +347,60 @@ class Parser {
       if (n.type === 'close' && n.name === group.name) return;
       if (n.type !== 'open' || n.name !== 'tr') throw new LoteError(`<${group.name}> aceita só <tr>`, n.line, n.type === 'text' ? n.text.trim() : n.raw);
       this.noAttrs(n);
-      into.push(this.row());
+      into.push(this.row(group.name === 'thead' ? 'th' : 'td'));
     }
   }
 
-  private row(): Inline[][] {
+  /**
+   * A árvore não guarda o tipo de cada célula: o cabeçalho é todo <th> e o corpo todo <td>. O que não
+   * cabe nisso (célula do tipo errado, linha mista) é recusado em vez de trocado em silêncio.
+   */
+  private row(cell: 'th' | 'td'): Inline[][] {
     const cells: Inline[][] = [];
     for (;;) {
       this.skipSpace();
       const n = this.next();
       if (n.type === 'close' && n.name === 'tr') return cells;
       if (n.type !== 'open' || (n.name !== 'td' && n.name !== 'th')) throw new LoteError('<tr> aceita só <th> e <td>', n.line, n.type === 'text' ? n.text.trim() : n.raw);
+      if (n.name !== cell) {
+        const why = cell === 'th' ? 'o cabeçalho da tabela aceita só <th>' : '<th> só cabe na linha de cabeçalho (no <thead> ou numa primeira linha só com <th>); no corpo, use <td>';
+        throw new LoteError(why, n.line, n.raw);
+      }
       this.noAttrs(n);
       cells.push(this.inlineUntil(n.name, n));
     }
   }
 }
 
-/** Espaço e quebra de linha fora de `pre` viram um espaço; nas bordas dos blocos, somem. */
+/**
+ * Espaço e quebra de linha fora de `pre` viram um espaço. Só nas bordas do bloco eles somem: dentro
+ * de `strong`, `em` e `a` o espaço da borda separa palavras (`<strong>Rótulo: </strong>valor`).
+ */
 function tidyInline(nodes: Inline[]): Inline[] {
-  const out: Inline[] = [];
-  for (const n of nodes) {
-    if (n.kind === 'text') out.push({ kind: 'text', text: n.text.replace(/\s+/g, ' ') });
-    else if (n.kind === 'strong' || n.kind === 'em' || n.kind === 'a') out.push({ ...n, children: tidyInline(n.children) });
-    else if (n.kind === 'code') out.push({ kind: 'code', text: n.text.replace(/\s+/g, ' ') });
-    else out.push(n);
-  }
-  return trimEdges(out);
+  return trimEdge(trimEdge(collapse(nodes), 'start'), 'end');
 }
 
-function trimEdges(nodes: Inline[]): Inline[] {
+function collapse(nodes: Inline[]): Inline[] {
+  return nodes.map((n) => {
+    if (n.kind === 'text' || n.kind === 'code') return { ...n, text: n.text.replace(/\s+/g, ' ') };
+    if (n.kind === 'strong' || n.kind === 'em' || n.kind === 'a') return { ...n, children: collapse(n.children) };
+    return n;
+  });
+}
+
+/** Apara o primeiro (ou o último) texto do bloco, descendo pelas tags inline até achá-lo. */
+function trimEdge(nodes: Inline[], side: 'start' | 'end'): Inline[] {
   const out = nodes.filter((n) => !(n.kind === 'text' && n.text === ''));
-  const first = out[0];
-  if (first?.kind === 'text') out[0] = { kind: 'text', text: first.text.trimStart() };
-  const last = out[out.length - 1];
-  if (last?.kind === 'text') out[out.length - 1] = { kind: 'text', text: last.text.trimEnd() };
-  return out.filter((n) => !(n.kind === 'text' && n.text === ''));
+  const at = side === 'start' ? 0 : out.length - 1;
+  const n = out[at];
+  if (n?.kind === 'text') {
+    const text = side === 'start' ? n.text.trimStart() : n.text.trimEnd();
+    if (text) out[at] = { kind: 'text', text };
+    else return trimEdge(out.filter((_, i) => i !== at), side);
+  } else if (n && (n.kind === 'strong' || n.kind === 'em' || n.kind === 'a')) {
+    out[at] = { ...n, children: trimEdge(n.children, side) };
+  }
+  return out;
 }
 
 function tidyList(list: ListBlock): ListBlock {
@@ -390,8 +423,8 @@ function tidyBlock(b: Block): Block {
 
 /** Lê o HTML de um campo (`description`, `comment`) e devolve os blocos ou lança `LoteError`. */
 export function parseHtml(source: string, firstLine = 1): Block[] {
-  const lastLine = lineAt(source, source.length, firstLine);
-  return new Parser(tokenize(source, firstLine), lastLine).blocks().map(tidyBlock);
+  const lineAt = lineIndex(source, firstLine);
+  return new Parser(tokenize(source, lineAt), lineAt(source.length)).blocks().map(tidyBlock);
 }
 
 function isBlank(t: Token): boolean {

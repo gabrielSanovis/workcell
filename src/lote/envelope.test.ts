@@ -78,3 +78,8 @@ test('texto puro não aceita marcação; texto fora de write é recusado', () =>
   rejects(wrap(''), /nenhuma escrita/);
   rejects('<<<LOTE\n<write op="add_comment" issue="A-1"><field name="comment"><p>a</p></field></write>', /LOTE>>>/);
 });
+
+test('recusa um segundo <<<LOTE no mesmo texto, com a linha dele', () => {
+  const second = `${LOTE}\n<<<LOTE\n<write op="add_comment" issue="DEMO-1"><field name="comment"><p>x</p></field></write>\nLOTE>>>`;
+  rejects(second, /mais de um <<<LOTE/, 21);
+});
