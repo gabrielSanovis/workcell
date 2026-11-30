@@ -1,0 +1,2 @@
+# Os hooks em PowerShell e os scripts precisam do fim de linha estável entre Windows e Linux.
+*.sh text eol=lf
