@@ -88,7 +88,7 @@ test('nenhum arquivo gerado tem valor de segredo', async (t) => {
     const tokens = (await readFile(join(root, f), 'utf8')).split(/[\s"'`,;()<>{}[\]|]+/);
     assert.deepEqual(tokens.filter(looksLikeSecret), [], f);
   }
-  assert.match(await readFile(join(root, '.mcp.json'), 'utf8'), /"\$\{TRACKER_APIM_KEY\}"/);
+  assert.match(await readFile(join(root, '.mcp.json'), 'utf8'), /"\$\{TRACKER_MCP_KEY\}"/);
 });
 
 test('códigos de saída: validação, schemaVersion desconhecida, uso e dependência externa', async (t) => {

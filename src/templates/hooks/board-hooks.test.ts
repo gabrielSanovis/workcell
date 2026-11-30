@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import type { Item } from '../../board/items.js';
+import { lineHashes, type Item } from '../../board/items.js';
 import { boardDir } from '../../board/store.js';
 import { runApply } from '../../commands/run.js';
 import { fakeGit, PROJECT_CONFIG, projectFixture, tempDir, writeTree } from '../../testing/fixtures.js';
@@ -49,6 +49,17 @@ const approve = (p: P, lote = LOTE, env: Record<string, string> = {}) =>
   post(p, { tool_name: 'Agent', tool_input: { subagent_type: 'factory-inspetor-refinar', prompt: `Issue DEMO-1.\n<<<LOTE\n${lote}\nLOTE>>>` }, tool_response: { content: [{ type: 'text', text: 'APROVADA' }] } }, env);
 const state = async (p: P) => JSON.parse(await readFile(join(p.root, '.claude/factory/state', `${SESSION}.json`), 'utf8'));
 const boardItem = async (p: P, id: string) => JSON.parse(await readFile(join(boardDir('exemplo', p.env), 'items', `${id}.json`), 'utf8')) as Item;
+/** A linha de aval que a tela monta: os hashes do texto e a identidade de cada escrita aberta do item. */
+async function approveLine(p: P, id: string): Promise<string> {
+  const open = (await boardItem(p, id)).writes.flatMap((w) => {
+    const tw = w.targets.jira;
+    return tw && (tw.status === 'a-subir' || tw.status === 'pendente') ? [tw] : [];
+  });
+  return `Aprovo subir ${id} para jira (sha256 ${open.flatMap(lineHashes).join(',')})`;
+}
+/** O board respondeu ao record_batch; o PostToolUse só marca o lote como gravado se ele gravou. */
+const recorded = (p: P, text = 'Lote gravado no board (1 item).') =>
+  post(p, { tool_name: RECORD, tool_input: { station: 'refinar', issue: 'DEMO-1', lote: LOTE }, tool_response: [{ type: 'text', text }] });
 
 test('aprovação do inspetor guarda o lote e o texto convertido de cada destino, pelo bundle do board', { skip }, async (t) => {
   const p = await project(t);
@@ -87,6 +98,10 @@ test('record_batch: só com estação ativa, inspeção APROVADA e o mesmo lote;
   assert.equal((await state(p)).inspection.recorded, false);
   const ok = decision(pre(p, RECORD, { station: 'refinar', issue: 'DEMO-1', lote: `<<<LOTE\n${LOTE.replace(/\n/g, '\n  ')}\nLOTE>>>` }));
   assert.equal(ok.permissionDecision, 'allow');
+  assert.equal((await state(p)).inspection.recorded, false, 'o lote só conta como gravado depois da resposta do board');
+  recorded(p, 'o board recusou o lote: ocupado');
+  assert.equal((await state(p)).inspection.recorded, false);
+  recorded(p);
   assert.equal((await state(p)).inspection.recorded, true);
 });
 
@@ -97,6 +112,7 @@ test('escrita no destino: só depois do board, e com o texto convertido; o carim
   const input = (description: string) => ({ issue_key: 'DEMO-1', fields: JSON.stringify({ description }) });
   assert.match(decision(pre(p, UPDATE, input(CONVERTED))).permissionDecisionReason, /Grave primeiro o lote aprovado no board, com mcp__factory-board__record_batch/);
   pre(p, RECORD, { station: 'refinar', issue: 'DEMO-1', lote: LOTE });
+  recorded(p);
   const raw = decision(pre(p, UPDATE, input('<h2>Problema</h2><p>Texto com <strong>ênfase</strong>.</p>')));
   assert.equal(raw.permissionDecision, 'deny');
   assert.match(raw.permissionDecisionReason, /convertido para este destino/);
@@ -145,31 +161,29 @@ const context = (run: ReturnType<typeof prompt>) => (run.json as { hookSpecificO
 
 test('linhas da pessoa: o hook grava pelo board e devolve o resultado de cada uma; sem linha ou sem Node, nada', { skip }, async (t) => {
   const p = await project(t);
-  const { textHash } = await import('../../lote/normalize.js');
   await pending(p, '<write op="update_issue" issue="DEMO-1"><field name="description"><p>Ação no caixa.</p></field></write>');
-  const hash = textHash('Ação no caixa.');
-  const ok = prompt(p, `Olá.\nAprovo subir jira-DEMO-1 para jira (sha256 ${hash})\nRetiro o aval de jira-DEMO-9 para jira`);
+  const line = await approveLine(p, 'jira-DEMO-1');
+  const ok = prompt(p, `Olá.\n${line}\nRetiro o aval de jira-DEMO-9 para jira`);
   assert.equal(ok.status, 0, ok.stderr);
   const text = context(ok);
   assert.match(text, /não as repita nem chame ferramenta para elas/);
-  assert.match(text, /- gravada \(Aprovo subir jira-DEMO-1 para jira \(sha256 [0-9a-f]{64}\)\): aval gravado/);
+  assert.match(text, /- gravada \(Aprovo subir jira-DEMO-1 para jira \(sha256 [0-9a-f]{64}(,[0-9a-f]{64})*\)\): aval gravado/);
   assert.match(text, /- recusada \(Retiro o aval de jira-DEMO-9 para jira\): o board não tem o item jira-DEMO-9/);
   assert.equal((await boardItem(p, 'jira-DEMO-1')).writes[0]!.targets.jira!.approval?.by, 'Ana');
   assert.equal(prompt(p, 'Me mostre o board').stdout, '');
   const system = pathWithoutNode();
-  assert.match(context(prompt(p, `Aprovo subir jira-DEMO-1 para jira (sha256 ${hash})`, { PATH: system, Path: system })), /nenhuma linha foi gravada: node-ausente/);
+  assert.match(context(prompt(p, line, { PATH: system, Path: system })), /nenhuma linha foi gravada: node-ausente/);
 });
 
 test('subir do board fora da estação: com aval do board passa sem pergunta; sem aval pergunta; sem item, recusa', { skip }, async (t) => {
   const p = await project(t);
-  const { textHash } = await import('../../lote/normalize.js');
   const batch = await pending(p, '<write op="update_issue" issue="DEMO-1"><field name="description"><p>Ação no caixa, com <strong>ênfase</strong>.</p></field></write>');
   const call = batch.calls[0]!;
   const asked = decision(pre(p, call.tool, call.args));
   assert.equal(asked.permissionDecision, 'ask');
   assert.match(asked.permissionDecisionReason, /subir jira-DEMO-1 do board/);
   assert.match(JSON.parse(asked.updatedInput!.fields as string).description, /estação refinar · máquina entrevista@1\.0\.0 · sonnet medium · aval de Ana \(conversa\)_$/);
-  prompt(p, `Aprovo subir jira-DEMO-1 para jira (sha256 ${textHash('Ação no caixa, com **ênfase**.')})`);
+  prompt(p, await approveLine(p, 'jira-DEMO-1'));
   // O aval vale só para a issue da escrita: o mesmo texto em outra issue não acha escrita no board.
   const elsewhere = decision(pre(p, call.tool, { ...call.args, issue_key: 'DEMO-999' }));
   assert.equal(elsewhere.permissionDecision, 'deny');
@@ -204,13 +218,15 @@ test('subir do board: chaves de itens do lote conferidas pelo board; transição
   assert.deepEqual([link!.args.inward_issue_key, link!.args.outward_issue_key], ['<chave de t1 no jira>', '<chave de t2 no jira>']);
   post(p, { tool_name: first!.tool, tool_input: first!.args, tool_response: '{"key":"DEMO-11"}' });
   post(p, { tool_name: second!.tool, tool_input: second!.args, tool_response: '{"key":"DEMO-12"}' });
-  assert.match(context(prompt(p, `Aprovo subir ${link!.item} para jira (sha256 )`)), /- gravada/);
+  // A linha sem nenhum hash não aprova mais escrita sem texto: ela precisa da identidade da escrita.
+  assert.match(context(prompt(p, `Aprovo subir ${link!.item} para jira (sha256 )`)), /- recusada/);
+  assert.match(context(prompt(p, await approveLine(p, link!.item))), /- gravada/);
   const linked = { ...link!.args, inward_issue_key: 'DEMO-11', outward_issue_key: 'DEMO-12' };
   assert.equal(decision(pre(p, link!.tool, { ...linked, outward_issue_key: 'DEMO-999' })).permissionDecision, 'deny');
   assert.equal(decision(pre(p, link!.tool, { ...linked, link_type: 'Relates' })).permissionDecision, 'deny');
   assert.equal(decision(pre(p, link!.tool, linked)).permissionDecision, 'allow');
   // O id da transição só o Jira sabe: a fábrica não o confere, e a pessoa confirma mesmo com o aval do board.
-  assert.match(context(prompt(p, 'Aprovo subir jira-DEMO-1 para jira (sha256 )')), /- gravada/);
+  assert.match(context(prompt(p, await approveLine(p, 'jira-DEMO-1'))), /- gravada/);
   const moved = decision(pre(p, transition!.tool, { ...transition!.args, transition_id: '31' }));
   assert.equal(moved.permissionDecision, 'ask');
   assert.match(moved.permissionDecisionReason, /A fábrica não confere transition_id desta chamada/);

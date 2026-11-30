@@ -27,13 +27,13 @@ async function cli(t: Parameters<typeof tempDir>[0], config: string, ...args: st
   return { root, out, err, call, deps, code: await call(...args) };
 }
 
-test('migra o factory.yaml do piloto: comentários e ordem ficam, approval: ask entra, o bloco local não', async () => {
-  const before = await fixture('piloto-v1.yaml');
+test('migra o factory.yaml de exemplo: comentários e ordem ficam, approval: ask e a keyEnv entram, access e o bloco local não', async () => {
+  const before = await fixture('exemplo-v1.yaml');
   const after = migrateText(before)!;
-  assert.equal(after, await fixture('piloto-v2.yaml'));
+  assert.equal(after, await fixture('exemplo-v2.yaml'));
   assert.match(after, /^schemaVersion: 2$/m);
-  assert.match(after, /^trackers:\n {2}jira:\n {4}approval: ask\n {4}mcpServer: mcp-atlassian\n/m);
-  assert.doesNotMatch(after, /type: jira|^ {2}local:/m);
+  assert.match(after, /^trackers:\n {2}jira:\n {4}approval: ask\n {4}keyEnv: TRACKER_MCP_KEY\n {4}mcpServer: mcp-atlassian\n/m);
+  assert.doesNotMatch(after, /type: jira|^ {2}local:|^access:|apimKeyEnv/m);
   assert.equal(after.split('\n').filter((l) => l.trim().startsWith('#')).length, before.split('\n').filter((l) => l.trim().startsWith('#')).length);
   const diag = new Diagnostics();
   const config = parseFactoryConfig(after, diag);
@@ -43,8 +43,8 @@ test('migra o factory.yaml do piloto: comentários e ordem ficam, approval: ask 
 });
 
 test('arquivo em CRLF continua em CRLF depois da migração, sem linha em LF no meio', async () => {
-  const after = migrateText(crlf(await fixture('piloto-v1.yaml')))!;
-  assert.equal(after, crlf(await fixture('piloto-v2.yaml')));
+  const after = migrateText(crlf(await fixture('exemplo-v1.yaml')))!;
+  assert.equal(after, crlf(await fixture('exemplo-v2.yaml')));
   assert.doesNotMatch(after, /[^\r]\n/);
 });
 

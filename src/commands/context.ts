@@ -23,11 +23,11 @@ export interface CommandDeps {
  * montada, com cada argumento entre aspas quando precisa, e textos longos (o prompt do `claude -p`)
  * vão pelo stdin. Os argumentos são do motor (nomes de ferramenta, modelo, versão), nunca da issue.
  */
-export const realRun: Runner = (cmd, args, cwd, input) =>
+export const realRun: Runner = (cmd, args, cwd, input, env) =>
   new Promise((done, fail) => {
     const win = process.platform === 'win32' && cmd !== 'tar';
     const line = [cmd, ...args.map((a) => (/[\s"&|<>^,]/.test(a) ? `"${a.replace(/"/g, '""')}"` : a))].join(' ');
-    const child = win ? spawn(line, { cwd, shell: true, stdio: ['pipe', 'pipe', 'pipe'] }) : spawn(cmd, args, { cwd, stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = win ? spawn(line, { cwd, env, shell: true, stdio: ['pipe', 'pipe', 'pipe'] }) : spawn(cmd, args, { cwd, env, stdio: ['pipe', 'pipe', 'pipe'] });
     let out = '';
     let err = '';
     child.stdout.on('data', (d: Buffer) => (out += d.toString('utf8')));

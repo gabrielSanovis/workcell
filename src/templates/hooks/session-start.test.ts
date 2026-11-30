@@ -9,8 +9,8 @@ import { fakeNode, pathWithoutNode, powershellSkip, runHook } from '../../testin
 
 const skip = powershellSkip();
 const HOOK = '.claude/factory/hooks/session-start.ps1';
-const KEY = { TRACKER_APIM_KEY: 'valor-de-teste' };
-const NO_KEY = { TRACKER_APIM_KEY: '' };
+const KEY = { TRACKER_MCP_KEY: 'valor-de-teste' };
+const NO_KEY = { TRACKER_MCP_KEY: '' };
 
 type Start = { systemMessage: string; hookSpecificOutput: { hookEventName: string; additionalContext: string } };
 type Doctor = { factory: string; checks: { level: string; code: string; where: string; message: string }[]; notes: string[] };
@@ -115,7 +115,7 @@ test('sem rede ou sem acesso ao remoto: avisa e a sessão segue', { skip }, asyn
 test('sem a variável da chave do APIM: aviso só com o nome, nunca o valor', { skip }, async (t) => {
   const { clone } = await computers(t);
   const out = start(clone, NO_KEY).json as Start;
-  assert.match(out.systemMessage, /A variável TRACKER_APIM_KEY não está definida/);
+  assert.match(out.systemMessage, /A variável TRACKER_MCP_KEY não está definida/);
   assert.doesNotMatch(start(clone).stdout, /valor-de-teste/);
 });
 

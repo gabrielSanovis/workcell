@@ -7,7 +7,7 @@ $ErrorActionPreference = 'Stop'
 
 $RepoUrl = '__REPO_URL__'
 $Folder = Join-Path $env:USERPROFILE 'Projetos\__REPO_NAME__'
-$ApimKeyEnv = '__APIM_ENV__'
+$KeyEnv = '__KEY_ENV__'
 $GitDownload = 'https://git-scm.com/download/win'
 # Node 24 por usuário, do zip oficial: o MSI do winget é por máquina e pede administrador (R7).
 $NodeDist = 'https://nodejs.org/dist/latest-v24.x/'
@@ -68,7 +68,10 @@ function Install-Node {
     if ((Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash.ToLower() -ne $expected.ToLower()) { throw "o $file baixado não confere com o SHASUMS256.txt" }
     $tmp = Join-Path $env:TEMP "node-$([guid]::NewGuid())"
     Expand-Archive -LiteralPath $zip -DestinationPath $tmp -Force
-    if (Test-Path -LiteralPath $NodeDir) { Remove-Item -LiteralPath $NodeDir -Recurse -Force }
+    if (Test-Path -LiteralPath $NodeDir) {
+      Write-Host "Trocando o Node que já estava em $NodeDir pelo Node 24."
+      Remove-Item -LiteralPath $NodeDir -Recurse -Force
+    }
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $NodeDir) | Out-Null
     Move-Item -LiteralPath (Join-Path $tmp ($file -replace '\.zip$', '')) -Destination $NodeDir
     Remove-Item -LiteralPath $tmp, $zip -Recurse -Force
@@ -76,7 +79,15 @@ function Install-Node {
     if (@($userPath -split ';') -notcontains $NodeDir) {
       [Environment]::SetEnvironmentVariable('Path', ("$NodeDir;$userPath").TrimEnd(';'), 'User')
     }
-    $env:Path = "$NodeDir;$env:Path"
+    # O Windows monta o PATH dos processos novos como Máquina;Usuário: um Node antigo instalado por
+    # máquina continua ganhando do que foi instalado aqui. Confere como o Claude Code vai ver.
+    Update-Path
+    if ((Get-NodeMajor) -lt 24) {
+      $old = (Get-Command node -ErrorAction SilentlyContinue).Source
+      Write-Host ("O Node 24 foi instalado em $NodeDir, mas o Node que o Windows acha primeiro é outro ($old), mais antigo. " +
+        "Peça a quem tem administrador para atualizar ou remover esse Node; até lá o board da fábrica não abre.") -ForegroundColor Yellow
+      return
+    }
     Write-Host "Node $(& node --version) instalado em $NodeDir."
   } catch {
     Write-Host ("Não deu para instalar o Node sozinho ($($_.Exception.Message)). Sem ele, o board da fábrica não abre e nada vai para o Jira. " +
@@ -97,7 +108,7 @@ function Get-Project {
   & git clone $RepoUrl $Folder
   if ($LASTEXITCODE -ne 0) {
     Stop-Installer ("Não deu para baixar o projeto. O mais comum é a sua conta no servidor git não ter acesso ao código " +
-      "(é preciso permissão de leitura no repositório; no Azure DevOps, o acesso Stakeholder não basta). " +
+      "(é preciso permissão de leitura no repositório; alguns planos de acesso não permitem clonar). " +
       "Peça a quem configura a fábrica e rode o instalador de novo.")
   }
 }
@@ -114,32 +125,33 @@ function Write-LocalConfig {
   [IO.File]::WriteAllText($path, $text, (New-Object System.Text.UTF8Encoding $false))
 }
 
-function Set-ApimKey {
-  if ($ApimKeyEnv -eq '') { return }
-  if ([Environment]::GetEnvironmentVariable($ApimKeyEnv, 'User')) { return }
-  Write-Step "Chave do APIM (variável $ApimKeyEnv)"
+function Set-McpKey {
+  if ($KeyEnv -eq '') { return }
+  if ([Environment]::GetEnvironmentVariable($KeyEnv, 'User')) { return }
+  Write-Step "Chave do servidor MCP do tracker (variável $KeyEnv)"
   $secure = Read-Host "Cole a chave que quem configura passou (Enter para pular e fazer depois)" -AsSecureString
   $plain = [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure))
   if ($plain -eq '') {
-    Write-Host "Sem a chave, o Jira não responde. Depois, defina a variável de usuário $ApimKeyEnv e reabra o Claude Code."
+    Write-Host "Sem a chave, o Jira não responde. Depois, defina a variável de usuário $KeyEnv e reabra o Claude Code."
     return
   }
-  [Environment]::SetEnvironmentVariable($ApimKeyEnv, $plain, 'User')
-  Write-Host "Chave guardada na variável de usuário $ApimKeyEnv (não fica em nenhum arquivo)."
+  [Environment]::SetEnvironmentVariable($KeyEnv, $plain, 'User')
+  Write-Host "Chave guardada na variável de usuário $KeyEnv (não fica em nenhum arquivo)."
 }
 
 Install-Git
 Install-Node
 Get-Project
 Write-LocalConfig
-Set-ApimKey
+Set-McpKey
 
 Write-Step 'Pronto'
-Write-Host @"
+# Here-string literal: nada do que o workcell installer pôs aqui é executado; a pasta entra por Replace.
+Write-Host (@'
 Para usar a fábrica:
   1. Abra o Claude Code (aplicativo desktop) e vá na aba Code.
-  2. Escolha a pasta $Folder.
+  2. Escolha a pasta {PASTA}.
   3. Peça, por exemplo: /factory-__FIRST_STATION__ __PROJECT__-123
 A cada sessão, a fábrica confere se está atualizada e baixa a versão nova da main sozinha.
-"@
+'@).Replace('{PASTA}', $Folder)
 Read-Host 'Pressione Enter para fechar'

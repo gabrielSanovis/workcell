@@ -9,6 +9,7 @@ import { type Change, computePlan, type Plan } from '../generate/plan.js';
 import { LOCK_FILE } from '../generate/types.js';
 import { vendorFromLock, vendorOnline } from '../generate/vendor.js';
 import type { PackDeps } from '../packs/packs.js';
+import { insideRoot } from '../util/paths.js';
 import { type CommandDeps, type CommandOptions, loadDeps } from './context.js';
 
 export interface Outcome {
@@ -54,6 +55,10 @@ export async function runPlan(opts: CommandOptions, deps: CommandDeps): Promise<
 export async function runApply(opts: CommandOptions, deps: CommandDeps): Promise<Outcome> {
   const outcome = await runPlan({ ...opts, check: false }, deps);
   if (!outcome.plan || !outcome.diag.ok) return outcome;
+  // O plano já barra caminho fora do projeto; aqui, de novo, antes de gravar ou apagar qualquer coisa.
+  const outside = outcome.plan.writes.filter((w) => !insideRoot(opts.dir, w.path));
+  for (const w of outside) outcome.diag.error(w.path, '', 'caminho-fora-do-projeto', 'a fábrica não grava nem apaga fora da pasta do projeto');
+  if (outside.length) return outcome;
   for (const w of outcome.plan.writes) {
     const full = join(opts.dir, w.path);
     if (w.content === null) {

@@ -47,7 +47,7 @@ test('instalador gerado: endereço fixo, pasta padrão, winget, role reader, sem
   assert.match(text, /winget install --id Git\.Git/);
   assert.match(text, /https:\/\/git-scm\.com\/download\/win/);
   assert.match(text, /role: reader/);
-  assert.match(text, /\$ApimKeyEnv = 'TRACKER_APIM_KEY'/);
+  assert.match(text, /\$KeyEnv = 'TRACKER_MCP_KEY'/);
   assert.match(text, /permissão de leitura no repositório/);
   assert.match(text, /\/factory-refinar DEMO-123/);
   assert.doesNotMatch(text, /__[A-Z_]+__/);

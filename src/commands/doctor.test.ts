@@ -27,8 +27,8 @@ function deps(env: NodeJS.ProcessEnv) {
 
 // O doctor confere a pasta do board: nos testes, ela fica na pasta temporária, nunca na pasta real do computador.
 const DATA = join(tmpdir(), 'factory-doctor-dados');
-const withKey = { ...process.env, TRACKER_APIM_KEY: 'valor-de-teste', LOCALAPPDATA: DATA };
-const withoutKey = { ...process.env, TRACKER_APIM_KEY: '', LOCALAPPDATA: DATA };
+const withKey = { ...process.env, TRACKER_MCP_KEY: 'valor-de-teste', LOCALAPPDATA: DATA };
+const withoutKey = { ...process.env, TRACKER_MCP_KEY: '', LOCALAPPDATA: DATA };
 
 test('doctor: computador em ordem → tudo certo e saída 0', { skip }, async (t) => {
   const root = await installed(t, 'person: Ana\n');
@@ -41,7 +41,7 @@ test('doctor: o mesmo diagnóstico do início de sessão, com onde olhar, e --js
   const root = await installed(t, 'limits:\n  enforce: false\n');
   const text = deps(withoutKey);
   assert.equal(await run(['doctor', '--dir', root], text.d), EXIT.failed);
-  assert.match(text.io.err, /^variáveis de ambiente: A variável TRACKER_APIM_KEY não está definida/m);
+  assert.match(text.io.err, /^variáveis de ambiente: A variável TRACKER_MCP_KEY não está definida/m);
   assert.match(text.io.err, /^factory\/local\.yaml: Falta o seu nome/m);
   assert.match(text.io.err, /^aviso: factory\/local\.yaml: Os limites de tempo e custo estão desligados/m);
   assert.doesNotMatch(text.io.err, /valor-de-teste/);

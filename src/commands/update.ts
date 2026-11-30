@@ -7,7 +7,7 @@ import { compareVersions, parseVersion } from '../config/semver.js';
 import { type FactoryModel, loadFactory } from '../factory.js';
 import type { Change } from '../generate/plan.js';
 import { rootSkills, SKILLS_DIR } from '../generate/vendor.js';
-import { parsePresetSource } from '../preset/resolve.js';
+import { ExternalError, parsePresetSource } from '../preset/resolve.js';
 import { type CommandDeps, type CommandOptions, loadDeps, realRun } from './context.js';
 import { type Outcome, runApply } from './run.js';
 
@@ -123,13 +123,22 @@ async function presetEdit(model: FactoryModel, opts: CommandOptions, deps: Comma
   return { what: 'preset', file: join(opts.dir, CONFIG_FILE), label: CONFIG_FILE, path: ['preset', 'uses'], from: uses, to };
 }
 
+/**
+ * Falha de rede, de acesso ou do git/npm é dependência externa (saída 3), com a mensagem deles;
+ * "sem versão" fica só para quando a consulta rodou e não achou tag ou versão semântica.
+ */
 async function gitTags(deps: CommandDeps, url: string): Promise<string[]> {
-  const out = await deps.git(['ls-remote', '--tags', '--refs', url]).catch(() => '');
+  // `--` antes do endereço: uma source começando com - não vira opção do git.
+  const out = await deps.git(['ls-remote', '--tags', '--refs', '--', url]).catch((e: Error) => {
+    throw new ExternalError(`não foi possível listar as tags de ${url}: ${e.message}`);
+  });
   return out.split('\n').map((l) => l.split('refs/tags/')[1]?.trim() ?? '').filter(Boolean);
 }
 
 async function feedVersions(deps: CommandDeps, dir: string, name: string): Promise<string[]> {
-  const out = await (deps.run ?? realRun)('npm', ['view', name, 'versions', '--json'], dir).catch(() => '[]');
+  const out = await (deps.run ?? realRun)('npm', ['view', name, 'versions', '--json'], dir).catch((e: Error) => {
+    throw new ExternalError(`não foi possível listar as versões de ${name} no feed: ${e.message}`);
+  });
   const parsed = JSON.parse(out || '[]') as string[] | string;
   return Array.isArray(parsed) ? parsed : [parsed];
 }

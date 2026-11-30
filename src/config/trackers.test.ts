@@ -31,6 +31,7 @@ test('schemaVersion 2: um bloco por destino; type é o nome do bloco; local padr
     approval: 'ask',
     mcpServer: 'mcp-atlassian',
     mcpUrl: 'https://example.invalid/mcp',
+    keyEnv: 'TRACKER_MCP_KEY',
     project: 'DEMO',
     states: { refined: 'Refinada', ready: 'Pronto para dev' },
     path: 'trackers.jira',

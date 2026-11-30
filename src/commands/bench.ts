@@ -1,6 +1,6 @@
 import { cp, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { dirname, join } from 'node:path';
 import { CONFIG_FILE, type StationSetup } from '../config/factory-config.js';
 import { Diagnostics } from '../config/diagnostics.js';
 import { parseYamlText } from '../config/files.js';
@@ -10,6 +10,7 @@ import { SKILLS_DIR } from '../generate/vendor.js';
 import { WRITES } from '../preset/model.js';
 import type { Runner } from '../preset/remote.js';
 import { mcpToolName } from '../tracker/registry.js';
+import { insideRoot } from '../util/paths.js';
 import { type CommandDeps, type CommandOptions, loadDeps, realRun } from './context.js';
 import type { Outcome } from './run.js';
 
@@ -41,7 +42,19 @@ interface RunResult {
  * O que a máquina pode fazer na bancada: ler, editar arquivos da pasta temporária e rodar os
  * testes do caso. Sem servidor MCP (`--strict-mcp-config`), nada chega ao tracker (FR-026, R12).
  */
-export const BENCH_ALLOWED = ['Read', 'Glob', 'Grep', 'Write', 'Edit', 'Bash(git status:*)', 'Bash(git diff:*)', 'Bash(node:*)', 'Bash(npm test:*)'];
+// Sem Bash(node:*): uma instrução de pacote ou de caso ("rode node scripts/x.js") não vira um programa
+// qualquer. O ambiente também vai sem as chaves dos destinos (benchEnv).
+export const BENCH_ALLOWED = ['Read', 'Glob', 'Grep', 'Write', 'Edit', 'Bash(git status:*)', 'Bash(git diff:*)', 'Bash(npm test:*)'];
+
+/** Credenciais do modelo, que o claude -p precisa; o resto com cara de chave sai do ambiente da bancada. */
+const MODEL_CREDENTIALS = /^(ANTHROPIC_|CLAUDE_|AWS_|GOOGLE_|VERTEX_|CLOUD_ML_)/;
+const CREDENTIAL = /(_TOKEN|_KEY|_PAT|_SECRET|_PASSWORD)$/i;
+
+/** O ambiente do claude -p da bancada: sem a chave do servidor MCP de cada destino nem outras chaves. */
+export function benchEnv(model: FactoryModel, env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  const keys = new Set(Object.values(model.config.trackers).flatMap((t) => (t.keyEnv ? [t.keyEnv] : [])));
+  return Object.fromEntries(Object.entries(env).filter(([name]) => !keys.has(name) && (MODEL_CREDENTIALS.test(name) || !CREDENTIAL.test(name))));
+}
 const SHARED = ['.claude/skills', '.claude/agents', 'docs/agents'];
 
 /** bench: roda os casos da bancada da estação com o `claude -p`, cada um N vezes, e relata (FR-026). */
@@ -103,9 +116,10 @@ async function runCase(model: FactoryModel, setup: StationSetup, c: BenchCase, i
   const work = await mkdtemp(join(tmpdir(), 'factory-bench-'));
   try {
     await prepare(model.root, work, c, deps);
-    const machine = await claude(run, work, machinePrompt(model, setup, c), claudeArgs(model, setup, BENCH_ALLOWED));
+    const env = benchEnv(model);
+    const machine = await claude(run, work, machinePrompt(model, setup, c), claudeArgs(model, setup, BENCH_ALLOWED), env);
     if (machine.error) return { ok: items.map(() => false), why: items.map(() => machine.error!), costUsd: machine.costUsd, error: machine.error };
-    const judge = await claude(run, work, judgePrompt(setup, c, items, machine.text), claudeArgs(model, setup, []));
+    const judge = await claude(run, work, judgePrompt(setup, c, items, machine.text), claudeArgs(model, setup, []), env);
     const verdict = readVerdict(judge.text, items.length);
     return { ...verdict, costUsd: machine.costUsd + judge.costUsd, ...(judge.error ? { error: judge.error } : {}) };
   } finally {
@@ -123,11 +137,11 @@ async function prepare(root: string, work: string, c: BenchCase, deps: CommandDe
   await deps.git(['-c', 'user.name=bancada', '-c', 'user.email=bancada@example.invalid', 'commit', '--quiet', '-m', 'caso'], work);
 }
 
-/** Os arquivos do caso vêm do preset: nenhum caminho sai da pasta temporária. */
+/** Os arquivos do caso vêm do preset: nenhum caminho sai da pasta temporária (nem para outra unidade). */
 async function writeTreeSafe(root: string, files: Record<string, string>): Promise<void> {
   for (const [path, content] of Object.entries(files)) {
-    const full = resolve(root, path);
-    if (isAbsolute(path) || relative(root, full).startsWith('..')) throw new Error(`caminho fora da pasta do caso: ${path}`);
+    const full = path.includes(':') ? undefined : insideRoot(root, path);
+    if (!full) throw new Error(`caminho fora da pasta do caso: ${path}`);
     await mkdir(dirname(full), { recursive: true });
     await writeFile(full, content);
   }
@@ -152,9 +166,9 @@ export function claudeArgs(model: FactoryModel, setup: StationSetup, allowed: st
   ];
 }
 
-async function claude(run: Runner, cwd: string, prompt: string, args: string[]): Promise<{ text: string; costUsd: number; error?: string }> {
+async function claude(run: Runner, cwd: string, prompt: string, args: string[], env: NodeJS.ProcessEnv): Promise<{ text: string; costUsd: number; error?: string }> {
   try {
-    const out = JSON.parse(await run('claude', args, cwd, prompt)) as { result?: string; total_cost_usd?: number; is_error?: boolean };
+    const out = JSON.parse(await run('claude', args, cwd, prompt, env)) as { result?: string; total_cost_usd?: number; is_error?: boolean };
     const text = out.result ?? '';
     return { text, costUsd: out.total_cost_usd ?? 0, ...(out.is_error ? { error: text || 'o claude -p terminou com erro' } : {}) };
   } catch (e) {
@@ -228,6 +242,6 @@ export function benchSummary(setup: StationSetup, results: { name: string; items
       if (failed && ok < r.runs.length) lines.push(`          motivo: ${failed.why[i] || 'sem motivo'}`);
     });
   }
-  lines.push('Nada foi gravado no tracker: o claude -p rodou sem servidor MCP e com as escritas bloqueadas.');
+  lines.push('Nada foi gravado no tracker pela fábrica: o claude -p rodou sem servidor MCP, com as escritas bloqueadas e sem as chaves dos destinos no ambiente.');
   return `${lines.join('\n')}\n`;
 }

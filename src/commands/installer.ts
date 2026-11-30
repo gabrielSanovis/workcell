@@ -52,7 +52,7 @@ export function installerScript(model: FactoryModel, url: string): string {
     __FACTORY__: model.config.name,
     __REPO_URL__: psQuote(url),
     __REPO_NAME__: psQuote(repoName(url)),
-    __APIM_ENV__: psQuote(model.config.access.apimKeyEnv ?? ''),
+    __KEY_ENV__: psQuote(model.config.tracker.keyEnv ?? ''),
     __FIRST_STATION__: firstStation(model),
     __PROJECT__: model.config.tracker.project,
   };

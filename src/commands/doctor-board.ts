@@ -11,7 +11,7 @@ import { boardDir } from '../board/store.js';
 import type { Diagnostics } from '../config/diagnostics.js';
 
 /**
- * As checagens do board no `workcell doctor` (specs/005-board-local/contracts/cli.md#factory-doctor):
+ * As checagens do board no `workcell doctor` (docs/specs/005-board-local/contracts/cli.md#factory-doctor):
  * o servidor responde, a pasta do board aceita gravação e o `board.mjs` converte o lote como o motor.
  * Rodam o bundle do projeto com o `node` do PATH, como o Claude Code e os hooks fazem.
  */

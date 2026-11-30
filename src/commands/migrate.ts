@@ -7,7 +7,7 @@ import type { CommandOptions } from './context.js';
 import type { Outcome } from './run.js';
 
 /**
- * `workcell migrate` (specs/005-board-local/contracts/configuracao.md#migração-factory-migrate): o
+ * `workcell migrate` (docs/specs/005-board-local/contracts/configuracao.md#migração-factory-migrate): o
  * `factory.yaml` da `schemaVersion` 1 para a 2. É uma edição no texto, nas posições que a biblioteca
  * `yaml` informa: comentários, ordem das chaves e o resto do arquivo ficam como estavam.
  */
@@ -36,8 +36,11 @@ function rootPair(doc: ReturnType<typeof parseDocument>, key: string): Pair | un
   return (doc.contents as YAMLMap).items.find((p) => isScalar(p.key) && p.key.value === key);
 }
 
-/** O bloco `tracker:` vira `trackers:` com um bloco `<tipo>:` dentro, sem `type` e com `approval: ask`. */
-function migrateTracker(text: string, pair: Pair): string {
+/**
+ * O bloco `tracker:` vira `trackers:` com um bloco `<tipo>:` dentro, sem `type`, com `approval: ask` e,
+ * se havia `access.apimKeyEnv`, com a `keyEnv` dele.
+ */
+function migrateTracker(text: string, pair: Pair, keyEnv: string | undefined): string {
   const map = pair.value;
   if (!isMap(map) || map.flow) throw new MigrateError('o bloco tracker precisa estar no estilo de bloco (uma chave por linha) para a migração automática');
   const typePair = map.items.find((p) => isScalar(p.key) && p.key.value === 'type');
@@ -59,7 +62,7 @@ function migrateTracker(text: string, pair: Pair): string {
   const indented = block.replace(/^(?=.)/gm, '  ');
   // Num clone do Windows com core.autocrlf o arquivo vem em CRLF: as linhas novas seguem o arquivo.
   const eol = text.includes('\r\n') ? '\r\n' : '\n';
-  const header = `${pad}${type}:${eol}${pad}  approval: ask${eol}`;
+  const header = `${pad}${type}:${eol}${pad}  approval: ask${eol}${keyEnv ? `${pad}  keyEnv: ${keyEnv}${eol}` : ''}`;
   const keyLine = text.slice(key.start, lineEnd(text, key.end)).replace(/^tracker(\s*):/, 'trackers$1:');
   return text.slice(0, key.start) + keyLine + header + indented + text.slice(blockEnd);
 }
@@ -72,12 +75,33 @@ export function migrateText(text: string): string | undefined {
   if (version.value.value === 2) return undefined;
   const tracker = rootPair(doc, 'tracker');
   if (!tracker) throw new MigrateError('o factory.yaml na schemaVersion 1 não tem o bloco tracker');
+  const access = rootPair(doc, 'access');
+  const keyEnv = access ? accessKeyEnv(access) : undefined;
   // Primeiro o que vem depois no arquivo, para as posições do que vem antes continuarem valendo.
   const edits = [
     { at: rangeOf(version.value).start, apply: (t: string) => replaceRange(t, rangeOf(version.value), '2') },
-    { at: rangeOf(tracker.key).start, apply: (t: string) => migrateTracker(t, tracker) },
+    { at: rangeOf(tracker.key).start, apply: (t: string) => migrateTracker(t, tracker, keyEnv) },
+    ...(access ? [{ at: rangeOf(access.key).start, apply: (t: string) => removeBlock(t, access) }] : []),
   ].sort((a, b) => b.at - a.at);
   return edits.reduce((t, e) => e.apply(t), text);
+}
+
+/** Na schemaVersion 1, o `access` só tem `apimKeyEnv`; ele vira `trackers.<tipo>.keyEnv`. */
+function accessKeyEnv(access: Pair): string | undefined {
+  const map = access.value;
+  if (!isMap(map)) throw new MigrateError('o bloco access precisa estar no estilo de bloco para a migração automática');
+  const key = map.items.find((p) => isScalar(p.key) && p.key.value === 'apimKeyEnv');
+  return key && isScalar(key.value) ? String(key.value.value) : undefined;
+}
+
+/** Tira o bloco da raiz, da linha da chave ao fim do valor, com os comentários de dentro. */
+function removeBlock(text: string, pair: Pair): string {
+  const start = lineStart(text, rangeOf(pair.key).start);
+  const valueEnd = rangeOf(pair.value).end;
+  const end = text[valueEnd - 1] === '\n' ? valueEnd : lineEnd(text, valueEnd);
+  // A linha em branco que separava o bloco do anterior também sai, para não sobrar no fim.
+  const before = text.slice(0, start).replace(/(\r?\n)\r?\n$/, '$1');
+  return before + text.slice(end);
 }
 
 function replaceRange(text: string, range: Range, value: string): string {

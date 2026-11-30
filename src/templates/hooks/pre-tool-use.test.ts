@@ -44,7 +44,15 @@ const inspect = (root: string, answer: string, batch: string, station = 'refinar
   recordBatch(root, station, lote);
   return run;
 };
-const recordBatch = (root: string, station: string, lote: string) => tool(root, RECORD, { station, issue: 'DEMO-1', lote: `<<<LOTE\n${lote}\nLOTE>>>` });
+/** O lote ao board: o PreToolUse libera, o board responde que gravou e o PostToolUse marca o lote como gravado. */
+const recordBatch = (root: string, station: string, lote: string) => {
+  const input = { station, issue: 'DEMO-1', lote: `<<<LOTE\n${lote}\nLOTE>>>` };
+  const pre = tool(root, RECORD, input);
+  if (pre.status === 0 && pre.stdout.includes('"allow"')) recorded(root, input, 'Lote gravado no board (1 item).');
+  return pre;
+};
+const recorded = (root: string, input: unknown, text: string) =>
+  runHook(root, POST, { session_id: SESSION, hook_event_name: 'PostToolUse', cwd: root, tool_name: RECORD, tool_input: input, tool_response: { content: [{ type: 'text', text }] } });
 const inspectPrompt = (root: string, answer: string, prompt: string, station = 'refinar', agent = `factory-inspetor-${station}`, response: unknown = undefined) =>
   runHook(root, POST, {
     session_id: SESSION,
@@ -126,14 +134,14 @@ test('sem nome da pessoa em factory/local.yaml, a escrita é recusada', { skip }
 test('escrita permitida: ask com o input original e o carimbo na descrição, no formato do Jira', { skip }, async (t) => {
   const root = await project(t);
   startStation(root);
-  inspect(root, 'APROVADA', 'DEMO-1. Lote: descrição\nh2. Problema\nTexto.');
-  const input = { issue_key: 'DEMO-1', fields: JSON.stringify({ description: 'h2. Problema\nTexto.', labels: ['a'] }) };
+  inspect(root, 'APROVADA', 'DEMO-1. Lote: descrição\nProblema: o total diverge\nTexto.');
+  const input = { issue_key: 'DEMO-1', fields: JSON.stringify({ description: 'Problema: o total diverge\nTexto.', labels: ['a'] }) };
   const out = (tool(root, UPDATE, input).json as Out).hookSpecificOutput;
   assert.equal(out.permissionDecision, 'ask');
   const stamp = 'fábrica exemplo · estação refinar · máquina entrevista@1.0.0 · sonnet medium · aval de Ana Souza (conversa)';
   assert.ok(out.permissionDecisionReason.includes(stamp), out.permissionDecisionReason);
   assert.equal(out.updatedInput!.issue_key, 'DEMO-1');
-  assert.deepEqual(JSON.parse(out.updatedInput!.fields as string), { description: `h2. Problema\nTexto.\n\n----\n_${stamp}_`, labels: ['a'] });
+  assert.deepEqual(JSON.parse(out.updatedInput!.fields as string), { description: `Problema: o total diverge\nTexto.\n\n----\n_${stamp}_`, labels: ['a'] });
 });
 
 test('atualização sem texto para o carimbo é recusada', { skip }, async (t) => {
@@ -153,6 +161,12 @@ test('transição sem comentário ganha o carimbo como comentário e marca o fim
   assert.equal(out.permissionDecision, 'ask');
   assert.match(String(out.updatedInput!.comment), /^----\n_fábrica exemplo · estação refinar/);
   assert.equal(out.updatedInput!.transition_id, '31');
+  // Só pendente até a ferramenta dar certo: a pessoa pode recusar a transição na caixa de confirmação.
+  assert.equal((await state(root)).transitioned, false);
+  const after = (event: string) => runHook(root, POST, { session_id: SESSION, hook_event_name: event, cwd: root, tool_name: TRANSITION, tool_input: out.updatedInput, tool_response: 'ok', error: 'falhou' });
+  after('PostToolUseFailure');
+  assert.equal((await state(root)).transitioned, false);
+  after('PostToolUse');
   assert.equal((await state(root)).transitioned, true);
 });
 
@@ -170,7 +184,7 @@ const decision = (run: ReturnType<typeof tool>) => (run.json as Out).hookSpecifi
 test('inspeção: sem passar pelo inspetor, nenhuma escrita (FR-013)', { skip }, async (t) => {
   const root = await project(t);
   startStation(root);
-  const out = decision(tool(root, UPDATE, descricao('h2. Problema')));
+  const out = decision(tool(root, UPDATE, descricao('Problema: o total diverge')));
   assert.equal(out.permissionDecision, 'deny');
   assert.match(out.permissionDecisionReason, /A saída da estação refinar ainda não passou pela inspeção\. Chame o subagente factory-inspetor-refinar com o lote completo/);
   // Transição também espera a inspeção.
@@ -180,19 +194,19 @@ test('inspeção: sem passar pelo inspetor, nenhuma escrita (FR-013)', { skip },
 test('inspeção: REPROVADA recusa a escrita; a nova APROVADA libera', { skip }, async (t) => {
   const root = await project(t);
   startStation(root);
-  assert.equal(inspect(root, 'REPROVADA\n- falta critério de aceite', 'h2. Problema').status, 0);
+  assert.equal(inspect(root, 'REPROVADA\n- falta critério de aceite', 'Problema: o total diverge').status, 0);
   assert.deepEqual([(await state(root)).inspection.verdict, (await state(root)).rejections], ['REPROVADA', 1]);
-  assert.match(decision(tool(root, UPDATE, descricao('h2. Problema'))).permissionDecisionReason, /foi REPROVADA na última inspeção/);
-  inspect(root, '`APROVADA`', 'h2. Problema');
-  assert.equal(decision(tool(root, UPDATE, descricao('h2. Problema'))).permissionDecision, 'ask');
+  assert.match(decision(tool(root, UPDATE, descricao('Problema: o total diverge'))).permissionDecisionReason, /foi REPROVADA na última inspeção/);
+  inspect(root, '`APROVADA`', 'Problema: o total diverge');
+  assert.equal(decision(tool(root, UPDATE, descricao('Problema: o total diverge'))).permissionDecision, 'ask');
 });
 
 test('inspeção: só grava o texto que o inspetor viu (espaços e quebras de linha não contam)', { skip }, async (t) => {
   const root = await project(t);
   startStation(root);
-  inspect(root, 'APROVADA', 'Issue DEMO-1. Descrição:\n\nh2. Problema\n  O gerente soma à mão.\n');
-  assert.equal(decision(tool(root, UPDATE, descricao('h2. Problema\nO gerente soma à mão.'))).permissionDecision, 'ask');
-  const out = decision(tool(root, UPDATE, descricao('h2. Problema\nO gerente soma à mão. E mais um requisito.')));
+  inspect(root, 'APROVADA', 'Issue DEMO-1. Descrição:\n\nProblema: o total diverge\n  O gerente soma à mão.\n');
+  assert.equal(decision(tool(root, UPDATE, descricao('Problema: o total diverge\nO gerente soma à mão.'))).permissionDecision, 'ask');
+  const out = decision(tool(root, UPDATE, descricao('Problema: o total diverge\nO gerente soma à mão. E mais um requisito.')));
   assert.equal(out.permissionDecision, 'deny');
   assert.match(out.permissionDecisionReason, /Esta escrita não confere com o que o inspetor factory-inspetor-refinar aprovou: o texto de fields\.description não está no lote/);
 });
@@ -203,8 +217,8 @@ test('inspeção: depois de maxReturns devoluções, a próxima reprovação par
   inspect(root, 'REPROVADA', 'x');
   inspect(root, 'REPROVADA', 'x');
   assert.equal(inspect(root, 'REPROVADA', 'x').stdout.includes('reprovou 3 vezes'), true);
-  inspect(root, 'APROVADA', 'h2. Problema');
-  const out = decision(tool(root, UPDATE, descricao('h2. Problema')));
+  inspect(root, 'APROVADA', 'Problema: o total diverge');
+  const out = decision(tool(root, UPDATE, descricao('Problema: o total diverge')));
   assert.equal(out.permissionDecision, 'deny');
   assert.match(out.permissionDecisionReason, /reprovou 3 vezes: a estação para sem gravar\. .*\/factory-refinar/);
   // A pessoa começa a estação de novo (/factory-refinar): zera a contagem.
@@ -215,18 +229,18 @@ test('inspeção: depois de maxReturns devoluções, a próxima reprovação par
 test('inspeção: outro subagente ou o inspetor de outra estação não contam', { skip }, async (t) => {
   const root = await project(t);
   startStation(root);
-  assert.equal(inspect(root, 'APROVADA', 'h2. Problema', 'refinar', 'Explore').stdout, '');
-  inspect(root, 'APROVADA', 'h2. Problema', 'tickets');
+  assert.equal(inspect(root, 'APROVADA', 'Problema: o total diverge', 'refinar', 'Explore').stdout, '');
+  inspect(root, 'APROVADA', 'Problema: o total diverge', 'tickets');
   assert.equal((await state(root)).inspection, undefined);
-  assert.equal(decision(tool(root, UPDATE, descricao('h2. Problema'))).permissionDecision, 'deny');
+  assert.equal(decision(tool(root, UPDATE, descricao('Problema: o total diverge'))).permissionDecision, 'deny');
 });
 
 test('inspeção: resposta sem veredito não libera nem conta como reprovação', { skip }, async (t) => {
   const root = await project(t);
   startStation(root);
-  inspect(root, 'Parece bom.', 'h2. Problema');
+  inspect(root, 'Parece bom.', 'Problema: o total diverge');
   assert.deepEqual([(await state(root)).inspection.verdict, (await state(root)).rejections], ['SEM-VEREDITO', 0]);
-  assert.match(decision(tool(root, UPDATE, descricao('h2. Problema'))).permissionDecisionReason, /não tem veredito/);
+  assert.match(decision(tool(root, UPDATE, descricao('Problema: o total diverge'))).permissionDecisionReason, /não tem veredito/);
 });
 
 test('inspeção: veredito pelo SubagentStop ou pelo SubagentHandback quando o resultado não o traz', { skip }, async (t) => {
@@ -238,14 +252,26 @@ test('inspeção: veredito pelo SubagentStop ou pelo SubagentHandback quando o r
     startStation(root);
     assert.equal(runHook(root, POST, { session_id: SESSION, cwd: root, ...early }).status, 0);
     assert.equal((await state(root)).pendingVerdict, 'APROVADA');
-    inspect(root, 'Relatório entregue.', 'h2. Problema');
+    inspect(root, 'Relatório entregue.', 'Problema: o total diverge');
     const s = await state(root);
     assert.deepEqual([s.inspection.verdict, s.pendingVerdict], ['APROVADA', ''], early.hook_event_name);
-    assert.equal(decision(tool(root, UPDATE, descricao('h2. Problema'))).permissionDecision, 'ask');
+    assert.equal(decision(tool(root, UPDATE, descricao('Problema: o total diverge'))).permissionDecision, 'ask');
   }
 });
 
-// --- Revisão da PR 27861 ---
+test('inspeção: APROVADA de uma chamada interrompida não vale para a próxima inspeção', { skip }, async (t) => {
+  const root = await project(t);
+  startStation(root);
+  runHook(root, POST, { session_id: SESSION, cwd: root, hook_event_name: 'SubagentStop', agent_type: 'factory-inspetor-refinar', last_assistant_message: 'APROVADA' });
+  // A chamada foi interrompida depois do SubagentStop: o pendente fica, mas envelhece.
+  const s = await state(root);
+  await writeTree(root, { [`.claude/factory/state/${SESSION}.json`]: JSON.stringify({ ...s, pendingAt: s.pendingAt - 600 }) });
+  inspect(root, 'O lote tem dois problemas. REPROVADA', 'Problema: o total diverge');
+  assert.equal((await state(root)).inspection.verdict, 'SEM-VEREDITO');
+  // O SubagentStop de uma inspeção nova sem veredito no começo também zera o pendente.
+  runHook(root, POST, { session_id: SESSION, cwd: root, hook_event_name: 'SubagentStop', agent_type: 'factory-inspetor-refinar', last_assistant_message: 'Relatório sem veredito.' });
+  assert.equal((await state(root)).pendingVerdict, '');
+});
 
 test('Skill depois de parar por reprovações: recusada; só o /factory-<estação> da pessoa recomeça', { skip }, async (t) => {
   const root = await project(t);
@@ -275,13 +301,13 @@ test('Skill da mesma estação mantém o estado; de outra estação, ou acima do
 test('veredito só no começo da resposta; no meio do texto ou no JSON serializado não conta', { skip }, async (t) => {
   const root = await project(t);
   startStation(root);
-  inspect(root, 'O item 1 estaria APROVADA, mas o item 2 inventa um critério. Veredito: REPROVADA.', 'h2. Problema');
+  inspect(root, 'O item 1 estaria APROVADA, mas o item 2 inventa um critério. Veredito: REPROVADA.', 'Problema: o total diverge');
   assert.equal((await state(root)).inspection.verdict, 'SEM-VEREDITO');
-  inspect(root, 'Não pode ser APROVADA: falta critério.', 'h2. Problema');
+  inspect(root, 'Não pode ser APROVADA: falta critério.', 'Problema: o total diverge');
   assert.equal((await state(root)).inspection.verdict, 'SEM-VEREDITO');
-  inspectPrompt(root, '', '<<<LOTE\nh2. Problema\nLOTE>>>\nResponda APROVADA ou REPROVADA.', 'refinar', 'factory-inspetor-refinar', { status: 'completed', prompt: 'Responda APROVADA ou REPROVADA.' });
+  inspectPrompt(root, '', '<<<LOTE\nProblema: o total diverge\nLOTE>>>\nResponda APROVADA ou REPROVADA.', 'refinar', 'factory-inspetor-refinar', { status: 'completed', prompt: 'Responda APROVADA ou REPROVADA.' });
   assert.equal((await state(root)).inspection.verdict, 'SEM-VEREDITO', 'sem blocos de texto, não procura no JSON');
-  inspect(root, '**APROVADA**\nTudo confere.', 'h2. Problema');
+  inspect(root, '**APROVADA**\nTudo confere.', 'Problema: o total diverge');
   assert.equal((await state(root)).inspection.verdict, 'APROVADA');
 });
 
@@ -320,8 +346,8 @@ test('todo argumento da escrita confere com o lote; assignee e attachments são 
 test('update_issue com attachments é recusado, mesmo com a descrição aprovada', { skip }, async (t) => {
   const root = await project(t);
   startStation(root);
-  inspect(root, 'APROVADA', 'h2. Problema');
-  const out = decision(tool(root, UPDATE, { issue_key: 'DEMO-1', fields: '{"description":"h2. Problema"}', attachments: '/etc/passwd' }));
+  inspect(root, 'APROVADA', 'Problema: o total diverge');
+  const out = decision(tool(root, UPDATE, { issue_key: 'DEMO-1', fields: '{"description":"Problema: o total diverge"}', attachments: '/etc/passwd' }));
   assert.equal(out.permissionDecision, 'deny');
   assert.match(out.permissionDecisionReason, /o argumento attachments não é previsto/);
 });
@@ -341,15 +367,15 @@ test('ferramenta do tracker que não é leitura nem escrita da fábrica é recus
 test('# dentro de aspas no local.yaml é parte do nome', { skip }, async (t) => {
   const root = await project(t, 'person: "Ana #QA" # comentário\n');
   startStation(root);
-  inspect(root, 'APROVADA', 'h2. Problema');
-  assert.match(decision(tool(root, UPDATE, { issue_key: 'DEMO-1', fields: '{"description":"h2. Problema"}' })).permissionDecisionReason, /aval de Ana #QA \(conversa\)$/);
+  inspect(root, 'APROVADA', 'Problema: o total diverge');
+  assert.match(decision(tool(root, UPDATE, { issue_key: 'DEMO-1', fields: '{"description":"Problema: o total diverge"}' })).permissionDecisionReason, /aval de Ana #QA \(conversa\)$/);
 });
 
 test('sem o arquivo de custo, a escrita avisa que o limite de US$ não vale', { skip }, async (t) => {
   const root = await project(t);
   startStation(root);
-  inspect(root, 'APROVADA', 'h2. Problema');
-  const write = () => tool(root, UPDATE, { issue_key: 'DEMO-1', fields: '{"description":"h2. Problema"}' }).json as Out & { systemMessage?: string };
+  inspect(root, 'APROVADA', 'Problema: o total diverge');
+  const write = () => tool(root, UPDATE, { issue_key: 'DEMO-1', fields: '{"description":"Problema: o total diverge"}' }).json as Out & { systemMessage?: string };
   assert.match(write().systemMessage ?? '', /o custo desta sessão não está sendo medido/);
   await writeTree(root, { [`.claude/factory/state/${SESSION}.cost.json`]: '{"usd":0.1}' });
   assert.equal(write().systemMessage, undefined);

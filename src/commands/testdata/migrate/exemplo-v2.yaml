@@ -1,17 +1,18 @@
-# Fábrica de software de um projeto piloto. Guia: docs/guia.md.
+# Fábrica de software de um projeto de exemplo. Guia: docs/guia.md.
 # Depois de mudar este arquivo: npx workcell apply, e commite o resultado.
 schemaVersion: 2
 name: meu-projeto
 
 preset:
-  # Pasta local durante o piloto: testa o preset sem publicar no feed.
+  # Pasta local: testa o preset sem publicar no feed.
   uses: ./presets/exemplo
 
 trackers:
   jira:
     approval: ask
+    keyEnv: TRACKER_MCP_KEY
     mcpServer: mcp-atlassian
-    mcpUrl: "https://apim.example.com/jira-mcp/mcp"
+    mcpUrl: "https://mcp.example.com/jira-mcp/mcp"
     project: DEMO
     # O DEMO não tem tipo Bug: o roteiro de bug fica indisponível até haver um tipo para ele.
     issueTypes:
@@ -36,6 +37,3 @@ limits:
   enforce:
     env: FACTORY_ENFORCE_LIMITS
     default: true
-
-access:
-  apimKeyEnv: TRACKER_APIM_KEY
