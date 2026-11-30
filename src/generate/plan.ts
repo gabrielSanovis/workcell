@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import type { Diagnostics } from '../config/diagnostics.js';
 import type { FactoryModel } from '../factory.js';
 import { sha256Text } from '../util/hash.js';
+import { insideRoot } from '../util/paths.js';
 import { generateAgents } from './agents.js';
 import { generateBoard } from './board.js';
 import { generateDocs } from './docs.js';
@@ -52,7 +53,7 @@ function generatedFiles(model: FactoryModel): OwnedFile[] {
 /** Compara o que a configuração gera com o disco e o lockfile anterior (FR-006 a FR-009). */
 export async function computePlan(input: PlanInput, diag: Diagnostics): Promise<Plan> {
   const { model, vendored, oldLock } = input;
-  const owned = [...generatedFiles(model), ...vendored.files].sort((a, b) => (a.path < b.path ? -1 : 1));
+  const owned = uniqueOwned([...generatedFiles(model), ...vendored.files], diag);
   const ctx: Ctx = { input, diag, before: ownedPaths(oldLock, SKILLS_DIR), changes: [], writes: [], adopted: {} };
   for (const f of owned) await planOwned(ctx, f);
   await planRemovals(ctx, new Set(owned.map((f) => f.path)));
@@ -62,7 +63,37 @@ export async function computePlan(input: PlanInput, diag: Diagnostics): Promise<
   const generated = Object.fromEntries(owned.filter((f) => f.origin !== 'pacote').map((f) => [f.path, f.sha256]));
   const lock = buildLock(model, { packs: vendored.packs, generated, managed, adopted });
   await planLock(ctx, lock);
-  return { changes: ctx.changes, writes: ctx.writes, lock };
+  return { changes: ctx.changes, writes: guardWrites(ctx), lock };
+}
+
+/** Pastas de skill que o motor gera: um pacote ou uma máquina local não pode trazer uma com esse nome. */
+const RESERVED_SKILL = new RegExp(`^${SKILLS_DIR}/factory(-[^/]*)?/`);
+
+/**
+ * Um caminho, um conteúdo. Dois pacotes com a mesma skill de dependência, ou uma skill com o nome de
+ * uma que o motor gera, davam duas escritas no mesmo caminho e um lockfile que nunca batia com o disco.
+ */
+function uniqueOwned(files: OwnedFile[], diag: Diagnostics): OwnedFile[] {
+  const byPath = new Map<string, OwnedFile>();
+  for (const f of files) {
+    if (f.origin !== 'gerado' && RESERVED_SKILL.test(f.path)) {
+      diag.error(f.path, '', 'nome-reservado', `a skill ${f.path.split('/')[2]} tem o nome de uma skill que a fábrica gera (factory, factory-<estação>); exclua-a do pacote`);
+      continue;
+    }
+    const other = byPath.get(f.path);
+    if (other && other.sha256 !== f.sha256) diag.error(f.path, '', 'arquivo-repetido', `o caminho vem de duas origens com conteúdo diferente (${other.origin} e ${f.origin}); exclua a skill de um dos pacotes ou renomeie a máquina local`);
+    if (!other) byPath.set(f.path, f);
+  }
+  return [...byPath.values()].sort((a, b) => (a.path < b.path ? -1 : 1));
+}
+
+/** Última barreira antes do disco: nada é gravado nem apagado fora da raiz do projeto. */
+function guardWrites(ctx: Ctx): Plan['writes'] {
+  return ctx.writes.filter((w) => {
+    if (insideRoot(ctx.input.model.root, w.path)) return true;
+    ctx.diag.error(w.path, '', 'caminho-fora-do-projeto', 'a fábrica não grava nem apaga fora da pasta do projeto');
+    return false;
+  });
 }
 
 interface Ctx {

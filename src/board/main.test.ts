@@ -34,7 +34,7 @@ test('render: por destino, o texto convertido e normalizado; ou o erro do parser
   const root = await projectWithManifest(t);
   const ok = deps({ root, stdin: async () => JSON.stringify({ lote: '<write op="add_comment" issue="DEMO-1"><field name="comment"><p>Olá <em>mundo</em></p></field></write>' }) });
   assert.equal(await main(['render'], ok), 0);
-  assert.deepEqual(JSON.parse(ok.output[0]!), { ok: true, rendered: { jira: 'Olá _mundo_' }, notCovered: { jira: [] } });
+  assert.deepEqual(JSON.parse(ok.output[0]!), { ok: true, rendered: { jira: 'Olá *mundo*' }, notCovered: { jira: [] } });
   const bad = deps({ root, stdin: async () => JSON.stringify({ lote: '<write op="add_comment" issue="DEMO-1">\n<field name="comment"><div>x</div></field></write>' }) });
   await main(['render'], bad);
   assert.match(JSON.parse(bad.output[0]!).error, /^marcacao-recusada: .*\(linha 2/);
@@ -47,7 +47,7 @@ test('result e render sem manifest, ou com entrada que não é JSON: erro em JSO
   const root = await projectWithManifest(t);
   const garbage = deps({ root, stdin: async () => 'não é json' });
   await main(['render'], garbage);
-  assert.match(JSON.parse(garbage.output[0]!).error, /^board-indisponivel/);
+  assert.match(JSON.parse(garbage.output[0]!).error, /^entrada-invalida: a entrada não é JSON/);
   const data = await tempDir(t);
   const ignored = deps({ root, env: { LOCALAPPDATA: data, XDG_DATA_HOME: data }, stdin: async () => '{"tool_name":"mcp__outro__x"}' });
   await main(['result'], ignored);

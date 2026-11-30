@@ -79,7 +79,8 @@ export function hookSettings(mcpServer: string): ManagedJsonItem[] {
   return [
     hook('PreToolUse', { matcher: preToolUseMatcher(mcpServer), hooks: [exec('pre-tool-use.ps1')] }),
     // Depois de uma leitura de issue ou de uma escrita no destino, o board registra o resultado (spec 005).
-    hook('PostToolUse', { matcher: `${INSPECTION_MATCHER}|${trackerTools(mcpServer)}`, hooks: [exec('post-tool-use.ps1')] }),
+    // E depois do record_batch, que só conta como gravado quando o board respondeu que gravou.
+    hook('PostToolUse', { matcher: `${INSPECTION_MATCHER}|${trackerTools(mcpServer)}|${RECORD_BATCH}`, hooks: [exec('post-tool-use.ps1')] }),
     hook('PostToolUseFailure', { matcher: trackerTools(mcpServer), hooks: [exec('post-tool-use.ps1')] }),
     hook('SubagentStop', { matcher: INSPECTOR_AGENT_MATCHER, hooks: [exec('post-tool-use.ps1')] }),
     hook('SessionStart', { matcher: SESSION_START_MATCHER, hooks: [exec('session-start.ps1')] }),

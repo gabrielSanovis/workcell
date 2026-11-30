@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import { isRecord } from '../config/check.js';
+import { DEFAULT_KEY_HEADER } from '../config/trackers.js';
 import type { FactoryModel } from '../factory.js';
 import { claudeBlock } from '../templates/station.js';
 import { boardMcpServer, boardSettings } from './board.js';
@@ -32,7 +33,9 @@ export function managedOutput(model: FactoryModel): ManagedOutput {
   ];
   const servers: ManagedJsonItem[] = [boardMcpServer()];
   if (config.tracker.mcpUrl) {
-    const headers = config.access.apimKeyEnv ? { headers: { 'Ocp-Apim-Subscription-Key': `\${${config.access.apimKeyEnv}}` } } : {};
+    // Só a referência à variável vai no .mcp.json; o Claude Code troca pelo valor ao iniciar o servidor.
+    const { keyEnv, keyHeader = DEFAULT_KEY_HEADER } = config.tracker;
+    const headers = keyEnv ? { headers: { [keyHeader]: `\${${keyEnv}}` } } : {};
     const value = { type: 'http', url: config.tracker.mcpUrl, ...headers };
     servers.push({ key: `mcpServers.${server}`, path: ['mcpServers', server], kind: 'set', value });
   }
@@ -145,14 +148,29 @@ function valueAt(obj: unknown, path: string[]): unknown {
   return path.reduce<unknown>((cur, p) => (isRecord(cur) ? cur[p] : undefined), obj);
 }
 
-/** Troca o bloco entre os marcadores, ou acrescenta o bloco no fim; o resto do Markdown fica igual. */
+const count = (text: string, mark: string) => text.split(mark).length - 1;
+
+/**
+ * Troca o bloco entre os marcadores, ou acrescenta o bloco no fim; o resto do Markdown fica igual. O
+ * bloco segue o fim de linha do arquivo (CRLF num clone do Windows com core.autocrlf), e um arquivo
+ * igual a menos do fim de linha volta como está. Marcadores desbalanceados (um só, fora de ordem,
+ * dois blocos) são recusados: trocar o trecho entre eles apagaria o que a pessoa escreveu ali.
+ */
 export function applyBlock(text: string | undefined, content: string): string {
-  const block = `${BLOCK_BEGIN}\n${content.trim()}\n${BLOCK_END}`;
-  if (text === undefined || text.trim() === '') return `${block}\n`;
+  const lf = `${BLOCK_BEGIN}\n${content.trim()}\n${BLOCK_END}`;
+  if (text === undefined || text.trim() === '') return `${lf}\n`;
+  const eol = text.includes('\r\n') ? '\r\n' : '\n';
+  const block = lf.replace(/\n/g, eol);
+  const begins = count(text, BLOCK_BEGIN);
+  const ends = count(text, BLOCK_END);
   const start = text.indexOf(BLOCK_BEGIN);
   const end = text.indexOf(BLOCK_END);
-  if (start !== -1 && end > start) return text.slice(0, start) + block + text.slice(end + BLOCK_END.length);
-  return `${text.replace(/\n*$/, '')}\n\n${block}\n`;
+  if (begins === 0 && ends === 0) return `${text.replace(/(\r?\n)*$/, '')}${eol}${eol}${block}${eol}`;
+  if (begins !== 1 || ends !== 1 || end < start) {
+    throw new SharedFileError(CLAUDE_MD, `os marcadores ${BLOCK_BEGIN} e ${BLOCK_END} do bloco da fábrica estão desbalanceados (${begins} de abertura, ${ends} de fechamento); corrija à mão: deixe um par só, na ordem, ou apague os dois`);
+  }
+  const next = text.slice(0, start) + block + text.slice(end + BLOCK_END.length);
+  return next.replace(/\r\n/g, '\n') === text.replace(/\r\n/g, '\n') ? text : next;
 }
 
 /** Garante as linhas no arquivo, acrescentando as que faltam no fim. */

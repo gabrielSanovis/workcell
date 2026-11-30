@@ -31,12 +31,12 @@ test('.mcp.json: o servidor do board e o do tracker, com a chave só por nome de
       key: 'mcpServers.mcp-atlassian',
       path: ['mcpServers', 'mcp-atlassian'],
       kind: 'set',
-      value: { type: 'http', url: 'https://example.invalid/mcp', headers: { 'Ocp-Apim-Subscription-Key': '${TRACKER_APIM_KEY}' } },
+      value: { type: 'http', url: 'https://example.invalid/mcp', headers: { 'Ocp-Apim-Subscription-Key': '${TRACKER_MCP_KEY}' } },
     },
   ]);
   const semUrl = await output(t, PROJECT_CONFIG.replace('  mcpUrl: https://example.invalid/mcp\n', ''));
   assert.deepEqual(semUrl.json[1]!.items.map((i) => i.key), ['mcpServers.factory-board']);
-  const semChave = await output(t, PROJECT_CONFIG.replace('access:\n  apimKeyEnv: TRACKER_APIM_KEY\n', ''));
+  const semChave = await output(t, PROJECT_CONFIG.replace('access:\n  apimKeyEnv: TRACKER_MCP_KEY\n', ''));
   assert.deepEqual(semChave.json[1]!.items[1]!.value, { type: 'http', url: 'https://example.invalid/mcp' });
 });
 
@@ -131,7 +131,7 @@ test('settings.json da fábrica: hooks em forma exec, matcher do tracker e a lin
   assert.deepEqual(pre.hooks[0]!.args, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', '${CLAUDE_PROJECT_DIR}/.claude/factory/hooks/pre-tool-use.ps1']);
   assert.ok(byKey.has('hooks.UserPromptSubmit[factory]'));
   const post = byKey.get('hooks.PostToolUse[factory]')!.value as { matcher: string; hooks: { args: string[] }[] };
-  assert.equal(post.matcher, 'Agent|Task|SubagentHandback|mcp__mcp-atlassian__.*');
+  assert.equal(post.matcher, 'Agent|Task|SubagentHandback|mcp__mcp-atlassian__.*|mcp__factory-board__record_batch');
   const failure = byKey.get('hooks.PostToolUseFailure[factory]')!.value as { matcher: string; hooks: { args: string[] }[] };
   assert.equal(failure.matcher, 'mcp__mcp-atlassian__.*');
   assert.match(failure.hooks[0]!.args.at(-1)!, /post-tool-use.ps1$/);

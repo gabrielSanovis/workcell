@@ -70,7 +70,7 @@ ${checks.map((c) => `   - ${c}`).join('\n')}
   ];
 }
 
-/** Atributos e campos de cada escrita do envelope (specs/005-board-local/contracts/lote.md). */
+/** Atributos e campos de cada escrita do envelope (docs/specs/005-board-local/contracts/lote.md). */
 const OP_HELP: Record<Write, string> = {
   update_issue: '`issue="<chave>"`; campos `summary`, `description`, `labels`',
   create_issue: '`type="<tipo>"` e, se outra escrita apontar para ela, `ref="<nome>"`; campos `summary` (obrigatório), `description`, `labels`',

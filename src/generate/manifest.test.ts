@@ -52,16 +52,16 @@ test('manifest.json (versão 2): fábrica, board, destinos com ferramentas e tra
   for (const legacy of ['tracker', 'states', 'writeTools', 'transitionTool', 'stampFormat']) assert.equal(m[legacy], undefined, legacy);
   assert.deepEqual(m.limits, { usdPerRun: 5, minutesPerRun: 45, stations: { refinar: { minutesPerRun: 60 } } });
   assert.deepEqual(m.enforce, { env: 'FACTORY_ENFORCE_LIMITS', default: true });
-  assert.equal(m.apimKeyEnv, 'TRACKER_APIM_KEY');
+  assert.equal(m.keyEnv, 'TRACKER_MCP_KEY');
   assert.deepEqual(m.prices, { sonnet: { input: 3, output: 15 } });
   assert.deepEqual(m.deprecated, [{ station: 'tickets', since: '1.2.0', removedIn: '2.0.0', reason: 'Sai.' }]);
 });
 
 test('sem limites nem chave: aplicação ligada por padrão e chave nula', async (t) => {
   const root = await tempDir(t);
-  await writeTree(root, projectFixture(PROJECT_CONFIG.replace('access:\n  apimKeyEnv: TRACKER_APIM_KEY\n', '')));
+  await writeTree(root, projectFixture(PROJECT_CONFIG.replace('access:\n  apimKeyEnv: TRACKER_MCP_KEY\n', '')));
   const m = JSON.parse(generateManifest(await loadModel(root))[0]!.content);
   assert.deepEqual(m.limits, { stations: {} });
   assert.deepEqual(m.enforce, { default: true });
-  assert.equal(m.apimKeyEnv, null);
+  assert.equal(m.keyEnv, null);
 });

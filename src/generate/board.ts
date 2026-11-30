@@ -25,7 +25,7 @@ function boardSource(): string {
   try {
     return readFileSync(new URL('../../bin/board.mjs', import.meta.url), 'utf8');
   } catch {
-    throw new Error('bin/board.mjs não existe: rode npm run build');
+    throw new Error('bin/board.mjs não existe: rode npm run build, que gera o bundle do board');
   }
 }
 
@@ -194,6 +194,17 @@ export function boardMcpServer(): ManagedJsonItem {
   return { key: `mcpServers.${BOARD_SERVER}`, path: ['mcpServers', BOARD_SERVER], kind: 'set', value: { command: 'node', args: [BOARD_BUNDLE, 'serve'] } };
 }
 
+/**
+ * O aval e a reserva do board só valem vindos dos hooks: o modelo não pode chamar o board.mjs com as
+ * linhas da pessoa pelo Bash nem editar o estado da estação e os arquivos do board. Defesa em
+ * profundidade: regra por padrão de texto não cobre toda forma de chamar o Node pelo Bash
+ * (contracts/hooks.md).
+ */
+const BOARD_DENY = [
+  ...['command', 'reserve'].flatMap((c) => [`Bash(node ${BOARD_BUNDLE} ${c}:*)`, `Bash(node ./${BOARD_BUNDLE} ${c}:*)`]),
+  ...['.claude/factory/state/**', '~/AppData/Local/workcell/**', '~/.local/share/workcell/**'].flatMap((p) => [`Edit(${p})`, `Write(${p})`]),
+];
+
 /** Liga o servidor do projeto sem a pergunta da primeira sessão e libera as ferramentas de leitura. */
 export function boardSettings(): ManagedJsonItem[] {
   const item = (path: string[], value: string): ManagedJsonItem => ({ key: `${path.join('.')}[${value}]`, path, kind: 'arrayItem', value });
@@ -201,5 +212,6 @@ export function boardSettings(): ManagedJsonItem[] {
     item(['enabledMcpjsonServers'], BOARD_SERVER),
     ...BOARD_TOOLS.map((t) => item(['permissions', 'allow'], mcpToolName(BOARD_SERVER, t))),
     ...BOARD_ASKED_TOOLS.map((t) => item(['permissions', 'ask'], mcpToolName(BOARD_SERVER, t))),
+    ...BOARD_DENY.map((rule) => item(['permissions', 'deny'], rule)),
   ];
 }

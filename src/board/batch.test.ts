@@ -10,7 +10,7 @@ import { renderForHook } from './render.js';
 import { recordResult } from './result.js';
 import { BoardStore } from './store.js';
 
-/** O `record_batch` e o registro do resultado de cada chamada (spec 005, T030 a T032). */
+/** O `record_batch` e o registro do resultado de cada chamada (spec 005). */
 
 let cached: Manifest | undefined;
 async function manifest(t: Parameters<typeof tempDir>[0]): Promise<Manifest> {
@@ -80,7 +80,7 @@ test('lote recusado pelo parser, ou com escrita fora do can da máquina, não gr
 
 test('marcação que o destino não cobre deixa a escrita pendente, com o motivo, sem chamada', async (t) => {
   const { store, manifest: m } = await setup(t);
-  const lote = '<write op="update_issue" issue="DEMO-1"><field name="description"><pre><code># título dentro do código</code></pre></field></write>';
+  const lote = '<write op="update_issue" issue="DEMO-1"><field name="description"><pre><code>a {code} b</code></pre></field></write>';
   const result = await recordBatch(store, m, { station: 'refinar', issue: 'DEMO-1', lote, at: AT });
   assert.deepEqual(result.calls, []);
   assert.match(result.waiting[0]!.reason, /^o Jira não cobre esta marcação \(description: /);

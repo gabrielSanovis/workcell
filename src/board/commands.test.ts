@@ -5,7 +5,7 @@ import { textHash } from '../lote/normalize.js';
 import { loadModel, PROJECT_CONFIG_V2, projectFixture, tempDir, writeTree } from '../testing/fixtures.js';
 import { recordBatch } from './batch.js';
 import { markSyncedByTool, reserveApproval, runCommands, type CommandContext } from './commands.js';
-import type { Item } from './items.js';
+import { lineHashes, type Item } from './items.js';
 import type { Manifest } from './manifest.js';
 import { recordResult } from './result.js';
 import { BoardStore } from './store.js';
@@ -23,14 +23,17 @@ async function setup(t: Parameters<typeof tempDir>[0]) {
   const lote = '<write op="update_issue" issue="DEMO-1"><field name="summary">Cupom</field><field name="description"><p>Texto <em>novo</em>.</p></field></write>';
   const batch = await recordBatch(store, cached, { station: 'refinar', issue: 'DEMO-1', lote, at: '2026-11-27T10:00:00.000Z' });
   const ctx: CommandContext = { store, manifest: cached, person: 'Ana', at: '2026-11-27T11:00:00.000Z' };
-  return { store, ctx, batch, hashes: [textHash('Cupom'), textHash('Texto _novo_.')] };
+  const written = (await store.readItem<Item>('jira-DEMO-1'))!;
+  // A linha da tela cita os hashes do texto e a identidade da escrita; o aval guarda os do texto.
+  const line = lineHashes(written.writes[0]!.targets.jira!).join(',');
+  return { store, ctx, batch, line, hashes: [textHash('Cupom'), textHash('Texto *novo*.')] };
 }
 
 const item = async (store: BoardStore) => (await store.readItem<Item>('jira-DEMO-1'))!;
 
 test('aprovar grava o aval com quem, quando e os hashes do texto atual; retirar apaga', async (t) => {
-  const { store, ctx, hashes } = await setup(t);
-  const [approved] = await runCommands(ctx, ['Pedido da pessoa', `Aprovo subir jira-DEMO-1 para jira (sha256 ${hashes.join(',')})`]);
+  const { store, ctx, hashes, line } = await setup(t);
+  const [approved] = await runCommands(ctx, ['Pedido da pessoa', `Aprovo subir jira-DEMO-1 para jira (sha256 ${line})`]);
   assert.equal(approved!.ok, true, approved!.message);
   assert.deepEqual((await item(store)).writes[0]!.targets.jira!.approval, { by: 'Ana', at: ctx.at, hashes, used: false });
   const [revoked] = await runCommands(ctx, ['Retiro o aval de jira-DEMO-1 para jira.']);
@@ -41,11 +44,11 @@ test('aprovar grava o aval com quem, quando e os hashes do texto atual; retirar 
 });
 
 test('recusas: hash que não bate, item ou destino desconhecido, linha fora do formato e sem nome', async (t) => {
-  const { ctx, hashes } = await setup(t);
+  const { ctx, hashes, line } = await setup(t);
   const results = await runCommands(ctx, [
     `Aprovo subir jira-DEMO-1 para jira (sha256 ${hashes[0]},${'0'.repeat(64)})`,
-    `Aprovo subir jira-DEMO-9 para jira (sha256 ${hashes.join(',')})`,
-    `Aprovo subir jira-DEMO-1 para trello (sha256 ${hashes.join(',')})`,
+    `Aprovo subir jira-DEMO-9 para jira (sha256 ${line})`,
+    `Aprovo subir jira-DEMO-1 para trello (sha256 ${line})`,
     'Aprovo subir jira-DEMO-1 pra jira sem hash',
   ]);
   assert.deepEqual(
@@ -57,13 +60,13 @@ test('recusas: hash que não bate, item ou destino desconhecido, linha fora do f
       [false, 'a linha não está no formato do board; use o botão da tela ou copie a linha sem mudar'],
     ],
   );
-  const [nobody] = await runCommands({ ...ctx, person: '' }, [`Aprovo subir jira-DEMO-1 para jira (sha256 ${hashes.join(',')})`]);
+  const [nobody] = await runCommands({ ...ctx, person: '' }, [`Aprovo subir jira-DEMO-1 para jira (sha256 ${line})`]);
   assert.match(nobody!.message, /falta o seu nome em factory\/local\.yaml/);
 });
 
 test('informar a chave marca sincronizado à mão, confere o formato e o texto, e liga a chave ao item', async (t) => {
-  const { store, ctx, hashes } = await setup(t);
-  const sha = `(sha256 ${hashes.join(',')})`;
+  const { store, ctx, line } = await setup(t);
+  const sha = `(sha256 ${line})`;
   const [noHash, stale, bad] = await runCommands(ctx, [
     'Sincronizei à mão jira-DEMO-1 no jira com a chave DEMO-1',
     `Sincronizei à mão jira-DEMO-1 no jira com a chave DEMO-1 (sha256 ${'0'.repeat(64)})`,
@@ -83,10 +86,10 @@ test('informar a chave marca sincronizado à mão, confere o formato e o texto, 
 });
 
 test('reserve: o hook gasta o aval antes da chamada; uma vez só, e só com os hashes do aval', async (t) => {
-  const { store, ctx, hashes } = await setup(t);
+  const { store, ctx, hashes, line } = await setup(t);
   const request = { item: 'jira-DEMO-1', target: 'jira', write: 0, hashes };
   assert.deepEqual(await reserveApproval(store, request, ctx.at), { reserved: false, why: 'o item jira-DEMO-1 não tem aval do board por usar para jira' });
-  await runCommands(ctx, [`Aprovo subir jira-DEMO-1 para jira (sha256 ${hashes.join(',')})`]);
+  await runCommands(ctx, [`Aprovo subir jira-DEMO-1 para jira (sha256 ${line})`]);
   assert.equal((await reserveApproval(store, { ...request, hashes: [hashes[0]!] }, ctx.at)).reserved, false, 'hashes de outro aval');
   assert.equal((await reserveApproval(store, { ...request, write: 1 }, ctx.at)).reserved, false, 'outra escrita');
   assert.deepEqual(await reserveApproval(store, request, ctx.at), { reserved: true });
@@ -101,8 +104,8 @@ test('mark_synced pelo modelo: confere a chave, sem pedir hash (a pessoa confirm
 });
 
 test('a escrita que chega ao destino deixa o aval usado', async (t) => {
-  const { store, ctx, batch, hashes } = await setup(t);
-  await runCommands(ctx, [`Aprovo subir jira-DEMO-1 para jira (sha256 ${hashes.join(',')})`]);
+  const { store, ctx, batch, line } = await setup(t);
+  await runCommands(ctx, [`Aprovo subir jira-DEMO-1 para jira (sha256 ${line})`]);
   const call = batch.calls[0]!;
   await recordResult(store, ctx.manifest, { hook_event_name: 'PostToolUse', tool_name: call.tool, tool_input: call.args, tool_response: 'ok' }, ctx.at);
   const tw = (await item(store)).writes[0]!.targets.jira!;

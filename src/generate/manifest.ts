@@ -74,7 +74,7 @@ export function generateManifest(model: FactoryModel): TextFile[] {
     limits: { ...limits, stations: stationLimits },
     enforce,
     prices: preset.prices,
-    apimKeyEnv: config.access.apimKeyEnv ?? null,
+    keyEnv: config.tracker.keyEnv ?? null,
     deprecated: model.setups
       .filter((s) => s.station.deprecated)
       .map((s) => ({ station: s.station.id, ...s.station.deprecated })),
