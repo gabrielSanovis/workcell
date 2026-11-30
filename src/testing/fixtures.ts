@@ -104,7 +104,7 @@ tracker:
     refined: "Refinada"
     ready: "Pronto para dev"
 access:
-  apimKeyEnv: TRACKER_APIM_KEY
+  apimKeyEnv: TRACKER_MCP_KEY
 `;
 
 /** O `PROJECT_CONFIG` (schemaVersion 1) escrito na schemaVersion 2. */
@@ -117,12 +117,11 @@ trackers:
     mcpServer: mcp-atlassian
     mcpUrl: https://example.invalid/mcp
     project: DEMO
+    keyEnv: TRACKER_MCP_KEY
     approval: ask
     states:
       refined: "Refinada"
       ready: "Pronto para dev"
-access:
-  apimKeyEnv: TRACKER_APIM_KEY
 `;
 
 /** Projeto de exemplo: a configuração e o preset pequeno numa pasta local. */

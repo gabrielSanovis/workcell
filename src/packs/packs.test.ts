@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { ExternalError } from '../preset/resolve.js';
 import { fakeGit, packFixture, tempDir, writeTree } from '../testing/fixtures.js';
@@ -13,7 +14,8 @@ test('clona a tag no cache uma vez e reusa o cache depois', async (t) => {
   const { git, calls } = fakeGit();
   const first = await fetchPack('exemplo', SOURCE, { git, cacheDir });
   assert.equal(first.commit, 'c0ffee0000000000000000000000000000000000');
-  assert.equal(first.dir, join(cacheDir, 'exemplo', 'v1.0.0'));
+  const origin = createHash('sha256').update(SOURCE.source).digest('hex').slice(0, 16);
+  assert.equal(first.dir, join(cacheDir, 'exemplo', origin, 'v1.0.0'));
   assert.deepEqual(calls[0]?.args, ['clone', '--quiet', '--depth', '1', '--branch', 'v1.0.0', '--', 'https://example.invalid/skills', first.dir]);
   const again = await fetchPack('exemplo', SOURCE, { git, cacheDir });
   assert.deepEqual(again, first);
@@ -77,4 +79,25 @@ test('pacote sem licença copia só as skills', async (t) => {
   await writeTree(dir, pack);
   const files = await vendorFiles(dir, await indexSkills(dir), ['pesquisa']);
   assert.deepEqual(files.map((f) => f.path), ['pesquisa/SKILL.md']);
+});
+
+test('mesmo apelido e mesma tag com origens diferentes: cada uma tem o seu clone no cache', async (t) => {
+  const cacheDir = await tempDir(t);
+  const { git, calls } = fakeGit();
+  const a = await fetchPack('skills', { source: 'https://example.invalid/a/skills', ref: 'v1.0.0', exclude: [] }, { git, cacheDir });
+  const b = await fetchPack('skills', { source: 'https://example.invalid/b/skills', ref: 'v1.0.0', exclude: [] }, { git, cacheDir });
+  assert.notEqual(a.dir, b.dir);
+  assert.equal(calls.filter((c) => c.args[0] === 'clone').length, 2);
+});
+
+test('skill com nome que vira caminho fora da pasta é recusada', async (t) => {
+  for (const name of ['../../.git/hooks', '../fora', 'a/b', '..']) {
+    const dir = await tempDir(t);
+    await writeTree(dir, { 'skills/x/SKILL.md': `---
+name: ${JSON.stringify(name)}
+---
+Texto.
+` });
+    await assert.rejects(indexSkills(dir), (e: unknown) => e instanceof ExternalError && /nome inválido/.test(e.message), name);
+  }
 });

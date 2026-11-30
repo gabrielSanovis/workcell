@@ -70,7 +70,7 @@ test('MINOR que tira estação é recusada; MAJOR só tira estação depreciada 
   const v13 = await version(t, '1.3.0', minor13);
   const removedInMinor = new Diagnostics();
   checkAgainstPrevious(await version(t, '1.4.0', major20), v13, 'p', removedInMinor);
-  assert.deepEqual(codes(removedInMinor), ['estacao-removida', 'roteiro-perdeu-estacao']);
+  assert.deepEqual(codes(removedInMinor), ['estacao-removida', 'maquina-removida', 'roteiro-perdeu-estacao']);
   assert.match(removedInMinor.errors[0]!.message, /remover ou renomear estação só numa MAJOR, depois de depreciá-la numa MINOR/);
 
   const v20 = await version(t, '2.0.0', major20);
@@ -110,4 +110,25 @@ test('configuração de compat/ que deixou de valer é erro apontando o arquivo 
   const empty = new Diagnostics();
   assert.equal(await checkCompatConfigs(await version(t, '1.2.0'), 'p', empty), 0);
   assert.deepEqual(codes(empty), ['compat-vazio']);
+});
+
+test('MINOR que muda o tipo de um parâmetro, tira máquina do catálogo ou a muda de estação é recusada', async (t) => {
+  const v12 = await version(t, '1.2.0');
+  const retyped = await version(t, '1.3.0', (f) => {
+    f['stations/refinar.md'] = f['stations/refinar.md']!.replace('perguntas: { type: number, default: 3 }', 'perguntas: { type: string, default: "3" }');
+  });
+  const diag = new Diagnostics();
+  checkAgainstPrevious(retyped, v12, 'p', diag);
+  assert.deepEqual(codes(diag), ['contrato-incompativel']);
+  assert.match(diag.errors[0]!.message, /mudou o tipo dos parâmetros perguntas \(number → string\)/);
+  const moved = await version(t, '1.3.0', (f) => {
+    f['machines/revisor.md'] = REVISOR;
+    f['stations/revisar.md'] = REVISAR;
+    f['compat/1.2.0-antiga.yaml'] = COMPAT_1_2;
+  });
+  const lost = new Diagnostics();
+  checkAgainstPrevious(moved, await version(t, '1.2.0', (f) => {
+    f['machines/revisor.md'] = REVISOR.replace('station: revisar', 'station: refinar').replace('can: [update_issue]', 'can: [update_issue]');
+  }), 'p', lost);
+  assert.deepEqual(codes(lost), ['maquina-mudou-de-estacao']);
 });

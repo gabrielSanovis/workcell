@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFile, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { FileFormatError, parseFrontmatter } from '../config/files.js';
@@ -26,9 +27,14 @@ export interface FetchedPack {
 
 const SAFE = /[^A-Za-z0-9._-]/g;
 
-/** `git clone --depth 1 --branch <tag>` no cache; com o cache presente, só lê o commit (R5). */
+/**
+ * `git clone --depth 1 --branch <tag>` no cache; com o cache presente, só lê o commit (R5). O cache é
+ * do usuário, compartilhado entre projetos: a origem entra na pasta, para dois presets com o mesmo
+ * apelido e a mesma tag em repositórios diferentes não receberem o clone um do outro.
+ */
 export async function fetchPack(name: string, pack: PackSource, deps: PackDeps): Promise<FetchedPack> {
-  const dir = join(deps.cacheDir, name.replace(SAFE, '_'), pack.ref.replace(SAFE, '_'));
+  const origin = createHash('sha256').update(pack.source, 'utf8').digest('hex').slice(0, 16);
+  const dir = join(deps.cacheDir, name.replace(SAFE, '_'), origin, pack.ref.replace(SAFE, '_'));
   if (deps.refresh?.has(name)) await rm(dir, { recursive: true, force: true });
   const cached = await stat(join(dir, '.git')).catch(() => undefined);
   try {
@@ -41,13 +47,20 @@ export async function fetchPack(name: string, pack: PackSource, deps: PackDeps):
   }
 }
 
-/** Nome da skill → pasta relativa no pacote. O nome vem do cabeçalho `name` do SKILL.md. */
+/** Nome de skill: vira pasta em `.claude/skills/`, então nada de barra, `..` ou caminho absoluto. */
+const SKILL_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+
+/**
+ * Nome da skill → pasta relativa no pacote. O nome vem do cabeçalho `name` do SKILL.md, de um
+ * repositório de terceiros: um nome que não é só uma pasta é recusado, porque ele vira caminho.
+ */
 export async function indexSkills(packDir: string): Promise<Map<string, string>> {
   const index = new Map<string, string>();
   for (const rel of await listFiles(packDir)) {
     if (!rel.endsWith('/SKILL.md')) continue;
     const skillDir = rel.slice(0, -'/SKILL.md'.length);
     const name = skillName(await readFile(join(packDir, rel), 'utf8'), rel) ?? skillDir.split('/').pop()!;
+    if (!SKILL_NAME.test(name) || name.includes('..')) throw new ExternalError(`o pacote tem uma skill com nome inválido em ${rel}: ${JSON.stringify(name)} (use letras, números, ponto, hífen e _)`);
     if (index.has(name)) throw new ExternalError(`o pacote tem duas skills chamadas ${name}: ${index.get(name)} e ${skillDir}`);
     index.set(name, skillDir);
   }

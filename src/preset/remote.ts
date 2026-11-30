@@ -4,7 +4,8 @@ import type { GitRunner } from '../packs/packs.js';
 import { ExternalError, type RemoteFetcher } from './resolve.js';
 
 /** Roda um programa e devolve a saída; falha com erro comum. */
-export type Runner = (cmd: string, args: string[], cwd?: string, input?: string) => Promise<string>;
+/** Roda um programa; `env` troca o ambiente inteiro (a bancada roda sem as chaves dos destinos). */
+export type Runner = (cmd: string, args: string[], cwd?: string, input?: string, env?: NodeJS.ProcessEnv) => Promise<string>;
 
 export interface RemoteDeps {
   git: GitRunner;

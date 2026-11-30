@@ -45,12 +45,27 @@ export function checkAgainstPrevious(current: Preset, previous: Preset, label: s
     else if (!major) checkContract(old, next, label, current.version, diag);
   }
   if (major) return;
+  checkCatalog(current, previous, label, diag);
   for (const state of previous.states.filter((s) => !current.states.includes(s))) {
     diag.error(file, 'states', 'estado-removido', `o estado ${state} saiu numa versão ${kind(current.version)}; tirar estado só numa MAJOR`);
   }
   for (const [type, ids] of Object.entries(previous.routes)) {
     const lost = ids.filter((id) => !(current.routes[type] ?? []).includes(id));
     if (lost.length) diag.error(file, `routes.${type}`, 'roteiro-perdeu-estacao', `o roteiro ${type} perdeu ${lost.join(', ')} numa versão ${kind(current.version)}; isso só numa MAJOR`);
+  }
+}
+
+/**
+ * Máquina do catálogo que sumiu ou mudou de estação quebra quem a escolheu pelo nome em
+ * `stations.<id>.machine`: isso só numa MAJOR.
+ */
+function checkCatalog(current: Preset, previous: Preset, label: string, diag: Diagnostics): void {
+  const now = new Map(current.machines.map((m) => [m.name, m]));
+  for (const old of previous.machines) {
+    const next = now.get(old.name);
+    const file = `${label}/machines/${old.name}.md`;
+    if (!next) diag.error(file, '', 'maquina-removida', `a máquina ${old.name} saiu do catálogo numa versão ${kind(current.version)}; quem a escolheu em stations.<id>.machine para de funcionar, e isso só numa MAJOR`);
+    else if (next.station !== old.station) diag.error(file, 'station', 'maquina-mudou-de-estacao', `a máquina ${old.name} passou da estação ${old.station} para ${next.station} numa versão ${kind(current.version)}; isso só numa MAJOR`);
   }
 }
 
@@ -77,4 +92,7 @@ function checkContract(old: Station, next: Station, label: string, version: stri
   if (lostAccepts.length) breaking('accepts', `deixou de aceitar ${lostAccepts.join(', ')}`);
   const lostParams = Object.keys(old.params).filter((p) => !(p in next.params));
   if (lostParams.length) breaking('params', `perdeu os parâmetros ${lostParams.join(', ')}`);
+  // Um with: { x: "..." } antigo passa a ser recusado se o tipo do parâmetro muda.
+  const retyped = Object.keys(old.params).filter((p) => p in next.params && next.params[p]!.type !== old.params[p]!.type);
+  if (retyped.length) breaking('params', `mudou o tipo dos parâmetros ${retyped.map((p) => `${p} (${old.params[p]!.type} → ${next.params[p]!.type})`).join(', ')}`);
 }

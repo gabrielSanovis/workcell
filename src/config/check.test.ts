@@ -22,11 +22,11 @@ test('valores com cara de segredo', () => {
 
 test('nomes, endereços, versões e textos comuns não são segredo', () => {
   for (const s of [
-    'TRACKER_APIM_KEY',
+    'TRACKER_MCP_KEY',
     'FACTORY_ENFORCE_LIMITS',
     '@acme/factory-preset@1.0.0',
     './presets/exemplo',
-    'https://apim.example.com/jira-mcp/mcp',
+    'https://mcp.example.com/jira-mcp/mcp',
     'Pronto para dev',
     'tickets-mattpocock',
     'uma sessão de trabalho',

@@ -63,7 +63,6 @@ test('configuração mínima válida', () => {
     local: { states: {} },
     stations: {},
     defaults: {},
-    access: {},
   });
 });
 
@@ -86,7 +85,7 @@ limits:
     env: FACTORY_ENFORCE_LIMITS
     default: true
 access:
-  apimKeyEnv: TRACKER_APIM_KEY
+  apimKeyEnv: TRACKER_MCP_KEY
 `,
   );
   assert.deepEqual(diag.errors, []);
@@ -98,7 +97,7 @@ access:
     stations: { refinar: { minutesPerRun: 60 } },
     enforce: { env: 'FACTORY_ENFORCE_LIMITS', default: true },
   });
-  assert.deepEqual(config?.access, { apimKeyEnv: 'TRACKER_APIM_KEY' });
+  assert.equal(config?.tracker.keyEnv, 'TRACKER_MCP_KEY');
 });
 
 test('limits sem enforce liga por padrão', () => {
@@ -220,7 +219,9 @@ test('contra o preset: máquina desconhecida, de outra estação e com permissã
   const { codes } = await againstPreset(t, BASE + 'stations:\n  refinar:\n    machine: larga\n  tickets:\n    machine: nenhuma\n', { larga: wide });
   assert.deepEqual(codes, ['can|permissao-fora-da-estacao', 'stations.tickets.machine|maquina-desconhecida']);
   const other = await againstPreset(t, BASE + 'stations:\n  tickets:\n    machine: entrevista\n');
-  assert.deepEqual(other.codes, ['station|maquina-de-outra-estacao', 'stations.tickets.machine|permissao-fora-da-estacao'].sort());
+  // A máquina é do preset e foi escolhida no factory.yaml: o erro aponta o campo da escolha, não o arquivo do preset.
+  assert.deepEqual(other.codes, ['stations.tickets.machine|maquina-de-outra-estacao', 'stations.tickets.machine|permissao-fora-da-estacao']);
+  assert.ok(other.diag.errors.every((e) => e.file === 'factory/factory.yaml'), JSON.stringify(other.diag.errors));
 });
 
 test('contra o preset: máquina do projeto duplicada, de estação ou pacote inexistente, sem motor', async (t) => {
