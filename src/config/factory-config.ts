@@ -29,10 +29,9 @@ export interface FactoryConfig {
   stations: Record<string, { machine?: string; with: Record<string, unknown> }>;
   defaults: { engine?: Engine };
   limits?: Limits & { stations: Record<string, Limits>; enforce: { env?: string; default: boolean } };
-  access: { apimKeyEnv?: string };
 }
 
-const ROOT_KEYS = ['schemaVersion', 'name', 'preset', 'stations', 'defaults', 'limits', 'access'];
+const ROOT_KEYS = ['schemaVersion', 'name', 'preset', 'stations', 'defaults', 'limits'];
 /** A chave dos destinos muda na schemaVersion 2: `tracker` (um só) vira `trackers` (um bloco por destino). */
 const TARGETS_KEY: Record<number, string> = { 1: 'tracker', 2: 'trackers' };
 /** Campos de estrutura: são do preset (blueprint), nunca do projeto (FR-002, FR-002a). */
@@ -59,7 +58,11 @@ function checkRootKeys(r: Reader, root: Record<string, unknown>, schemaVersion: 
   if (schemaVersion === 2 && root.tracker !== undefined) {
     r.diag.error(CONFIG_FILE, 'tracker', 'use-trackers', 'na schemaVersion 2 os destinos ficam em trackers, um bloco por destino (ex.: trackers.jira)');
   }
-  r.onlyKeys(withoutStructure(root), '', [...ROOT_KEYS, TARGETS_KEY[schemaVersion]!, ...(schemaVersion === 2 ? ['tracker'] : [])]);
+  if (schemaVersion === 2 && root.access !== undefined) {
+    r.diag.error(CONFIG_FILE, 'access', 'campo-movido', 'na schemaVersion 2 a variável da chave do servidor MCP fica no destino: trackers.<nome>.keyEnv');
+  }
+  const extra = schemaVersion === 2 ? ['tracker', 'access'] : ['access'];
+  r.onlyKeys(withoutStructure(root), '', [...ROOT_KEYS, TARGETS_KEY[schemaVersion]!, ...extra]);
   rejectSecrets(r.diag, CONFIG_FILE, root);
 }
 
@@ -76,11 +79,10 @@ export function parseFactoryConfig(text: string, diag: Diagnostics): FactoryConf
   const name = readName(r, root.name);
   const parts = {
     preset: readPresetRef(r, root.preset),
-    targets: schemaVersion === 1 ? readTrackersV1(r, root.tracker) : readTrackersV2(r, root.trackers),
+    targets: schemaVersion === 1 ? readTrackersV1(r, root.tracker, readAccessV1(r, root.access)) : readTrackersV2(r, root.trackers),
     stations: readStations(r, root.stations),
     defaults: readDefaults(r, root.defaults),
     limits: readLimits(r, root.limits),
-    access: readAccess(r, root.access),
   };
   if (diag.errors.length !== before || !name || !complete(parts)) return undefined;
   const { limits, targets, ...required } = parts;
@@ -90,7 +92,7 @@ export function parseFactoryConfig(text: string, diag: Diagnostics): FactoryConf
 type Parts = Omit<FactoryConfig, 'schemaVersion' | 'name' | keyof Targets> & { targets: Targets };
 
 function complete(parts: { [K in keyof Parts]: Parts[K] | undefined }): parts is Parts {
-  return [parts.preset, parts.targets, parts.stations, parts.defaults, parts.access].every((p) => p !== undefined);
+  return [parts.preset, parts.targets, parts.stations, parts.defaults].every((p) => p !== undefined);
 }
 
 function readName(r: Reader, value: unknown): string | undefined {
@@ -105,13 +107,13 @@ function readSchema(r: Reader, value: unknown): boolean {
     r.missing('schemaVersion');
     return false;
   }
-  if (typeof value !== 'number' || !SCHEMA_VERSIONS.includes(value)) {
-    r.diag.error(
-      r.file,
-      'schemaVersion',
-      UNKNOWN_SCHEMA,
-      `este CLI conhece schemaVersion ${SCHEMA_VERSIONS.join(', ')}; a configuração declara ${String(value)}. Atualize o workcell.`,
-    );
+  // Só um número inteiro fora da lista é versão desconhecida (saída 4, "atualize"); "2" entre aspas é erro de tipo.
+  if (typeof value !== 'number' || !Number.isInteger(value)) {
+    r.diag.error(r.file, 'schemaVersion', 'tipo-invalido', `deveria ser um número inteiro, sem aspas (ex.: schemaVersion: 2); está ${JSON.stringify(value)}`);
+    return false;
+  }
+  if (!SCHEMA_VERSIONS.includes(value)) {
+    r.diag.error(r.file, 'schemaVersion', UNKNOWN_SCHEMA, `este CLI conhece schemaVersion ${SCHEMA_VERSIONS.join(', ')}; a configuração declara ${value}. Atualize o workcell.`);
     return false;
   }
   return true;
@@ -221,12 +223,12 @@ function readEnforce(r: Reader, value: unknown): { env?: string; default: boolea
   return { default: def, ...(env ? { env } : {}) };
 }
 
-function readAccess(r: Reader, value: unknown): FactoryConfig['access'] | undefined {
+/** `access.apimKeyEnv` da `schemaVersion` 1: a variável da chave do destino único. */
+function readAccessV1(r: Reader, value: unknown): string | undefined {
   const a = r.record(value ?? {}, 'access');
   if (!a) return undefined;
   r.onlyKeys(a, 'access', ['apimKeyEnv']);
-  const apimKeyEnv = r.envName(a.apimKeyEnv, 'access.apimKeyEnv', false);
-  return apimKeyEnv ? { apimKeyEnv } : {};
+  return r.envName(a.apimKeyEnv, 'access.apimKeyEnv', false);
 }
 
 /** Estação do preset com a máquina escolhida e os parâmetros já resolvidos. */
@@ -337,7 +339,8 @@ function stationSetup(r: Reader, config: FactoryConfig, station: Station, catalo
     return undefined;
   }
   const before = r.diag.errors.length;
-  checkMachineFitsStation(machine, station, r.diag, machine.origin === 'projeto' ? 'can' : `${field}.machine`);
+  const choice = machine.origin === 'projeto' ? undefined : { file: CONFIG_FILE, stationField: `${field}.machine`, canField: `${field}.machine` };
+  checkMachineFitsStation(machine, station, r.diag, choice);
   const params = readParamValues(r, station, chosen?.with ?? {}, `${field}.with`);
   const engine = engineFor(r, machine, config, field);
   return r.diag.errors.length === before && engine ? { station, machine, engine, params } : undefined;

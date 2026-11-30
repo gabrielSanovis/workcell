@@ -1,8 +1,8 @@
 import { formatTypes } from '../tracker/registry.js';
-import type { Reader } from './check.js';
+import { looksLikeSecret, type Reader } from './check.js';
 
 /**
- * Destinos das escritas (specs/005-board-local/contracts/configuracao.md): na `schemaVersion` 2, um
+ * Destinos das escritas (docs/specs/005-board-local/contracts/configuracao.md): na `schemaVersion` 2, um
  * bloco por destino em `trackers.<nome>`; na 1, o `tracker:` único vira o mesmo modelo, com o board
  * local padrão (Princípio VIII: a 1 continua aceita até a próxima MAJOR).
  */
@@ -20,9 +20,16 @@ export interface ExternalTarget {
   project: string;
   issueTypes?: Record<string, string>;
   states: Record<string, string>;
+  /** Variável de ambiente com a chave do servidor MCP do destino (nunca o valor). */
+  keyEnv?: string;
+  /** Cabeçalho em que a chave vai no servidor MCP gerenciado (`mcpUrl`). */
+  keyHeader?: string;
   /** Onde o bloco está no `factory.yaml`, para os erros apontarem o campo certo. */
   path: string;
 }
+
+/** O cabeçalho da chave quando o destino não diz outro (o do Azure API Management). */
+export const DEFAULT_KEY_HEADER = 'Ocp-Apim-Subscription-Key';
 
 export interface LocalTarget {
   /** Estado da fábrica → nome da coluna; sem tradução, a coluna tem o nome do estado. */
@@ -39,7 +46,10 @@ export interface Targets {
 export const LOCAL = 'local';
 const TARGET_NAME = /^[a-z][a-z0-9-]*$/;
 const V1_KEYS = ['type', 'mcpServer', 'mcpUrl', 'project', 'issueTypes', 'states'];
-const V2_KEYS = ['type', 'mcpServer', 'mcpUrl', 'project', 'issueTypes', 'states', 'approval', 'enabled', 'source'];
+const V2_KEYS = ['type', 'mcpServer', 'mcpUrl', 'keyEnv', 'keyHeader', 'project', 'issueTypes', 'states', 'approval', 'enabled', 'source'];
+/** Chave de projeto do destino: também entra no instalador gerado, que é PowerShell. */
+const PROJECT_KEY = /^[A-Za-z][A-Za-z0-9_-]*$/;
+const HEADER = /^[A-Za-z0-9][A-Za-z0-9-]*$/;
 
 /** Mapa de nome da fábrica → nome real no destino (estados e tipos de issue). */
 export function readTextMap(r: Reader, value: unknown, field: string, required = true): Record<string, string> | undefined {
@@ -53,11 +63,48 @@ export function readTextMap(r: Reader, value: unknown, field: string, required =
   return out;
 }
 
+/**
+ * O endereço vai versionado no `factory.yaml`: usuário e senha na URL, ou um token num parâmetro ou
+ * num trecho do caminho, são recusados como qualquer outro segredo.
+ */
 function readMcpUrl(r: Reader, value: unknown, field: string): string | undefined {
   const url = r.string(value, field, false);
-  if (url === undefined || /^https:\/\/[^\s]+$/.test(url)) return url;
-  r.diag.error(r.file, field, 'url-invalida', 'o endereço do MCP precisa ser https');
+  if (url === undefined) return url;
+  const parsed = /^https:\/\/[^\s]+$/.test(url) ? URL.parse(url) : null;
+  if (!parsed) {
+    r.diag.error(r.file, field, 'url-invalida', 'o endereço do MCP precisa ser https');
+    return undefined;
+  }
+  const parts = [...parsed.searchParams.values(), ...parsed.pathname.split('/').map(safeDecode)];
+  if (parsed.username || parsed.password || parts.some(looksLikeSecret)) {
+    r.diag.error(r.file, field, 'segredo', 'o endereço do MCP leva um usuário, uma senha ou um token. Segredo nunca vai em arquivo: use keyEnv com o nome da variável de ambiente.');
+    return undefined;
+  }
+  return url;
+}
+
+function safeDecode(part: string): string {
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    return part;
+  }
+}
+
+function readProject(r: Reader, value: unknown, field: string): string | undefined {
+  const project = r.string(value, field);
+  if (project === undefined || PROJECT_KEY.test(project)) return project;
+  r.diag.error(r.file, field, 'valor-invalido', 'a chave do projeto no destino tem letras, números, _ e hífen, começando por letra (ex.: DEMO)');
   return undefined;
+}
+
+function readKey(r: Reader, t: Record<string, unknown>, path: string): { keyEnv?: string; keyHeader?: string } {
+  const keyEnv = r.envName(t.keyEnv, `${path}.keyEnv`, false);
+  const keyHeader = r.string(t.keyHeader, `${path}.keyHeader`, false);
+  if (keyHeader === undefined) return keyEnv ? { keyEnv } : {};
+  if (!HEADER.test(keyHeader)) r.diag.error(r.file, `${path}.keyHeader`, 'valor-invalido', 'nome de cabeçalho HTTP: letras, números e hífen');
+  else if (t.keyEnv === undefined) r.diag.error(r.file, `${path}.keyHeader`, 'sem-chave', 'keyHeader só vale com keyEnv, a variável com a chave');
+  return keyEnv && HEADER.test(keyHeader) ? { keyEnv, keyHeader } : {};
 }
 
 type TargetBase = Omit<ExternalTarget, 'name' | 'type' | 'enabled' | 'source' | 'approval'>;
@@ -65,22 +112,26 @@ type TargetBase = Omit<ExternalTarget, 'name' | 'type' | 'enabled' | 'source' | 
 function readTargetBase(r: Reader, t: Record<string, unknown>, path: string): TargetBase | undefined {
   const mcpServer = r.string(t.mcpServer, `${path}.mcpServer`);
   const mcpUrl = readMcpUrl(r, t.mcpUrl, `${path}.mcpUrl`);
-  const project = r.string(t.project, `${path}.project`);
+  const project = readProject(r, t.project, `${path}.project`);
   const issueTypes = t.issueTypes === undefined ? undefined : readTextMap(r, t.issueTypes, `${path}.issueTypes`);
   const states = readTextMap(r, t.states, `${path}.states`);
+  const key = readKey(r, t, path);
   if (!mcpServer || !project || !states) return undefined;
-  return { mcpServer, project, states, path, ...(mcpUrl ? { mcpUrl } : {}), ...(issueTypes ? { issueTypes } : {}) };
+  return { mcpServer, project, states, path, ...(mcpUrl ? { mcpUrl } : {}), ...(issueTypes ? { issueTypes } : {}), ...key };
 }
 
-/** `schemaVersion: 1`: o `tracker:` único é o destino externo, com o nome do tipo. */
-export function readTrackersV1(r: Reader, value: unknown): Targets | undefined {
+/**
+ * `schemaVersion: 1`: o `tracker:` único é o destino externo, com o nome do tipo. A variável da
+ * chave vinha em `access.apimKeyEnv` e vira a `keyEnv` dele.
+ */
+export function readTrackersV1(r: Reader, value: unknown, keyEnv?: string): Targets | undefined {
   const t = r.record(value, 'tracker');
   if (!t) return undefined;
   r.onlyKeys(t, 'tracker', V1_KEYS);
   const type = r.string(t.type, 'tracker.type');
   const base = readTargetBase(r, t, 'tracker');
   if (!type || !base) return undefined;
-  const tracker: ExternalTarget = { name: type, type, enabled: true, source: true, approval: 'ask', ...base };
+  const tracker: ExternalTarget = { name: type, type, enabled: true, source: true, approval: 'ask', ...base, ...(keyEnv ? { keyEnv } : {}) };
   return { trackers: { [type]: tracker }, local: { states: {} }, tracker };
 }
 
@@ -106,7 +157,7 @@ function readType(r: Reader, value: unknown, name: string, path: string): string
 
 function readApproval(r: Reader, value: unknown, path: string): 'ask' | undefined {
   if (value === undefined || value === 'ask') return 'ask';
-  r.diag.error(r.file, `${path}.approval`, 'aval-obrigatorio', 'nesta versão, destino externo sempre pede aval: use approval: ask (constituição, Princípio II)');
+  r.diag.error(r.file, `${path}.approval`, 'aval-obrigatorio', 'nesta versão, destino externo sempre pede aval: use approval: ask');
   return undefined;
 }
 

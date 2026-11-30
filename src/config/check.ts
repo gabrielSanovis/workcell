@@ -133,13 +133,15 @@ const INVARIANT_KEYS = new Set([
 ]);
 
 const SECRET_PREFIXES = [/^ghp_/, /^gho_/, /^github_pat_/, /^xox[abpr]-/, /^sk-/, /^AKIA[0-9A-Z]{12}/, /^eyJ[A-Za-z0-9_-]{10,}\./];
+/** Os mesmos prefixos no meio de um texto (numa URL, depois de `token=` ou de `usuario:`), com o corpo do token depois. */
+const EMBEDDED_SECRET = /(^|[^A-Za-z0-9])((ghp_|gho_|github_pat_|xox[abpr]-|sk-|ATATT)[A-Za-z0-9_-]{10,}|AKIA[0-9A-Z]{12}|eyJ[A-Za-z0-9_-]{10,}\.)/;
 
 /**
  * Valor com cara de chave ou token (FR-004). Nomes de variável, endereços, caminhos e versões não
  * contam: só textos longos sem espaço que misturam letras e números como um segredo gerado.
  */
 export function looksLikeSecret(value: string): boolean {
-  if (SECRET_PREFIXES.some((p) => p.test(value))) return true;
+  if (SECRET_PREFIXES.some((p) => p.test(value)) || EMBEDDED_SECRET.test(value)) return true;
   if (!isTokenShaped(value)) return false;
   if (/^[0-9a-f]{32,}$/i.test(value)) return true;
   const mixedCase = /[a-z]/.test(value) && /[A-Z]/.test(value);
@@ -166,7 +168,7 @@ export function rejectSecrets(diag: Diagnostics, file: string, value: unknown, p
         file,
         path,
         'segredo',
-        'o valor parece uma chave ou token. Segredo nunca vai em arquivo: use só o nome da variável de ambiente (Princípio V).',
+        'o valor parece uma chave ou token. Segredo nunca vai em arquivo: use só o nome da variável de ambiente.',
       );
     }
     return;

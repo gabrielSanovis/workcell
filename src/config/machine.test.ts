@@ -52,14 +52,14 @@ test('lê uma máquina válida', () => {
 test('tooling local e engine opcional', () => {
   const d = new Diagnostics();
   const m = parseMachine(
-    'argent',
-    '---\nstation: tickets\nversion: 2.1.0\ntooling: { local: ./.claude/skills/argent }\noperator: claude-code\ncan: []\n---\n',
+    'qa-e2e',
+    '---\nstation: tickets\nversion: 2.1.0\ntooling: { local: ./.claude/skills/qa-e2e }\noperator: claude-code\ncan: []\n---\n',
     'm.md',
     'projeto',
     d,
   );
   assert.deepEqual(d.errors, []);
-  assert.deepEqual(m?.tooling, { local: './.claude/skills/argent' });
+  assert.deepEqual(m?.tooling, { local: './.claude/skills/qa-e2e' });
   assert.equal(m?.engine, undefined);
   assert.deepEqual(m?.can, []);
 });

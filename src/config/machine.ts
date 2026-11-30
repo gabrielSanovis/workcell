@@ -32,15 +32,26 @@ export function parseMachine(
 }
 
 /** A máquina ocupa a estação certa e só pede escritas que a estação permite (FR-005, FR-011). */
-export function checkMachineFitsStation(machine: Machine, station: Station, diag: Diagnostics, field = 'can'): void {
+/**
+ * Onde o erro aponta: no arquivo da máquina (`station` e `can`), ou, quando a máquina do preset foi
+ * escolhida no `factory.yaml`, no campo que fez a escolha, que é o que a pessoa tem de trocar.
+ */
+export interface MachineChoice {
+  file: string;
+  stationField: string;
+  canField: string;
+}
+
+export function checkMachineFitsStation(machine: Machine, station: Station, diag: Diagnostics, where?: MachineChoice): void {
+  const at = where ?? { file: machine.file, stationField: 'station', canField: 'can' };
   if (machine.station !== station.id) {
-    diag.error(machine.file, 'station', 'maquina-de-outra-estacao', `a máquina ${machine.name} é da estação ${machine.station}, não de ${station.id}`);
+    diag.error(at.file, at.stationField, 'maquina-de-outra-estacao', `a máquina ${machine.name} é da estação ${machine.station}, não de ${station.id}`);
   }
   const extra = machine.can.filter((w) => !station.writes.includes(w));
   if (extra.length > 0) {
     diag.error(
-      machine.file,
-      field,
+      at.file,
+      at.canField,
       'permissao-fora-da-estacao',
       `a estação ${station.id} não permite ${extra.join(', ')}; ela aceita só ${station.writes.join(', ') || 'nenhuma escrita'}`,
     );
