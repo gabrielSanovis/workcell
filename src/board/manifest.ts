@@ -1,0 +1,74 @@
+/**
+ * O `manifest.json` na versão 2 (specs/005-board-local/data-model.md#manifest-manifestversion-2): o
+ * que os hooks em PowerShell e o servidor do board leem da fábrica, sem ler YAML nem o preset. O
+ * gerador (`generate/manifest.ts`) escreve este formato; o board só lê.
+ */
+
+export const MANIFEST_VERSION = 2;
+
+export interface ManifestWriteTool {
+  textField?: string;
+  jsonContainer?: boolean;
+  args: Record<string, unknown>;
+}
+
+/** Um destino externo habilitado (`trackers.<nome>`), com as ferramentas do servidor MCP dele. */
+export interface ManifestTarget {
+  type: string;
+  displayName: string;
+  mcpServer: string;
+  mcpUrl?: string;
+  project: string;
+  /** O destino também é lido como origem: a leitura de issue registra o item no board. */
+  source: boolean;
+  readToolPattern: string;
+  /** Ferramenta (nome completo) que lê uma issue: o hook registra cada leitura no board. */
+  getIssueTool: string;
+  issueUpdatedField: string;
+  /** Escrita abstrata do lote → ferramenta (nome completo). Duas escritas podem usar a mesma. */
+  ops: Record<string, string>;
+  /** Ferramenta (nome completo) → como o hook confere e carimba. */
+  writeTools: Record<string, ManifestWriteTool>;
+  transitionTool: string;
+  stampFormat: string;
+  /** Estado da fábrica → status no destino. */
+  states: Record<string, string>;
+  /** Tipo do preset → nome real no destino. */
+  issueTypes: Record<string, string>;
+  subtaskType: string;
+}
+
+export interface ManifestStation {
+  machine: string;
+  version: string;
+  model: string;
+  effort: string;
+  produces: string;
+  /** Ferramentas de escrita (nome completo) que a máquina pode usar, de todos os destinos. */
+  tools: string[];
+  inspector: string;
+  maxReturns: number;
+}
+
+export interface ManifestBoard {
+  server: string;
+  dir: string;
+  bundle: string;
+  /** Versão do formato do armazenamento que este bundle grava: o hook avisa board mais novo. */
+  format: number;
+  /** Colunas do board, na ordem dos estados do preset, com o nome do bloco `local`. */
+  columns: { state: string; name: string }[];
+}
+
+export interface Manifest {
+  manifestVersion: number;
+  factory: string;
+  board: ManifestBoard;
+  targets: Record<string, ManifestTarget>;
+  stations: Record<string, ManifestStation>;
+}
+
+/** O carimbo da estação, sem a pessoa e a origem do aval (contracts/lote.md#carimbo). */
+export function stationStamp(factory: string, id: string, station: ManifestStation): string {
+  return `fábrica ${factory} · estação ${id} · máquina ${station.machine}@${station.version} · ${station.model} ${station.effort}`;
+}
