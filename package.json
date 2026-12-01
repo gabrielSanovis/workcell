@@ -8,13 +8,7 @@
     "type": "git",
     "url": "git+https://github.com/gabrielSanovis/workcell.git"
   },
-  "keywords": [
-    "claude-code",
-    "software-factory",
-    "mcp",
-    "jira",
-    "agents"
-  ],
+  "keywords": ["claude-code", "software-factory", "mcp", "jira", "agents"],
   "bin": {
     "workcell": "bin/workcell.js"
   },
@@ -27,7 +21,7 @@
     "node": ">=24"
   },
   "scripts": {
-    "build": "tsc -b",
+    "build": "tsc -b && node scripts/bundle.mjs",
     "lint": "eslint .",
     "test": "npm run -s build && node --test \"dist/**/*.test.js\"",
     "test:coverage": "npm run -s build && node -e \"require('node:fs').mkdirSync('coverage',{recursive:true})\" && node --enable-source-maps --test --experimental-test-coverage --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/lcov.info \"dist/**/*.test.js\"",
