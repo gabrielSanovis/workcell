@@ -1,0 +1,22 @@
+# Changelog
+
+As versões seguem o [versionamento semântico](https://semver.org/lang/pt-BR/). Enquanto o motor
+estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração muda só com uma
+`schemaVersion` nova e o `workcell migrate`.
+
+## 0.2.0 (primeira publicação no npm)
+
+- Envelope do lote com HTML restrito, normalização e hash do texto aprovado.
+- Interface do adaptador de tracker, conversão do lote para o formato do Jira (`mcp-atlassian`) e
+  destino local.
+- Board local: itens, armazenamento em JSON por computador, servidor MCP com a tela (MCP App),
+  aval pelo board e sincronização à mão quando o tracker está fora.
+- Leitura e validação do `factory.yaml` (`schemaVersion` 1 e 2), das máquinas e dos destinos, com a
+  chave do servidor MCP por destino (`trackers.<nome>.keyEnv` e `keyHeader`).
+- Preset por pasta, feed npm ou git, pacotes de skills externas fixados por tag e hash, e o preset
+  de exemplo em `presets/exemplo`.
+- Hooks em PowerShell 5.1 para aval, carimbo, inspeção obrigatória, limites de custo e tempo e
+  início de sessão.
+- Geração determinística dos arquivos do Claude Code com lockfile e plano.
+- Comandos `validate`, `plan`, `apply`, `doctor`, `migrate`, `installer`, `update`, `bench` e
+  `preset-check`.

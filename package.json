@@ -3,29 +3,47 @@
   "version": "0.2.0",
   "description": "Factory as Code para o Claude Code: lê o factory/factory.yaml do projeto, resolve o preset (estações, roteiros, máquinas e inspeções) e gera, de forma determinística, as skills, os agentes, os hooks e o board local, com lockfile.",
   "license": "MIT",
+  "author": "Gabriel Santos (https://github.com/gabrielSanovis)",
   "type": "module",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/gabrielSanovis/workcell.git"
   },
-  "keywords": ["claude-code", "software-factory", "mcp", "jira", "agents"],
+  "homepage": "https://github.com/gabrielSanovis/workcell#readme",
+  "bugs": {
+    "url": "https://github.com/gabrielSanovis/workcell/issues"
+  },
+  "keywords": [
+    "claude-code",
+    "software-factory",
+    "mcp",
+    "jira",
+    "agents"
+  ],
   "bin": {
     "workcell": "bin/workcell.js"
   },
   "files": [
     "bin",
     "README.md",
+    "CHANGELOG.md",
     "LICENSE"
   ],
   "engines": {
     "node": ">=24"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
   },
   "scripts": {
     "build": "tsc -b && node scripts/bundle.mjs",
     "lint": "eslint .",
     "test": "npm run -s build && node --test \"dist/**/*.test.js\"",
     "test:coverage": "npm run -s build && node -e \"require('node:fs').mkdirSync('coverage',{recursive:true})\" && node --enable-source-maps --test --experimental-test-coverage --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/lcov.info \"dist/**/*.test.js\"",
-    "secrets": "secretlint \"**/*\""
+    "secrets": "secretlint \"**/*\"",
+    "smoke": "node scripts/smoke-pack.mjs",
+    "prepublishOnly": "npm test && npm run -s smoke"
   },
   "devDependencies": {
     "@modelcontextprotocol/ext-apps": "1.7.5",

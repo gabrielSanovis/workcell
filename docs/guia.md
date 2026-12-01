@@ -217,18 +217,16 @@ leitura ao repositório; sem ele, o instalador avisa.
 
 ## Instalar o workcell
 
-O pacote ainda não está no npm. Enquanto isso, quem configura instala a partir do repositório, com
-Node 24 e git:
+Quem configura instala o pacote no projeto, com Node 24 e git, e fixa a versão (o lockfile da
+fábrica registra a versão do motor):
 
 ```bash
-git clone https://github.com/gabrielSanovis/workcell
-cd workcell
-npm ci
-npm run build
-npm link        # deixa o comando workcell no PATH
+npm install --save-dev --save-exact workcell
+npx workcell --version
 ```
 
-O preset de exemplo não vai no pacote: para começar por ele, copie `presets/exemplo` do clone para
+O preset de exemplo não vai no pacote: para começar por ele, copie `presets/exemplo` do
+[repositório](https://github.com/gabrielSanovis/workcell) para
 `factory/preset` no seu projeto e use `preset.uses: ./factory/preset`. O primeiro `validate` e o
 `apply` precisam de git e de rede, para clonar os pacotes de skills que as máquinas citam (o do
 exemplo é o `mattpocock/skills`).
@@ -375,8 +373,9 @@ está em [contracts/preset.md](specs/004-fabrica-primeiro-corte/contracts/preset
 
 ## Distribuição
 
-O motor vai sair no npm como `workcell`, num arquivo só, com o board, os hooks e o instalador
-embutidos. Até lá, instale a partir do repositório (veja [Instalar o workcell](#instalar-o-workcell)). O preset é do seu time: publique num feed npm seu (`@escopo/nome@x.y.z`), num
+O motor sai no npm como `workcell`, num arquivo só, com o board, os hooks e o instalador embutidos
+(veja [Instalar o workcell](#instalar-o-workcell)). Versão nova do motor chega ao projeto só por PR:
+suba a versão no `package.json`, rode `workcell apply` e commite os dois juntos. O preset é do seu time: publique num feed npm seu (`@escopo/nome@x.y.z`), num
 repositório git com tag (`git+https://…#v1.0.0`) ou deixe numa pasta do projeto (`./caminho`).
 No pipeline de cada projeto, `workcell plan --check` falha se um arquivo gerado foi editado à mão;
 no do preset, `workcell preset-check` confere as regras de versão antes de publicar.
