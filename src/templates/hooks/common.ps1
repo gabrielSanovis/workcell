@@ -1,5 +1,7 @@
 # Funções comuns aos hooks da fábrica. O workcell apply cola este trecho no início de cada script.
 # Compatível com o Windows PowerShell 5.1: sem ??, sem ternário, sem ConvertFrom-Json -AsHashtable.
+# Os contratos citados nos hooks (contracts/hooks.md, FR-*, R*) estão nas specs do workcell:
+# https://github.com/gabrielSanovis/workcell/tree/main/docs/specs
 $ErrorActionPreference = 'Stop'
 $FactoryUtf8 = New-Object System.Text.UTF8Encoding $false
 
