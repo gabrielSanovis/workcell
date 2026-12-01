@@ -92,6 +92,9 @@ test('lockfile adulterado com caminho fora das pastas da fábrica é recusado, s
   }
   await writeFile(join(root, LOCK_FILE), JSON.stringify({ ...lock, packs: { x: { source: 's', ref: 'r', commit: 'c', files: { '../../x': 'h' } } } }));
   assert.equal(await readLock(root, new Diagnostics()), undefined);
+  // Um JSON do projeto em managed faria o plano tirar chaves dele (dependencies, scripts).
+  await writeFile(join(root, LOCK_FILE), JSON.stringify({ ...lock, managed: { ...lock.managed, 'package.json': ['dependencies', 'scripts'] } }));
+  assert.equal(await readLock(root, new Diagnostics()), undefined);
 });
 
 test('mesmo caminho de duas origens com conteúdo diferente, ou skill com nome da fábrica: erro, não plano que nunca converge', async (t) => {

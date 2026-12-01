@@ -5,10 +5,12 @@ import type { Diagnostics } from '../config/diagnostics.js';
 import type { FactoryModel } from '../factory.js';
 import { stableJson } from './text.js';
 import { isSafeRelative } from '../util/paths.js';
+import { CLAUDE_MD, GITIGNORE, MCP_JSON, SETTINGS } from './managed.js';
 import { LOCK_FILE, type Lock, type PackLock } from './types.js';
 
 /** As pastas que o motor gera: um caminho do lockfile fora delas não é do motor. */
 export const OWNED_ROOTS = ['.claude/skills/', '.claude/agents/', '.claude/factory/', 'docs/agents/'];
+const MANAGED_FILES = [SETTINGS, MCP_JSON, CLAUDE_MD, GITIGNORE];
 
 export async function readLock(root: string, diag: Diagnostics): Promise<Lock | undefined> {
   const text = await readFile(join(root, LOCK_FILE), 'utf8').catch(() => undefined);
@@ -34,7 +36,8 @@ function checkPaths(lock: Lock, diag: Diagnostics): Lock | undefined {
   const bad = [
     ...owned.filter((p) => !isSafeRelative(p) || !OWNED_ROOTS.some((r) => p.startsWith(r))),
     ...packs.filter((p) => !isSafeRelative(p)),
-    ...Object.keys(lock.managed ?? {}).filter((p) => !isSafeRelative(p)),
+    // O plano tira as chaves antigas de cada arquivo de managed: só os compartilhados que o motor gerencia.
+    ...Object.keys(lock.managed ?? {}).filter((p) => !MANAGED_FILES.includes(p)),
   ];
   if (bad.length === 0) return lock;
   diag.error(LOCK_FILE, '', 'lockfile-invalido', `o lockfile cita caminhos fora das pastas da fábrica: ${bad.join(', ')}. Confira o histórico do arquivo (alguém o editou?) e rode workcell apply a partir de um lockfile válido`);
