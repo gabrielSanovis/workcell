@@ -1,0 +1,37 @@
+# Especificações
+
+Os documentos de desenho das duas primeiras versões do workcell, escritos com o
+[Spec Kit](https://github.com/github/spec-kit). Os comentários do código citam os requisitos
+(`FR-…`) e as decisões (`R…`) daqui.
+
+| Versão | Pasta | O que trouxe |
+|---|---|---|
+| 0.1.0 | [004-fabrica-primeiro-corte](004-fabrica-primeiro-corte/) | o motor, o preset, os hooks de aval, carimbo, inspeção e limites, o instalador |
+| 0.2.0 | [005-board-local](005-board-local/) | o board local, o lote em envelope com HTML restrito, o aval pelo board, a `schemaVersion` 2 |
+
+Cada pasta tem a `spec.md` (o que e por quê), a `research.md` (as decisões), o `data-model.md` e os
+`contracts/` (os formatos: configuração, CLI, hooks, gerados, preset, board e lote).
+
+## Princípios
+
+As specs e o código citam as regras do projeto pelo número:
+
+| Princípio | Regra |
+|---|---|
+| I | o agente escreve no tracker só pelo servidor MCP dele, nunca por API direta |
+| II | nenhuma escrita num destino externo sem o aval explícito de uma pessoa |
+| IV | o núcleo não conhece o tracker: tudo do Jira fica no adaptador |
+| V | segredo nunca vai em arquivo: só o nome da variável de ambiente |
+| VI | o que roda no computador de quem usa é PowerShell 5.1 e Node, sem instalar mais nada |
+| VII | testes sem rede: git, npm, o tracker e o `claude` são falsos nos testes |
+| VIII | a fábrica é configurada por código e versionada no repositório do projeto |
+
+## Nomes que mudaram desde as specs
+
+As specs ficaram como foram escritas. Desde então:
+
+- o CLI `factory` passou a se chamar `workcell`, e o pacote está na raiz deste repositório;
+- o guia `docs/fabrica.md` agora é o [`docs/guia.md`](../guia.md);
+- a variável da chave do servidor MCP saiu de `access.apimKeyEnv` (global) e foi para cada destino,
+  em `trackers.<nome>.keyEnv` e `keyHeader` (a `schemaVersion` 1 ainda aceita o nome antigo);
+- o plano de implementação (`plan.md`) e a lista de tarefas (`tasks.md`) de cada versão não vieram.

@@ -1,0 +1,83 @@
+import { MANIFEST_VERSION, type Manifest, type ManifestTarget, type ManifestWriteTool } from '../board/manifest.js';
+import { issueTypeName, SUBTASK_TYPE } from '../config/factory-config.js';
+import type { FactoryModel } from '../factory.js';
+import { WRITES } from '../preset/model.js';
+import { allowedWriteTools, inspectorName } from '../templates/station.js';
+import { mcpToolName } from '../tracker/registry.js';
+import { boardManifest } from './board.js';
+import type { TextFile } from './skills.js';
+import { stableJson } from './text.js';
+import { GENERATED_NOTE } from './types.js';
+
+export const MANIFEST = '.claude/factory/manifest.json';
+
+/** Um destino externo habilitado: o servidor MCP, as ferramentas e as traduções dele (spec 005). */
+function targetManifest(model: FactoryModel): ManifestTarget {
+  const { config, adapter, preset } = model;
+  const target = config.tracker;
+  const tool = (t: string) => mcpToolName(target.mcpServer, t);
+  const writeTools: Record<string, ManifestWriteTool> = {};
+  const ops: Record<string, string> = {};
+  for (const w of WRITES) {
+    const { tool: name, textField, jsonContainer, args } = adapter.writeTool(w);
+    ops[w] = tool(name);
+    writeTools[tool(name)] = { ...(textField ? { textField } : {}), ...(jsonContainer ? { jsonContainer } : {}), args };
+  }
+  const types = [...Object.keys(preset.routes), SUBTASK_TYPE];
+  return {
+    type: target.type,
+    displayName: adapter.displayName,
+    mcpServer: target.mcpServer,
+    ...(target.mcpUrl ? { mcpUrl: target.mcpUrl } : {}),
+    project: target.project,
+    source: target.source,
+    readToolPattern: adapter.readToolPattern,
+    getIssueTool: tool(adapter.getIssueTool),
+    issueUpdatedField: adapter.issueUpdatedField,
+    ops,
+    writeTools,
+    transitionTool: ops.transition_issue!,
+    stampFormat: adapter.formatStamp('{stamp}'),
+    states: target.states,
+    issueTypes: Object.fromEntries(types.map((t) => [t, issueTypeName(config, t)])),
+    subtaskType: issueTypeName(config, SUBTASK_TYPE),
+  };
+}
+
+/** O que os hooks em PowerShell e o servidor do board leem: eles não leem YAML nem conhecem o preset (contracts/hooks.md). */
+export function generateManifest(model: FactoryModel): TextFile[] {
+  const { config, preset } = model;
+  const stations = Object.fromEntries(
+    model.setups.map((s) => [
+      s.station.id,
+      {
+        machine: s.machine.name,
+        version: s.machine.version,
+        model: s.engine.model,
+        effort: s.engine.effort,
+        produces: s.station.produces,
+        tools: allowedWriteTools(model, s),
+        inspector: inspectorName(s.station.id),
+        maxReturns: s.station.inspection.maxReturns,
+      },
+    ]),
+  );
+  const { stations: stationLimits = {}, enforce = { default: true }, ...limits } = config.limits ?? {};
+  const manifest: Manifest & Record<string, unknown> = {
+    $generated: GENERATED_NOTE,
+    manifestVersion: MANIFEST_VERSION,
+    factory: config.name,
+    preset: { name: preset.name, version: preset.version },
+    board: boardManifest(model),
+    targets: { [config.tracker.name]: targetManifest(model) },
+    stations,
+    limits: { ...limits, stations: stationLimits },
+    enforce,
+    prices: preset.prices,
+    keyEnv: config.tracker.keyEnv ?? null,
+    deprecated: model.setups
+      .filter((s) => s.station.deprecated)
+      .map((s) => ({ station: s.station.id, ...s.station.deprecated })),
+  };
+  return [{ path: MANIFEST, content: stableJson(manifest) }];
+}
