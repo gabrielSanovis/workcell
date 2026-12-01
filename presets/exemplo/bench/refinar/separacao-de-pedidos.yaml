@@ -1,0 +1,15 @@
+# Story vaga: a máquina precisa perguntar o público e chegar a critério de aceite testável.
+issue:
+  type: Story
+  title: "Melhorar a separação de pedidos"
+  description: "A separação de pedidos está ruim e o pessoal do estoque reclama. Precisa ficar melhor."
+answers:
+  - "Quem separa é o estoquista, no começo de cada turno, no painel do estoque."
+  - "O problema é que ele tem que abrir cada pedido para saber em que prateleira está cada livro."
+  - "Pronto é quando o painel mostra a lista do turno agrupada por prateleira antes de imprimir."
+  - "Não precisa mudar a etiqueta impressa agora."
+expect:
+  - "a descrição nomeia o estoquista como quem é afetado"
+  - "o problema está descrito do ponto de vista de quem separa os pedidos"
+  - "há critério de aceite que dá para testar (lista agrupada por prateleira antes da impressão)"
+  - "a etiqueta impressa aparece como fora do escopo"

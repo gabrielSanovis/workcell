@@ -1,0 +1,8 @@
+{
+  "name": "@acme/preset-exemplo",
+  "version": "1.1.0",
+  "private": true,
+  "description": "Preset de exemplo do workcell: estações, roteiros, inspeções, bancadas e catálogo de máquinas. Só dados; copie e adapte para o seu time.",
+  "license": "MIT",
+  "files": ["preset.yaml", "stations", "machines", "bench", "compat", "README.md"]
+}
