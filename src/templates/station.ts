@@ -1,5 +1,5 @@
 import { BOARD_SERVER } from '../board/config.js';
-import { isRouteAvailable, issueTypeName, type StationSetup } from '../config/factory-config.js';
+import { isRouteAvailable, issueTypeName, statusText, type StationSetup } from '../config/factory-config.js';
 import type { FactoryModel } from '../factory.js';
 import type { Write } from '../preset/model.js';
 import { toolingSkill } from '../factory.js';
@@ -30,10 +30,19 @@ function typesText(model: FactoryModel, setup: StationSetup): string {
   return setup.station.issueTypes.map((t) => issueTypeName(model.config, t)).join(', ');
 }
 
+/**
+ * Por onde a issue entra. A estação que abre um roteiro recebe a issue nova desse tipo mesmo quando
+ * `accepts` traz o estado de outro roteiro (ex.: refinar abre o da Story e vem depois da triar no da
+ * Requisição): o texto diz os dois, com os tipos que entram sem estado.
+ */
 function entryState(model: FactoryModel, setup: StationSetup): string {
-  const { accepts } = setup.station;
+  const { id, accepts } = setup.station;
   if (accepts.length === 0) return 'issue nova, ainda sem estado da fábrica';
-  return accepts.map((s) => `\`${s}\` (status "${model.config.tracker.states[s] ?? s}")`).join(' ou ');
+  const stated = accepts.map((s) => `\`${s}\` (status ${statusText(model.config, s, setup.station.issueTypes)})`).join(' ou ');
+  const opens = Object.entries(model.preset.routes)
+    .filter(([, ids]) => ids[0] === id)
+    .map(([type]) => issueTypeName(model.config, type));
+  return opens.length === 0 ? stated : `issue nova, ainda sem estado da fábrica (${opens.join(', ')}), ou ${stated}`;
 }
 
 function paramsText(setup: StationSetup): string {
@@ -118,7 +127,7 @@ export function entrySkill(model: FactoryModel, setup: StationSetup): string {
   const server = config.tracker.mcpServer;
   const tool = (t: string) => `\`${mcpToolName(server, t)}\``;
   const skill = toolingSkill(machine);
-  const status = config.tracker.states[station.produces] ?? station.produces;
+  const status = statusText(config, station.produces, station.issueTypes);
   const writes = allowedWriteTools(model, setup);
   const recordBatch = `\`${mcpToolName(BOARD_SERVER, 'record_batch')}\``;
   const { maxReturns } = station.inspection;
@@ -153,7 +162,7 @@ Fábrica **${config.name}** · máquina **${machine.name}@${machine.version}** �
 
 ${fillParams(station.body, setup.params).trim()}
 
-Tipos aceitos: ${typesText(model, setup)}. Entrada: ${entryState(model, setup)}. Ao terminar: \`${station.produces}\` (status "${status}").
+Tipos aceitos: ${typesText(model, setup)}. Entrada: ${entryState(model, setup)}. Ao terminar: \`${station.produces}\` (status ${status}).
 
 ${loteSection(model, setup)}
 

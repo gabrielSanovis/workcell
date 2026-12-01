@@ -163,6 +163,30 @@ export function issueTypeName(config: FactoryConfig, type: string): string {
   return config.tracker.issueTypes?.[type] ?? type;
 }
 
+/**
+ * Status real de um estado da fábrica para as issues de um tipo do preset: o do tipo em
+ * `statesByType` ou, sem ele, o geral em `states`. Sem tradução nenhuma, `undefined`.
+ */
+export function statusName(target: Pick<ExternalTarget, 'states' | 'statesByType'>, state: string, type?: string): string | undefined {
+  return (type === undefined ? undefined : target.statesByType?.[type]?.[state]) ?? target.states[state];
+}
+
+/**
+ * O status de um estado para quem lê a skill: `"Backlog"` e, quando algum dos tipos tem status
+ * próprio, `"Backlog"; em Requisição, "Refinement"` (com o nome real do tipo). Um estado que só tem
+ * status próprio, e o mesmo em todos os tipos que o traduzem, sai só com ele.
+ */
+export function statusText(config: FactoryConfig, state: string, types: readonly string[]): string {
+  const general = config.tracker.states[state];
+  const own = types.flatMap((t) => {
+    const status = config.tracker.statesByType?.[t]?.[state];
+    return status === undefined || status === general ? [] : [{ type: issueTypeName(config, t), status }];
+  });
+  if (general === undefined && own.length === 0) return `"${state}"`;
+  if (general === undefined && own.every((o) => o.status === own[0]!.status)) return `"${own[0]!.status}"`;
+  return [...(general === undefined ? [] : [`"${general}"`]), ...own.map((o) => `em ${o.type}, "${o.status}"`)].join('; ');
+}
+
 /** Com tradução de tipos, um roteiro cujo tipo não foi traduzido não tem issue no tracker. */
 export function isRouteAvailable(config: FactoryConfig, type: string): boolean {
   return config.tracker.issueTypes === undefined || config.tracker.issueTypes[type] !== undefined;
@@ -315,16 +339,44 @@ function checkUnknownStates(states: Record<string, string>, path: string, preset
   }
 }
 
-/** Todo destino habilitado traduz todo estado que alguma estação produz; o local tem padrão. */
+/** `statesByType`: só tipos com roteiro no preset e só estados do preset. */
+function checkStatesByType(target: ExternalTarget, preset: Preset, diag: Diagnostics): void {
+  const known = Object.keys(preset.routes);
+  for (const [type, states] of Object.entries(target.statesByType ?? {})) {
+    const field = `${target.path}.statesByType.${type}`;
+    if (!known.includes(type)) diag.error(CONFIG_FILE, field, 'tipo-desconhecido', `o preset não tem roteiro para ${type}; os tipos são ${known.join(', ')}`);
+    for (const state of Object.keys(states)) {
+      if (!preset.states.includes(state)) {
+        diag.error(CONFIG_FILE, `${field}.${state}`, 'estado-desconhecido', `o preset não tem o estado ${state}; os estados são ${preset.states.join(', ')}`);
+      }
+    }
+  }
+}
+
+/** Os tipos (com roteiro disponível no destino) cujo roteiro tem uma estação que produz o estado. */
+function typesProducing(target: ExternalTarget, preset: Preset, state: string): string[] {
+  const produces = new Map(preset.stations.map((s) => [s.id, s.produces]));
+  return Object.entries(preset.routes)
+    .filter(([type, ids]) => (target.issueTypes === undefined || target.issueTypes[type] !== undefined) && ids.some((id) => produces.get(id) === state))
+    .map(([type]) => type);
+}
+
+/**
+ * Todo destino habilitado traduz todo estado que uma estação de roteiro disponível produz: em
+ * `states` ou, quando todos esses roteiros têm status próprio, só em `statesByType`. O local tem padrão.
+ */
 function checkStates(config: FactoryConfig, preset: Preset, diag: Diagnostics): void {
   const produced = [...new Set(preset.stations.map((s) => s.produces))];
   checkUnknownStates(config.local.states, 'trackers.local', preset, diag);
   for (const target of Object.values(config.trackers).filter((t) => t.enabled)) {
     checkUnknownStates(target.states, target.path, preset, diag);
+    checkStatesByType(target, preset, diag);
     for (const state of produced) {
-      if (target.states[state] === undefined) {
-        diag.error(CONFIG_FILE, `${target.path}.states.${state}`, 'estado-sem-traducao', `informe o status real do ${target.type} para o estado ${state} da fábrica`);
-      }
+      if (target.states[state] !== undefined) continue;
+      const types = typesProducing(target, preset, state);
+      // Nenhum roteiro disponível produz o estado (ex.: o tipo dele não está em issueTypes): nada a traduzir.
+      if (types.every((t) => target.statesByType?.[t]?.[state] !== undefined)) continue;
+      diag.error(CONFIG_FILE, `${target.path}.states.${state}`, 'estado-sem-traducao', `informe o status real do ${target.type} para o estado ${state} da fábrica`);
     }
   }
 }

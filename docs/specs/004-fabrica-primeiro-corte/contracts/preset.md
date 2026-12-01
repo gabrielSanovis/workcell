@@ -67,7 +67,10 @@ Contrato da estação em texto: o que recebe, o que entrega e como o inspetor co
 ```
 
 Estação de entrada de um roteiro (refinar, mapear, diagnosticar) declara `accepts: []`: recebe
-issue nova. Parâmetros aparecem como `{nome}` no corpo e nas checagens e são preenchidos na geração.
+issue nova. A partir do motor 0.3.0, a estação que abre um roteiro e vem depois de outra em outro
+roteiro declara em `accepts` só o estado que ela recebe nesse outro (ex.: refinar abre o da Story e,
+no da Requisição, vem depois da triar: `accepts: [triaged]`). No roteiro que ela abre, a issue
+continua entrando nova, e o texto gerado diz os dois casos. Parâmetros aparecem como `{nome}` no corpo e nas checagens e são preenchidos na geração.
 
 ## Bancada `bench/<estação>/<caso>.yaml`
 

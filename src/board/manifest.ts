@@ -33,6 +33,8 @@ export interface ManifestTarget {
   stampFormat: string;
   /** Estado da fábrica → status no destino. */
   states: Record<string, string>;
+  /** Nome real do tipo de issue → estado da fábrica → status, quando o workflow do tipo é outro; vale antes de `states`. */
+  statesByType?: Record<string, Record<string, string>>;
   /** Tipo do preset → nome real no destino. */
   issueTypes: Record<string, string>;
   subtaskType: string;

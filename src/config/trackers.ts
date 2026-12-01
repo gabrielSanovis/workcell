@@ -20,6 +20,11 @@ export interface ExternalTarget {
   project: string;
   issueTypes?: Record<string, string>;
   states: Record<string, string>;
+  /**
+   * Tipo do preset → estado da fábrica → status, para os tipos cujo workflow tem outros status
+   * (ex.: a Requisição). Vale antes de `states` para as issues desse tipo.
+   */
+  statesByType?: Record<string, Record<string, string>>;
   /** Variável de ambiente com a chave do servidor MCP do destino (nunca o valor). */
   keyEnv?: string;
   /** Cabeçalho em que a chave vai no servidor MCP gerenciado (`mcpUrl`). */
@@ -46,7 +51,7 @@ export interface Targets {
 export const LOCAL = 'local';
 const TARGET_NAME = /^[a-z][a-z0-9-]*$/;
 const V1_KEYS = ['type', 'mcpServer', 'mcpUrl', 'project', 'issueTypes', 'states'];
-const V2_KEYS = ['type', 'mcpServer', 'mcpUrl', 'keyEnv', 'keyHeader', 'project', 'issueTypes', 'states', 'approval', 'enabled', 'source'];
+const V2_KEYS = ['type', 'mcpServer', 'mcpUrl', 'keyEnv', 'keyHeader', 'project', 'issueTypes', 'states', 'statesByType', 'approval', 'enabled', 'source'];
 /** Chave de projeto do destino: também entra no instalador gerado, que é PowerShell. */
 const PROJECT_KEY = /^[A-Za-z][A-Za-z0-9_-]*$/;
 const HEADER = /^[A-Za-z0-9][A-Za-z0-9-]*$/;
@@ -108,6 +113,18 @@ function readKey(r: Reader, t: Record<string, unknown>, path: string): { keyEnv?
 }
 
 type TargetBase = Omit<ExternalTarget, 'name' | 'type' | 'enabled' | 'source' | 'approval'>;
+
+/** `statesByType`: um mapa de estados por tipo do preset (só na `schemaVersion` 2). */
+function readStatesByType(r: Reader, value: unknown, field: string): Record<string, Record<string, string>> | undefined {
+  const map = r.record(value, field);
+  if (!map) return undefined;
+  const out: Record<string, Record<string, string>> = {};
+  for (const [type, states] of Object.entries(map)) {
+    const read = readTextMap(r, states, `${field}.${type}`);
+    if (read) out[type] = read;
+  }
+  return out;
+}
 
 function readTargetBase(r: Reader, t: Record<string, unknown>, path: string): TargetBase | undefined {
   const mcpServer = r.string(t.mcpServer, `${path}.mcpServer`);
@@ -172,8 +189,9 @@ function readExternal(r: Reader, name: string, value: unknown): ExternalTarget |
   const enabled = r.boolean(t.enabled, `${path}.enabled`, false) ?? true;
   const source = r.boolean(t.source, `${path}.source`, false) ?? true;
   const base = readTargetBase(r, t, path);
+  const statesByType = t.statesByType === undefined ? undefined : readStatesByType(r, t.statesByType, `${path}.statesByType`);
   if (!type || !approval || !base) return undefined;
-  return { name, type, enabled, source, approval, ...base };
+  return { name, type, enabled, source, approval, ...base, ...(statesByType ? { statesByType } : {}) };
 }
 
 function checkTargets(r: Reader, trackers: Record<string, ExternalTarget>): ExternalTarget | undefined {

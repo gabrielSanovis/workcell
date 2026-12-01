@@ -91,7 +91,7 @@ function buildCall(write: Write, attrs: Record<string, string>, fields: CallFiel
     case 'add_comment':
       return { tool: 'jira_add_comment', args: { issue_key: ctx.key(attrs.issue!), comment: fields.comment } };
     case 'transition_issue': {
-      const status = ctx.status(attrs.state!);
+      const status = ctx.status(attrs.state!, attrs.issue);
       return {
         tool: 'jira_transition_issue',
         args: present({ issue_key: ctx.key(attrs.issue!), transition_id: `<id da transição para "${status}">`, comment: fields.comment }),

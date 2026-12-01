@@ -4,6 +4,19 @@ As versões seguem o [versionamento semântico](https://semver.org/lang/pt-BR/).
 estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração muda só com uma
 `schemaVersion` nova e o `workcell migrate`.
 
+## 0.3.0
+
+- `trackers.<nome>.statesByType`: status próprios por tipo de issue, para tipos cujo workflow no
+  tracker tem outros status (ex.: a Requisição). Vale antes de `states`; o board resolve o status
+  da transição pelo tipo da issue lida na origem, e as skills, a tabela de roteiros do `/factory` e
+  o `docs/agents/issue-tracker.md` mostram o status de cada tipo.
+- Um estado que nenhum roteiro disponível produz (o tipo dele não está em `issueTypes`) não precisa
+  mais de tradução em `states`; um estado que só roteiros com status próprio produzem também não.
+- Uma estação que abre um roteiro e vem depois de outra em outro roteiro (ex.: refinar, depois da
+  triar no roteiro da Requisição, com `accepts: [triaged]`) continua recebendo issue nova no
+  roteiro que ela abre: a tabela de roteiros e a skill da estação dizem os dois casos.
+- Sem `statesByType` e sem estação nesse caso, os arquivos gerados não mudam.
+
 ## 0.2.2
 
 - Regras `permissions.deny` geradas cobrem também a ferramenta `PowerShell` e outras grafias: o

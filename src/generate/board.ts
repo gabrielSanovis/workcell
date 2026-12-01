@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { BOARD_BUNDLE, BOARD_SERVER } from '../board/config.js';
 import type { ManifestBoard } from '../board/manifest.js';
 import { BOARD_FORMAT } from '../board/store.js';
-import { isRouteAvailable, issueTypeName } from '../config/factory-config.js';
+import { isRouteAvailable, issueTypeName, statusName } from '../config/factory-config.js';
 import { localStateName } from '../config/trackers.js';
 import type { FactoryModel } from '../factory.js';
 import { entrySkillName } from '../templates/station.js';
@@ -41,13 +41,16 @@ export function boardManifest(model: FactoryModel): ManifestBoard {
   };
 }
 
-/** Como a estação começa e termina, com o status do tracker entre parênteses. */
-function stationStep(model: FactoryModel, id: string): string {
+/**
+ * Como a estação começa e termina no roteiro de um tipo, com o status do tracker para esse tipo. A
+ * primeira do roteiro entra sem carimbo, mesmo que aceite o estado de outro roteiro.
+ */
+function stationStep(model: FactoryModel, id: string, type: string, first: boolean): string {
   const setup = model.setups.find((s) => s.station.id === id);
   if (!setup) return `\`${entrySkillName(id)}\``;
-  const status = (state: string) => `\`${state}\` (status "${model.config.tracker.states[state] ?? state}")`;
+  const status = (state: string) => `\`${state}\` (status "${statusName(model.config.tracker, state, type) ?? state}")`;
   const { accepts, produces } = setup.station;
-  const start = accepts.length ? `entra em ${accepts.map(status).join(' ou ')}` : 'entra sem carimbo da fábrica';
+  const start = accepts.length && !first ? `entra em ${accepts.map(status).join(' ou ')}` : 'entra sem carimbo da fábrica';
   return `\`${entrySkillName(id)}\` (${start}; termina em ${status(produces)})`;
 }
 
@@ -57,7 +60,7 @@ function routesTable(model: FactoryModel): string {
     .map(([type, ids]) => {
       const name = issueTypeName(model.config, type);
       if (!isRouteAvailable(model.config, type)) return `- ${name}: indisponível (sem tipo de issue no ${model.adapter.displayName})`;
-      return `- ${name}:\n${ids.map((id, i) => `   ${i + 1}. ${stationStep(model, id)}`).join('\n')}`;
+      return `- ${name}:\n${ids.map((id, i) => `   ${i + 1}. ${stationStep(model, id, type, i === 0)}`).join('\n')}`;
     })
     .join('\n');
 }

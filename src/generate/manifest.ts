@@ -39,6 +39,10 @@ function targetManifest(model: FactoryModel): ManifestTarget {
     transitionTool: ops.transition_issue!,
     stampFormat: adapter.formatStamp('{stamp}'),
     states: target.states,
+    // Pelo nome real do tipo: o board resolve o status pelo tipo da issue lida na origem.
+    ...(target.statesByType
+      ? { statesByType: Object.fromEntries(Object.entries(target.statesByType).map(([t, states]) => [issueTypeName(config, t), states])) }
+      : {}),
     issueTypes: Object.fromEntries(types.map((t) => [t, issueTypeName(config, t)])),
     subtaskType: issueTypeName(config, SUBTASK_TYPE),
   };

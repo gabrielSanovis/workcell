@@ -274,6 +274,16 @@ limits:
     em outro gateway). No `.mcp.json` vai só a referência `${VARIAVEL}`, nunca o valor.
 - **`trackers.jira.states`:** o status real do seu workflow para cada estado da fábrica. Preencha
   com os status do projeto; a fábrica não chama o Jira para descobrir.
+- **`trackers.jira.statesByType`** (opcional): para um tipo cujo workflow tem outros status, o
+  status de cada estado só para as issues desse tipo, pelo nome do tipo no preset. Vale antes de
+  `states`; o board resolve pelo tipo da issue lida na origem. Um estado que só roteiros com status
+  próprio produzem dispensa `states`, e um estado que nenhum roteiro disponível produz não precisa
+  de tradução.
+
+  ```yaml
+  statesByType:
+    Request: { triaged: "Backlog", refined: "Refinement", specified: "Especificação", ready: "Priorizado" }
+  ```
 - **`trackers.jira.issueTypes`:** o nome real de cada tipo dos roteiros, mais `Subtask` (estação
   tickets) e `Decision` (issues de decisão da mapear). Um roteiro sem tipo fica indisponível,
   com aviso.

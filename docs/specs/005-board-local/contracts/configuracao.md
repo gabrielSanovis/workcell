@@ -37,6 +37,12 @@ trackers:
       mapped: "Analysis"
       specified: "Analysis"
       ready: "To Dev"
+    # Opcional (motor 0.3.0): status próprios de um tipo do preset cujo workflow é outro. Vale
+    # antes de `states` para as issues desse tipo (o board resolve pelo tipo lido na origem).
+    statesByType:
+      Request:
+        refined: "Refinement"
+        ready: "Priorizado"
 
 limits: { ... }                  # igual à spec 004
 access:
@@ -54,7 +60,8 @@ Campos e regras de cada bloco em [data-model.md](../data-model.md#destino-tracke
 | bloco com `type` desconhecido | erro com os tipos aceitos | `trackers.<nome>.type` |
 | `trackers.local.enabled: false` | erro | `trackers.local.enabled` |
 | destino externo com `approval` diferente de `ask` | erro: nesta versão destino externo sempre pede aval | `trackers.<nome>.approval` |
-| destino habilitado sem tradução de um estado que alguma estação produz | erro com o estado | `trackers.<nome>.states` |
+| destino habilitado sem tradução de um estado que uma estação de roteiro disponível produz (em `states` ou, para todos esses roteiros, em `statesByType`) | erro com o estado | `trackers.<nome>.states` |
+| `statesByType` com tipo sem roteiro no preset, ou com estado que o preset não tem | erro | `trackers.<nome>.statesByType.<tipo>` |
 | nenhum destino externo habilitado, mais de um, ou o habilitado com `source: false` | erro: nesta versão a fábrica precisa de exatamente um destino externo habilitado, que também é a origem das issues (as estações leem a issue nele) | `trackers` |
 | dois blocos com o mesmo `mcpServer` | erro | `trackers.<nome>.mcpServer` |
 | destino `jira` sem `issueTypes` de um tipo que um roteiro usa | igual à spec 004, por destino | `trackers.<nome>.issueTypes` |

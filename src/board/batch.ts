@@ -145,14 +145,23 @@ async function owner(ctx: Ctx, write: LoteWrite, station: string, batch: string,
   return item;
 }
 
+/** O item de uma ref do lote, de um id do board ou de uma chave num destino. */
+function findItem(ctx: Ctx, ref: string): Item | undefined {
+  return ctx.items.get(ctx.refs.get(ref) ?? ref) ?? [...ctx.items.values()].find((i) => Object.values(i.keys).includes(ref));
+}
+
 function callContext(ctx: Ctx, name: string, target: ManifestTarget, created: Set<string>, placeholders: Record<string, string>): CallContext {
   return {
     project: target.project,
     issueType: (type) => target.issueTypes[type] ?? type,
     subtaskType: target.subtaskType,
-    status: (state) => target.states[state] ?? state,
+    // O tipo é o da issue lida na origem (nome real); o workflow dele pode ter status próprios.
+    status: (state, issue) => {
+      const type = issue === undefined ? undefined : findItem(ctx, issue)?.source?.type;
+      return (type === undefined ? undefined : target.statesByType?.[type]?.[state]) ?? target.states[state] ?? state;
+    },
     key: (ref) => {
-      const item = ctx.items.get(ctx.refs.get(ref) ?? ref) ?? [...ctx.items.values()].find((i) => Object.values(i.keys).includes(ref));
+      const item = findItem(ctx, ref);
       if (!item) throw new WaitingKey(`o item ${ref} não está no board`);
       const key = item.keys[name];
       if (key) return key;

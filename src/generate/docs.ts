@@ -7,9 +7,16 @@ export const ISSUE_TRACKER_DOC = 'docs/agents/issue-tracker.md';
 /** Regras do tracker que as skills externas leem no lugar do setup delas (FR-011). */
 export function generateDocs(model: FactoryModel): TextFile[] {
   const { config, preset } = model;
+  // Com status próprio de um tipo, a linha diz os dois: Backlog; em Requisição, Refinement.
+  const types = Object.keys(preset.routes).filter((t) => isRouteAvailable(config, t));
   const states = preset.states.flatMap((state) => {
-    const status = config.tracker.states[state];
-    return status === undefined ? [] : [{ state, status }];
+    const general = config.tracker.states[state];
+    const own = types.flatMap((t) => {
+      const status = config.tracker.statesByType?.[t]?.[state];
+      return status === undefined || status === general ? [] : [`em ${issueTypeName(config, t)}, ${status}`];
+    });
+    if (general === undefined && own.length === 0) return [];
+    return [{ state, status: [...(general === undefined ? [] : [general]), ...own].join('; ') }];
   });
   const content = model.adapter.issueTrackerDoc({
     factory: config.name,
