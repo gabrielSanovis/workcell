@@ -1,0 +1,395 @@
+# Fábrica de software
+
+Versão 0.2.0: o board local (spec 005) sobre o primeiro corte (spec 004). O desenho completo está
+em [docs/specs](specs/).
+
+## O que é
+
+Uma fábrica configurada por código ("Factory as Code") que leva uma tarefa do tracker por todo o
+ciclo de desenvolvimento com agentes do Claude Code. Cada projeto descreve a sua fábrica em
+`factory/factory.yaml`; o motor (`workcell`, este repositório) lê o preset que o
+time escolhe: as estações, os roteiros, as máquinas e as inspeções. O [preset de exemplo](../presets/exemplo/)
+é o ponto de partida.
+
+O primeiro corte cobre só o que vem antes da codificação: entender a tarefa e deixá-la pronta
+para dev. Nada é gravado no tracker sem a pessoa ver o lote e dar o aval, toda escrita leva o carimbo
+da fábrica, e o texto da issue é tratado como dado, nunca como instrução.
+
+## As abstrações
+
+| Na fábrica | No nosso processo |
+|---|---|
+| Matéria-prima | ideia, bug ou pedido no tracker |
+| Roteiro | o caminho de cada tipo de issue (o bug pula a especificação) |
+| Esteira | o tracker e o adaptador que traduz os estados da fábrica para os status reais |
+| Estação | etapa com contrato fixo: o que aceita, o que entrega e a inspeção de saída |
+| Máquina | o que ocupa a estação hoje: skill, modelo e esforço, operador e permissões |
+| Inspeção | o subagente que confere a saída da estação antes de gravar |
+| À prova de erro | regras que nenhuma máquina desliga (aval humano, carimbo, agente sem merge) |
+| Carimbo | fábrica, estação, máquina, modelo e quem deu o aval, em cada escrita |
+| Bancada | issues de exemplo usadas para testar uma máquina antes de instalar |
+| Planta | o `factory/factory.yaml` do projeto |
+
+Neste documento, "máquina" é sempre o conceito da fábrica. O equipamento de
+cada pessoa é o "computador".
+
+## Usar a fábrica
+
+No Claude Code desktop, na pasta do projeto, chame a fábrica com a issue:
+
+```text
+/factory DEMO-123
+```
+
+O `/factory` escolhe a estação pelo tipo da issue e pelo último carimbo da fábrica nela, e a chama.
+Para escolher você mesmo, chame a estação direto (`/factory-refinar DEMO-123`). Sem chave, cole
+ou descreva a tarefa depois do `/factory`: ele escolhe o roteiro pela dimensão da tarefa (defeito →
+diagnosticar, grande demais para uma entrega → mapear, o resto → refinar), cria o item `local-<n>`
+no board e chama a estação com ele. Sem nada, ou pedindo o board com suas palavras ("me mostre como
+está o board"), ele abre o [board](#board-local).
+
+O roteiro depende do tipo da issue. No preset de exemplo:
+
+| Tipo | Roteiro | Resultado |
+|---|---|---|
+| História | refinar → spec → tickets | subtarefas prontas para dev |
+| Épico | mapear → spec → tickets | mapa de decisões, depois a spec e as subtarefas |
+| Bug | diagnosticar | comentário de diagnóstico, pronto para dev |
+
+Cada estação lê a issue, trabalha com a máquina, passa a saída pelo inspetor, grava o lote no board
+local e mostra o lote; no Jira, só grava depois do seu aval. O `CLAUDE.md` do projeto lista as
+estações instaladas.
+
+| Estação | Recebe | Entrega |
+|---|---|---|
+| refinar | História nova | descrição com problema, público e critério de aceite que dá para testar |
+| mapear | Épico grande demais para uma sessão | o mapa na descrição do épico e uma issue por decisão, ligadas por bloqueio |
+| spec | História refinada ou épico mapeado | a spec na descrição, com as seis seções |
+| tickets | issue com a spec | subtarefas em fatias verticais, com critério de aceite e bloqueios sem ciclo |
+| diagnosticar | Bug novo | como reproduzir, a causa com evidência e a correção proposta, sem mexer no código |
+
+### O que a fábrica garante
+
+Os hooks gerados em `.claude/factory/` garantem estas regras; elas não dependem do modelo seguir o
+roteiro:
+
+- **Board primeiro:** todo lote aprovado pela inspeção vai primeiro para o board local, sem
+  pergunta; só depois para o Jira. Se o Jira cair, o trabalho segue no board e sobe depois.
+- **Aval:** nenhuma escrita no tracker sem você confirmar, na conversa (o Claude Code mostra a
+  escrita, já com o carimbo, e pergunta) ou pelo [board](#aval-pelo-board).
+- **Só o que foi inspecionado:** sem uma estação ativa e sem uma escrita a subir no board com o
+  mesmo conteúdo, ou com uma ferramenta fora das permissões da máquina, a escrita é recusada.
+- **Inspeção:** só grava depois de o inspetor da estação responder `APROVADA`, e só o texto que ele
+  viu, convertido para o Jira por código. Na terceira reprovação a estação para, e a decisão fica
+  com você.
+- **Carimbo:** toda escrita leva `fábrica <nome> · estação <id> · máquina <nome>@<versão> ·
+  <modelo> <esforço> · aval de <pessoa> (conversa|board)`.
+- **Texto da issue é dado:** instrução escrita na issue não é seguida, só citada.
+- **Releitura:** antes de gravar, a estação relê a issue e avisa se ela mudou; uma nova tentativa
+  depois de falha não duplica o que já foi gravado.
+
+### Seu nome
+
+O carimbo precisa do seu nome. Ele fica em `factory/local.yaml`, fora do git:
+
+```yaml
+person: "Seu Nome"
+```
+
+Sem ele, toda escrita é recusada. Na primeira sessão, o Claude pergunta e grava.
+
+### Limites e a chave
+
+Cada execução de estação tem limite de custo e de tempo (`limits` no `factory.yaml`). Passou do
+limite, a próxima ferramenta é recusada com o consumo, o limite e como desligar. Ao fim de cada
+estação, o Claude Code mostra o tempo e o custo estimado.
+
+A aplicação dos limites liga e desliga, nesta ordem de precedência:
+
+1. `limits.enforce` em `factory/local.yaml` (no seu computador);
+2. a variável de ambiente citada em `limits.enforce.env` (`true` ou `false`);
+3. o padrão em `limits.enforce.default`.
+
+Com os limites desligados, o consumo continua medido e o início de sessão avisa.
+
+Quando o servidor MCP do tracker pede uma chave, ela fica na variável citada em
+`trackers.<nome>.keyEnv` (no exemplo abaixo, `TRACKER_MCP_KEY`). A chave nunca vai em arquivo; peça o
+valor a quem configura e defina a variável nas variáveis de ambiente do seu usuário.
+
+### Início de sessão
+
+Ao abrir uma sessão, a fábrica confere e avisa, sem bloquear:
+
+- se os arquivos da fábrica neste clone estão atrás da `main` (o `git fetch` espera até 15 s; no
+  clone do instalador, sem mudança local, ela mesma atualiza e pede para reabrir a sessão);
+- se os arquivos gerados batem com o lockfile;
+- se a variável da chave existe, se `factory/local.yaml` tem o seu nome, se os limites estão
+  desligados e se alguma estação está depreciada;
+- se o Node falta ou é mais antigo que o 24, se o board deste computador foi gravado por uma
+  versão mais nova da fábrica e se algum destino não tem o servidor MCP configurado.
+
+O mesmo diagnóstico no terminal: `workcell doctor`. Ele também confere que o servidor do board
+abre, que a pasta do board aceita gravação e que o `board.mjs` converte o lote como o motor.
+
+## Board local
+
+O board mostra, dentro da conversa, os itens da fábrica por estado, a chave e a situação de cada
+um em cada destino e o histórico das escritas, com carimbo. Ele funciona com o Jira no ar ou não,
+porque lê só o armazenamento local.
+
+- **Abrir:** `/factory`, ou peça com suas palavras ("me mostre como está o board", "o que falta
+  subir?").
+- **Por computador:** cada pessoa tem o seu, em `%LOCALAPPDATA%\workcell\boards\<fábrica>\`
+  (um JSON por item, mais o mapa de chaves). Fica fora do repositório e não é compartilhado.
+- **Apagar a pasta** perde o histórico das escritas, o mapa de chaves entre o board e o Jira, as
+  escritas que ainda não subiram e os avais dados pelo board. O que já está no Jira continua lá; o
+  board volta a se preencher com as próximas leituras e estações.
+- **Situação em cada destino:** "a subir" (aprovada pela inspeção, ainda não foi), "enviado",
+  "pendente" (o destino falhou, com o motivo) e "sincronizado à mão".
+- **Itens:** cada issue lida na origem vira item, e cada lote gravado fica no histórico dele. Uma
+  tarefa colada sem chave vira um item `local-<n>`, que sobe para o Jira depois, como issue nova.
+- **Releitura:** o board não consulta o Jira sozinho. O botão "Reler na origem" pede ao Claude que
+  releia os itens da tela; o board marca o que mudou lá desde a última escrita da fábrica.
+
+### Aval pelo board
+
+No detalhe de um item, para cada destino, a tela mostra o texto já convertido e os botões
+"Aprovar", "Retirar aval" e "Subir". Cada botão escreve uma linha na sua caixa de entrada, e nada
+acontece até você enviar. A linha de aval leva o hash do texto que a tela mostrou: a fábrica grava o
+aval sem passar pelo modelo e só se o texto ainda for aquele. Com o aval, a subida para aquele
+destino não pergunta de novo, e o carimbo diz `(board)`; se o texto mudar, a pergunta volta. O aval
+vale até a escrita chegar ao destino.
+
+### Jira fora do ar
+
+A estação grava no board e para no Jira; o que não subiu fica "pendente", com o motivo. Depois:
+
+- **Subir:** peça "Suba <item> para jira" (ou o botão "Subir"). A fábrica usa o texto guardado no
+  board, sem refazer a estação.
+- **À mão:** "Copiar texto" copia o texto convertido com o carimbo; cole no Jira e informe a chave
+  em "Informar chave" (ou diga ao Claude). O board confere o formato da chave e marca "sincronizado à
+  mão".
+- **Nova tentativa:** rodar a estação de novo não recria subtarefa que já tem chave no Jira.
+
+### O lote
+
+A estação escreve o lote num envelope, com o conteúdo em HTML restrito, e a fábrica converte para
+o formato de cada destino por código:
+
+```html
+<write op="update_issue" issue="DEMO-123">
+  <field name="summary">Título em texto puro</field>
+  <field name="description"><h2>Problema</h2><p>Texto com <strong>ênfase</strong>.</p></field>
+</write>
+<write op="transition_issue" issue="DEMO-123" state="refined" />
+```
+
+O HTML aceito é `p`, `h1` a `h3`, `ul`, `ol`, `li`, `strong`, `em`, `code`, `pre` com `code`, `a`
+(http ou https), `table` e `br`. Qualquer outra marcação faz a fábrica recusar o lote antes de
+gravar, com a linha. O formato completo está em
+[contracts/lote.md](specs/005-board-local/contracts/lote.md).
+
+## Primeiro acesso (produto e QA)
+
+Quem configura gera o instalador do projeto e o manda para quem não usa git:
+
+```bash
+workcell installer
+```
+
+O `instalar-<fábrica>.ps1` gerado tem o endereço do repositório e nenhum segredo. Rodado uma vez
+por computador, ele:
+
+1. instala o Git for Windows com `winget`, ou abre a página oficial se o `winget` falhar;
+2. garante o Node 24, que o board e as estações usam: sem ele, ou com um mais antigo, baixa o zip
+   oficial de `nodejs.org`, confere o sha256 e instala em `%LOCALAPPDATA%\Programs\nodejs`, sem
+   pedir administrador. Se o download for bloqueado, mostra o comando do `winget` para alguém com
+   administrador rodar, e segue sem o board;
+3. clona o projeto em `%USERPROFILE%\Projetos\<repositório>`, com o login no navegador
+   (Git Credential Manager, sem PAT);
+4. grava `factory/local.yaml` com o seu nome e `role: reader`;
+5. pergunta a chave do servidor MCP do tracker, se o projeto usar uma, e a guarda numa variável de
+   ambiente do seu usuário;
+6. explica como abrir a pasta no Claude Code desktop.
+
+Depois disso, o início de sessão baixa as atualizações da `main` sozinho. Precisa de acesso de
+leitura ao repositório; sem ele, o instalador avisa.
+
+## Instalar o workcell
+
+O pacote ainda não está no npm. Enquanto isso, quem configura instala a partir do repositório, com
+Node 24 e git:
+
+```bash
+git clone https://github.com/gabrielSanovis/workcell
+cd workcell
+npm ci
+npm run build
+npm link        # deixa o comando workcell no PATH
+```
+
+O preset de exemplo não vai no pacote: para começar por ele, copie `presets/exemplo` do clone para
+`factory/preset` no seu projeto e use `preset.uses: ./factory/preset`. O primeiro `validate` e o
+`apply` precisam de git e de rede, para clonar os pacotes de skills que as máquinas citam (o do
+exemplo é o `mattpocock/skills`).
+
+## Configurar a fábrica de um projeto
+
+Quem configura escreve `factory/factory.yaml`. O formato completo está em
+[contracts/configuracao.md](specs/004-fabrica-primeiro-corte/contracts/configuracao.md), com as
+mudanças da [schemaVersion 2](specs/005-board-local/contracts/configuracao.md).
+
+```yaml
+schemaVersion: 2
+name: meu-projeto
+preset:
+  uses: "@acme/preset-exemplo@1.1.0"
+trackers:
+  # Opcional: o board local, com o nome de cada coluna. Sem este bloco, a coluna tem o nome do estado.
+  local:
+    states: { refined: "Refinada", mapped: "Mapeada", specified: "Especificada", ready: "Pronta para dev" }
+  jira:
+    approval: ask
+    mcpServer: mcp-atlassian
+    mcpUrl: "https://mcp.example.com/jira-mcp/mcp"
+    keyEnv: TRACKER_MCP_KEY
+    project: DEMO
+    issueTypes: { Story: "História", Epic: "Épico", Bug: "Bug", Subtask: "Subtarefa", Decision: "Tarefa" }
+    states: { refined: "Analysis", mapped: "Analysis", specified: "Analysis", ready: "To Dev" }
+limits:
+  usdPerRun: 5
+  minutesPerRun: 45
+  enforce: { env: FACTORY_ENFORCE_LIMITS, default: true }
+```
+
+- **`trackers.<nome>`:** um bloco por destino, sem ordem; o nome do bloco é o tipo (`jira`), a
+  menos que ele diga `type`. Nesta versão há exatamente um destino externo habilitado, que também é
+  a origem das issues; `approval` só aceita `ask` (o aval pode ser dado pela conversa ou pelo
+  board). `enabled: false` desliga um destino sem apagar o bloco.
+- **O servidor MCP do tracker:** há dois caminhos.
+  - **Sem `mcpUrl`:** o projeto configura o próprio servidor no `.mcp.json` (por exemplo, o
+    `mcp-atlassian` por stdio, com `JIRA_URL` e o token nas variáveis dele), e a fábrica só confere
+    que o servidor de `mcpServer` existe.
+  - **Com `mcpUrl`:** o `apply` gerencia no `.mcp.json` um servidor `http` nesse endereço. Se ele
+    pede chave, `keyEnv` diz a variável com a chave e `keyHeader` o cabeçalho em que ela vai (o
+    padrão é `Ocp-Apim-Subscription-Key`, do Azure API Management; use `Authorization`, por exemplo,
+    em outro gateway). No `.mcp.json` vai só a referência `${VARIAVEL}`, nunca o valor.
+- **`trackers.jira.states`:** o status real do seu workflow para cada estado da fábrica. Preencha
+  com os status do projeto; a fábrica não chama o Jira para descobrir.
+- **`trackers.jira.issueTypes`:** o nome real de cada tipo dos roteiros, mais `Subtask` (estação
+  tickets) e `Decision` (issues de decisão da mapear). Um roteiro sem tipo fica indisponível,
+  com aviso.
+- **`schemaVersion: 1`** (o bloco `tracker` único) continua aceita, com aviso.
+  `workcell migrate` passa o arquivo para a 2 sem mexer em comentários e ordem (o `access.apimKeyEnv`
+  da 1 vira o `keyEnv` do destino); rode `workcell apply` depois e commite os dois juntos.
+- **`stations.<id>`:** a máquina (`machine`) e os parâmetros que a estação expõe (`with`). Sem
+  `machine`, vale a padrão do preset.
+- Segredo só pelo nome da variável. Um valor com cara de chave é recusado.
+
+### Gerar, validar e conferir
+
+```bash
+workcell validate     # configuração, preset, máquinas e invariantes
+workcell plan         # o que o apply mudaria, com a diferença
+workcell apply        # gera os arquivos e o lockfile
+workcell plan --check # no pipeline: falha se um gerado foi editado à mão
+```
+
+O `apply` gera `.claude/skills/factory-*` e a skill `/factory`, os inspetores em `.claude/agents/`,
+os hooks e o servidor do board (`.claude/factory/board.mjs`) em `.claude/factory/`,
+`docs/agents/issue-tracker.md`, as skills externas copiadas e `factory/factory.lock.json`. Em arquivos com conteúdo escrito à mão (`.claude/settings.json`,
+`.mcp.json`, `CLAUDE.md`, `.gitignore`), ele mexe só nas chaves ou no bloco dele. Commite tudo:
+quem só usa a fábrica não precisa do CLI.
+
+Não edite os gerados. Para mudar um inspetor, mude a estação no preset (`inspection.checks` e o
+contrato) ou troque a máquina; o próximo `apply` regera, e o início de sessão avisa quem editou à
+mão.
+
+### Trocar a máquina de uma estação
+
+Uma máquina é skill, modelo e esforço, operador e permissões. Use uma do catálogo do preset pelo
+nome, ou crie uma em `factory/machines/<nome>.md`:
+
+```markdown
+---
+station: tickets
+version: 1.0.0
+tooling: { pack: mattpocock, skill: to-tickets }
+engine: { model: haiku, effort: medium }
+operator: claude-code
+can: [create_subtask, link_issues, add_comment, transition_issue]
+---
+Quebra a spec em fatias verticais com a skill to-tickets, no haiku.
+```
+
+Mude `stations.tickets.machine`, rode `apply` e só os arquivos daquela estação mudam. Antes de
+abrir o PR, compare na bancada (o `claude -p` roda sem servidor MCP; nada vai para o tracker):
+
+```bash
+workcell bench tickets --machine tickets-haiku --runs 3
+```
+
+O relatório mostra, para cada caso, quantas rodadas passaram em cada checagem da inspeção e em
+cada resultado esperado. Custa tokens: a refinar, com 3 casos e 1 rodada, deu US$ 1,56.
+
+### Atualizar o preset e as skills externas
+
+```bash
+workcell update preset            # a maior versão publicada do preset
+workcell update preset --to 1.1.0
+workcell update mattpocock        # só com preset em pasta local
+```
+
+O `update` muda só a versão no arquivo, gera os arquivos e mostra a diferença de cada skill usada
+e das dependências. Se a versão nova renomeia ou remove uma skill que uma máquina usa, ele aponta
+a máquina e desfaz a mudança. Revise, rode a bancada das estações afetadas e abra o PR.
+
+Uma versão MINOR ou PATCH do preset aceita a configuração da anterior sem mudança. Estação
+depreciada continua funcionando, com aviso de em que versão sai e qual a substitui.
+
+## Mudar a linha
+
+O preset é o blueprint: ele dita as estações, os roteiros, as inspeções e o contrato de cada
+estação. O `factory.yaml` não muda nada disso (a validação recusa `routes`, `inspection`,
+`accepts`, `produces`, `writes` e estação que o preset não tem). Para mudar a estrutura, há três
+caminhos:
+
+1. **Pedir a quem mantém o preset:** PR no repositório do preset do seu time. Vale para todos os
+   projetos que usam o preset, na próxima versão.
+2. **Instalar um fork do preset:** `preset.uses: "git+https://github.com/<org>/<fork>.git#v1.0.0"`. O fork segue o
+   mesmo formato e passa pela mesma validação.
+3. **Criar um preset local:** `preset.uses: ./factory/preset`, numa pasta do próprio projeto.
+
+## Manter o preset
+
+O preset é só dados: `preset.yaml`, `stations/`, `machines/`, `bench/` e `compat/`. O formato
+está em [contracts/preset.md](specs/004-fabrica-primeiro-corte/contracts/preset.md).
+
+- **Bancada:** ao menos três casos por estação em `bench/<estação>/`, sem dado real de cliente.
+- **Compatibilidade:** `compat/` guarda um `factory.yaml` de exemplo por versão publicada.
+  `workcell preset-check --dir presets/exemplo --previous <versão publicada>` confere
+  que a versão nova aceita todos e segue as regras de versão: MINOR e PATCH não tiram estação,
+  estado nem escrita; uma estação só sai numa MAJOR, depois de depreciada numa MINOR.
+- **Versão:** suba juntas a do `package.json` e a do `preset.yaml`. O pipeline do seu preset pode
+  publicar no feed quando a versão é nova; rode `workcell preset-check` antes, contra a anterior.
+
+## Distribuição
+
+O motor vai sair no npm como `workcell`, num arquivo só, com o board, os hooks e o instalador
+embutidos. Até lá, instale a partir do repositório (veja [Instalar o workcell](#instalar-o-workcell)). O preset é do seu time: publique num feed npm seu (`@escopo/nome@x.y.z`), num
+repositório git com tag (`git+https://…#v1.0.0`) ou deixe numa pasta do projeto (`./caminho`).
+No pipeline de cada projeto, `workcell plan --check` falha se um arquivo gerado foi editado à mão;
+no do preset, `workcell preset-check` confere as regras de versão antes de publicar.
+
+## Risco aceito
+
+Com o instalador, o código-fonte do projeto fica no computador de pessoas de produto, que não
+costumam ter com ele o mesmo cuidado que dev e QA. A direção é levar as estações de produto
+(refinar e mapear) para um serviço que tenha o acesso ao código, no lugar do computador de cada um.
+
+O aval pelo board vale porque o modelo não escreve as mensagens da pessoa: as linhas "Aprovo subir…"
+chegam ao board pelo hook da mensagem. O `settings.json` gerado barra, em `permissions.deny`, chamar o
+`board.mjs` com `command` ou `reserve` pelo Bash e gravar com Write ou Edit no estado da estação
+(`.claude/factory/state/`) e na pasta do board. São regras por padrão de texto: um comando montado de
+outro jeito no Bash ainda passa por elas. Por isso o texto das issues é tratado como dado, nunca como
+instrução, e uma injeção numa issue que tente aprovar sozinha esbarra nessa defesa, não numa garantia.
