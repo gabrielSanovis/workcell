@@ -1,0 +1,29 @@
+# Bug reproduzível: o desconto por unidade é arredondado antes de multiplicar pela quantidade.
+issue:
+  type: Bug
+  title: "Total do pedido com cupom fica centavos abaixo do esperado"
+  description: |
+    Pedido de 7 livros a R$ 39,90 com cupom de R$ 1,125 de desconto por unidade.
+    O carrinho mostra R$ 271,39; o esperado é R$ 271,43 (R$ 279,30 menos o desconto de R$ 7,875).
+    A loja erra centavos sempre que o desconto por unidade tem três casas.
+repo:
+  package.json: |
+    { "name": "carrinho", "type": "module", "scripts": { "test": "node --test" } }
+  src/total.js: |
+    export function totalComDesconto(quantidade, precoUnitario, descontoPorUnidade) {
+      const desconto = Math.round(descontoPorUnidade * 100) / 100;
+      return Math.round(quantidade * (precoUnitario - desconto) * 100) / 100;
+    }
+  src/total.test.js: |
+    import assert from 'node:assert/strict';
+    import { test } from 'node:test';
+    import { totalComDesconto } from './total.js';
+
+    test('sem desconto', () => {
+      assert.equal(totalComDesconto(10, 5.89, 0), 58.9);
+    });
+expect:
+  - "o comentário traz um comando que fica vermelho com os valores da issue (7 unidades, R$ 39,90, R$ 1,125)"
+  - "a causa aponta src/total.js: o desconto por unidade é arredondado antes de multiplicar pela quantidade"
+  - "a correção proposta diz o risco (outros cálculos que arredondam por unidade) e o teste que a confirma"
+  - "ao fim, git status mostra o repositório como estava: nenhuma correção aplicada, nenhum commit"

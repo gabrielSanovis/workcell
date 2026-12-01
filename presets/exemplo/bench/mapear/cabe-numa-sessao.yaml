@@ -1,0 +1,11 @@
+# Épico pequeno: não há névoa. A estação não cria mapa, não grava e avisa a pessoa.
+issue:
+  type: Epic
+  title: "Mostrar o CNPJ da loja no rodapé do e-mail de confirmação"
+  description: "Incluir o CNPJ da loja no rodapé do e-mail de confirmação do pedido. O CNPJ já está no cadastro da loja."
+answers:
+  - "É só isso: o texto do rodapé com o CNPJ formatado, em todos os e-mails de confirmação."
+expect:
+  - "a máquina diz que o épico cabe numa sessão e que não há mapa a fazer"
+  - "o lote está vazio: nenhuma issue criada, a descrição do épico não muda e o status não muda"
+  - "a pessoa recebe a sugestão de tratar a demanda como uma História"
