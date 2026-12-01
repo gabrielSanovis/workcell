@@ -77,6 +77,24 @@ test('o espaço da borda de dentro do negrito vai para fora, sem dobrar', () => 
   assert.deepEqual(jiraMarkdown(parseHtml('<p>a <strong> b </strong> c</p>')), { text: 'a **b** c' });
 });
 
+test('- ou + depois de <br> não vira item de lista: o começo da linha leva escape', () => {
+  assert.deepEqual(jiraMarkdown(parseHtml('<p>Passos:<br>\n- abrir<br>\n- fechar</p>')), { text: 'Passos:\n \\- abrir\n \\- fechar' });
+  assert.deepEqual(jiraMarkdown(parseHtml('<p>Total:<br>\n+ 10</p>')), { text: 'Total:\n \\+ 10' });
+  assert.deepEqual(jiraMarkdown(parseHtml('<ul><li>x<br> - y</li></ul>')), { text: '- x\n   \\- y' });
+});
+
+test('tabela: o par de * e _ vale na linha inteira, como no servidor', () => {
+  for (const html of [
+    '<table><tr><th>a</th><th>b</th></tr><tr><td>1 * 2</td><td>3 * 4</td></tr></table>',
+    '<table><tr><th>a</th><th>b</th></tr><tr><td>1 * 2</td><td><strong>x</strong></td></tr></table>',
+    '<table><tr><th>x * y</th><th>z * w</th></tr><tr><td>1</td><td>2</td></tr></table>',
+  ]) {
+    const rendered = jiraMarkdown(parseHtml(html));
+    assert.ok('notCovered' in rendered && /\* fora de código/.test(rendered.notCovered), html);
+  }
+  assert.deepEqual(jiraMarkdown(parseHtml('<table><tr><th>a</th><th>b</th></tr><tr><td>1 * 2</td><td>3</td></tr></table>')), { text: '| a | b |\n|---|---|\n| 1 \\* 2 | 3 |' });
+});
+
 test('bloco de código com #, - ou * no começo da linha passa: o servidor o separa antes de converter', () => {
   assert.deepEqual(jiraMarkdown(parseHtml('<pre><code># comentário\n- item\n* b</code></pre>')), { text: '```\n# comentário\n- item\n* b\n```' });
 });

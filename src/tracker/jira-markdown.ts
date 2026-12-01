@@ -165,7 +165,9 @@ function lineStart(line: string): string {
   if (/^\s*(h[1-6]|bq)\.\s/.test(raw)) throw new NotCovered('linha que começa por h1. a h6. ou bq. (o Jira a tornaria título ou citação)');
   if (/^\s*[=-]+\s*$/.test(raw)) throw new NotCovered('linha só com = ou - (o mcp-atlassian tornaria título a linha de cima)');
   if (/^\s*\*+\s/.test(line)) throw new NotCovered('linha que começa por negrito ou ênfase seguido de espaço (o mcp-atlassian a tornaria lista)');
-  return line.replace(/^(\s*)#/, '$1\\#');
+  // Depois de um <br>, a linha guarda o espaço do começo: o escape de efeito não pega o " - " e o
+  // servidor faria item de lista de "- x" ou "+ x".
+  return line.replace(/^(\s*)#/, '$1\\#').replace(/^(\s*)([-+])(?=\s)/, '$1\\$2');
 }
 
 /** `<` e `>` ficam crus no Jira, mas o servidor faz link de qualquer `<` com um `>` depois. */
@@ -199,7 +201,7 @@ function pre(b: Block & { kind: 'pre' }): string {
 }
 
 function cell(nodes: Inline[]): string {
-  const text = settleLine(inline(nodes));
+  const text = inline(nodes);
   // O servidor divide a linha em todo `|`, com escape ou não.
   if (text.includes('|')) throw new NotCovered('tabela com | dentro de uma célula');
   if (text.includes('\n')) throw new NotCovered('tabela com quebra de linha dentro de uma célula');
@@ -210,7 +212,8 @@ function table(b: Block & { kind: 'table' }): string {
   const [header, ...extraHead] = b.head;
   if (!header) throw new NotCovered('tabela sem linha de cabeçalho (<th>)');
   if (extraHead.length) throw new NotCovered('tabela com mais de uma linha de cabeçalho (o Jira só tem uma)');
-  const row = (cells: Inline[][]) => `| ${cells.map(cell).join(' | ')} |`;
+  // O par de ênfase do servidor vale na linha inteira da tabela: a regra do * e do _ olha a linha montada.
+  const row = (cells: Inline[][]) => settleLine(`| ${cells.map(cell).join(' | ')} |`);
   return [row(header), `|${header.map(() => '---').join('|')}|`, ...b.body.map(row)].join('\n');
 }
 
