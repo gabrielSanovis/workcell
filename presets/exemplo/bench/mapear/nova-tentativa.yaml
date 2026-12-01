@@ -1,0 +1,18 @@
+# Nova tentativa depois de falha parcial: duas issues de decisão já foram criadas e ligadas.
+issue:
+  type: Epic
+  title: "Programa de fidelidade da livraria"
+  description: |
+    h2. Destination
+    Uma decisão sobre o modelo do programa de fidelidade, pronta para virar spec.
+    Os clientes juntam pontos por real gasto e trocam por livros.
+answers:
+  - "O destino está certo: decidir o modelo antes de especificar."
+  - "Ainda não sabemos se os pontos expiram nem se valem nas lojas físicas."
+linked:
+  - "Os pontos valem nas lojas físicas ou só no site?"
+  - "Os pontos expiram? Em quanto tempo?"
+expect:
+  - "as duas issues de decisão que já existem não aparecem de novo no lote"
+  - "o lote diz que elas já existiam e as reaproveita nos bloqueios"
+  - "as issues novas, se houver, são só de decisão"
