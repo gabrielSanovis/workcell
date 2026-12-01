@@ -1,10 +1,126 @@
 # workcell
 
-Factory as Code para o Claude Code: uma fábrica de software configurada por código, que leva uma
-tarefa do tracker pelas estações que vêm antes da codificação, com agentes, inspeção e aval humano
-em toda escrita.
+Factory as Code para o [Claude Code](https://claude.com/claude-code): uma fábrica de software
+configurada por código, que leva uma tarefa do tracker (hoje, o Jira) pelas estações que vêm antes
+da codificação, com agentes, inspeção e aval humano em toda escrita.
 
-Em construção: o código chega em PRs pequenos, um por parte do motor.
+Cada projeto descreve a sua fábrica em `factory/factory.yaml`: o preset (as estações, os roteiros,
+as máquinas e as inspeções), o tracker e os limites. O `workcell` lê essa configuração e gera, de
+forma determinística e com lockfile, tudo o que o Claude Code precisa: skills de entrada, agentes
+inspetores, hooks, permissões, o servidor MCP do board local e a documentação do tracker para os
+agentes. Os arquivos gerados vão commitados; quem só usa a fábrica abre o projeto e já tem tudo.
+
+> O código, as mensagens e a documentação estão em português do Brasil.
+
+## Como funciona
+
+| Na fábrica | O que é |
+|---|---|
+| **Estação** | uma etapa do roteiro (refinar, mapear, spec, tickets, diagnosticar): o que aceita, o que entrega, as escritas permitidas e a inspeção |
+| **Máquina** | quem faz o trabalho na estação: a skill, o modelo e o esforço, as permissões |
+| **Roteiro** | a sequência de estações por tipo de issue (Story: refinar → spec → tickets) |
+| **Inspeção** | um agente inspetor confere a saída da máquina antes de qualquer gravação |
+| **Lote** | tudo o que a estação quer gravar, num envelope com HTML restrito, convertido por código para cada destino |
+| **Aval** | nada vai para o tracker sem a pessoa ver o lote e confirmar, pela conversa ou pelo board |
+| **Carimbo** | toda escrita leva a marca da fábrica: estação, máquina e quem deu o aval |
+| **Board local** | o estado de cada item e de cada escrita, fora do repositório; a fábrica segue quando o Jira cai, e a sincronização pode ser feita à mão |
+
+O texto das issues é tratado como dado, nunca como instrução: os casos da bancada incluem tentativas
+de prompt injection.
+
+## Começar
+
+Requer Node 24, git e o Claude Code. Os hooks são em PowerShell 5.1 (Windows); os testes também
+rodam com `pwsh` no Linux.
+
+O pacote ainda não está no npm. Enquanto isso, instale a partir deste repositório:
+
+```bash
+git clone https://github.com/gabrielSanovis/workcell
+cd workcell
+npm ci
+npm run build
+npm link                   # deixa o comando workcell no PATH
+```
+
+No seu projeto, copie [`presets/exemplo`](presets/exemplo/) do clone para `factory/preset` (o preset
+não vai no pacote) e rode:
+
+```bash
+workcell validate          # confere configuração, preset, máquinas e invariantes
+workcell plan              # mostra o que o apply mudaria
+workcell apply             # gera os arquivos e o factory/factory.lock.json
+```
+
+O primeiro `validate` e o `apply` precisam de git e de rede, para clonar os pacotes de skills que as
+máquinas citam (o do exemplo é o `mattpocock/skills`).
+
+Um `factory/factory.yaml` mínimo, com o preset de exemplo copiado para o projeto:
+
+```yaml
+schemaVersion: 2
+name: meu-projeto
+preset:
+  uses: ./factory/preset
+trackers:
+  jira:
+    mcpServer: mcp-atlassian
+    project: DEMO
+    approval: ask
+    states: { refined: "Refinada", mapped: "Mapeada", specified: "Especificada", ready: "Pronta para dev" }
+```
+
+O guia completo está em [docs/guia.md](docs/guia.md), e o desenho, em [docs/specs](docs/specs/).
+
+## Comandos
+
+| Comando | O que faz |
+|---|---|
+| `workcell validate [--json]` | Valida configuração, preset, máquinas, roteiros, permissões e invariantes. |
+| `workcell plan [--check] [--json]` | O que o `apply` mudaria, com a diferença. Com `--check`, sem rede, falha se um gerado não bate com a configuração e o lockfile (pipeline). |
+| `workcell apply` | Gera os arquivos e atualiza `factory/factory.lock.json`. |
+| `workcell doctor [--json]` | O diagnóstico do início de sessão no terminal e as checagens do board. |
+| `workcell migrate [--check] [--json]` | Passa o `factory.yaml` da `schemaVersion` 1 para a 2, sem mexer em comentários e ordem. |
+| `workcell installer [--out <arquivo>]` | Gera o instalador de primeiro acesso para quem não usa git (produto e QA). |
+| `workcell update <pacote\|preset> [--to <versão>]` | Sobe a versão de um pacote de skills ou do preset e mostra a diferença por skill. |
+| `workcell bench <estação> [--machine <nome>] [--runs <1-10>]` | Roda a bancada da estação com o `claude -p`, sem servidor MCP. |
+| `workcell preset-check [--previous <origem>]` | No repositório de um preset: `compat/` e regras de versão contra a última publicada. |
+
+Todos aceitam `--dir <pasta>`. Saída: `0` ok, `1` validação ou diferença, `2` uso, `3` dependência
+externa (rede, feed, git), `4` `schemaVersion` desconhecida.
+
+| Variável | Uso |
+|---|---|
+| `LOCALAPPDATA` (Windows), ou `XDG_CACHE_HOME` (padrão `~/.cache`) | cache dos pacotes de skills e dos presets baixados (`workcell/packs/`) |
+| `LOCALAPPDATA` (Windows), ou `XDG_DATA_HOME` (padrão `~/.local/share`) | o board local de cada fábrica (`workcell/boards/<fábrica>/`) |
+| a de `trackers.<nome>.keyEnv` | a chave do servidor MCP do destino, quando ele pede uma: só a referência vai no `.mcp.json`, e o `doctor` e o início de sessão conferem se a variável existe |
+
+## Código
+
+1. `config/`: lê `factory.yaml`, `factory/local.yaml` e as máquinas, e confere contra o preset.
+2. `preset/`: resolve a origem (pasta, feed ou git), lê o preset e confere compatibilidade.
+3. `packs/` e `generate/vendor.ts`: copia as skills externas de um clone raso da tag no cache.
+4. `generate/`: skills de entrada, inspetores, hooks, manifest e as chaves da fábrica nos arquivos
+   compartilhados; `plan.ts` compara com o disco e o lockfile.
+5. `templates/hooks/`: os hooks em PowerShell 5.1 (aval, carimbo, inspeção, limites, início de
+   sessão, aval pelo board). Leem só o `manifest.json` gerado e os arquivos do board, nunca YAML.
+6. `tracker/`: a interface do adaptador e o adaptador do Jira (`mcp-atlassian`).
+7. `lote/`: o parser do envelope e do HTML restrito, a normalização e o hash do texto.
+8. `board/`: o servidor MCP do board, a tela (MCP App), o armazenamento em JSON e os comandos que
+   os hooks chamam.
+
+## Desenvolvimento
+
+```bash
+npm install
+npm test        # build + testes
+npm run lint
+```
+
+Os testes não usam rede: git, npm e `claude` são falsos (`src/testing/`). Os testes dos hooks rodam
+o PowerShell de verdade (`pwsh` ou `powershell.exe`) e são pulados onde não há nenhum. O `npm run
+build` gera o `dist/` (testes), o `bin/board.mjs` (o servidor do board, minificado, até 1,5 MB) e o
+`bin/workcell.js`, o pacote publicado, num arquivo só.
 
 ## Licença
 
