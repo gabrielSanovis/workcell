@@ -4,6 +4,11 @@ As versões seguem o [versionamento semântico](https://semver.org/lang/pt-BR/).
 estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração muda só com uma
 `schemaVersion` nova e o `workcell migrate`.
 
+## 0.2.1
+
+- Sem mudança no motor: é a mesma 0.2.0, agora publicada pelo workflow `release`, em estágio no
+  npm (`npm stage publish`, com provenance) e liberada com a aprovação de um mantenedor.
+
 ## 0.2.0 (primeira publicação no npm)
 
 - Envelope do lote com HTML restrito, normalização e hash do texto aprovado.

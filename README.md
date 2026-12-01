@@ -124,8 +124,10 @@ build` gera o `dist/` (testes), o `bin/board.mjs` (o servidor do board, minifica
 
 1. Suba a versão no `package.json` e registre a mudança no [CHANGELOG](CHANGELOG.md), num PR.
 2. Depois do merge, crie a tag na `main` e envie: `git tag v0.3.0 && git push origin v0.3.0`.
-3. O workflow `release` confere a tag contra o `package.json`, roda os gates e publica no npm pelo
-   trusted publishing, com procedência (provenance).
+3. O workflow `release` confere a tag contra o `package.json`, roda os gates e põe a versão em
+   estágio no npm pelo trusted publishing, com procedência (provenance).
+4. Um mantenedor aprova com 2FA, no npmjs.com ou com `npm stage list` e `npm stage approve <id>`.
+   Só então a versão fica pública: o trusted publisher só tem a permissão de estágio.
 
 ## Licença
 
