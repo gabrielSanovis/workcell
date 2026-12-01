@@ -4,6 +4,14 @@ As versões seguem o [versionamento semântico](https://semver.org/lang/pt-BR/).
 estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração muda só com uma
 `schemaVersion` nova e o `workcell migrate`.
 
+## 0.2.2
+
+- Regras `permissions.deny` geradas cobrem também a ferramenta `PowerShell` e outras grafias: o
+  modelo não chama o `board.mjs command`/`reserve` nem cita os arquivos do board ou o estado da
+  estação num comando de shell (`Bash(*board.mjs*command*)`, `PowerShell(*workcell\boards*)` etc.).
+- Os hooks gerados apontam para as specs do workcell, em vez de um caminho relativo que só existe
+  neste repositório.
+
 ## 0.2.1
 
 - Sem mudança no motor: é a mesma 0.2.0, agora publicada pelo workflow `release`, em estágio no

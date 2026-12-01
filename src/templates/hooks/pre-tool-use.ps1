@@ -1,6 +1,6 @@
 # Hook PreToolUse (e UserPromptSubmit) da fábrica: início de estação, limites, permissões da
 # máquina, inspeção aprovada e carimbo. Lê só a entrada do hook, o manifest.json e o factory/local.yaml
-# (docs/specs/004-fabrica-primeiro-corte/contracts/hooks.md).
+# (contracts/hooks.md das specs 004 e 005 do workcell).
 
 function Write-Decision([string]$decision, [string]$reason) {
   $out = [ordered]@{ hookSpecificOutput = [ordered]@{ hookEventName = 'PreToolUse'; permissionDecision = $decision; permissionDecisionReason = $reason } }

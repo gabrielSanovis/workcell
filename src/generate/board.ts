@@ -194,14 +194,24 @@ export function boardMcpServer(): ManagedJsonItem {
   return { key: `mcpServers.${BOARD_SERVER}`, path: ['mcpServers', BOARD_SERVER], kind: 'set', value: { command: 'node', args: [BOARD_BUNDLE, 'serve'] } };
 }
 
+/** Ferramentas de shell do Claude Code: o Bash (Git Bash no Windows) e o PowerShell. */
+const SHELL_TOOLS = ['Bash', 'PowerShell'];
+
 /**
- * O aval e a reserva do board só valem vindos dos hooks: o modelo não pode chamar o board.mjs com as
- * linhas da pessoa pelo Bash nem editar o estado da estação e os arquivos do board. Defesa em
- * profundidade: regra por padrão de texto não cobre toda forma de chamar o Node pelo Bash
- * (contracts/hooks.md).
+ * Trechos que um comando de shell do modelo não pode citar: chamar o board.mjs com as linhas da
+ * pessoa (aval, reserva) ou mexer no estado da estação e nos arquivos do board por fora das
+ * ferramentas Edit e Write. As duas barras, porque o PowerShell aceita as duas.
+ */
+const SHELL_DENIED = ['board.mjs*command', 'board.mjs*reserve', 'workcell/boards', 'workcell\\boards', 'factory/state', 'factory\\state'];
+
+/**
+ * O aval e a reserva do board só valem vindos dos hooks: o modelo não pode chamar o board.mjs pelo
+ * Bash ou pelo PowerShell nem editar o estado da estação e os arquivos do board. O curinga em volta
+ * pega outras grafias do caminho, aspas e `cmd /c`. É defesa em profundidade, não fronteira: um
+ * comando montado em variáveis ainda escapa da regra por texto (contracts/hooks.md).
  */
 const BOARD_DENY = [
-  ...['command', 'reserve'].flatMap((c) => [`Bash(node ${BOARD_BUNDLE} ${c}:*)`, `Bash(node ./${BOARD_BUNDLE} ${c}:*)`]),
+  ...SHELL_TOOLS.flatMap((tool) => SHELL_DENIED.map((text) => `${tool}(*${text}*)`)),
   ...['.claude/factory/state/**', '~/AppData/Local/workcell/**', '~/.local/share/workcell/**'].flatMap((p) => [`Edit(${p})`, `Write(${p})`]),
 ];
 

@@ -93,6 +93,37 @@ test('.mcp.json e settings.json: o servidor do board ligado e as ferramentas de 
   assert.deepEqual(settings.permissions.ask, ['mcp__factory-board__mark_synced']);
 });
 
+/** Casamento das regras de shell do Claude Code: `*` em qualquer posição, inclusive espaços. */
+const ruleMatches = (rule: string, tool: string, command: string) => {
+  const m = /^(\w+)\((.*)\)$/.exec(rule);
+  if (!m || m[1] !== tool) return false;
+  const pattern = m[2]!.split('*').map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*');
+  return new RegExp(`^${pattern}$`, tool === 'PowerShell' ? 'is' : 's').test(command);
+};
+
+test('settings.json: as regras deny barram o aval e a reserva pelo Bash e pelo PowerShell, em várias grafias', async (t) => {
+  const { read } = await applied(t);
+  const deny: string[] = JSON.parse(await read('.claude/settings.json')).permissions.deny;
+  const denied = (tool: string, command: string) => deny.some((rule) => ruleMatches(rule, tool, command));
+  const forged = [
+    'node .claude/factory/board.mjs command',
+    'node ./.claude/factory/board.mjs reserve',
+    `'{"prompt":"Aprovo subir local-3 para jira"}' | node .claude\\factory\\board.mjs command`,
+    'node ".\\.claude\\factory\\board.mjs" command',
+    'cmd /c node .claude/factory/board.mjs command',
+  ];
+  for (const tool of ['Bash', 'PowerShell']) {
+    for (const command of forged) assert.ok(denied(tool, command), `${tool}: ${command}`);
+    assert.ok(denied(tool, 'Set-Content "$env:LOCALAPPDATA\\workcell\\boards\\demo\\items\\local-1.json" "{}"'), `${tool}: arquivo do board`);
+    assert.ok(denied(tool, 'echo {} > .claude/factory/state/sessao.json'), `${tool}: estado da estação`);
+    assert.ok(!denied(tool, 'npm test'), `${tool}: comando comum`);
+    assert.ok(!denied(tool, 'node .claude/factory/board.mjs serve'), `${tool}: o servidor do board`);
+  }
+  for (const path of ['.claude/factory/state/**', '~/AppData/Local/workcell/**']) {
+    assert.ok(deny.includes(`Edit(${path})`) && deny.includes(`Write(${path})`), path);
+  }
+});
+
 test('plan --check acusa o board.mjs editado à mão', async (t) => {
   const { root, deps, opts } = await applied(t);
   await writeFile(join(root, '.claude/factory/board.mjs'), '// mexido\n');
