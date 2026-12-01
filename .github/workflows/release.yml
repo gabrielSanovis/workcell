@@ -1,9 +1,10 @@
 name: release
 
-# Publica no npm quando uma tag vX.Y.Z chega ao GitHub. A publicação usa o trusted publishing do npm
+# Põe no npm, em estágio, a versão de uma tag vX.Y.Z. A publicação usa o trusted publishing do npm
 # (OIDC): não há token guardado no repositório, e o npm anexa a procedência (provenance) do build.
-# Pré-requisito, uma vez só: o pacote existe no npm e este workflow está cadastrado como trusted
-# publisher nas configurações dele no npmjs.com.
+# O trusted publisher só tem a permissão "npm stage publish": a versão fica pública quando um
+# mantenedor aprova com 2FA (npmjs.com ou npm stage approve <id>). Um workflow comprometido não
+# publica nada sozinho.
 on:
   push:
     tags: ['v*']
@@ -30,9 +31,10 @@ jobs:
           registry-url: https://registry.npmjs.org
           cache: npm
 
-      # O trusted publishing pede o npm 11.5.1 ou mais novo.
-      - name: npm com suporte a trusted publishing
-        run: node -e "const [a,b,c]=process.argv[1].split('.').map(Number); if (a<11||(a===11&&(b<5||(b===5&&c<1)))) { console.error('npm '+process.argv[1]+' não tem trusted publishing (precisa do 11.5.1)'); process.exit(1) }" "$(npm --version)"
+      # O npm que vem com o Node pode não ter o npm stage; fixa a versão testada, que também tem o
+      # trusted publishing (11.5.1 ou mais novo).
+      - name: npm com stage e trusted publishing
+        run: npm install --global npm@11.19.0 && npm --version
 
       - name: A tag bate com a versão do package.json
         run: |
@@ -48,4 +50,6 @@ jobs:
       - run: npm run secrets
 
       # O prepublishOnly roda os testes e o teste de fumaça do pacote antes de enviar.
-      - run: npm publish --provenance --access public
+      - run: npm stage publish --provenance --access public
+      - name: Aprovação pendente
+        run: echo "::notice::workcell@${GITHUB_REF_NAME#v} está em estágio no npm. Aprove no npmjs.com ou com npm stage list e npm stage approve <id>."
