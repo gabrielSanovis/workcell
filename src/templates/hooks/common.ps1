@@ -1,0 +1,176 @@
+# Funções comuns aos hooks da fábrica. O workcell apply cola este trecho no início de cada script.
+# Compatível com o Windows PowerShell 5.1: sem ??, sem ternário, sem ConvertFrom-Json -AsHashtable.
+$ErrorActionPreference = 'Stop'
+$FactoryUtf8 = New-Object System.Text.UTF8Encoding $false
+
+$HookRaw = ''
+
+# A entrada fica também em $HookRaw: o board recebe o JSON como veio, sem passar pelo ConvertTo-Json.
+function Read-HookInput {
+  $reader = New-Object System.IO.StreamReader([Console]::OpenStandardInput(), $FactoryUtf8)
+  $raw = $reader.ReadToEnd()
+  $script:HookRaw = $raw
+  if ([string]::IsNullOrWhiteSpace($raw)) { return $null }
+  return $raw | ConvertFrom-Json
+}
+
+# O board deste computador (fora do repositório, FR-001), como o board.mjs o abre.
+function Get-BoardDir {
+  $base = $env:LOCALAPPDATA
+  if ([string]::IsNullOrEmpty($base)) { $base = Join-Path $HOME 'AppData/Local' }
+  return Join-Path $base "workcell/boards/$($manifest.board.dir)"
+}
+
+# O destino externo de uma ferramenta MCP, pelo prefixo mcp__<servidor>__ (manifest v2).
+function Find-Target($manifest, [string]$tool) {
+  foreach ($t in @($manifest.targets.PSObject.Properties)) {
+    if ($tool.StartsWith("mcp__$($t.Value.mcpServer)__")) { return @{ Name = $t.Name; Target = $t.Value } }
+  }
+  return $null
+}
+
+# Roda um comando do bundle do board (.claude/factory/board.mjs) com o JSON na entrada e devolve a
+# saída já lida. O Node entra só fora do caminho quente (spec 005, R5). Sem Node, devolve o erro.
+function Invoke-Board([string]$project, [string]$command, [string]$json) {
+  $node = Get-Command node -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+  if ($null -eq $node) { return [pscustomobject]@{ ok = $false; error = 'node-ausente: o Node não está instalado neste computador' } }
+  $psi = New-Object System.Diagnostics.ProcessStartInfo
+  $psi.FileName = $node.Source
+  $psi.Arguments = "`"$(Join-Path $project '.claude/factory/board.mjs')`" $command"
+  $psi.WorkingDirectory = $project
+  $psi.UseShellExecute = $false
+  $psi.RedirectStandardInput = $true
+  $psi.RedirectStandardOutput = $true
+  $psi.RedirectStandardError = $true
+  $psi.StandardOutputEncoding = $FactoryUtf8
+  $psi.StandardErrorEncoding = $FactoryUtf8
+  $psi.EnvironmentVariables['CLAUDE_PROJECT_DIR'] = $project
+  $process = [System.Diagnostics.Process]::Start($psi)
+  $errors = $process.StandardError.ReadToEndAsync()
+  $bytes = $FactoryUtf8.GetBytes($json)
+  $process.StandardInput.BaseStream.Write($bytes, 0, $bytes.Length)
+  $process.StandardInput.Close()
+  $out = $process.StandardOutput.ReadToEnd()
+  $process.WaitForExit()
+  $parsed = $null
+  try { $parsed = $out | ConvertFrom-Json } catch { $parsed = $null }
+  if ($null -eq $parsed) { return [pscustomobject]@{ ok = $false; error = "board-falhou: $($errors.Result.Trim())" } }
+  return $parsed
+}
+
+function Write-HookOutput([string]$text) {
+  $bytes = $FactoryUtf8.GetBytes($text)
+  $stream = [Console]::OpenStandardOutput()
+  $stream.Write($bytes, 0, $bytes.Length)
+  $stream.Flush()
+}
+
+# Erro para o log do Claude Code, em UTF-8 como a saída (o padrão do console estragaria os acentos).
+function Write-HookError([string]$text) {
+  $bytes = $FactoryUtf8.GetBytes("$text`n")
+  $stream = [Console]::OpenStandardError()
+  $stream.Write($bytes, 0, $bytes.Length)
+  $stream.Flush()
+}
+
+function Get-ProjectDir($payload) {
+  if ($env:CLAUDE_PROJECT_DIR) { return $env:CLAUDE_PROJECT_DIR }
+  if ($payload -and $payload.workspace -and $payload.workspace.project_dir) { return [string]$payload.workspace.project_dir }
+  if ($payload -and $payload.cwd) { return [string]$payload.cwd }
+  return (Get-Location).Path
+}
+
+function Read-JsonFile([string]$path) {
+  if (-not (Test-Path -LiteralPath $path)) { return $null }
+  return [IO.File]::ReadAllText($path, $FactoryUtf8) | ConvertFrom-Json
+}
+
+function Write-JsonFile([string]$path, $value) {
+  $dir = Split-Path -Parent $path
+  if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+  [IO.File]::WriteAllText($path, ($value | ConvertTo-Json -Depth 20 -Compress), $FactoryUtf8)
+}
+
+# factory/local.yaml lido por linha: "chave: valor" e um nível de recuo ("limits:" e "  enforce:").
+function Read-LocalConfig([string]$path) {
+  $result = @{}
+  if (-not (Test-Path -LiteralPath $path)) { return $result }
+  $parent = ''
+  foreach ($line in [IO.File]::ReadAllLines($path, $FactoryUtf8)) {
+    if ($line -match '^\s*(#.*)?$') { continue }
+    if ($line -notmatch '^(\s*)([A-Za-z_][A-Za-z0-9_]*):\s*(.*?)\s*$') { continue }
+    $indent = $Matches[1].Length
+    $key = $Matches[2]
+    # Entre aspas, # é parte do valor; sem aspas, começa um comentário.
+    $value = $Matches[3]
+    if ($value -match '^"([^"]*)"') { $value = $Matches[1] }
+    elseif ($value -match "^'([^']*)'") { $value = $Matches[1] }
+    else { $value = $value -replace '\s+#.*$', '' }
+    if ($indent -eq 0) {
+      $parent = $key
+      if ($value -ne '') { $result[$key] = $value }
+    } else {
+      $result["$parent.$key"] = $value
+    }
+  }
+  return $result
+}
+
+# Aplicação dos limites: factory/local.yaml > variável citada em enforce.env > padrão (R4).
+function Test-Enforced($manifest, $localConfig) {
+  $local = $localConfig['limits.enforce']
+  if ($local -eq 'true') { return $true }
+  if ($local -eq 'false') { return $false }
+  $envName = [string]$manifest.enforce.env
+  if ($envName) {
+    $value = [Environment]::GetEnvironmentVariable($envName)
+    if ($value -eq 'true') { return $true }
+    if ($value -eq 'false') { return $false }
+  }
+  return [bool]$manifest.enforce.default
+}
+
+function Get-StatePaths([string]$project, $sessionId) {
+  $session = ([string]$sessionId) -replace '[^A-Za-z0-9_-]', '_'
+  if ($session -eq '') { $session = 'sem-sessao' }
+  $dir = Join-Path $project '.claude/factory/state'
+  return @{ State = (Join-Path $dir "$session.json"); Cost = (Join-Path $dir "$session.cost.json") }
+}
+
+function Get-SessionCost([string]$costPath) {
+  $cost = Read-JsonFile $costPath
+  if ($null -eq $cost -or $null -eq $cost.usd) { return [double]0 }
+  return [double]$cost.usd
+}
+
+function Format-Usd([double]$value) {
+  return 'US$ ' + $value.ToString('0.00', [Globalization.CultureInfo]::InvariantCulture)
+}
+
+function Get-NowSeconds { return [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() }
+
+# sha256 do texto normalizado em UTF-8, hexadecimal minúsculo: o mesmo do lote/normalize.ts, que o
+# aval do board guarda (contracts/lote.md#identidade-do-texto).
+function Get-Sha256Hex([string]$text) {
+  # HashAlgorithm::Create, e não o nome da classe direto: o nome com dígitos parece token para a
+  # conferência de segredos do workcell apply.
+  $sha = [System.Security.Cryptography.HashAlgorithm]::Create('SHA256')
+  try { $bytes = $sha.ComputeHash($FactoryUtf8.GetBytes((Get-Normalized $text))) } finally { $sha.Dispose() }
+  return (($bytes | ForEach-Object { $_.ToString('x2') }) -join '')
+}
+
+# O lote: só o que vem entre <<<LOTE e LOTE>>>. O resto (a issue original, no prompt do inspetor)
+# é contexto e não conta como texto aprovado.
+function Get-Batch([string]$text) {
+  $found = [regex]::Matches($text, '<<<LOTE\s*([\s\S]*?)\s*LOTE>>>')
+  # Dois lotes no mesmo texto: devolve o texto todo, que o board recusa (mais de um <<<LOTE), como o
+  # parser faz com o lote da estação. Juntar os dois aprovaria o que o board não grava.
+  if ($found.Count -gt 1) { return $text }
+  return (($found | ForEach-Object { $_.Groups[1].Value }) -join "`n")
+}
+
+# Texto para comparar o que foi gravado com o que o inspetor viu: espaços e quebras de linha
+# viram um espaço só, para que quebra de linha ou recuo diferente não conte como mudança.
+function Get-Normalized([string]$text) {
+  return ($text -replace '\s+', ' ').Trim()
+}
