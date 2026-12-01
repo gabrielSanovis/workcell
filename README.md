@@ -33,23 +33,20 @@ de prompt injection.
 Requer Node 24, git e o Claude Code. Os hooks são em PowerShell 5.1 (Windows); os testes também
 rodam com `pwsh` no Linux.
 
-O pacote ainda não está no npm. Enquanto isso, instale a partir deste repositório:
+No seu projeto, instale o pacote com a versão fixa (o lockfile da fábrica registra a versão do
+motor, e o pipeline confere os gerados com ela):
 
 ```bash
-git clone https://github.com/gabrielSanovis/workcell
-cd workcell
-npm ci
-npm run build
-npm link                   # deixa o comando workcell no PATH
+npm install --save-dev --save-exact workcell
 ```
 
-No seu projeto, copie [`presets/exemplo`](presets/exemplo/) do clone para `factory/preset` (o preset
-não vai no pacote) e rode:
+Copie [`presets/exemplo`](presets/exemplo/) deste repositório para `factory/preset` (o preset não
+vai no pacote) e rode:
 
 ```bash
-workcell validate          # confere configuração, preset, máquinas e invariantes
-workcell plan              # mostra o que o apply mudaria
-workcell apply             # gera os arquivos e o factory/factory.lock.json
+npx workcell validate      # confere configuração, preset, máquinas e invariantes
+npx workcell plan          # mostra o que o apply mudaria
+npx workcell apply         # gera os arquivos e o factory/factory.lock.json
 ```
 
 O primeiro `validate` e o `apply` precisam de git e de rede, para clonar os pacotes de skills que as
@@ -115,12 +112,20 @@ externa (rede, feed, git), `4` `schemaVersion` desconhecida.
 npm install
 npm test        # build + testes
 npm run lint
+npm run smoke   # gera o .tgz, instala numa pasta vazia e roda o comando instalado
 ```
 
 Os testes não usam rede: git, npm e `claude` são falsos (`src/testing/`). Os testes dos hooks rodam
 o PowerShell de verdade (`pwsh` ou `powershell.exe`) e são pulados onde não há nenhum. O `npm run
 build` gera o `dist/` (testes), o `bin/board.mjs` (o servidor do board, minificado, até 1,5 MB) e o
 `bin/workcell.js`, o pacote publicado, num arquivo só.
+
+## Publicar uma versão
+
+1. Suba a versão no `package.json` e registre a mudança no [CHANGELOG](CHANGELOG.md), num PR.
+2. Depois do merge, crie a tag na `main` e envie: `git tag v0.3.0 && git push origin v0.3.0`.
+3. O workflow `release` confere a tag contra o `package.json`, roda os gates e publica no npm pelo
+   trusted publishing, com procedência (provenance).
 
 ## Licença
 

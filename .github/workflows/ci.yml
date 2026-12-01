@@ -28,5 +28,7 @@ jobs:
       - run: npm run build
       - run: npm run lint
       - run: npm run test:coverage
+      # Gera o .tgz, instala numa pasta vazia e roda o comando instalado.
+      - run: npm run smoke
       - run: npm run secrets
         if: matrix.os == 'ubuntu-latest'

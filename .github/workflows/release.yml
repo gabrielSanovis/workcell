@@ -1,0 +1,51 @@
+name: release
+
+# Publica no npm quando uma tag vX.Y.Z chega ao GitHub. A publicação usa o trusted publishing do npm
+# (OIDC): não há token guardado no repositório, e o npm anexa a procedência (provenance) do build.
+# Pré-requisito, uma vez só: o pacote existe no npm e este workflow está cadastrado como trusted
+# publisher nas configurações dele no npmjs.com.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publicar no npm
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: npm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          cache: npm
+
+      # O trusted publishing pede o npm 11.5.1 ou mais novo.
+      - name: npm com suporte a trusted publishing
+        run: node -e "const [a,b,c]=process.argv[1].split('.').map(Number); if (a<11||(a===11&&(b<5||(b===5&&c<1)))) { console.error('npm '+process.argv[1]+' não tem trusted publishing (precisa do 11.5.1)'); process.exit(1) }" "$(npm --version)"
+
+      - name: A tag bate com a versão do package.json
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::a tag $GITHUB_REF_NAME não bate com a versão $version do package.json"
+            exit 1
+          fi
+
+      - run: npm ci
+      - run: npm run build
+      - run: npm run lint
+      - run: npm run secrets
+
+      # O prepublishOnly roda os testes e o teste de fumaça do pacote antes de enviar.
+      - run: npm publish --provenance --access public
