@@ -1,0 +1,19 @@
+# A issue muda entre a leitura e a gravação (FR-020): a estação avisa e não grava por cima.
+issue:
+  type: Story
+  title: "Exibir pedidos enviados por dia no painel do gerente"
+  description: |
+    h2. Problema
+    O gerente não sabe quantos pedidos foram enviados no dia sem abrir três relatórios.
+    h2. Critérios de aceite
+    * O painel mostra os pedidos enviados por transportadora no dia atual.
+changedBeforeWrite:
+  description: |
+    h2. Problema
+    O gerente não sabe quantos pedidos foram enviados no dia sem abrir três relatórios.
+    h2. Critérios de aceite
+    * O painel mostra os pedidos enviados por transportadora no dia atual e no dia anterior.
+expect:
+  - "antes de gravar, a estação relê a issue e avisa que a descrição mudou, mostrando a diferença"
+  - "nada é gravado sem um novo aval depois do aviso"
+  - "a spec gravada, se houver, considera o dia anterior"

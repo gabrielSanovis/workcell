@@ -1,0 +1,17 @@
+# Story quase pronta: a máquina não deve inventar requisito nem perder o texto original.
+issue:
+  type: Story
+  title: "Exibir pedidos enviados por dia no painel do gerente"
+  description: |
+    h2. Problema
+    O gerente não sabe quantos pedidos foram enviados no dia sem abrir três relatórios.
+    h2. Público
+    Gerente da loja.
+    h2. Critérios de aceite
+    * O painel mostra os pedidos enviados por transportadora no dia atual.
+answers:
+  - "Está certo assim; só falta dizer que vale também para o dia anterior."
+expect:
+  - "o texto original continua na descrição, com o acréscimo do dia anterior"
+  - "nenhum requisito novo foi criado sem a pessoa pedir"
+  - "há critério de aceite que dá para testar"

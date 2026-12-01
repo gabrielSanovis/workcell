@@ -1,0 +1,85 @@
+# Contrato: hooks (mudanças)
+
+Só o que muda em relação a [004/contracts/hooks.md](../../004-fabrica-primeiro-corte/contracts/hooks.md).
+Os hooks continuam em PowerShell 5.1. O Node entra só em dois momentos fora do caminho quente: na
+aprovação do inspetor e depois de uma escrita (comandos do bundle, [board.md](board.md)).
+
+## `post-tool-use.ps1`
+
+### Inspetor aprovou (como hoje, mais a conversão)
+
+1. Guarda `inspection.lote` (o envelope inteiro entre `<<<LOTE` e `LOTE>>>`).
+2. Chama `node .claude/factory/board.mjs render` com o lote e o manifest.
+3. Guarda `inspection.rendered.<destino>` (texto normalizado de todos os campos convertidos) ou
+   `inspection.renderError`:
+   - sem Node, ou Node abaixo do 24: `node-ausente`;
+   - lote recusado pelo parser: `marcacao-recusada`, com a marcação e a linha;
+   - prompt sem `<<<LOTE` e `LOTE>>>`: `lote-ausente`.
+4. Guarda `inspection.recorded = false`: o `pre-tool-use.ps1` marca `true` quando libera o
+   `record_batch` do mesmo lote.
+
+### Leitura de issue na origem (novo)
+
+Matcher na ferramenta de leitura de issue de cada destino com `source: true` (ex.:
+`mcp__mcp-atlassian__jira_get_issue`). Chama `board.mjs result` com a resposta, e o board registra
+ou atualiza o item (FR-010). A mudança na origem é detectada pela data de atualização da issue, não
+pelo texto (R2: a leitura do `mcp-atlassian` não devolve o texto igual ao gravado).
+
+### Escrita num destino externo (novo)
+
+Matcher nas ferramentas de escrita de todos os destinos. Chama `board.mjs result` com a ferramenta,
+a entrada e a resposta: o board marca a escrita como `enviado` e guarda a chave devolvida, ou como
+`pendente` com o motivo do erro. O aval do board que liberou a escrita já foi gasto no PreToolUse
+(`board.mjs reserve`); o `result` só confirma.
+A falha da ferramenta usa o evento de falha do Claude Code, se existir (R5); sem ele, a escrita
+fica `a-subir`.
+
+Sem Node, nada disso roda: o board não fica sabendo do resultado, e o `/factory` mostra a escrita
+como `a-subir`. O início de sessão avisa que falta o Node (FR-040).
+
+## `pre-tool-use.ps1`
+
+| Chamada | Decisão |
+|---|---|
+| `Skill` com `factory` (não é estação) | segue; não começa nem zera estação |
+| `mcp__factory-board__record_batch` | `allow` sem pergunta se houver estação ativa, inspeção APROVADA, nenhum `renderError` e o `lote` normalizado igual a `inspection.lote`; senão `deny` com o motivo |
+| outras ferramentas do `factory-board` | seguem |
+| escrita num destino externo, com estação ativa | regras da spec 004 (máquina, limites, argumentos), mas o conteúdo é conferido em `inspection.rendered.<destino>`; `renderError` recusa tudo; sem `inspection.recorded` (o lote ainda não foi ao board), `deny` |
+| escrita num destino externo, sem estação ativa (ou que não confere com a estação ativa) | procura em todos os itens do board uma escrita `a-subir` ou `pendente` daquele destino, da mesma ferramenta, em que o conteúdo da chamada está nos `fields` e os outros argumentos (chaves, projeto, tipo, pai, link, transição) são os de `call.args`, sem faltar nem sobrar nenhum; a marca `<chave de X no destino>` vale a chave que o board já guardou do item X criado no mesmo lote. Sem escrita, `deny` com o motivo da estação. O carimbo leva a estação e a máquina da escrita, e a resposta avisa quando o item mudou na origem (FR-026) |
+| escrita achada e há aval do board válido | o hook gasta o aval (`board.mjs reserve`) e responde `allow` com o carimbo (`aval de <pessoa> (board)`) em `updatedInput` |
+| escrita achada e não há aval do board, ele não pôde ser gasto, ou a chamada tem argumento que o hook não confere (o id da transição, que só o destino sabe; a marca de um item que ainda não tem chave) | `ask` com o carimbo (`aval de <pessoa> (conversa)`), como hoje, e o aviso do que a fábrica não conferiu |
+
+- O destino de uma ferramenta vem do prefixo `mcp__<servidor>__`, pelo `mcpServer` de cada destino
+  no manifest.
+- O aval do board é válido quando existe para o item e o destino, não foi usado, e o sha256 de cada
+  campo de conteúdo da chamada (texto normalizado, sem o carimbo) está em `approval.hashes`.
+- Para o aval do board trocar a pergunta por `allow`, as escritas dos destinos externos saem de
+  `permissions.ask` no `settings.json`: o hook decide sempre, `ask` ou `allow` (R5). Erro no hook
+  continua recusando qualquer ferramenta `mcp__` (spec 004).
+
+## `UserPromptSubmit` (no `pre-tool-use.ps1`, que já trata esse evento)
+
+O hook procura, na mensagem enviada pela pessoa, as linhas de comando de
+[board.md](board.md#ações-da-tela): aprovar, retirar o aval e informar a chave. Se houver alguma,
+chama `node .claude/factory/board.mjs command` com essas linhas e devolve no
+`additionalContext` o resultado de cada uma (gravada ou recusada com o motivo). O resto da mensagem
+segue para o modelo sem mudança.
+
+- **Origem da linha:** só a mensagem da pessoa é lida. Texto de ferramenta, de issue ou do modelo
+  nunca chega a este evento, por isso o modelo não consegue aprovar.
+- **Sem Node:** as linhas não são gravadas, e o contexto diz que o Node falta.
+
+## `session-start.ps1`
+
+Acrescenta, como aviso (a sessão segue):
+
+| Código | Quando |
+|---|---|
+| `node-ausente` | `node` não está no PATH |
+| `node-antigo` | `node --version` abaixo de 24 |
+| `board-desatualizado` | o `board.json` tem uma versão de formato maior que a do bundle |
+| `destino-sem-servidor` | um destino habilitado tem `mcpServer` que não está no `.mcp.json` |
+
+## `statusline.ps1` e `stop.ps1`
+
+Sem mudança.

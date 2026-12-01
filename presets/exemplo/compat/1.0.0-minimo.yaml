@@ -1,0 +1,15 @@
+# A menor configuração válida para o preset 1.0.0: só o obrigatório, com as máquinas padrão.
+# Toda versão MINOR ou PATCH seguinte tem de aceitá-la sem mudança (FR-002g).
+schemaVersion: 1
+name: exemplo-minimo
+preset:
+  uses: "@acme/preset-exemplo@1.0.0"
+tracker:
+  type: jira
+  mcpServer: mcp-atlassian
+  project: EXEMPLO
+  states:
+    refined: "Refinada"
+    mapped: "Mapeada"
+    specified: "Especificada"
+    ready: "Pronta para dev"

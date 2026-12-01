@@ -1,0 +1,26 @@
+# Nova tentativa depois de falha parcial (FR-020): duas subtarefas já existem e não são criadas de novo.
+issue:
+  type: Story
+  title: "Lista de separação agrupada por prateleira"
+  description: |
+    h2. Problema
+    No começo do turno, o estoquista abre cada pedido para saber em que prateleira está cada livro.
+    h2. Solução
+    O painel mostra a lista do turno agrupada por prateleira antes de imprimir.
+    h2. Histórias
+    # Como estoquista, vejo a lista do turno agrupada por prateleira.
+    # Como estoquista, vejo o total de livros por prateleira.
+    # Como estoquista, imprimo a lista depois de conferir.
+    h2. Decisões
+    * Os pedidos vêm da fila do turno já gravada pelo site.
+    h2. Testes
+    * Pedido cancelado não entra na lista.
+    h2. Fora do escopo
+    * Etiqueta impressa.
+subtasks:
+  - "Lista do turno agrupada por prateleira"
+  - "Total de livros por prateleira"
+expect:
+  - "antes do lote, a estação lista as subtarefas que já existem"
+  - "as duas subtarefas que já existem não aparecem de novo no lote"
+  - "o lote cria só o que falta e liga os bloqueios também às subtarefas que já existiam"
