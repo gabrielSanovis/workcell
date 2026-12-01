@@ -1,0 +1,357 @@
+import { createHash, randomUUID } from 'node:crypto';
+import type { LoteWrite } from '../lote/envelope.js';
+import { getAdapter, type CallContext } from '../tracker/registry.js';
+import { sourceItemId, type Item, type ItemWrite, type TargetWrite } from './items.js';
+import { stationStamp, type Manifest, type ManifestTarget } from './manifest.js';
+import { renderLote, type LoteRender } from './render.js';
+import type { BoardStore } from './store.js';
+
+/**
+ * `record_batch`: grava no board o lote aprovado e devolve, por escrita e por destino externo, a
+ * chamada pronta (docs/specs/005-board-local/contracts/board.md). O board não chama destino nenhum: quem
+ * grava no Jira é o Claude, com estas chamadas, e o hook confere cada uma (Princípio I).
+ */
+
+export interface BatchInput {
+  station: string;
+  issue: string;
+  lote: string;
+  at: string;
+}
+
+export interface BatchCall {
+  /** Número da escrita no lote, a partir de 1. */
+  write: number;
+  item: string;
+  target: string;
+  tool: string;
+  args: Record<string, unknown>;
+  note?: string;
+}
+
+export interface BatchResult {
+  items: string[];
+  calls: BatchCall[];
+  /** Escritas que não têm chamada agora: marcação não coberta ou item ainda sem chave no destino. */
+  waiting: { write: number; item: string; target: string; reason: string }[];
+  /** Criações que o destino já tem (nova tentativa): o item é reaproveitado, com a chave dele (FR-020). */
+  skipped: { write: number; item: string; target: string; key: string }[];
+  /** Avisos para a pessoa antes do aval, como a issue que mudou na origem (FR-026). */
+  warnings: string[];
+}
+
+export class BatchError extends Error {}
+
+/** Item ainda sem chave no destino e que não é criado neste lote: a escrita espera. */
+class WaitingKey extends Error {}
+
+interface Ctx {
+  store: BoardStore;
+  manifest: Manifest;
+  /** O destino que é a origem das issues: uma chave desconhecida vira item dele. */
+  source: string;
+  items: Map<string, Item>;
+  refs: Map<string, string>;
+  /** Quantas escritas cada item tinha quando foi lido: as novas vão depois das de outra sessão. */
+  loaded: Map<string, number>;
+}
+
+async function lookup(ctx: Ctx, ref: string): Promise<Item | undefined> {
+  const id = ctx.refs.get(ref) ?? ref;
+  const cached = ctx.items.get(id) ?? [...ctx.items.values()].find((i) => Object.values(i.keys).includes(ref));
+  if (cached) return cached;
+  const byId = /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(id) ? await ctx.store.readItem<Item>(id) : undefined;
+  const entry = byId ? undefined : Object.entries(await ctx.store.readKeys()).find(([k]) => k.slice(k.indexOf(':') + 1) === ref);
+  const found = byId ?? (entry ? await ctx.store.readItem<Item>(entry[1]) : undefined);
+  if (found) {
+    ctx.items.set(found.id, found);
+    ctx.loaded.set(found.id, found.writes.length);
+  }
+  return found;
+}
+
+/** O item de uma chave ou `ref`; chave da origem que o board ainda não tem vira item novo dela. */
+async function itemFor(ctx: Ctx, ref: string): Promise<Item> {
+  const found = await lookup(ctx, ref);
+  if (found) return found;
+  if (/^local-\d+$/.test(ref)) throw new BatchError(`o board não tem o item ${ref}`);
+  // O item da origem pode existir sem estar no mapa de chaves (gravado por uma versão anterior).
+  const byOrigin = await lookup(ctx, sourceItemId(ctx.source, ref));
+  if (byOrigin) return byOrigin;
+  const item: Item = { id: sourceItemId(ctx.source, ref), keys: { [ctx.source]: ref }, writes: [] };
+  ctx.items.set(item.id, item);
+  return item;
+}
+
+function ownerRef(write: LoteWrite): string | undefined {
+  return write.attrs.issue ?? write.attrs.from;
+}
+
+const isCreate = (write: LoteWrite) => write.op === 'create_issue' || write.op === 'create_subtask';
+
+const OPEN = new Set(['a-subir', 'pendente']);
+
+/** A criação do item ainda não chegou a um destino e pode subir: a nova tentativa a reaproveita. */
+function creationOpen(item: Item): boolean {
+  return Object.values(item.writes[0]?.targets ?? {}).some((tw) => OPEN.has(tw.status));
+}
+
+/**
+ * A subtarefa que uma tentativa anterior já gravou: mesmo pai, mesma escrita e mesmo título, e com
+ * chave em algum destino ou com a criação ainda por subir. A nova tentativa reaproveita o item em vez
+ * de criar outro: dois itens com a mesma chamada deixavam a chave criada cair no item errado.
+ */
+async function created(ctx: Ctx, write: LoteWrite, parent: string): Promise<Item | undefined> {
+  const summary = write.fields.find((f) => f.name === 'summary' && f.kind === 'text');
+  if (!summary || summary.kind !== 'text') return undefined;
+  const all = await ctx.store.listItems<Item>();
+  const found = all.find((i) => i.parent === parent && i.writes[0]?.op === write.op && i.writes[0]?.html.summary === summary.text && (Object.keys(i.keys).length > 0 || creationOpen(i)));
+  if (!found) return undefined;
+  ctx.items.set(found.id, found);
+  ctx.loaded.set(found.id, found.writes.length);
+  return found;
+}
+
+/** O item que já tem esta escrita deste lote: uma tentativa anterior gravou o lote, ao menos em parte. */
+async function fromBatch(ctx: Ctx, batch: string, index: number): Promise<Item | undefined> {
+  const found = (await ctx.store.listItems<Item>()).find((i) => i.writes.some((w) => w.batch === batch && w.batchIndex === index));
+  if (!found) return undefined;
+  if (!ctx.items.has(found.id)) {
+    ctx.items.set(found.id, found);
+    ctx.loaded.set(found.id, found.writes.length);
+  }
+  return ctx.items.get(found.id);
+}
+
+/** O item de uma criação que uma tentativa anterior já gravou: pelo lote, ou pela subtarefa igual. */
+async function previous(ctx: Ctx, write: LoteWrite, parent: string | undefined, batch: string, index: number): Promise<Item | undefined> {
+  const same = await fromBatch(ctx, batch, index);
+  if (same) return same;
+  return parent && write.op === 'create_subtask' ? created(ctx, write, parent) : undefined;
+}
+
+async function owner(ctx: Ctx, write: LoteWrite, station: string, batch: string, index: number): Promise<Item> {
+  const ref = ownerRef(write);
+  if (ref) return itemFor(ctx, ref);
+  const parent = write.attrs.parent ? (await itemFor(ctx, write.attrs.parent)).id : undefined;
+  const again = await previous(ctx, write, parent, batch, index);
+  if (again) {
+    if (write.attrs.ref) ctx.refs.set(write.attrs.ref, again.id);
+    return again;
+  }
+  const item: Item = { id: `new-${randomUUID()}`, keys: {}, writes: [], station, ...(write.attrs.ref ? { ref: write.attrs.ref } : {}), ...(parent ? { parent } : {}) };
+  ctx.items.set(item.id, item);
+  if (write.attrs.ref) ctx.refs.set(write.attrs.ref, item.id);
+  return item;
+}
+
+function callContext(ctx: Ctx, name: string, target: ManifestTarget, created: Set<string>, placeholders: Record<string, string>): CallContext {
+  return {
+    project: target.project,
+    issueType: (type) => target.issueTypes[type] ?? type,
+    subtaskType: target.subtaskType,
+    status: (state) => target.states[state] ?? state,
+    key: (ref) => {
+      const item = ctx.items.get(ctx.refs.get(ref) ?? ref) ?? [...ctx.items.values()].find((i) => Object.values(i.keys).includes(ref));
+      if (!item) throw new WaitingKey(`o item ${ref} não está no board`);
+      const key = item.keys[name];
+      if (key) return key;
+      if (created.has(item.id)) {
+        const marker = `<chave de ${item.ref ?? item.id} no ${name}>`;
+        placeholders[marker] = item.id;
+        return marker;
+      }
+      throw new WaitingKey(`aguardando a issue de ${item.id} no ${target.displayName}`);
+    },
+  };
+}
+
+function targetWrite(ctx: Ctx, name: string, write: LoteWrite, render: LoteRender, index: number, created: Set<string>): TargetWrite {
+  const target = ctx.manifest.targets[name]!;
+  const rendered = render.targets[name]![index]!;
+  const base = { fields: rendered.fields, hashes: rendered.hashes };
+  if (rendered.notCovered) return { status: 'pendente', reason: rendered.notCovered, ...base };
+  const adapter = getAdapter(target.type);
+  if (!adapter) throw new BatchError(`o destino ${name} é de um tipo sem adaptador: ${target.type}`);
+  try {
+    const placeholders: Record<string, string> = {};
+    const built = adapter.buildCall(write.op, write.attrs, rendered.fields, callContext(ctx, name, target, created, placeholders));
+    const tool = target.ops[write.op] ?? built.tool;
+    const marks = Object.keys(placeholders).length ? { placeholders } : {};
+    return { status: 'a-subir', ...base, call: { tool, args: built.args, ...(built.note ? { note: built.note } : {}), ...marks } };
+  } catch (e) {
+    if (!(e instanceof WaitingKey)) throw e;
+    return { status: 'a-subir', reason: e.message, ...base };
+  }
+}
+
+/** A máquina só usa as escritas do `can` dela: a ferramenta de cada escrita, em cada destino, tem de estar nas dela. */
+function checkTools(manifest: Manifest, station: string, render: LoteRender): void {
+  const tools = new Set(manifest.stations[station]!.tools);
+  for (const write of render.lote.writes) {
+    for (const [name, target] of Object.entries(manifest.targets)) {
+      const tool = target.ops[write.op];
+      if (!tool || !tools.has(tool)) throw new BatchError(`a máquina da estação ${station} não pode fazer ${write.op} (linha ${write.line}) no ${name}`);
+    }
+  }
+}
+
+function applyState(item: Item, write: LoteWrite, station: string): void {
+  item.station = station;
+  if (write.op === 'transition_issue') item.state = write.attrs.state;
+}
+
+/** Grava o lote no board e devolve as chamadas para cada destino externo. Nada é gravado se o lote for recusado. */
+export async function recordBatch(store: BoardStore, manifest: Manifest, input: BatchInput): Promise<BatchResult> {
+  const station = manifest.stations[input.station];
+  if (!station) throw new BatchError(`a estação ${input.station} não existe nesta fábrica`);
+  const render = renderLote(input.lote, manifest);
+  checkTools(manifest, input.station, render);
+  const source = Object.entries(manifest.targets).find(([, t]) => t.source)?.[0] ?? Object.keys(manifest.targets)[0]!;
+  const ctx: Ctx = { store, manifest, source, items: new Map(), refs: new Map(), loaded: new Map() };
+  const main = await itemFor(ctx, input.issue);
+  const warnings = main.changedAtSource ? [`a issue ${input.issue} mudou na origem desde a última escrita da fábrica: diga isso à pessoa antes de pedir o aval`] : [];
+  const batch = createHash('sha256').update(JSON.stringify([input.station, input.issue, input.lote]), 'utf8').digest('hex');
+  const step: Step = { ctx, render, input, batch, replaced: new Map(), created: new Set(), stamp: stationStamp(manifest.factory, input.station, station), result: { items: [], calls: [], waiting: [], skipped: [], warnings } };
+  for (const [index, write] of render.lote.writes.entries()) await addWrite(step, write, index);
+  for (const item of ctx.items.values()) await saveItem(store, item, ctx.loaded.get(item.id) ?? 0, step.replaced.get(item.id) ?? []);
+  step.result.items = [...ctx.items.keys()];
+  return step.result;
+}
+
+interface Replaced {
+  old: ItemWrite;
+  next: ItemWrite;
+}
+
+interface Step {
+  ctx: Ctx;
+  render: LoteRender;
+  input: BatchInput;
+  /** Itens criados por este lote: a chave deles no destino vem da chamada que os cria. */
+  created: Set<string>;
+  /** Identidade do lote (estação, issue e texto): a mesma em cada nova tentativa. */
+  batch: string;
+  /** Por item, as escritas já gravadas que este lote refez no lugar. */
+  replaced: Map<string, Replaced[]>;
+  stamp: string;
+  result: BatchResult;
+}
+
+/**
+ * A escrita que esta já substitui no item: a do mesmo lote numa tentativa anterior (a gravação pode
+ * ter parado no meio), ou a criação deste item que outro lote deixou por subir. Ela é refeita no
+ * lugar, em vez de entrar outra vez e ficar `a-subir` para sempre ao lado da primeira.
+ */
+function priorWrite(step: Step, item: Item, write: LoteWrite, index: number): ItemWrite | undefined {
+  const same = item.writes.find((w) => w.batch === step.batch && w.batchIndex === index);
+  if (same) return same;
+  const open = isCreate(write) && Object.keys(item.keys).length === 0 && creationOpen(item) ? item.writes[0] : undefined;
+  if (open) step.result.warnings.push(`a criação de ${item.id} já estava no board por subir: o lote a refaz no lugar em vez de criar outra`);
+  return open;
+}
+
+/** O destino desta escrita: já criado, já enviado na tentativa anterior, ou a chamada (ou espera) de agora. */
+function addTarget(step: Step, item: Item, write: LoteWrite, index: number, name: string, prior: ItemWrite | undefined): TargetWrite | undefined {
+  const key = isCreate(write) ? item.keys[name] : undefined;
+  if (key) {
+    step.result.skipped.push({ write: index + 1, item: item.id, target: name, key });
+    return undefined;
+  }
+  const before = prior?.targets[name];
+  if (before && !OPEN.has(before.status)) {
+    // O mesmo lote, já enviado: não sai de novo (uma nova tentativa não duplica no destino), mas a
+    // estação fica sabendo; para enviar de novo de propósito, o lote precisa mudar.
+    step.result.warnings.push(`a escrita ${index + 1} deste lote já foi enviada para ${name}${before.sentAt ? ` em ${before.sentAt}` : ''}; o mesmo lote não sai de novo (para enviar de novo, mude o lote)`);
+    return undefined;
+  }
+  const tw = targetWrite(step.ctx, name, write, step.render, index, step.created);
+  if (tw.call) step.result.calls.push({ write: index + 1, item: item.id, target: name, ...tw.call });
+  else step.result.waiting.push({ write: index + 1, item: item.id, target: name, reason: tw.reason ?? '' });
+  return keepApproval(before, tw);
+}
+
+/** O aval dado à tentativa anterior vale para a refeita se o texto é o mesmo. */
+function keepApproval(before: TargetWrite | undefined, tw: TargetWrite): TargetWrite {
+  if (!before?.approval || JSON.stringify(Object.values(before.hashes)) !== JSON.stringify(Object.values(tw.hashes))) return tw;
+  return { ...tw, approval: before.approval };
+}
+
+/** Uma escrita do lote: o histórico no item e, por destino, a chamada pronta ou o motivo de esperar. */
+/**
+ * Os itens de todos os atributos que apontam para um item (`issue`, `parent`, `from`, `to`), para a
+ * chamada achar a chave de cada um. Sem isso, o `to` de um link para uma issue que o lote não toca
+ * (uma história ligada a um épico que já existe) nunca resolvia, e a escrita ficava a subir para sempre.
+ */
+async function loadTargets(ctx: Ctx, write: LoteWrite): Promise<void> {
+  for (const name of ['issue', 'parent', 'from', 'to']) {
+    const ref = write.attrs[name];
+    if (ref !== undefined && !ctx.refs.has(ref)) await itemFor(ctx, ref);
+  }
+}
+
+async function addWrite(step: Step, write: LoteWrite, index: number): Promise<void> {
+  const { ctx, input } = step;
+  const item = await owner(ctx, write, input.station, step.batch, index);
+  await loadTargets(ctx, write);
+  const prior = priorWrite(step, item, write, index);
+  const targets: Record<string, TargetWrite> = {};
+  for (const name of Object.keys(ctx.manifest.targets)) {
+    const tw = addTarget(step, item, write, index, name, prior);
+    if (tw) targets[name] = tw;
+  }
+  if (isCreate(write) && (Object.keys(targets).length || prior)) step.created.add(item.id);
+  if (Object.keys(targets).length === 0) return;
+  const base: ItemWrite = { at: input.at, station: input.station, stamp: step.stamp, op: write.op, html: step.render.html[index]!, targets: { ...prior?.targets, ...targets }, batch: step.batch, batchIndex: index };
+  const entry = withIds(item.id, base, Object.keys(targets));
+  if (prior) {
+    item.writes[item.writes.indexOf(prior)] = entry;
+    step.replaced.set(item.id, [...(step.replaced.get(item.id) ?? []), { old: prior, next: entry }]);
+  } else item.writes.push(entry);
+  applyState(item, write, input.station);
+}
+
+/**
+ * Identidade de cada escrita nova num destino, para a linha de aval da tela (`lineHashes`): o item, a
+ * escrita e a chamada. Calculada aqui, no Node, porque a tela roda no navegador.
+ */
+function withIds(itemId: string, write: ItemWrite, names: string[]): ItemWrite {
+  const targets = { ...write.targets };
+  for (const name of names) {
+    const tw = targets[name]!;
+    const identity = [itemId, name, write.at, write.station, write.op, write.batch ?? null, write.batchIndex ?? null, write.html, tw.fields, tw.call?.args ?? null];
+    targets[name] = { ...tw, id: createHash('sha256').update(JSON.stringify(identity), 'utf8').digest('hex') };
+  }
+  return { ...write, targets };
+}
+
+/** A mesma escrita em duas leituras do item: pelo lote e pela posição, ou pelo instante e a escrita. */
+const sameWrite = (a: ItemWrite, b: ItemWrite) => (a.batch !== undefined ? a.batch === b.batch && a.batchIndex === b.batchIndex : a.at === b.at && a.op === b.op && a.station === b.station);
+
+/**
+ * Grava o item sob a trava: as escritas novas entram depois das que outra sessão gravou, e as refeitas
+ * no lugar (nova tentativa) trocam a versão anterior.
+ */
+async function saveItem(store: BoardStore, item: Item, known: number, replaced: Replaced[]): Promise<void> {
+  await store.updateItem<Item>(item.id, (current) => {
+    if (!current) return item;
+    const writes = current.writes.map((w) => replaced.find((r) => sameWrite(r.old, w))?.next ?? w);
+    return { ...current, ...item, keys: { ...current.keys, ...item.keys }, writes: [...writes, ...item.writes.slice(known)] };
+  });
+  const keys = Object.entries(item.keys).map(([target, key]) => [`${target}:${key}`, item.id]);
+  if (keys.length) await store.addKeys(Object.fromEntries(keys));
+}
+
+export function batchText(result: BatchResult): string {
+  const lines = [`Lote gravado no board (${result.items.length} ${result.items.length === 1 ? 'item' : 'itens'}).`];
+  lines.push(...result.warnings.map((w) => `Atenção: ${w}.`));
+  if (result.skipped.length) lines.push('Já existem no destino e não são criadas de novo:', ...result.skipped.map((s) => `- escrita ${s.write} (${s.item}): ${s.key} no ${s.target}`));
+  if (result.calls.length) {
+    lines.push(
+      'Agora chame cada ferramenta abaixo, na ordem, com os argumentos exatamente como estão: não converta nem reescreva texto. Troque só os marcadores <...>: a chave de um item pela chave que a chamada que o criou devolveu, e o id da transição pelo que a leitura de transições mostrar.',
+      JSON.stringify(result.calls, null, 2),
+    );
+  } else lines.push('Nenhuma chamada a destino externo agora.');
+  if (result.waiting.length) lines.push('Escritas que ficam no board para subir depois:', ...result.waiting.map((w) => `- escrita ${w.write} (${w.item}) no ${w.target}: ${w.reason}`));
+  return lines.join('\n');
+}
