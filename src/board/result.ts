@@ -83,8 +83,11 @@ function compareList(expected: unknown[], actual: unknown, keyOf: KeyOf): Checke
   return sumChecked(expected.map((v, i) => compareArg(v, actual[i], keyOf)));
 }
 
+/** Argumento que o hook acrescentou só com o carimbo (transição ou link sem comentário ganham um). */
+const onlyStamp = (value: unknown) => typeof value === 'string' && normalizeText(value).startsWith('----');
+
 function compareRecord(expected: Record<string, unknown>, actual: unknown, keyOf: KeyOf): Checked {
-  if (!isRecord(actual) || Object.keys(actual).some((k) => !(k in expected))) return undefined;
+  if (!isRecord(actual) || Object.keys(actual).some((k) => !(k in expected) && !onlyStamp(actual[k]))) return undefined;
   return sumChecked(Object.keys(expected).map((k) => compareArg(expected[k], actual[k], keyOf)));
 }
 

@@ -259,7 +259,12 @@ function addTarget(step: Step, item: Item, write: LoteWrite, index: number, name
     return undefined;
   }
   const before = prior?.targets[name];
-  if (before && !OPEN.has(before.status)) return undefined;
+  if (before && !OPEN.has(before.status)) {
+    // O mesmo lote, já enviado: não sai de novo (uma nova tentativa não duplica no destino), mas a
+    // estação fica sabendo; para enviar de novo de propósito, o lote precisa mudar.
+    step.result.warnings.push(`a escrita ${index + 1} deste lote já foi enviada para ${name}${before.sentAt ? ` em ${before.sentAt}` : ''}; o mesmo lote não sai de novo (para enviar de novo, mude o lote)`);
+    return undefined;
+  }
   const tw = targetWrite(step.ctx, name, write, step.render, index, step.created);
   if (tw.call) step.result.calls.push({ write: index + 1, item: item.id, target: name, ...tw.call });
   else step.result.waiting.push({ write: index + 1, item: item.id, target: name, reason: tw.reason ?? '' });

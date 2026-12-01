@@ -70,3 +70,15 @@ test('o carimbo que o hook acrescenta no fim do texto não impede o registro', a
   const outcome = await recordResult(s, m, { hook_event_name: 'PostToolUse', tool_name: 'mcp__mcp-atlassian__jira_add_comment', tool_input: args, tool_response: 'ok' }, AT);
   assert.equal(outcome.action, 'enviado');
 });
+
+test('transição sem comentário: o comment que o hook acrescenta só com o carimbo não impede o registro', async (t) => {
+  const s = await store(t);
+  const m = testManifest();
+  await recordBatch(s, m, { station: 'refinar', issue: 'DEMO-5', lote: '<write op="transition_issue" issue="DEMO-5" state="refined" />', at: AT });
+  const stamped = { issue_key: 'DEMO-5', transition_id: '31', comment: '----\n_fábrica exemplo · estação refinar_' };
+  assert.deepEqual(await recordResult(s, m, { hook_event_name: 'PostToolUse', tool_name: TRANSITION, tool_input: stamped, tool_response: 'ok' }, AT), { action: 'enviado', item: 'jira-DEMO-5', target: 'jira' });
+  // Um comment com outro texto não é o carimbo: não casa.
+  await recordBatch(s, m, { station: 'refinar', issue: 'DEMO-6', lote: '<write op="transition_issue" issue="DEMO-6" state="refined" />', at: AT });
+  const other = await recordResult(s, m, { hook_event_name: 'PostToolUse', tool_name: TRANSITION, tool_input: { issue_key: 'DEMO-6', transition_id: '31', comment: 'outro texto' }, tool_response: 'ok' }, AT);
+  assert.equal(other.action, 'ignorado');
+});
