@@ -1,0 +1,47 @@
+export interface Diagnostic {
+  file: string;
+  field: string;
+  code: string;
+  message: string;
+}
+
+/** Formato do `--json`: só cresce; mudança incompatível sobe a versão (contracts/cli.md). */
+export const FORMAT_VERSION = 1;
+
+/** Código do erro que vira a saída 4: configuração de uma versão que este CLI não conhece (FR-028). */
+export const UNKNOWN_SCHEMA = 'schema-desconhecida';
+
+export class Diagnostics {
+  readonly errors: Diagnostic[] = [];
+  readonly warnings: Diagnostic[] = [];
+
+  error(file: string, field: string, code: string, message: string): void {
+    this.errors.push({ file, field, code, message });
+  }
+
+  warn(file: string, field: string, code: string, message: string): void {
+    this.warnings.push({ file, field, code, message });
+  }
+
+  get ok(): boolean {
+    return this.errors.length === 0;
+  }
+
+  has(code: string): boolean {
+    return this.errors.some((d) => d.code === code);
+  }
+
+  toJson(extra: Record<string, unknown> = {}): Record<string, unknown> {
+    return { formatVersion: FORMAT_VERSION, ok: this.ok, errors: this.errors, warnings: this.warnings, ...extra };
+  }
+
+  toText(): string {
+    return [...this.errors.map((d) => line(d, '')), ...this.warnings.map((d) => line(d, 'aviso: '))].join('');
+  }
+}
+
+function line(d: Diagnostic, prefix: string): string {
+  const where = d.field ? `${d.file}: ${d.field}` : d.file;
+  const [first = '', ...rest] = d.message.split('\n');
+  return `${prefix}${where}: ${first}\n${rest.map((l) => `  ${l}\n`).join('')}`;
+}

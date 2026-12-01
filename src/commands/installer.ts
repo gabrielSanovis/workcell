@@ -1,0 +1,83 @@
+import { readFileSync } from 'node:fs';
+import { writeFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { looksLikeSecret } from '../config/check.js';
+import { isRouteAvailable } from '../config/factory-config.js';
+import { Diagnostics } from '../config/diagnostics.js';
+import { normalizeEol } from '../config/files.js';
+import { type FactoryModel, loadFactory } from '../factory.js';
+import { type CommandDeps, type CommandOptions, loadDeps } from './context.js';
+import type { Outcome } from './run.js';
+
+/** No pacote publicado, o esbuild troca isto pelo texto do instalar.ps1 (scripts/bundle.mjs). */
+declare const FACTORY_INSTALLER_SOURCE: string | undefined;
+
+function template(): string {
+  const text = typeof FACTORY_INSTALLER_SOURCE === 'string' ? FACTORY_INSTALLER_SOURCE : readFileSync(new URL('../../src/templates/instalar.ps1', import.meta.url), 'utf8');
+  return normalizeEol(text).replace(/^﻿/, '');
+}
+
+/**
+ * Endereço https do repositório, sem usuário nem senha: o login é do Git Credential Manager no
+ * navegador, nunca do instalador (FR-024, Princípio V).
+ */
+export function publicRepoUrl(remote: string): string | undefined {
+  let url: URL;
+  try {
+    url = new URL(remote.trim());
+  } catch {
+    return undefined;
+  }
+  if (url.protocol !== 'https:') return undefined;
+  url.username = '';
+  url.password = '';
+  return url.toString().replace(/\/$/, '');
+}
+
+function repoName(url: string): string {
+  const last = decodeURIComponent(new URL(url).pathname.split('/').filter(Boolean).pop() ?? 'projeto');
+  return last.replace(/\.git$/, '').replace(/[^A-Za-z0-9._-]+/g, '-');
+}
+
+/** A estação de entrada do primeiro roteiro disponível, para o exemplo do fim do instalador. */
+function firstStation(model: FactoryModel): string {
+  const route = Object.entries(model.preset.routes).find(([type]) => isRouteAvailable(model.config, type));
+  return route?.[1][0] ?? model.setups[0]?.station.id ?? 'refinar';
+}
+
+const psQuote = (value: string): string => value.replace(/'/g, "''");
+
+export function installerScript(model: FactoryModel, url: string): string {
+  const values: Record<string, string> = {
+    __FACTORY__: model.config.name,
+    __REPO_URL__: psQuote(url),
+    __REPO_NAME__: psQuote(repoName(url)),
+    __KEY_ENV__: psQuote(model.config.tracker.keyEnv ?? ''),
+    __FIRST_STATION__: firstStation(model),
+    __PROJECT__: model.config.tracker.project,
+  };
+  const body = template().replace(/__[A-Z_]+__/g, (key) => values[key] ?? key);
+  // BOM: o Windows PowerShell 5.1 lê .ps1 sem BOM na página de código do sistema e estraga os acentos.
+  return `﻿# gerado pelo workcell installer a partir de factory/factory.yaml; não edite\n${body}`;
+}
+
+/** installer: gera o instalar-<fábrica>.ps1 de primeiro acesso, com o endereço do repositório fixo (FR-024, R10). */
+export async function runInstaller(opts: CommandOptions, deps: CommandDeps): Promise<Outcome> {
+  const diag = new Diagnostics();
+  const model = await loadFactory(opts.dir, loadDeps(opts, deps), diag);
+  if (!model) return { diag };
+  const remote = await deps.git(['remote', 'get-url', 'origin'], opts.dir).catch(() => '');
+  const url = publicRepoUrl(remote);
+  if (!url) {
+    diag.error('git', 'origin', 'repositorio-sem-https', 'o instalador precisa do endereço https do repositório no remoto origin (o login pelo navegador não vale para ssh)');
+    return { diag, model };
+  }
+  const script = installerScript(model, url);
+  if (script.split(/[\s"'`,;()<>{}[\]|]+/).some(looksLikeSecret)) {
+    diag.error('git', 'origin', 'segredo-no-gerado', 'o instalador teria um valor com cara de segredo; confira o endereço do remoto origin');
+    return { diag, model };
+  }
+  const file = resolve(opts.dir, opts.out ?? `instalar-${model.config.name}.ps1`);
+  await writeFile(file, script, 'utf8');
+  return { diag, model, file };
+}

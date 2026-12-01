@@ -1,0 +1,46 @@
+import { readFile } from 'node:fs/promises';
+import { join, relative } from 'node:path';
+import { Diagnostics } from '../config/diagnostics.js';
+import { checkAgainstPrevious, checkCompatConfigs } from '../preset/compat.js';
+import { loadPreset } from '../preset/preset.js';
+import { parsePresetSource, resolvePreset } from '../preset/resolve.js';
+import { type CommandDeps, type CommandOptions, loadDeps } from './context.js';
+import type { Outcome } from './run.js';
+
+/**
+ * preset-check: roda no repositório do preset (`--dir` na pasta dele), no pipeline que publica.
+ * Valida as configurações de exemplo de `compat/` e, com `--previous`, as regras de versão contra a
+ * última versão publicada (FR-002e, FR-002g).
+ */
+export async function runPresetCheck(opts: CommandOptions, deps: CommandDeps): Promise<Outcome> {
+  const diag = new Diagnostics();
+  const label = relative(process.cwd(), opts.dir).replaceAll('\\', '/') || '.';
+  const preset = await loadPreset(opts.dir, label, deps.motorVersion, diag);
+  if (!preset) return { diag };
+  await checkPackageVersion(opts.dir, label, preset.version, diag);
+  const examples = await checkCompatConfigs(preset, label, diag);
+  let against = '';
+  if (opts.previous && !parsePresetSource(opts.previous)) {
+    diag.error('--previous', '', 'origem-invalida', `a origem ${opts.previous} não é um pacote do feed (@escopo/nome@1.2.3), um git (git+https://…#tag) nem uma pasta relativa (./caminho)`);
+    return { diag };
+  }
+  if (opts.previous) {
+    const ref = await resolvePreset(opts.previous, opts.dir, loadDeps(opts, deps).remote);
+    const previous = await loadPreset(ref.dir, opts.previous, deps.motorVersion, diag);
+    if (previous) {
+      checkAgainstPrevious(preset, previous, label, diag);
+      against = `, compatível com a ${previous.version}`;
+    }
+  }
+  return { diag, summary: `workcell preset-check: ok (${preset.name}@${preset.version}, ${examples} configuração(ões) de exemplo válidas${against})\n` };
+}
+
+/** O pacote do feed e o preset.yaml dizem a mesma versão: é ela que vai para o lockfile dos projetos. */
+async function checkPackageVersion(dir: string, label: string, version: string, diag: Diagnostics): Promise<void> {
+  const text = await readFile(join(dir, 'package.json'), 'utf8').catch(() => undefined);
+  if (text === undefined) return;
+  const pkg = JSON.parse(text) as { version?: string };
+  if (pkg.version !== version) {
+    diag.error(`${label}/package.json`, 'version', 'versao-divergente', `o package.json diz ${pkg.version ?? '(sem versão)'} e o preset.yaml diz ${version}; suba as duas juntas`);
+  }
+}
