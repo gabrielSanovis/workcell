@@ -82,3 +82,14 @@ test('transição sem comentário: o comment que o hook acrescenta só com o car
   const other = await recordResult(s, m, { hook_event_name: 'PostToolUse', tool_name: TRANSITION, tool_input: { issue_key: 'DEMO-6', transition_id: '31', comment: 'outro texto' }, tool_response: 'ok' }, AT);
   assert.equal(other.action, 'ignorado');
 });
+
+test('link para uma issue que o lote não toca: a chamada sai com a chave dela, esteja ela no board ou não', async (t) => {
+  const s = await store(t);
+  const m = testManifest();
+  await s.updateItem<Item>('jira-DEMO-2', () => ({ id: 'jira-DEMO-2', keys: { jira: 'DEMO-2' }, writes: [] }));
+  for (const to of ['DEMO-2', 'DEMO-3']) {
+    const batch = await recordBatch(s, m, { station: 'tickets', issue: 'DEMO-1', lote: `<write op="link_issues" type="Relates" from="DEMO-1" to="${to}" />`, at: AT });
+    assert.deepEqual(batch.waiting, [], to);
+    assert.deepEqual([batch.calls[0]!.args.inward_issue_key, batch.calls[0]!.args.outward_issue_key], ['DEMO-1', to]);
+  }
+});

@@ -278,9 +278,22 @@ function keepApproval(before: TargetWrite | undefined, tw: TargetWrite): TargetW
 }
 
 /** Uma escrita do lote: o histórico no item e, por destino, a chamada pronta ou o motivo de esperar. */
+/**
+ * Os itens de todos os atributos que apontam para um item (`issue`, `parent`, `from`, `to`), para a
+ * chamada achar a chave de cada um. Sem isso, o `to` de um link para uma issue que o lote não toca
+ * (uma história ligada a um épico que já existe) nunca resolvia, e a escrita ficava a subir para sempre.
+ */
+async function loadTargets(ctx: Ctx, write: LoteWrite): Promise<void> {
+  for (const name of ['issue', 'parent', 'from', 'to']) {
+    const ref = write.attrs[name];
+    if (ref !== undefined && !ctx.refs.has(ref)) await itemFor(ctx, ref);
+  }
+}
+
 async function addWrite(step: Step, write: LoteWrite, index: number): Promise<void> {
   const { ctx, input } = step;
   const item = await owner(ctx, write, input.station, step.batch, index);
+  await loadTargets(ctx, write);
   const prior = priorWrite(step, item, write, index);
   const targets: Record<string, TargetWrite> = {};
   for (const name of Object.keys(ctx.manifest.targets)) {
