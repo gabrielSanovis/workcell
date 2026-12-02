@@ -44,6 +44,15 @@ function parseObject(text: string): Record<string, unknown> | undefined {
   }
 }
 
+/**
+ * O `mcp-atlassian` 0.24.x devolve o JSON da issue em texto dentro de `{ "result": "..." }`. Sem tirar
+ * esse envelope, a leitura da origem fica sem tipo e sem status, e a chave criada vem escapada.
+ */
+function unwrapResult(text: string): string {
+  const outer = parseObject(text);
+  return outer && Object.keys(outer).length === 1 && typeof outer.result === 'string' ? outer.result : text;
+}
+
 /** Argumento que chega como texto JSON (`fields`, `additional_fields`) é comparado aberto. */
 function openJson(value: unknown): unknown {
   if (typeof value !== 'string' || !/^\s*[[{]/.test(value)) return value;
@@ -139,7 +148,7 @@ function sourceRead(name: string, target: ManifestTarget, payload: HookPayload, 
   const input = isRecord(payload.tool_input) ? payload.tool_input : {};
   const asked = typeof input.issue_key === 'string' ? input.issue_key : undefined;
   if (payload.hook_event_name === 'PostToolUseFailure') return missingRead(name, asked, payload, at);
-  const issue = parseObject(responseText(payload.tool_response));
+  const issue = parseObject(unwrapResult(responseText(payload.tool_response)));
   const key = (issue && pick(issue, ['key'])) ?? asked;
   return issue && key ? readFields(issue, { name, key, readAt: at }, target.issueUpdatedField) : undefined;
 }
@@ -164,7 +173,7 @@ function readFields(issue: Record<string, unknown>, read: SourceRead, updated: s
 
 /** A chave que a criação devolveu, do projeto do destino. */
 function createdKey(target: ManifestTarget, payload: HookPayload): string | undefined {
-  const text = responseText(payload.tool_response);
+  const text = unwrapResult(responseText(payload.tool_response));
   const project = target.project.replace(/[^A-Za-z0-9_]/g, '');
   const m = new RegExp(`"key"\\s*:\\s*"(${project}-\\d+)"`).exec(text) ?? new RegExp(`\\b(${project}-\\d+)\\b`).exec(text);
   return m?.[1];

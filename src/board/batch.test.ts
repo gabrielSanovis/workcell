@@ -121,6 +121,19 @@ test('resultado: criação guarda a chave devolvida no item e no mapa; leitura d
   assert.equal((await recordResult(store, m, { tool_name: 'mcp__outro__x' }, AT)).action, 'ignorado');
 });
 
+test('resultado: resposta embrulhada em result (mcp-atlassian 0.24.x) guarda tipo, status e chave criada', async (t) => {
+  const { store, manifest: m } = await setup(t);
+  const wrap = (inner: unknown) => [{ type: 'text', text: JSON.stringify({ result: JSON.stringify(inner) }) }];
+  const issue = { id: '1941650', key: 'DEMO-3', summary: 'Enquadramento', status: { name: 'Analysis' }, issue_type: { name: 'Bug' } };
+  const read = await recordResult(store, m, { hook_event_name: 'PostToolUse', tool_name: 'mcp__mcp-atlassian__jira_get_issue', tool_input: { issue_key: 'DEMO-3' }, tool_response: wrap(issue) }, AT);
+  assert.deepEqual(read, { action: 'lido', item: 'jira-DEMO-3' });
+  const source = (await store.readItem<Item>('jira-DEMO-3'))!.source;
+  assert.deepEqual([source?.summary, source?.status, source?.type], ['Enquadramento', 'Analysis', 'Bug']);
+  const { calls } = await recordBatch(store, m, { station: 'tickets', issue: 'DEMO-1', lote: TICKETS, at: AT });
+  const created = await recordResult(store, m, { hook_event_name: 'PostToolUse', tool_name: calls[0]!.tool, tool_input: calls[0]!.args, tool_response: wrap({ message: 'ok', issue: { key: 'DEMO-7', summary: 'Fatia 1' } }) }, AT);
+  assert.deepEqual(created, { action: 'enviado', item: calls[0]!.item, target: 'jira', key: 'DEMO-7' });
+});
+
 test('nova tentativa: subtarefa que já tem chave não é criada de novo, e o link usa a chave dela', async (t) => {
   const { store, manifest: m } = await setup(t);
   const first = await recordBatch(store, m, { station: 'tickets', issue: 'DEMO-1', lote: TICKETS, at: AT });
