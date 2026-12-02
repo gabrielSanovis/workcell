@@ -22,7 +22,7 @@ export interface ExternalTarget {
   states: Record<string, string>;
   /**
    * Tipo do preset → estado da fábrica → status, para os tipos cujo workflow tem outros status
-   * (ex.: a Requisição). Vale antes de `states` para as issues desse tipo.
+   * (ex.: um tipo `Incident` com workflow próprio). Vale antes de `states` para as issues desse tipo.
    */
   statesByType?: Record<string, Record<string, string>>;
   /** Variável de ambiente com a chave do servidor MCP do destino (nunca o valor). */

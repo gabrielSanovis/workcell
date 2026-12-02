@@ -127,8 +127,9 @@ function sentSince(item: Item, target: string, since: string): boolean {
 export function applySourceRead(item: Item | undefined, read: SourceRead): Item {
   const base: Item = item ?? { id: sourceItemId(read.name, read.key), keys: { [read.name]: read.key }, writes: [] };
   if (read.missing) return { ...base, missingAtSource: true, ...(base.source ? { source: { ...base.source, readAt: read.readAt } } : {}) };
-  const info: SourceInfo = { name: read.name, key: read.key, readAt: read.readAt, ...pick(read) };
   const previous = base.source;
+  // Uma leitura com menos campos (ex.: `fields` sem `issuetype`) não apaga o que a anterior trouxe.
+  const info: SourceInfo = { ...(previous ? pick(previous) : {}), name: read.name, key: read.key, readAt: read.readAt, ...pick(read) };
   let changed = base.changedAtSource ?? false;
   if (previous?.updated && info.updated && info.updated !== previous.updated) changed = !sentSince(base, read.name, previous.readAt);
   return { ...base, source: info, keys: { ...base.keys, [read.name]: read.key }, changedAtSource: changed, missingAtSource: false };

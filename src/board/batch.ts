@@ -150,16 +150,39 @@ function findItem(ctx: Ctx, ref: string): Item | undefined {
   return ctx.items.get(ctx.refs.get(ref) ?? ref) ?? [...ctx.items.values()].find((i) => Object.values(i.keys).includes(ref));
 }
 
+const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+const sameName = (a: string, b: string) => plain(a) === plain(b);
+
+/** O status de um estado para um tipo conhecido: o dele em `statesByType` ou o geral. */
+function typeStatus(target: ManifestTarget, state: string, type: string): string {
+  // O nome lido na origem pode vir com outra caixa ou sem acento ("Incidencia" por "Incidência").
+  const own = Object.entries(target.statesByType ?? {}).find(([name]) => sameName(name, type))?.[1];
+  const status = own?.[state] ?? target.states[state];
+  if (status === undefined) throw new BatchError(`o ${target.displayName} não tem status para o estado ${state} em ${type}; confira states e statesByType no factory/factory.yaml`);
+  return status;
+}
+
+/**
+ * O status de uma transição. Quando o status do estado muda com o tipo e o board não sabe o tipo da
+ * issue, ou quando não há status nenhum, recusa o lote: cair no geral (ou no nome do estado) levava a
+ * issue a um status que o workflow dela não tem, sem erro.
+ */
+function transitionStatus(target: ManifestTarget, state: string, issue: string | undefined, type: string | undefined): string {
+  if (type !== undefined) return typeStatus(target, state, type);
+  const general = target.states[state];
+  const byType = Object.values(target.statesByType ?? {}).some((states) => states[state] !== undefined && states[state] !== general);
+  if (byType) throw new BatchError(`o status de ${state} depende do tipo da issue${issue ? ` ${issue}` : ''}, que o board não conhece: leia a issue com ${target.getIssueTool} e grave o lote de novo`);
+  if (general === undefined) throw new BatchError(`o ${target.displayName} não tem status para o estado ${state}; confira states no factory/factory.yaml`);
+  return general;
+}
+
 function callContext(ctx: Ctx, name: string, target: ManifestTarget, created: Set<string>, placeholders: Record<string, string>): CallContext {
   return {
     project: target.project,
     issueType: (type) => target.issueTypes[type] ?? type,
     subtaskType: target.subtaskType,
     // O tipo é o da issue lida na origem (nome real); o workflow dele pode ter status próprios.
-    status: (state, issue) => {
-      const type = issue === undefined ? undefined : findItem(ctx, issue)?.source?.type;
-      return (type === undefined ? undefined : target.statesByType?.[type]?.[state]) ?? target.states[state] ?? state;
-    },
+    status: (state, issue) => transitionStatus(target, state, issue, issue === undefined ? undefined : findItem(ctx, issue)?.source?.type),
     key: (ref) => {
       const item = findItem(ctx, ref);
       if (!item) throw new WaitingKey(`o item ${ref} não está no board`);

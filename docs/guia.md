@@ -276,13 +276,14 @@ limits:
   com os status do projeto; a fábrica não chama o Jira para descobrir.
 - **`trackers.jira.statesByType`** (opcional): para um tipo cujo workflow tem outros status, o
   status de cada estado só para as issues desse tipo, pelo nome do tipo no preset. Vale antes de
-  `states`; o board resolve pelo tipo da issue lida na origem. Um estado que só roteiros com status
-  próprio produzem dispensa `states`, e um estado que nenhum roteiro disponível produz não precisa
-  de tradução.
+  `states`; o board resolve pelo tipo da issue lida na origem e recusa o lote quando não sabe o
+  tipo. Um estado que só roteiros com status próprio produzem dispensa `states`, e um estado que só
+  roteiros indisponíveis produzem não precisa de tradução. Um estado do roteiro do tipo que falta no
+  mapa usa o status geral, com aviso: preencha todos os do roteiro.
 
   ```yaml
   statesByType:
-    Request: { triaged: "Backlog", refined: "Refinement", specified: "Especificação", ready: "Priorizado" }
+    Incident: { refined: "Triaged", ready: "Accepted" }
   ```
 - **`trackers.jira.issueTypes`:** o nome real de cada tipo dos roteiros, mais `Subtask` (estação
   tickets) e `Decision` (issues de decisão da mapear). Um roteiro sem tipo fica indisponível,

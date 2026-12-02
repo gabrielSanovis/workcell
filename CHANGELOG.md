@@ -7,14 +7,25 @@ estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração m
 ## 0.3.0
 
 - `trackers.<nome>.statesByType`: status próprios por tipo de issue, para tipos cujo workflow no
-  tracker tem outros status (ex.: a Requisição). Vale antes de `states`; o board resolve o status
+  tracker tem outros status (ex.: um tipo `Incident` cujo workflow não tem os status da Story). Vale antes de `states`; o board resolve o status
   da transição pelo tipo da issue lida na origem, e as skills, a tabela de roteiros do `/factory` e
   o `docs/agents/issue-tracker.md` mostram o status de cada tipo.
-- Um estado que nenhum roteiro disponível produz (o tipo dele não está em `issueTypes`) não precisa
-  mais de tradução em `states`; um estado que só roteiros com status próprio produzem também não.
-- Uma estação que abre um roteiro e vem depois de outra em outro roteiro (ex.: refinar, depois da
-  triar no roteiro da Requisição, com `accepts: [triaged]`) continua recebendo issue nova no
-  roteiro que ela abre: a tabela de roteiros e a skill da estação dizem os dois casos.
+- Um estado que só roteiros indisponíveis produzem (o tipo deles não está em `issueTypes`) não
+  precisa mais de tradução em `states`; um estado que só roteiros com status próprio produzem
+  também não. Estado de estação fora de roteiro continua precisando de `states`.
+- Um tipo com `statesByType` que não traduz um estado do roteiro dele usa o status geral, com aviso
+  (`status-geral-no-tipo`); `statesByType` para um tipo cujo nome real em `issueTypes` é de outro
+  tipo também dá erro (`tipo-compartilhado`).
+- O board recusa o lote quando o status da transição depende do tipo da issue e ele não o conhece
+  (leia a issue antes), ou quando não há status para o estado; antes caía no status geral, ou no
+  nome do estado. Uma leitura da origem sem algum campo (ex.: sem o tipo) não apaga mais o que a
+  anterior trouxe.
+- `/factory` avança de estação só quando o status da issue é o que a estação que carimbou por
+  último produz; com o status de entrada dela, roda a mesma estação de novo (ela gravou sem concluir).
+- Uma estação que abre um roteiro e vem depois de outra em outro roteiro (ex.: `b` abre o roteiro
+  X e, no Y, vem depois de `a`, com `accepts: [<estado de a>]`) continua recebendo issue nova no
+  roteiro que ela abre: a tabela de roteiros e a skill da estação dizem os dois casos, só com os
+  roteiros disponíveis, e cada passo da tabela mostra só o estado que vem do passo anterior.
 - Sem `statesByType` e sem estação nesse caso, os arquivos gerados não mudam.
 
 ## 0.2.2

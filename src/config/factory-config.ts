@@ -173,7 +173,7 @@ export function statusName(target: Pick<ExternalTarget, 'states' | 'statesByType
 
 /**
  * O status de um estado para quem lê a skill: `"Backlog"` e, quando algum dos tipos tem status
- * próprio, `"Backlog"; em Requisição, "Refinement"` (com o nome real do tipo). Um estado que só tem
+ * próprio, `"Backlog"; em Incidente, "Triaged"` (com o nome real do tipo). Um estado que só tem
  * status próprio, e o mesmo em todos os tipos que o traduzem, sai só com ele.
  */
 export function statusText(config: FactoryConfig, state: string, types: readonly string[]): string {
@@ -339,26 +339,58 @@ function checkUnknownStates(states: Record<string, string>, path: string, preset
   }
 }
 
-/** `statesByType`: só tipos com roteiro no preset e só estados do preset. */
+/**
+ * `statesByType`: só tipos com roteiro no preset, só estados do preset e só tipos com nome real
+ * próprio (o board acha o status pelo nome real: dois tipos com o mesmo nome dividiriam o mapa).
+ * Um estado que o roteiro do tipo produz e que falta no mapa dele usa o status geral: avisa.
+ */
 function checkStatesByType(target: ExternalTarget, preset: Preset, diag: Diagnostics): void {
   const known = Object.keys(preset.routes);
   for (const [type, states] of Object.entries(target.statesByType ?? {})) {
     const field = `${target.path}.statesByType.${type}`;
     if (!known.includes(type)) diag.error(CONFIG_FILE, field, 'tipo-desconhecido', `o preset não tem roteiro para ${type}; os tipos são ${known.join(', ')}`);
-    for (const state of Object.keys(states)) {
-      if (!preset.states.includes(state)) {
-        diag.error(CONFIG_FILE, `${field}.${state}`, 'estado-desconhecido', `o preset não tem o estado ${state}; os estados são ${preset.states.join(', ')}`);
-      }
+    for (const state of Object.keys(states).filter((s) => !preset.states.includes(s))) {
+      diag.error(CONFIG_FILE, `${field}.${state}`, 'estado-desconhecido', `o preset não tem o estado ${state}; os estados são ${preset.states.join(', ')}`);
     }
+    checkSharedType(target, known, type, field, diag);
+    if (known.includes(type) && isTypeAvailable(target, type)) checkMissingByType(target, preset, type, states, diag);
   }
 }
 
-/** Os tipos (com roteiro disponível no destino) cujo roteiro tem uma estação que produz o estado. */
-function typesProducing(target: ExternalTarget, preset: Preset, state: string): string[] {
+const realTypeName = (target: ExternalTarget, type: string) => target.issueTypes?.[type] ?? type;
+
+/** O board acha o status pelo nome real: o tipo com `statesByType` não pode dividi-lo com outro. */
+function checkSharedType(target: ExternalTarget, known: string[], type: string, field: string, diag: Diagnostics): void {
+  const all = [...new Set([...known, SUBTASK_TYPE, ...Object.keys(target.issueTypes ?? {})])];
+  const name = realTypeName(target, type);
+  const shared = all.filter((t) => t !== type && realTypeName(target, t) === name);
+  if (shared.length === 0) return;
+  diag.error(CONFIG_FILE, field, 'tipo-compartilhado', `${type} tem o mesmo tipo real (${name}) que ${shared.join(', ')} em issueTypes; statesByType precisa de um tipo real só dele`);
+}
+
+/** Estado do roteiro do tipo que falta no mapa dele: usa o status geral, com aviso. */
+function checkMissingByType(target: ExternalTarget, preset: Preset, type: string, states: Record<string, string>, diag: Diagnostics): void {
+  for (const state of routeStates(preset, type)) {
+    const general = target.states[state];
+    if (states[state] !== undefined || general === undefined) continue;
+    const field = `${target.path}.statesByType.${type}.${state}`;
+    diag.warn(CONFIG_FILE, field, 'status-geral-no-tipo', `${realTypeName(target, type)} vai usar o status geral "${general}" para ${state}; se o workflow desse tipo não tem esse status, informe-o aqui`);
+  }
+}
+
+function isTypeAvailable(target: ExternalTarget, type: string): boolean {
+  return target.issueTypes === undefined || target.issueTypes[type] !== undefined;
+}
+
+/** Os estados que as estações do roteiro de um tipo produzem. */
+function routeStates(preset: Preset, type: string): string[] {
   const produces = new Map(preset.stations.map((s) => [s.id, s.produces]));
-  return Object.entries(preset.routes)
-    .filter(([type, ids]) => (target.issueTypes === undefined || target.issueTypes[type] !== undefined) && ids.some((id) => produces.get(id) === state))
-    .map(([type]) => type);
+  return [...new Set((preset.routes[type] ?? []).map((id) => produces.get(id)).filter((s): s is string => s !== undefined))];
+}
+
+/** Os tipos cujo roteiro tem uma estação que produz o estado; com `available`, só os de roteiro disponível no destino. */
+function typesProducing(target: ExternalTarget, preset: Preset, state: string, available = true): string[] {
+  return Object.keys(preset.routes).filter((type) => (!available || isTypeAvailable(target, type)) && routeStates(preset, type).includes(state));
 }
 
 /**
@@ -373,9 +405,11 @@ function checkStates(config: FactoryConfig, preset: Preset, diag: Diagnostics): 
     checkStatesByType(target, preset, diag);
     for (const state of produced) {
       if (target.states[state] !== undefined) continue;
+      // Estação fora de roteiro: roda com qualquer tipo, então precisa do status geral.
+      const routed = typesProducing(target, preset, state, false).length > 0;
       const types = typesProducing(target, preset, state);
-      // Nenhum roteiro disponível produz o estado (ex.: o tipo dele não está em issueTypes): nada a traduzir.
-      if (types.every((t) => target.statesByType?.[t]?.[state] !== undefined)) continue;
+      // Só roteiros indisponíveis produzem o estado (o tipo deles não está em issueTypes): nada a traduzir.
+      if (routed && types.every((t) => target.statesByType?.[t]?.[state] !== undefined)) continue;
       diag.error(CONFIG_FILE, `${target.path}.states.${state}`, 'estado-sem-traducao', `informe o status real do ${target.type} para o estado ${state} da fábrica`);
     }
   }
