@@ -129,6 +129,15 @@ manifest, com o `maxReturns` da estação).
   `last_assistant_message` do `SubagentStop` ou pela `tool_input.message` do `SubagentHandback`,
   guardado como `pendingVerdict`. Sem veredito em nenhum dos três → `SEM-VEREDITO`: não libera
   escrita e não conta como reprovação.
+- **Inspetor em segundo plano:** o `Agent` volta logo, com `tool_response.status` igual a
+  `async_launched` e o `agentId` do subagente, sem o relatório. O hook grava em `inspection` o lote
+  do `tool_input.prompt`, o `agentId` e o veredito `AGUARDANDO`; o `PreToolUse` recusa toda escrita
+  dizendo que o inspetor ainda não respondeu. O veredito vem depois, pelo `SubagentStop`
+  (`last_assistant_message`) ou pelo `SubagentHandback` (`tool_input.message`), e só vale o do
+  subagente com o mesmo `agent_id` (o prefixo `agent-` não conta) e o tipo do inspetor da estação.
+  Relatório sem `APROVADA` ou `REPROVADA` no começo deixa a inspeção em `AGUARDANDO`; o outro
+  evento do mesmo subagente, depois do veredito, não muda nada. Sem `agentId` na resposta do
+  `Agent`, não há como ligar o relatório ao lote: `SEM-VEREDITO`.
 - **Estado:** grava em `inspection` o veredito, a hora e o lote que o inspetor recebeu: só o que
   vem entre uma linha `<<<LOTE` e uma linha `LOTE>>>` no `tool_input.prompt`, normalizado. O texto
   da issue, que a estação manda fora dos marcadores como contexto, não conta como aprovado. Soma

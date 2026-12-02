@@ -119,6 +119,9 @@ function Get-VerdictRefusal($state, $station) {
     $why = 'ainda não passou pela inspeção'
     if ($verdict -eq 'REPROVADA') { $why = 'foi REPROVADA na última inspeção' }
     if ($verdict -eq 'SEM-VEREDITO') { $why = 'não tem veredito: a resposta do inspetor não começou por APROVADA ou REPROVADA' }
+    if ($verdict -eq 'AGUARDANDO') {
+      return "O inspetor $inspector da estação $id ainda não respondeu: ele roda em segundo plano. Espere o aviso de que terminou e grave depois do APROVADA. Se ele terminou sem começar por APROVADA ou REPROVADA, chame-o de novo com o lote completo, no envelope entre <<<LOTE e LOTE>>>."
+    }
     return "A saída da estação $id $why. Chame o subagente $inspector com o lote completo, no envelope entre <<<LOTE e LOTE>>>, e grave só depois de APROVADA."
   }
   $renderError = [string]$state.inspection.renderError

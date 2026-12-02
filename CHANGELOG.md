@@ -4,6 +4,15 @@ As versões seguem o [versionamento semântico](https://semver.org/lang/pt-BR/).
 estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração muda só com uma
 `schemaVersion` nova e o `workcell migrate`.
 
+## 0.3.1
+
+- Inspetor em segundo plano (o padrão no app desktop do Claude Code): o veredito agora é
+  registrado. Antes, o `Agent` voltava com `async_launched`, sem o relatório, e a inspeção ficava
+  `SEM-VEREDITO`; o `APROVADA` que chegava depois pelo `SubagentStop` ou pelo `SubagentHandback`
+  ficava só pendente, e a estação não gravava nada. Agora a inspeção fica `AGUARDANDO`, com o lote
+  e o `agentId` do subagente, e o veredito desse mesmo subagente a conclui. Até lá, o `PreToolUse`
+  recusa a escrita dizendo que o inspetor ainda não respondeu.
+
 ## 0.3.0
 
 - `trackers.<nome>.statesByType`: status próprios por tipo de issue, para tipos cujo workflow no
