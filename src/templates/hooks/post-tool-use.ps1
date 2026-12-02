@@ -92,7 +92,23 @@ if ($null -ne $target) {
 }
 if ($payload.hook_event_name -eq 'PostToolUseFailure') { exit 0 }
 
+# Os hooks do Agent e do fim do subagente rodam em processos separados, sem ordem garantida, e cada um
+# lê e grava o state.json inteiro. O trecho da inspeção roda com uma trava por sessão (mutex nomeado),
+# para um não apagar o que o outro gravou. O fim do processo libera a trava.
+function Enter-StateLock([string]$statePath) {
+  $name = 'workcell-state-' + [IO.Path]::GetFileNameWithoutExtension($statePath)
+  $lock = New-Object System.Threading.Mutex($false, $name)
+  try {
+    if (-not $lock.WaitOne(10000)) { Write-HookError 'fábrica, post-tool-use: a trava do estado da sessão não liberou em 10 s; segue sem ela' }
+  } catch [System.Threading.AbandonedMutexException] {
+    # O processo anterior terminou com a trava: ela passa para este.
+  }
+  return $lock
+}
+
 $paths = Get-StatePaths $project $payload.session_id
+if (-not (Test-Path -LiteralPath $paths.State)) { exit 0 }
+$stateLock = Enter-StateLock $paths.State
 $state = Read-JsonFile $paths.State
 if ($null -eq $state) { exit 0 }
 $id = [string]$state.station
@@ -121,6 +137,7 @@ function Complete-Inspection([string]$verdict, [string]$batch) {
     rejections = $rejections
     halted = $halted
     pendingVerdict = ''
+    pendingAgentId = ''
     inspection = $inspection
   }
   if ($halted) {
@@ -134,8 +151,9 @@ if ($payload.hook_event_name -eq 'SubagentStop' -or [string]$payload.tool_name -
   if ((Get-AgentName $payload.agent_type) -ne $inspector) { exit 0 }
   if ($payload.hook_event_name -eq 'SubagentStop') { $early = Get-Verdict ([string]$payload.last_assistant_message) }
   else { $early = Get-Verdict ([string]$payload.tool_input.message) }
+  $agentId = Get-AgentId $payload.agent_id
   $current = $state.inspection
-  $sameAgent = $current -and [string]$current.agentId -ne '' -and [string]$current.agentId -eq (Get-AgentId $payload.agent_id)
+  $sameAgent = $current -and $agentId -ne '' -and [string]$current.agentId -eq $agentId
   # Inspetor em segundo plano: o Agent já voltou com o lote e o id do subagente, e o veredito chega
   # agora. Só vale o deste subagente, e só um APROVADA ou REPROVADA no começo do relatório; sem isso,
   # a inspeção continua aguardando.
@@ -145,10 +163,14 @@ if ($payload.hook_event_name -eq 'SubagentStop' -or [string]$payload.tool_name -
   }
   # O outro evento do mesmo subagente, depois do veredito, não muda nada.
   if ($sameAgent) { exit 0 }
-  # Primeiro plano: o veredito fica pendente até o PostToolUse do Agent, que traz o texto enviado.
+  # Primeiro plano, ou o relatório chegou antes do PostToolUse do Agent em segundo plano: o veredito
+  # fica pendente, com o id do subagente, até o PostToolUse do Agent, que traz o texto enviado. O
+  # evento vazio do mesmo subagente (o SubagentStop depois do handback) não apaga o que já chegou.
+  $kept = [string]$state.pendingVerdict -ne '' -and $agentId -ne '' -and [string]$state.pendingAgentId -eq $agentId
+  if ($early -eq '' -and $kept) { exit 0 }
   # Sempre grava, mesmo vazio, com o instante: um APROVADA de uma chamada interrompida não pode valer
   # para a próxima inspeção.
-  Save-State @{ pendingVerdict = $early; pendingAt = (Get-NowSeconds) }
+  Save-State @{ pendingVerdict = $early; pendingAgentId = $agentId; pendingAt = (Get-NowSeconds) }
   exit 0
 }
 
@@ -161,17 +183,28 @@ if ([string]$payload.tool_response.status -eq 'async_launched') {
   $agentId = Get-AgentId $payload.tool_response.agentId
   $why = 'o Agent em segundo plano não devolveu o id do subagente (agentId)'
   if ($agentId -eq '') { Complete-Inspection 'SEM-VEREDITO' $batch; Write-HookError "fábrica, post-tool-use: $why"; exit 0 }
+  # O relatório deste subagente chegou antes deste hook: conclui na hora.
+  if ([string]$state.pendingVerdict -ne '' -and [string]$state.pendingAgentId -eq $agentId) {
+    Complete-Inspection ([string]$state.pendingVerdict) $batch
+    exit 0
+  }
   Save-State @{
     pendingVerdict = ''
+    pendingAgentId = ''
     inspection = [ordered]@{ verdict = 'AGUARDANDO'; at = (Get-NowSeconds); lote = $batch; agentId = $agentId; recorded = $false }
   }
   exit 0
 }
 
 $verdict = Get-Verdict (Get-ResponseText $payload.tool_response)
-# O pendente vem do fim da mesma chamada, segundos antes; um mais velho é de outra.
+# O pendente vale se é do subagente desta chamada. Sem o id de um dos lados (versões do Claude Code
+# que não o mandam), vale o do fim da mesma chamada, segundos antes; um mais velho é de outra.
 $pendingAge = (Get-NowSeconds) - [long]$state.pendingAt
-if ($verdict -eq '' -and $pendingAge -le 120) { $verdict = [string]$state.pendingVerdict }
+$responseId = Get-AgentId $payload.tool_response.agentId
+$pendingId = [string]$state.pendingAgentId
+$samePending = $pendingAge -le 120
+if ($responseId -ne '' -and $pendingId -ne '') { $samePending = $responseId -eq $pendingId }
+if ($verdict -eq '' -and $samePending) { $verdict = [string]$state.pendingVerdict }
 if ($verdict -eq '') { $verdict = 'SEM-VEREDITO' }
 Complete-Inspection $verdict $batch
 exit 0

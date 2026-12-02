@@ -12,6 +12,11 @@ estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração m
   ficava só pendente, e a estação não gravava nada. Agora a inspeção fica `AGUARDANDO`, com o lote
   e o `agentId` do subagente, e o veredito desse mesmo subagente a conclui. Até lá, o `PreToolUse`
   recusa a escrita dizendo que o inspetor ainda não respondeu.
+- O relatório que chega antes do registro do lançamento (os hooks não têm ordem garantida) também
+  conclui a inspeção: o veredito pendente guarda o id do subagente. O estado da inspeção é lido e
+  gravado com uma trava por sessão, para um hook não apagar o que o outro gravou.
+- O passo de inspeção das estações diz o que fazer com o inspetor em segundo plano: esperar o aviso
+  de que ele terminou, sem gravar nem chamá-lo de novo enquanto isso.
 
 ## 0.3.0
 

@@ -138,6 +138,14 @@ manifest, com o `maxReturns` da estação).
   Relatório sem `APROVADA` ou `REPROVADA` no começo deixa a inspeção em `AGUARDANDO`; o outro
   evento do mesmo subagente, depois do veredito, não muda nada. Sem `agentId` na resposta do
   `Agent`, não há como ligar o relatório ao lote: `SEM-VEREDITO`.
+- **Ordem dos eventos:** os hooks rodam em processos separados, sem ordem garantida. Todo
+  `pendingVerdict` é gravado com o id do subagente (`pendingAgentId`). Se o relatório chegar antes do
+  `PostToolUse` com `async_launched`, esse hook conclui a inspeção na hora com o pendente do mesmo
+  id, em vez de gravar `AGUARDANDO`. O evento vazio do mesmo subagente (o `SubagentStop` depois do
+  handback) não apaga um pendente com veredito. Em primeiro plano, o pendente só vale se o id dele é
+  o `agentId` da resposta do `Agent`; sem id de um dos lados, vale o de até 120 s. O trecho que lê e
+  grava o estado da inspeção roda com uma trava por sessão (mutex nomeado), para um hook não apagar
+  o que o outro gravou.
 - **Estado:** grava em `inspection` o veredito, a hora e o lote que o inspetor recebeu: só o que
   vem entre uma linha `<<<LOTE` e uma linha `LOTE>>>` no `tool_input.prompt`, normalizado. O texto
   da issue, que a estação manda fora dos marcadores como contexto, não conta como aprovado. Soma
