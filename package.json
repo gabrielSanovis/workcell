@@ -1,6 +1,6 @@
 {
   "name": "workcell",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Factory as Code para o Claude Code: lê o factory/factory.yaml do projeto, resolve o preset (estações, roteiros, máquinas e inspeções) e gera, de forma determinística, as skills, os agentes, os hooks e o board local, com lockfile.",
   "license": "MIT",
   "author": "Gabriel Santos (https://github.com/gabrielSanovis)",

@@ -259,6 +259,113 @@ test('inspeção: veredito pelo SubagentStop ou pelo SubagentHandback quando o r
   }
 });
 
+/** O inspetor em segundo plano: o Agent volta logo com o id do subagente, sem o relatório. */
+const inspectAsync = (root: string, batch: string, agentId = 'a772aa9eb11e75f00') => {
+  const lote = envelope(batch);
+  const prompt = `Issue DEMO-1.\n<<<LOTE\n${lote}\nLOTE>>>\n`;
+  const response = { status: 'async_launched', agentId, description: 'inspeção', prompt, outputFile: 'saida.txt' };
+  return { lote, run: inspectPrompt(root, '', prompt, 'refinar', 'factory-inspetor-refinar', response) };
+};
+const handback = (root: string, message: string, agent_id: string, agent_type = 'factory-inspetor-refinar') =>
+  runHook(root, POST, { session_id: SESSION, cwd: root, hook_event_name: 'PostToolUse', tool_name: 'SubagentHandback', agent_id, agent_type, tool_input: { message } });
+const subagentStop = (root: string, last_assistant_message: string, agent_id: string, agent_type = 'factory-inspetor-refinar') =>
+  runHook(root, POST, { session_id: SESSION, cwd: root, hook_event_name: 'SubagentStop', agent_id, agent_type, last_assistant_message });
+
+test('inspeção em segundo plano: aguarda o relatório do mesmo subagente e só então libera', { skip }, async (t) => {
+  const root = await project(t);
+  startStation(root);
+  const { lote, run } = inspectAsync(root, 'Problema: o total diverge');
+  assert.equal(run.status, 0);
+  let s = await state(root);
+  assert.deepEqual([s.inspection.verdict, s.inspection.agentId, s.rejections ?? 0], ['AGUARDANDO', 'a772aa9eb11e75f00', 0]);
+  // Antes do relatório, nem o board nem o destino.
+  assert.match(decision(recordBatch(root, 'refinar', lote)).permissionDecisionReason, /ainda não respondeu: ele roda em segundo plano/);
+  // O relatório chega pelo SubagentHandback do mesmo subagente.
+  assert.equal(handback(root, '**APROVADA**\n- comentário claro', 'a772aa9eb11e75f00').status, 0);
+  s = await state(root);
+  assert.deepEqual([s.inspection.verdict, s.inspection.lote.includes('o total diverge'), typeof s.inspection.rendered], ['APROVADA', true, 'object']);
+  // O SubagentStop que vem depois, sem o relatório (está no handback), não muda nada.
+  subagentStop(root, '', 'agent-a772aa9eb11e75f00');
+  assert.equal((await state(root)).inspection.verdict, 'APROVADA');
+  assert.equal(decision(recordBatch(root, 'refinar', lote)).permissionDecision, 'allow');
+  assert.equal(decision(tool(root, UPDATE, descricao('Problema: o total diverge'))).permissionDecision, 'ask');
+});
+
+test('inspeção em segundo plano: REPROVADA pelo SubagentStop conta como devolução; o id com prefixo agent- vale', { skip }, async (t) => {
+  const root = await project(t);
+  startStation(root);
+  inspectAsync(root, 'Problema: o total diverge');
+  subagentStop(root, 'REPROVADA\n- falta critério de aceite', 'agent-a772aa9eb11e75f00');
+  const s = await state(root);
+  assert.deepEqual([s.inspection.verdict, s.rejections], ['REPROVADA', 1]);
+  assert.match(decision(tool(root, UPDATE, descricao('Problema: o total diverge'))).permissionDecisionReason, /foi REPROVADA na última inspeção/);
+});
+
+test('inspeção em segundo plano: outro subagente, outro id ou relatório sem veredito não liberam', { skip }, async (t) => {
+  const root = await project(t);
+  startStation(root);
+  const { lote } = inspectAsync(root, 'Problema: o total diverge');
+  handback(root, 'APROVADA', 'outro-id');
+  handback(root, 'APROVADA', 'a772aa9eb11e75f00', 'Explore');
+  handback(root, 'Parece bom, APROVADA.', 'a772aa9eb11e75f00');
+  assert.equal((await state(root)).inspection.verdict, 'AGUARDANDO');
+  assert.equal(decision(recordBatch(root, 'refinar', lote)).permissionDecision, 'deny');
+  // Sem o id do subagente na resposta do Agent, não há como ligar o relatório: fica sem veredito.
+  inspectAsync(root, 'Problema: o total diverge', '');
+  assert.equal((await state(root)).inspection.verdict, 'SEM-VEREDITO');
+  handback(root, 'APROVADA', '');
+  assert.equal((await state(root)).inspection.verdict, 'SEM-VEREDITO');
+});
+
+test('inspeção em segundo plano: o relatório que chega antes do registro do lançamento conclui a inspeção', { skip }, async (t) => {
+  for (const order of ['handback', 'handback e SubagentStop vazio', 'SubagentStop']) {
+    const root = await project(t);
+    startStation(root);
+    // Os hooks rodam em processos separados: o do relatório pode terminar antes do PostToolUse do Agent.
+    if (order === 'SubagentStop') subagentStop(root, 'APROVADA', 'agent-a772aa9eb11e75f00');
+    else handback(root, 'APROVADA', 'a772aa9eb11e75f00');
+    if (order === 'handback e SubagentStop vazio') subagentStop(root, '', 'agent-a772aa9eb11e75f00');
+    assert.deepEqual([(await state(root)).pendingVerdict, (await state(root)).pendingAgentId], ['APROVADA', 'a772aa9eb11e75f00'], order);
+    const { lote } = inspectAsync(root, 'Problema: o total diverge');
+    const s = await state(root);
+    assert.deepEqual([s.inspection.verdict, s.pendingVerdict, s.pendingAgentId], ['APROVADA', '', ''], order);
+    assert.equal(decision(recordBatch(root, 'refinar', lote)).permissionDecision, 'allow', order);
+  }
+  // O relatório de outro subagente, chegado antes, não conclui: a inspeção fica aguardando.
+  const root = await project(t);
+  startStation(root);
+  handback(root, 'APROVADA', 'outro-id');
+  inspectAsync(root, 'Problema: o total diverge');
+  assert.equal((await state(root)).inspection.verdict, 'AGUARDANDO');
+});
+
+test('inspeção em segundo plano: depois de maxReturns reprovações pelo SubagentStop, a estação para', { skip }, async (t) => {
+  const root = await project(t);
+  startStation(root);
+  let last = { stdout: '' };
+  for (const n of [1, 2, 3]) {
+    inspectAsync(root, 'Problema: o total diverge', `agente-${n}`);
+    last = subagentStop(root, 'REPROVADA\n- falta critério de aceite', `agente-${n}`);
+  }
+  const s = await state(root);
+  assert.deepEqual([s.rejections, s.halted], [3, true]);
+  assert.match(last.stdout, /"systemMessage":"Fábrica: a inspeção da estação refinar reprovou 3 vezes/);
+  assert.match(decision(tool(root, UPDATE, descricao('Problema: o total diverge'))).permissionDecisionReason, /reprovou 3 vezes: a estação para sem gravar/);
+});
+
+test('inspeção em primeiro plano: o pendente só vale se é do subagente da chamada', { skip }, async (t) => {
+  const root = await project(t);
+  startStation(root);
+  handback(root, 'APROVADA', 'outro-id');
+  const prompt = `Issue DEMO-1.\n<<<LOTE\n${envelope('Problema: o total diverge')}\nLOTE>>>\n`;
+  const completed = (agentId: string) => ({ status: 'completed', agentId, content: [{ type: 'text', text: 'Relatório entregue.' }] });
+  inspectPrompt(root, '', prompt, 'refinar', 'factory-inspetor-refinar', completed('a772aa9eb11e75f00'));
+  assert.equal((await state(root)).inspection.verdict, 'SEM-VEREDITO');
+  handback(root, 'APROVADA', 'a772aa9eb11e75f00');
+  inspectPrompt(root, '', prompt, 'refinar', 'factory-inspetor-refinar', completed('a772aa9eb11e75f00'));
+  assert.equal((await state(root)).inspection.verdict, 'APROVADA');
+});
+
 test('inspeção: APROVADA de uma chamada interrompida não vale para a próxima inspeção', { skip }, async (t) => {
   const root = await project(t);
   startStation(root);

@@ -211,7 +211,10 @@ ${numbered([
   `Inspeção: chame o subagente \`${inspectorName(station.id)}\` com a chave da issue e o lote completo
    no envelope (seção "Lote"), entre uma linha \`<<<LOTE\` e uma linha \`LOTE>>>\`, cada campo
    exatamente como será gravado. O texto da issue, se for junto como contexto, vai fora dos
-   marcadores. Reprovada, volte ao passo 2 com o motivo, no máximo ${maxReturns} ${maxReturns === 1 ? 'vez' : 'vezes'}; na reprovação seguinte,
+   marcadores. Se o subagente rodar em segundo plano (a chamada volta só dizendo que ele foi lançado),
+   espere o aviso de que ele terminou e leia o relatório antes de seguir: não grave nem chame o
+   inspetor de novo enquanto isso, porque uma chamada nova abre outra inspeção e o veredito da
+   anterior deixa de valer. Reprovada, volte ao passo 2 com o motivo, no máximo ${maxReturns} ${maxReturns === 1 ? 'vez' : 'vezes'}; na reprovação seguinte,
    pare sem gravar e entregue a decisão à pessoa, com os motivos. A fábrica só deixa gravar depois de
    APROVADA e só o que está entre os marcadores: se mudar um campo depois, mande ao inspetor de novo.`,
   ...existingStep(model, setup),
