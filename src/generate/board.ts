@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { BOARD_BUNDLE, BOARD_SERVER } from '../board/config.js';
 import type { ManifestBoard } from '../board/manifest.js';
 import { BOARD_FORMAT } from '../board/store.js';
-import { isRouteAvailable, issueTypeName } from '../config/factory-config.js';
+import { isRouteAvailable, issueTypeName, statusName } from '../config/factory-config.js';
 import { localStateName } from '../config/trackers.js';
 import type { FactoryModel } from '../factory.js';
 import { entrySkillName } from '../templates/station.js';
@@ -41,14 +41,18 @@ export function boardManifest(model: FactoryModel): ManifestBoard {
   };
 }
 
-/** Como a estação começa e termina, com o status do tracker entre parênteses. */
-function stationStep(model: FactoryModel, id: string): string {
+/**
+ * Como a estação começa e termina no roteiro de um tipo, com o status do tracker para esse tipo. Ela
+ * entra no estado que a estação anterior deste roteiro produz (não nos outros que aceita, que vêm de
+ * outros roteiros); a primeira entra sem carimbo.
+ */
+function stationStep(model: FactoryModel, id: string, type: string, previous: string | undefined): string {
   const setup = model.setups.find((s) => s.station.id === id);
   if (!setup) return `\`${entrySkillName(id)}\``;
-  const status = (state: string) => `\`${state}\` (status "${model.config.tracker.states[state] ?? state}")`;
-  const { accepts, produces } = setup.station;
-  const start = accepts.length ? `entra em ${accepts.map(status).join(' ou ')}` : 'entra sem carimbo da fábrica';
-  return `\`${entrySkillName(id)}\` (${start}; termina em ${status(produces)})`;
+  const status = (state: string) => `\`${state}\` (status "${statusName(model.config.tracker, state, type) ?? state}")`;
+  const before = previous === undefined ? undefined : model.preset.stations.find((s) => s.id === previous)?.produces;
+  const start = before === undefined ? 'entra sem carimbo da fábrica' : `entra em ${status(before)}`;
+  return `\`${entrySkillName(id)}\` (${start}; termina em ${status(setup.station.produces)})`;
 }
 
 /** Os roteiros por tipo de issue, na ordem: é a tabela que o `/factory` usa para escolher a estação. */
@@ -57,7 +61,7 @@ function routesTable(model: FactoryModel): string {
     .map(([type, ids]) => {
       const name = issueTypeName(model.config, type);
       if (!isRouteAvailable(model.config, type)) return `- ${name}: indisponível (sem tipo de issue no ${model.adapter.displayName})`;
-      return `- ${name}:\n${ids.map((id, i) => `   ${i + 1}. ${stationStep(model, id)}`).join('\n')}`;
+      return `- ${name}:\n${ids.map((id, i) => `   ${i + 1}. ${stationStep(model, id, type, ids[i - 1])}`).join('\n')}`;
     })
     .join('\n');
 }
@@ -126,12 +130,18 @@ ${GENERATED_MD}
 4. Ache onde a issue está no roteiro pelo último carimbo da fábrica na descrição ou nos comentários
    (\`fábrica ${config.name} · estação <id> · ...\`):
    - sem carimbo: a primeira estação do roteiro;
-   - com carimbo: a estação seguinte à que carimbou por último; se ela era a última do roteiro, o
-     roteiro terminou: diga e pare.
+   - com carimbo e o status da issue igual ao que a estação que carimbou por último produz para o
+     tipo dela (o "termina em" da tabela): a estação seguinte; se ela era a última do roteiro, o
+     roteiro terminou: diga e pare;
+   - com carimbo e o status ainda o de quando ela entrou (o "entra em" da tabela; na primeira, o de
+     antes): ela não concluiu (ex.: decidiu que a issue não segue, ou faltou informação). Rode a
+     mesma estação de novo e diga isso em uma linha;
+   - com carimbo e outro status (alguém mudou à mão): mostre a divergência e pergunte à pessoa qual
+     estação rodar.
 
-   O status no ${adapter.displayName} só confirma: estados diferentes da fábrica podem ter o mesmo
-   status, então ele sozinho não decide. Se o status contradiz o carimbo, mostre a divergência e
-   pergunte à pessoa qual estação rodar.
+   O carimbo não diz o estado; o status também não decide sozinho, porque estados diferentes da
+   fábrica podem ter o mesmo status. Chave \`local-<n>\`: compare o estado do item no board, não o
+   status.
 5. Diga em uma linha a estação escolhida e o porquê (tipo e último carimbo) e chame a ferramenta
    Skill com \`factory-<estação>\`, passando a chave e o resto do texto da pessoa como contexto. Daí
    em diante siga a skill da estação.

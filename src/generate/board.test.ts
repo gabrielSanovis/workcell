@@ -51,7 +51,9 @@ test('/factory com uma issue: escolhe a estação pelo roteiro do tipo e pelo ú
   assert.match(skill, /^description: "Entrada da fábrica exemplo: com uma issue ou uma tarefa colada, escolhe a estação do roteiro e a chama \(sem chave, cria o item no board\)/m);
   assert.match(skill, /Leia a issue com `mcp__mcp-atlassian__jira_get_issue`/);
   assert.match(skill, /\(`fábrica exemplo · estação <id> · \.\.\.`\)/);
-  assert.match(skill, /sem carimbo: a primeira estação do roteiro;\n {3}- com carimbo: a estação seguinte à que carimbou por último/);
+  assert.match(skill, /sem carimbo: a primeira estação do roteiro;\n {3}- com carimbo e o status da issue igual ao que a estação que carimbou por último produz para o\n {5}tipo dela \(o "termina em" da tabela\): a estação seguinte/);
+  assert.match(skill, /ela não concluiu[^]*Rode a\n {5}mesma estação de novo/);
+  assert.match(skill, /com carimbo e outro status \(alguém mudou à mão\): mostre a divergência/);
   assert.match(skill, /chame a ferramenta\n {3}Skill com `factory-<estação>`/);
   assert.match(skill, /Sem chave \(a pessoa colou ou descreveu a tarefa\): o board cria a chave\. Infira o roteiro pela\n {5}dimensão da tarefa/);
   assert.match(skill, /chame `mcp__factory-board__create_item` com um título\n {5}curto, o tipo inferido/);

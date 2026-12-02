@@ -40,8 +40,8 @@ export interface CallContext {
   subtaskType: string;
   /** A chave do item no destino, ou o marcador da chave que uma chamada anterior do mesmo lote devolve. */
   key(ref: string): string;
-  /** Nome do status no destino para um estado da fábrica. */
-  status(state: string): string;
+  /** Nome do status no destino para um estado da fábrica, pelo tipo da issue (`issue`: chave ou ref) quando o board o sabe. */
+  status(state: string, issue?: string): string;
 }
 
 /** Uma chamada pronta: a ferramenta (sem prefixo), os argumentos e, se houver, o que a estação completa. */
