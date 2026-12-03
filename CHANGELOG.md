@@ -4,6 +4,16 @@ As versões seguem o [versionamento semântico](https://semver.org/lang/pt-BR/).
 estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração muda só com uma
 `schemaVersion` nova e o `workcell migrate`.
 
+## 0.3.2
+
+- Leitura da origem com o `mcp-atlassian` 0.24.x: ele devolve a issue em texto dentro de
+  `{ "result": "..." }`, e o board guardava só a chave e a hora da leitura, sem tipo, status e data
+  de atualização. Com isso, um estado cujo status depende do tipo da issue (`statesByType`) era
+  recusado no `record_batch` com "o board não conhece o tipo", e o aviso de issue mudada na origem
+  não disparava. O board agora tira esse envelope antes de ler os campos, e também antes de
+  procurar a chave que uma criação devolveu, mesmo com outros campos ao lado do `result` ou com o
+  `result` já em objeto.
+
 ## 0.3.1
 
 - Inspetor em segundo plano (o padrão no app desktop do Claude Code): o veredito agora é
