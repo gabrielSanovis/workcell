@@ -45,8 +45,13 @@ const pre = (p: P, tool_name: string, tool_input: unknown, env: Record<string, s
 const decision = (run: ReturnType<typeof pre>) => (run.json as Out).hookSpecificOutput;
 const post = (p: P, payload: Record<string, unknown>, env: Record<string, string> = {}) =>
   runHook(p.root, POST, { session_id: SESSION, hook_event_name: 'PostToolUse', cwd: p.root, ...payload }, { ...p.env, ...env });
-const approve = (p: P, lote = LOTE, env: Record<string, string> = {}) =>
-  post(p, { tool_name: 'Agent', tool_input: { subagent_type: 'factory-inspetor-refinar', prompt: `Issue DEMO-1.\n<<<LOTE\n${lote}\nLOTE>>>` }, tool_response: { content: [{ type: 'text', text: 'APROVADA' }] } }, env);
+let agents = 0;
+/** O inspetor dá APPROVED pela ferramenta do board, de dentro do subagente; o Agent volta com o lote. */
+const approve = (p: P, lote = LOTE, env: Record<string, string> = {}) => {
+  const agent_id = `inspetor-${++agents}`;
+  post(p, { tool_name: 'mcp__factory-board__verdict', tool_input: { code: 'APPROVED', reasons: [] }, agent_id, agent_type: 'factory-inspetor-refinar' }, env);
+  return post(p, { tool_name: 'Agent', tool_input: { subagent_type: 'factory-inspetor-refinar', prompt: `Issue DEMO-1.\n<<<LOTE\n${lote}\nLOTE>>>` }, tool_response: { status: 'completed', agentId: agent_id, content: [{ type: 'text', text: 'APPROVED' }] } }, env);
+};
 const state = async (p: P) => JSON.parse(await readFile(join(p.root, '.claude/factory/state', `${SESSION}.json`), 'utf8'));
 const boardItem = async (p: P, id: string) => JSON.parse(await readFile(join(boardDir('exemplo', p.env), 'items', `${id}.json`), 'utf8')) as Item;
 /** A linha de aval que a tela monta: os hashes do texto e a identidade de cada escrita aberta do item. */
@@ -66,7 +71,7 @@ test('aprovação do inspetor guarda o lote e o texto convertido de cada destino
   pre(p, 'Skill', { skill: 'factory-refinar' });
   assert.equal(approve(p).status, 0);
   const s = await state(p);
-  assert.equal(s.inspection.verdict, 'APROVADA');
+  assert.equal(s.inspection.verdict, 'APPROVED');
   assert.equal(s.inspection.lote, LOTE);
   assert.equal(s.inspection.recorded, false);
   assert.equal(s.inspection.rendered.jira, '## Problema Texto com **ênfase**.');
@@ -86,7 +91,7 @@ test('lote com marcação recusada ou sem Node: nada é liberado, nem o board', 
   assert.match(decision(pre(p, UPDATE, { issue_key: 'DEMO-1', fields: '{}' })).permissionDecisionReason, /O Node não está instalado neste computador/);
 });
 
-test('record_batch: só com estação ativa, inspeção APROVADA e o mesmo lote; aí passa sem pergunta', { skip }, async (t) => {
+test('record_batch: só com estação ativa, inspeção APPROVED e o mesmo lote; aí passa sem pergunta', { skip }, async (t) => {
   const p = await project(t);
   assert.match(decision(pre(p, RECORD, { station: 'refinar', issue: 'DEMO-1', lote: LOTE })).permissionDecisionReason, /Nenhuma estação da fábrica está ativa/);
   pre(p, 'Skill', { skill: 'factory-refinar' });

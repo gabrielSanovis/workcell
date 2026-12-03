@@ -11,6 +11,7 @@ function Write-Decision([string]$decision, [string]$reason) {
 function Deny([string]$reason) { Write-Decision 'deny' $reason }
 
 $RecordBatch = 'mcp__factory-board__record_batch'
+$VerdictTool = 'mcp__factory-board__verdict'
 
 # O texto aprovado, já convertido para o destino da escrita em curso (inspection.rendered.<destino>).
 $approved = ''
@@ -115,14 +116,14 @@ function Get-VerdictRefusal($state, $station) {
     return "A inspeção da estação $id reprovou $($state.rejections) vezes: a estação para sem gravar. Entregue a decisão à pessoa e, para tentar de novo, comece a estação outra vez (/factory-$id)."
   }
   $verdict = [string]$state.inspection.verdict
-  if ($verdict -ne 'APROVADA') {
+  if ($verdict -cne 'APPROVED') {
     $why = 'ainda não passou pela inspeção'
-    if ($verdict -eq 'REPROVADA') { $why = 'foi REPROVADA na última inspeção' }
-    if ($verdict -eq 'SEM-VEREDITO') { $why = 'não tem veredito: a resposta do inspetor não começou por APROVADA ou REPROVADA' }
-    if ($verdict -eq 'AGUARDANDO') {
-      return "O inspetor $inspector da estação $id ainda não respondeu: ele roda em segundo plano. Espere o aviso de que terminou e grave depois do APROVADA. Se ele terminou sem começar por APROVADA ou REPROVADA, chame-o de novo com o lote completo, no envelope entre <<<LOTE e LOTE>>>."
+    if ($verdict -eq 'REJECTED') { $why = 'foi REPROVADA na última inspeção' }
+    if ($verdict -eq 'NO_VERDICT') { $why = "não tem veredito: o inspetor terminou sem chamar $VerdictTool" }
+    if ($verdict -eq 'WAITING') {
+      return "O inspetor $inspector da estação $id ainda não deu o veredito: ele roda em segundo plano. Espere o aviso de que terminou e grave depois do veredito APPROVED. Se ele terminou sem chamar $VerdictTool, chame-o de novo com o lote completo, no envelope entre <<<LOTE e LOTE>>>."
     }
-    return "A saída da estação $id $why. Chame o subagente $inspector com o lote completo, no envelope entre <<<LOTE e LOTE>>>, e grave só depois de APROVADA."
+    return "A saída da estação $id $why. Chame o subagente $inspector com o lote completo, no envelope entre <<<LOTE e LOTE>>>, e grave só depois do veredito APPROVED."
   }
   $renderError = [string]$state.inspection.renderError
   if ($renderError -like 'node-ausente*') {
@@ -348,6 +349,32 @@ function Approve-BoardBatch($state) {
   Write-Decision 'allow' "Fábrica $($manifest.factory): o lote aprovado da estação $id vai para o board local."
 }
 
+# O veredito é do inspetor da estação ativa, de dentro do subagente, com um dos códigos e uma vez por
+# inspeção (issue #37). Para mudar o resultado, a estação chama o inspetor de novo com o lote, e isso
+# abre uma inspeção nova. O PostToolUse registra o código; aqui não se grava nada.
+function Approve-Verdict($state) {
+  if ($null -eq $state) {
+    Deny 'Nenhuma estação da fábrica está ativa: o veredito é do inspetor de uma estação, chamado por ela.'
+  }
+  $id = [string]$state.station
+  $inspector = [string]$manifest.stations.$id.inspector
+  if ((Get-AgentName ([string]$payload.agent_type)) -ne $inspector -or (Get-AgentId $payload.agent_id) -eq '') {
+    Deny "Só o subagente $inspector, o inspetor da estação $id, dá o veredito desta estação."
+  }
+  $code = [string]$payload.tool_input.code
+  if ($FactoryVerdictCodes -cnotcontains $code) {
+    Deny "O veredito é APPROVED ou REJECTED, e veio: $code."
+  }
+  $reasons = @(@($payload.tool_input.reasons) | Where-Object { ([string]$_).Trim() -ne '' })
+  if ($code -ceq 'REJECTED' -and $reasons.Count -eq 0) {
+    Deny 'REJECTED precisa de ao menos um motivo em reasons, um por checagem que falhou.'
+  }
+  if (Test-VerdictGiven $state (Get-AgentId $payload.agent_id)) {
+    Deny 'Você já deu o veredito desta inspeção, e ele não muda. Termine a resposta com o texto que a ferramenta devolveu no primeiro veredito.'
+  }
+  Write-Decision 'allow' "Fábrica $($manifest.factory): veredito do inspetor da estação $id."
+}
+
 # Acrescenta o carimbo ao campo de texto da ferramenta; devolve $false quando não há onde pôr.
 function Add-Stamp($toolInput, $write, [string]$stamp) {
   $field = [string]$write.textField
@@ -423,6 +450,7 @@ if ($tool -eq 'Skill') {
 if ($null -ne $state) { Test-Limits $state }
 
 if ($tool -eq $RecordBatch) { Approve-BoardBatch $state }
+if ($tool -eq $VerdictTool) { Approve-Verdict $state }
 
 $found = Find-Target $manifest $tool
 if ($null -eq $found) { exit 0 }

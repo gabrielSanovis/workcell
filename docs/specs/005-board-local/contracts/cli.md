@@ -25,7 +25,7 @@ Passam a gerar também:
 | `.claude/factory/board.mjs` | bundle do servidor do board e do conversor (arquivo inteiro gerado, hash no lockfile) |
 | `.claude/skills/factory/SKILL.md` | a skill `/factory`, que chama `open_board` |
 | `.mcp.json` → `mcpServers.factory-board` | `{ "command": "node", "args": [".claude/factory/board.mjs", "serve"] }` (R6) |
-| `settings.json` → `permissions.allow` | `mcp__factory-board__open_board`, `record_batch`, `pending`, `create_item`, `get_item` |
+| `settings.json` → `permissions.allow` | `mcp__factory-board__open_board`, `record_batch`, `pending`, `create_item`, `get_item`, `verdict` |
 | `settings.json` → `permissions.ask` | `mcp__factory-board__mark_synced` (fecha uma escrita sem ela ir ao destino) |
 | `settings.json` → `permissions.ask` | as escritas dos destinos externos saem daqui: o hook decide `ask` ou `allow` (R5) |
 | `settings.json` → `enabledMcpjsonServers` | item `factory-board` (R6) |

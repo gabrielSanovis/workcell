@@ -76,7 +76,7 @@ const ITEMS: Item[] = [
 test('open_board: tela declarada, alwaysLoad, só leitura; nenhuma ferramenta só da tela', async (t) => {
   const { client } = await setup(t);
   const { tools } = await client.listTools();
-  assert.deepEqual(tools.map((x) => x.name).sort(), ['create_item', 'get_item', 'mark_synced', 'open_board', 'pending', 'record_batch']);
+  assert.deepEqual(tools.map((x) => x.name).sort(), ['create_item', 'get_item', 'mark_synced', 'open_board', 'pending', 'record_batch', 'verdict']);
   const open = tools.find((x) => x.name === 'open_board')!;
   assert.equal((open._meta as { ui: { resourceUri: string } }).ui.resourceUri, BOARD_UI_URI);
   assert.equal(open._meta?.['anthropic/alwaysLoad'], true);
@@ -155,6 +155,29 @@ test('get_item acha pela chave num destino; item desconhecido é erro', async (t
   const missing = await call(client, 'get_item', { item: 'DEMO-404' });
   assert.equal(missing.isError, true);
   assert.match(textOf(missing), /O board não tem o item DEMO-404\./);
+});
+
+test('verdict: a primeira linha sai do código; código fora do enum e REJECTED sem motivo são recusados', async (t) => {
+  const { client } = await setup(t);
+  const verdict = (await client.listTools()).tools.find((x) => x.name === 'verdict')!;
+  assert.equal(verdict.annotations?.readOnlyHint, true);
+  assert.equal(textOf(await call(client, 'verdict', { code: 'APPROVED' })), 'APPROVED: o lote passou nas checagens da inspeção.');
+  assert.equal(
+    textOf(await call(client, 'verdict', { code: 'APPROVED', reasons: ['critério de aceite claro', '  '] })),
+    'APPROVED: o lote passou nas checagens da inspeção.\n- critério de aceite claro',
+  );
+  assert.equal(
+    textOf(await call(client, 'verdict', { code: 'REJECTED', reasons: ['falta critério\nde aceite', 'título vago'] })),
+    'REJECTED: o lote não passou nas checagens da inspeção.\n- falta critério de aceite\n- título vago',
+  );
+  const empty = await call(client, 'verdict', { code: 'REJECTED', reasons: [] });
+  assert.equal(empty.isError, true);
+  assert.match(textOf(empty), /REJECTED precisa de ao menos um motivo/);
+  for (const code of ['APROVADA', 'approved', 'MAYBE']) {
+    const wrong = await call(client, 'verdict', { code });
+    assert.equal(wrong.isError, true, code);
+    assert.doesNotMatch(textOf(wrong), /^(APPROVED|REJECTED):/, code);
+  }
 });
 
 test('pending: só o que não chegou ao destino, com o texto convertido', async (t) => {

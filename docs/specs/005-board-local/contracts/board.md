@@ -29,10 +29,11 @@ ferramenta nenhuma: na aba Code, a chamada da tela ao servidor não chega (R1, R
 | Ferramenta | Quem chama | Entrada | Saída | Hook |
 |---|---|---|---|---|
 | `open_board` | modelo (skill `/factory`) | `filter?` (estado, destino, situação) | resumo em texto (o que aparece quando o Claude Code não desenha a tela), os itens compactos em `structuredContent` (no máximo 200) e a tela `ui://factory-board/board.html` | livre |
-| `record_batch` | modelo (estação, depois da inspeção) | `station`, `issue`, `lote` (o envelope completo) | por escrita e por destino: a ferramenta e os argumentos prontos para chamar, já convertidos | só com inspeção APROVADA e o `lote` igual ao aprovado; sem pergunta (FR-020) |
+| `record_batch` | modelo (estação, depois da inspeção) | `station`, `issue`, `lote` (o envelope completo) | por escrita e por destino: a ferramenta e os argumentos prontos para chamar, já convertidos | só com inspeção `APPROVED` e o `lote` igual ao aprovado; sem pergunta (FR-020) |
 | `pending` | modelo | `target?`, `item?` (id ou chave num destino), `status?` | por escrita a subir ou pendente: a chamada pronta (`call`), se há aval do board (`approved`) e o texto para colar à mão (`copy`), com o carimbo no formato do destino e a origem "(à mão)" | livre |
 | `create_item` | modelo (skill `/factory`, tarefa colada sem chave) | `title`, `type` (inferido), `text` (como veio) | a chave `local-<n>`; grava só no board | livre (não é lote; é o registro da origem, como a leitura de uma issue) |
 | `get_item` | modelo (estação e inspetor, chave `local-<n>`) | `item` (chave local, id ou chave num destino) | o item em texto: título, tipo, texto da origem, estado e escritas | livre |
+| `verdict` | subagente inspetor da estação, uma vez por inspeção | `code` (`APPROVED` ou `REJECTED`), `reasons` (o relatório, um item por checagem) | o texto do veredito: a primeira linha sai do código, num `switch`, e os motivos vêm abaixo, em lista; código fora do enum e `REJECTED` sem motivo são recusados; não grava nada | o hook só deixa o do inspetor da estação ativa e recusa o segundo da mesma inspeção; o `PostToolUse` registra o `code` (spec 004, contracts/hooks.md) |
 | `mark_synced` | modelo (pedido da pessoa na conversa) | `item`, `target`, `key` | o item | `permissions.ask`: a pessoa confirma cada chamada, porque ela fecha a escrita sem ir ao destino; confere o formato da chave pelo adaptador (FR-033) |
 
 Aprovar e retirar o aval não são ferramentas: são linhas que a pessoa envia na conversa, gravadas

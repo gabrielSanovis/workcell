@@ -1,4 +1,7 @@
+import { BOARD_SERVER } from '../board/config.js';
+import { VERDICT_TOOL } from '../board/verdict.js';
 import { type HookName, hookScript } from '../templates/hooks/scripts.js';
+import { mcpToolName } from '../tracker/registry.js';
 import type { TextFile } from './skills.js';
 import type { ManagedJsonItem } from './types.js';
 
@@ -39,20 +42,25 @@ const hook = (event: string, entry: Record<string, unknown>): ManagedJsonItem =>
  * toda escrita no tracker passa por aqui, nada é gravado depois de estourar um limite.
  */
 export function preToolUseMatcher(mcpServer: string): string {
-  return `Skill|Agent|Task|${trackerTools(mcpServer)}|${RECORD_BATCH}`;
+  return `Skill|Agent|Task|${trackerTools(mcpServer)}|${RECORD_BATCH}|${VERDICT}`;
 }
 
 /** Todas as ferramentas do servidor MCP do destino externo. */
 const trackerTools = (mcpServer: string): string => `mcp__${mcpServer.replace(/[^A-Za-z0-9_-]/g, '')}__.*`;
 
 /** A gravação do lote no board passa pelo hook: só o lote que o inspetor aprovou (contracts/hooks.md). */
-export const RECORD_BATCH = 'mcp__factory-board__record_batch';
+export const RECORD_BATCH = mcpToolName(BOARD_SERVER, 'record_batch');
 
 /**
- * O veredito do inspetor chega pelo resultado do subagente ou, conforme a versão do Claude Code, pelo
- * SubagentHandback ou pelo SubagentStop; o hook ouve os três (contracts/hooks.md).
+ * O veredito do inspetor é um código passado à ferramenta do board (issue #37): o PreToolUse recusa o
+ * de quem não é o inspetor da estação e o segundo da mesma inspeção; o PostToolUse registra o código.
  */
-export const INSPECTION_MATCHER = 'Agent|Task|SubagentHandback';
+export const VERDICT = mcpToolName(BOARD_SERVER, VERDICT_TOOL);
+
+/**
+ * O SubagentStop do inspetor fecha sem veredito a inspeção em segundo plano em que ele terminou sem
+ * chamar a ferramenta (contracts/hooks.md).
+ */
 export const INSPECTOR_AGENT_MATCHER = 'factory-inspetor-.*';
 
 /**
@@ -79,8 +87,9 @@ export function hookSettings(mcpServer: string): ManagedJsonItem[] {
   return [
     hook('PreToolUse', { matcher: preToolUseMatcher(mcpServer), hooks: [exec('pre-tool-use.ps1')] }),
     // Depois de uma leitura de issue ou de uma escrita no destino, o board registra o resultado (spec 005).
-    // E depois do record_batch, que só conta como gravado quando o board respondeu que gravou.
-    hook('PostToolUse', { matcher: `${INSPECTION_MATCHER}|${trackerTools(mcpServer)}|${RECORD_BATCH}`, hooks: [exec('post-tool-use.ps1')] }),
+    // E depois do record_batch, que só conta como gravado quando o board respondeu que gravou. O Agent
+    // traz o lote que o inspetor recebeu; o verdict, o código do veredito dele.
+    hook('PostToolUse', { matcher: `Agent|Task|${trackerTools(mcpServer)}|${RECORD_BATCH}|${VERDICT}`, hooks: [exec('post-tool-use.ps1')] }),
     hook('PostToolUseFailure', { matcher: trackerTools(mcpServer), hooks: [exec('post-tool-use.ps1')] }),
     hook('SubagentStop', { matcher: INSPECTOR_AGENT_MATCHER, hooks: [exec('post-tool-use.ps1')] }),
     hook('SessionStart', { matcher: SESSION_START_MATCHER, hooks: [exec('session-start.ps1')] }),

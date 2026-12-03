@@ -53,7 +53,7 @@ fetch, uns 9 s aqui. Sem rede, a sessão espera até 15 s e segue com o aviso.
 
 ## `pre-tool-use.ps1` (`PreToolUse` e `UserPromptSubmit`)
 
-Matcher do `PreToolUse`: `Skill|Agent|Task|mcp__<servidor>__.*`. Não é `*`: iniciar o
+Matcher do `PreToolUse`: `Skill|Agent|Task|mcp__<servidor>__.*`, mais o `record_batch` e o `verdict` do board. Não é `*`: iniciar o
 PowerShell custa perto de 1 s por chamada no Windows (medido: 0,76 s só a partida, 1,25 s o hook
 inteiro), e isso pesaria em toda leitura de arquivo. Como toda escrita no tracker passa por esse
 matcher, um limite estourado ainda impede qualquer gravação; o que deixa de ser barrado são
@@ -79,7 +79,7 @@ sistema e estragaria os acentos das mensagens.
     fechado por padrão, para uma escrita que o `ENABLED_TOOLS` libere depois não passar sem carimbo;
   - sem `person` em `factory/local.yaml` → `deny` pedindo o nome (a autoria é invariante);
   - sem inspeção aprovada → `deny` (FR-013): o último veredito do inspetor da estação ativa tem de
-    ser `APROVADA` (registrado pelo `post-tool-use.ps1`) e a estação não pode ter parado por
+    ser `APPROVED` (registrado pelo `post-tool-use.ps1`) e a estação não pode ter parado por
     reprovações;
   - argumento que não confere → `deny`. Cada escrita do adaptador declara a regra de cada
     argumento (`args` no manifest): texto (`content`, `contentList`) tem de estar no lote aprovado,
@@ -117,40 +117,45 @@ Saída de recusa:
 ## `post-tool-use.ps1` (`PostToolUse`, `SubagentStop`)
 
 Registra o veredito do inspetor, para que a inspeção da estação não dependa do modelo seguir o
-roteiro (FR-013). Matchers: `PostToolUse` em `Agent|Task|SubagentHandback`, `SubagentStop` em
-`factory-inspetor-.*`. Só conta o subagente `factory-inspetor-<estação ativa>` (o nome está no
-manifest, com o `maxReturns` da estação).
+roteiro (FR-013). Matchers: `PostToolUse` em `Agent|Task|mcp__factory-board__verdict` (com as
+ferramentas dos destinos e o `record_batch`), `SubagentStop` em `factory-inspetor-.*`. Só conta o
+subagente `factory-inspetor-<estação ativa>` (o nome está no manifest, com o `maxReturns` da
+estação).
 
-- **Veredito:** a primeira palavra `APROVADA` ou `REPROVADA` (maiúsculas) do texto do subagente,
-  no começo da resposta (negrito, código ou título em volta são aceitos); a palavra no meio do
-  texto não conta. O texto vem do `tool_response.content[].text` do `Agent`, nunca do JSON
-  serializado (ele pode trazer o prompt, que cita as duas palavras); quando ele não traz veredito (o
-  relatório foi entregue pelo `SubagentHandback`), vale o que chegou antes pelo
-  `last_assistant_message` do `SubagentStop` ou pela `tool_input.message` do `SubagentHandback`,
-  guardado como `pendingVerdict`. Sem veredito em nenhum dos três → `SEM-VEREDITO`: não libera
-  escrita e não conta como reprovação.
+- **Veredito:** um código, nunca o texto (issue #37). O inspetor termina chamando
+  `mcp__factory-board__verdict` com `code` (`APPROVED` ou `REJECTED`) e `reasons` (o relatório). A
+  ferramenta recusa código fora do enum, e o começo do texto que ela devolve é montado num `switch`
+  do board: o modelo nunca escreve a primeira palavra. O hook lê o `tool_input.code` da chamada, que
+  traz o `agent_id` e o `agent_type` do subagente; nenhuma palavra do relatório (no
+  `tool_response` do `Agent`, no `SubagentStop` ou no `SubagentHandback`) conta.
+- **Um veredito por inspeção:** o `PreToolUse` da ferramenta só deixa passar a chamada de dentro do
+  subagente inspetor da estação ativa (`agent_type` sem o prefixo do plugin, `agent_id` presente),
+  com `code` do enum e, em `REJECTED`, ao menos um motivo; recusa a segunda chamada do mesmo
+  `agent_id` (pendente ou já na inspeção). Para mudar o resultado, a estação chama o inspetor de novo
+  com o lote, e isso abre uma inspeção nova. Se duas chamadas passarem juntas pelo `PreToolUse`, o
+  `PostToolUse` registra só a primeira.
+- **Ligação com o lote:** o lote vem do `tool_input.prompt` do `Agent` e se liga ao veredito pelo id
+  do subagente (o prefixo `agent-` não conta). Em primeiro plano, o veredito chega antes e fica em
+  `pendingVerdict`, com `pendingAgentId` e `pendingAt`, até o `PostToolUse` do `Agent`; ele vale se o
+  id é o `agentId` da resposta do `Agent` (sem id de um dos lados, vale o de até 120 s). Sem
+  veredito → `NO_VERDICT`: não libera escrita e não conta como reprovação.
 - **Inspetor em segundo plano:** o `Agent` volta logo, com `tool_response.status` igual a
-  `async_launched` e o `agentId` do subagente, sem o relatório. O hook grava em `inspection` o lote
-  do `tool_input.prompt`, o `agentId` e o veredito `AGUARDANDO`; o `PreToolUse` recusa toda escrita
-  dizendo que o inspetor ainda não respondeu. O veredito vem depois, pelo `SubagentStop`
-  (`last_assistant_message`) ou pelo `SubagentHandback` (`tool_input.message`), e só vale o do
-  subagente com o mesmo `agent_id` (o prefixo `agent-` não conta) e o tipo do inspetor da estação.
-  Relatório sem `APROVADA` ou `REPROVADA` no começo deixa a inspeção em `AGUARDANDO`; o outro
-  evento do mesmo subagente, depois do veredito, não muda nada. Sem `agentId` na resposta do
-  `Agent`, não há como ligar o relatório ao lote: `SEM-VEREDITO`.
-- **Ordem dos eventos:** os hooks rodam em processos separados, sem ordem garantida. Todo
-  `pendingVerdict` é gravado com o id do subagente (`pendingAgentId`). Se o relatório chegar antes do
-  `PostToolUse` com `async_launched`, esse hook conclui a inspeção na hora com o pendente do mesmo
-  id, em vez de gravar `AGUARDANDO`. O evento vazio do mesmo subagente (o `SubagentStop` depois do
-  handback) não apaga um pendente com veredito. Em primeiro plano, o pendente só vale se o id dele é
-  o `agentId` da resposta do `Agent`; sem id de um dos lados, vale o de até 120 s. O trecho que lê e
-  grava o estado da inspeção roda com uma trava por sessão (mutex nomeado), para um hook não apagar
-  o que o outro gravou.
-- **Estado:** grava em `inspection` o veredito, a hora e o lote que o inspetor recebeu: só o que
-  vem entre uma linha `<<<LOTE` e uma linha `LOTE>>>` no `tool_input.prompt`, normalizado. O texto
-  da issue, que a estação manda fora dos marcadores como contexto, não conta como aprovado. Soma
-  `rejections` a cada `REPROVADA`. Passou de
-  `maxReturns` → `halted`, com `systemMessage` avisando que a estação para; o `PreToolUse` recusa
+  `async_launched` e o `agentId` do subagente. O hook grava em `inspection` o lote, o `agentId` e o
+  estado `WAITING`; o `PreToolUse` recusa toda escrita dizendo que o inspetor ainda não deu o
+  veredito. O veredito do subagente com o mesmo id conclui a inspeção; o de outro id ou de outro
+  tipo não muda nada. O `SubagentStop` do mesmo subagente com a inspeção ainda em `WAITING` (ele
+  terminou sem chamar a ferramenta) a fecha em `NO_VERDICT`. Sem `agentId` na resposta do `Agent`,
+  não há como ligar o veredito ao lote: `NO_VERDICT`.
+- **Ordem dos eventos:** os hooks rodam em processos separados, sem ordem garantida. Se o veredito
+  chegar antes do `PostToolUse` com `async_launched`, esse hook conclui a inspeção na hora com o
+  pendente do mesmo id, em vez de gravar `WAITING`; o veredito atrasado do mesmo subagente também
+  conclui uma inspeção dele em `NO_VERDICT`. O trecho que lê e grava o estado da inspeção roda com
+  uma trava por sessão (mutex nomeado), para um hook não apagar o que o outro gravou.
+- **Estado:** grava em `inspection` o veredito (`APPROVED`, `REJECTED`, `WAITING` ou `NO_VERDICT`),
+  a hora, o `agentId` e o lote que o inspetor recebeu: só o que vem entre uma linha `<<<LOTE` e uma
+  linha `LOTE>>>` no `tool_input.prompt`, normalizado. O texto da issue, que a estação manda fora
+  dos marcadores como contexto, não conta como aprovado. Soma `rejections` a cada `REJECTED`. Passou
+  de `maxReturns` → `halted`, com `systemMessage` avisando que a estação para; o `PreToolUse` recusa
   toda escrita até a estação começar de novo.
 
 Limite conhecido: o hook garante que a escrita passou por um inspetor aprovado com aquele texto;
@@ -184,7 +189,9 @@ limite de US$ não vale.
 
 Cada script tem testes com entradas JSON de exemplo, rodados com `pwsh` no pipeline: estação ativa
 e inativa, ferramenta dentro e fora do `can`, escrita sem inspeção, reprovada, com texto diferente
-do inspecionado e depois de a estação parar, veredito por cada um dos três caminhos, carimbo no
+do inspecionado e depois de a estação parar, veredito pela ferramenta em primeiro e em segundo
+plano, segundo veredito recusado, veredito de outro subagente ou de outro tipo, inspetor que
+termina sem chamar a ferramenta, carimbo no
 `comment` e na `description`, limite
 estourado com aplicação ligada e desligada, clone atrasado, árvore suja, sem rede, variável da
 chave ausente.

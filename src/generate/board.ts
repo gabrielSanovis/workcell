@@ -14,8 +14,8 @@ import { GENERATED_MD, type ManagedJsonItem } from './types.js';
 declare const FACTORY_BOARD_SOURCE: string | undefined;
 
 export const BOARD_SKILL = '.claude/skills/factory/SKILL.md';
-/** As ferramentas do board que o modelo chama sem pergunta. Só gravam no board local (Princípio II); `record_batch` passa pelo hook, que só deixa o lote aprovado. */
-export const BOARD_TOOLS = ['open_board', 'pending', 'create_item', 'get_item', 'record_batch'] as const;
+/** As ferramentas do board que o modelo chama sem pergunta. Só gravam no board local (Princípio II); `record_batch` passa pelo hook, que só deixa o lote aprovado; `verdict` também, que só aceita o do inspetor da estação, um por inspeção. */
+export const BOARD_TOOLS = ['open_board', 'pending', 'create_item', 'get_item', 'record_batch', 'verdict'] as const;
 /** As que fecham uma escrita sem ela ir ao destino: a pessoa confirma cada chamada (`permissions.ask`). */
 export const BOARD_ASKED_TOOLS = ['mark_synced'] as const;
 

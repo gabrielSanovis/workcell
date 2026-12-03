@@ -59,6 +59,8 @@ test('passos: ler a issue, máquina, inspetor, board, aval, releitura e as chama
   assert.match(text, /o lote completo\n {3}no envelope \(seção "Lote"\), entre uma linha `<<<LOTE` e uma linha `LOTE>>>`/);
   assert.match(text, /O texto da issue, se for junto como contexto, vai fora dos\n {3}marcadores\./);
   assert.match(text, /só o que está entre os marcadores/);
+  assert.match(text, /O inspetor dá o veredito pela ferramenta `mcp__factory-board__verdict`, e o\n {3}relatório dele começa por `APPROVED` ou `REJECTED`/);
+  assert.doesNotMatch(text, /APROVADA|REPROVADA/);
   assert.match(text, /`station` = `refinar`, `issue` = a chave e `lote` =\n {3}o lote exatamente como o inspetor aprovou/);
   assert.match(text, /não converta nem reescreva texto/);
 });

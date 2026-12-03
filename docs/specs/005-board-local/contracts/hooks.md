@@ -42,7 +42,8 @@ como `a-subir`. O início de sessão avisa que falta o Node (FR-040).
 | Chamada | Decisão |
 |---|---|
 | `Skill` com `factory` (não é estação) | segue; não começa nem zera estação |
-| `mcp__factory-board__record_batch` | `allow` sem pergunta se houver estação ativa, inspeção APROVADA, nenhum `renderError` e o `lote` normalizado igual a `inspection.lote`; senão `deny` com o motivo |
+| `mcp__factory-board__record_batch` | `allow` sem pergunta se houver estação ativa, inspeção `APPROVED`, nenhum `renderError` e o `lote` normalizado igual a `inspection.lote`; senão `deny` com o motivo |
+| `mcp__factory-board__verdict` | `allow` só de dentro do subagente inspetor da estação ativa (`agent_type` e `agent_id` da entrada), com `code` `APPROVED` ou `REJECTED` (`REJECTED` com ao menos um motivo) e sem veredito anterior do mesmo `agent_id`; senão `deny` com o motivo (spec 004, contracts/hooks.md) |
 | outras ferramentas do `factory-board` | seguem |
 | escrita num destino externo, com estação ativa | regras da spec 004 (máquina, limites, argumentos), mas o conteúdo é conferido em `inspection.rendered.<destino>`; `renderError` recusa tudo; sem `inspection.recorded` (o lote ainda não foi ao board), `deny` |
 | escrita num destino externo, sem estação ativa (ou que não confere com a estação ativa) | procura em todos os itens do board uma escrita `a-subir` ou `pendente` daquele destino, da mesma ferramenta, em que o conteúdo da chamada está nos `fields` e os outros argumentos (chaves, projeto, tipo, pai, link, transição) são os de `call.args`, sem faltar nem sobrar nenhum; a marca `<chave de X no destino>` vale a chave que o board já guardou do item X criado no mesmo lote. Sem escrita, `deny` com o motivo da estação. O carimbo leva a estação e a máquina da escrita, e a resposta avisa quando o item mudou na origem (FR-026) |

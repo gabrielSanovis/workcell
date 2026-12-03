@@ -161,6 +161,30 @@ function Get-Sha256Hex([string]$text) {
   return (($bytes | ForEach-Object { $_.ToString('x2') }) -join '')
 }
 
+# Os códigos que o inspetor passa à ferramenta de veredito do board (issue #37). Os outros estados da
+# inspeção: WAITING (o inspetor em segundo plano ainda não deu o veredito) e NO_VERDICT (terminou sem dar).
+$FactoryVerdictCodes = @('APPROVED', 'REJECTED')
+
+# O tipo do subagente sem o prefixo do plugin ("plugin:factory-inspetor-x").
+function Get-AgentName([string]$name) {
+  return $name -replace '^[^:]+:', ''
+}
+
+# O id do subagente: o Agent devolve "agentId" e os eventos de dentro dele trazem "agent_id"; o
+# prefixo "agent-" (o nome do transcript do subagente) não conta.
+function Get-AgentId($value) {
+  return ([string]$value) -replace '^agent-', ''
+}
+
+# Um veredito por inspeção: o subagente já deu o dele, pendente (esperando o registro do lançamento)
+# ou já na inspeção.
+function Test-VerdictGiven($state, [string]$agentId) {
+  if ($null -eq $state -or $agentId -eq '') { return $false }
+  if ([string]$state.pendingVerdict -ne '' -and [string]$state.pendingAgentId -eq $agentId) { return $true }
+  $inspection = $state.inspection
+  return ($null -ne $inspection -and [string]$inspection.agentId -eq $agentId -and $FactoryVerdictCodes -ccontains [string]$inspection.verdict)
+}
+
 # O lote: só o que vem entre <<<LOTE e LOTE>>>. O resto (a issue original, no prompt do inspetor)
 # é contexto e não conta como texto aprovado.
 function Get-Batch([string]$text) {
