@@ -10,8 +10,9 @@ function Write-Decision([string]$decision, [string]$reason) {
 
 function Deny([string]$reason) { Write-Decision 'deny' $reason }
 
-$RecordBatch = 'mcp__factory-board__record_batch'
-$VerdictTool = 'mcp__factory-board__verdict'
+# As ferramentas do board saem do manifest (Get-BoardTool), depois de lê-lo.
+$RecordBatch = ''
+$VerdictTool = ''
 
 # O texto aprovado, já convertido para o destino da escrita em curso (inspection.rendered.<destino>).
 $approved = ''
@@ -409,6 +410,8 @@ if ($null -eq $payload) { exit 0 }
 $project = Get-ProjectDir $payload
 $manifest = Read-JsonFile (Join-Path $project '.claude/factory/manifest.json')
 if ($null -eq $manifest) { exit 0 }
+$RecordBatch = Get-BoardTool $manifest 'record_batch'
+$VerdictTool = Get-BoardTool $manifest 'verdict'
 $paths = Get-StatePaths $project $payload.session_id
 $localConfig = Read-LocalConfig (Join-Path $project 'factory/local.yaml')
 

@@ -135,10 +135,12 @@ estação).
   com o lote, e isso abre uma inspeção nova. Se duas chamadas passarem juntas pelo `PreToolUse`, o
   `PostToolUse` registra só a primeira.
 - **Ligação com o lote:** o lote vem do `tool_input.prompt` do `Agent` e se liga ao veredito pelo id
-  do subagente (o prefixo `agent-` não conta). Em primeiro plano, o veredito chega antes e fica em
-  `pendingVerdict`, com `pendingAgentId` e `pendingAt`, até o `PostToolUse` do `Agent`; ele vale se o
-  id é o `agentId` da resposta do `Agent` (sem id de um dos lados, vale o de até 120 s). Sem
-  veredito → `NO_VERDICT`: não libera escrita e não conta como reprovação.
+  do subagente (o prefixo `agent-` não conta). Todo veredito aceito fica em `verdicts.<agentId>`
+  (`code`, `at`, `used`) até a estação começar de novo: o de um inspetor não some quando outro dá o
+  seu, e o mesmo subagente não troca o dele. Em primeiro plano, o veredito chega antes e espera o
+  `PostToolUse` do `Agent`, que usa o do `agentId` da resposta; sem esse id (versões que não o
+  mandam), vale o mais recente ainda não usado, de até 120 s. Um veredito usado não vale de novo.
+  Sem veredito → `NO_VERDICT`: não libera escrita e não conta como reprovação.
 - **Inspetor em segundo plano:** o `Agent` volta logo, com `tool_response.status` igual a
   `async_launched` e o `agentId` do subagente. O hook grava em `inspection` o lote, o `agentId` e o
   estado `WAITING`; o `PreToolUse` recusa toda escrita dizendo que o inspetor ainda não deu o
@@ -148,8 +150,10 @@ estação).
   não há como ligar o veredito ao lote: `NO_VERDICT`.
 - **Ordem dos eventos:** os hooks rodam em processos separados, sem ordem garantida. Se o veredito
   chegar antes do `PostToolUse` com `async_launched`, esse hook conclui a inspeção na hora com o
-  pendente do mesmo id, em vez de gravar `WAITING`; o veredito atrasado do mesmo subagente também
-  conclui uma inspeção dele em `NO_VERDICT`. O trecho que lê e grava o estado da inspeção roda com
+  veredito do mesmo id, em vez de gravar `WAITING`. Se o `SubagentStop` do inspetor chegar antes
+  (ele terminou sem veredito), o fim fica em `stoppedAgents.<agentId>`, e esse hook fecha a inspeção
+  em `NO_VERDICT`. O veredito atrasado do mesmo subagente também conclui uma inspeção dele em
+  `NO_VERDICT`. O trecho que lê e grava o estado da inspeção roda com
   uma trava por sessão (mutex nomeado), para um hook não apagar o que o outro gravou.
 - **Estado:** grava em `inspection` o veredito (`APPROVED`, `REJECTED`, `WAITING` ou `NO_VERDICT`),
   a hora, o `agentId` e o lote que o inspetor recebeu: só o que vem entre uma linha `<<<LOTE` e uma

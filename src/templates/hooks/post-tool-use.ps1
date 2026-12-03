@@ -8,9 +8,9 @@
 #
 # O veredito é um código (APPROVED ou REJECTED) que o inspetor passa a mcp__factory-board__verdict, de
 # dentro do subagente: o hook lê o campo code da chamada, nunca o texto (issue #37). O lote vem do
-# prompt do Agent, ligado ao veredito pelo id do subagente. Em primeiro plano o veredito chega antes e
-# fica pendente até o PostToolUse do Agent; em segundo plano o Agent volta antes, com o lote e o id, e
-# a inspeção fica WAITING até o veredito desse mesmo id.
+# prompt do Agent, ligado ao veredito pelo id do subagente. Todo veredito aceito fica em state.verdicts,
+# pelo id. Em primeiro plano o veredito chega antes e espera o PostToolUse do Agent; em segundo plano o
+# Agent volta antes, com o lote e o id, e a inspeção fica WAITING até o veredito desse mesmo id.
 
 # O texto final de uma ferramenta: string ou blocos { type, text }.
 function Get-ResponseText($response) {
@@ -57,7 +57,7 @@ function Confirm-Pending([scriptblock]$apply) {
 }
 
 $tool = [string]$payload.tool_name
-if ($tool -eq "mcp__$($manifest.board.server)__record_batch") {
+if ($tool -eq (Get-BoardTool $manifest 'record_batch')) {
   # O board responde "Lote gravado no board" só quando gravou; recusa e erro não marcam nada.
   if ((Get-ResponseText $payload.tool_response) -match 'Lote gravado no board') {
     Confirm-Pending { if ($state.inspection) { $state.inspection | Add-Member -NotePropertyName recorded -NotePropertyValue $true -Force } }
@@ -104,8 +104,17 @@ $station = $manifest.stations.$id
 if ($null -eq $station) { exit 0 }
 $inspector = [string]$station.inspector
 
+# Guarda uma entrada num mapa do estado (state.<map>.<key>), pelo id do subagente.
+function Set-StateEntry([string]$map, [string]$key, $value) {
+  $current = $state.$map
+  if ($null -eq $current) { $current = [pscustomobject]@{} }
+  $current | Add-Member -NotePropertyName $key -NotePropertyValue $value -Force
+  $state | Add-Member -NotePropertyName $map -NotePropertyValue $current -Force
+}
+
 # Registra o resultado da inspeção, com o lote que o inspetor viu e o id dele: conta a reprovação,
-# para a estação depois de maxReturns devoluções e converte o lote aprovado para cada destino.
+# para a estação depois de maxReturns devoluções e converte o lote aprovado para cada destino. O
+# veredito usado fica marcado, para não valer em outra inspeção.
 function Complete-Inspection([string]$verdict, [string]$batch, [string]$agentId) {
   $rejections = [int]$state.rejections
   if ($verdict -eq 'REJECTED') { $rejections += 1 }
@@ -115,11 +124,11 @@ function Complete-Inspection([string]$verdict, [string]$batch, [string]$agentId)
     $converted = Get-Rendered $batch
     foreach ($key in $converted.Keys) { $inspection[$key] = $converted[$key] }
   }
+  $given = Get-GivenVerdict $state $agentId
+  if ($null -ne $given) { $given | Add-Member -NotePropertyName used -NotePropertyValue $true -Force }
   Save-State @{
     rejections = $rejections
     halted = $halted
-    pendingVerdict = ''
-    pendingAgentId = ''
     inspection = $inspection
   }
   if ($halted) {
@@ -129,33 +138,39 @@ function Complete-Inspection([string]$verdict, [string]$batch, [string]$agentId)
 }
 
 # O veredito: o código que o inspetor da estação passou à ferramenta do board, de dentro do subagente.
-if ($tool -eq "mcp__$($manifest.board.server)__verdict") {
+if ($tool -eq (Get-BoardTool $manifest 'verdict')) {
   if ((Get-AgentName $payload.agent_type) -ne $inspector) { exit 0 }
   $code = [string]$payload.tool_input.code
   $agentId = Get-AgentId $payload.agent_id
   if ($FactoryVerdictCodes -cnotcontains $code -or $agentId -eq '') { exit 0 }
   # Um veredito por inspeção: vale o primeiro (o PreToolUse já recusa o segundo).
   if (Test-VerdictGiven $state $agentId) { exit 0 }
+  Set-StateEntry 'verdicts' $agentId ([pscustomobject]@{ code = $code; at = (Get-NowSeconds); used = $false })
   $current = $state.inspection
   # Segundo plano: o Agent já voltou com o lote e o id deste subagente.
   if ($current -and [string]$current.agentId -eq $agentId -and @('WAITING', 'NO_VERDICT') -ccontains [string]$current.verdict) {
     Complete-Inspection $code ([string]$current.lote) $agentId
     exit 0
   }
-  # Primeiro plano, ou o veredito chegou antes do registro do lançamento em segundo plano: fica
-  # pendente, com o id do subagente e o instante, até o PostToolUse do Agent, que traz o lote.
-  Save-State @{ pendingVerdict = $code; pendingAgentId = $agentId; pendingAt = (Get-NowSeconds) }
+  # Primeiro plano, ou o veredito chegou antes do registro do lançamento em segundo plano: fica em
+  # state.verdicts até o PostToolUse do Agent, que traz o lote.
+  Write-JsonFile $paths.State $state
   exit 0
 }
 
-# O inspetor em segundo plano terminou: sem ter chamado a ferramenta, a inspeção fica sem veredito.
+# O inspetor terminou. Sem ter chamado a ferramenta, a inspeção em segundo plano fica sem veredito. Se o
+# fim chegar antes do registro do lançamento, fica guardado, e o hook do Agent fecha sem veredito.
 if ($payload.hook_event_name -eq 'SubagentStop') {
   if ((Get-AgentName $payload.agent_type) -ne $inspector) { exit 0 }
   $agentId = Get-AgentId $payload.agent_id
+  if ($agentId -eq '' -or (Test-VerdictGiven $state $agentId)) { exit 0 }
   $current = $state.inspection
-  if ($agentId -ne '' -and $current -and [string]$current.agentId -eq $agentId -and [string]$current.verdict -eq 'WAITING') {
+  if ($current -and [string]$current.agentId -eq $agentId -and [string]$current.verdict -eq 'WAITING') {
     Complete-Inspection 'NO_VERDICT' ([string]$current.lote) $agentId
+    exit 0
   }
+  Set-StateEntry 'stoppedAgents' $agentId (Get-NowSeconds)
+  Write-JsonFile $paths.State $state
   exit 0
 }
 
@@ -169,31 +184,30 @@ if ([string]$payload.tool_response.status -eq 'async_launched') {
   $why = 'o Agent em segundo plano não devolveu o id do subagente (agentId)'
   if ($agentId -eq '') { Complete-Inspection 'NO_VERDICT' $batch ''; Write-HookError "fábrica, post-tool-use: $why"; exit 0 }
   # O veredito deste subagente chegou antes deste hook: conclui na hora.
-  if ($FactoryVerdictCodes -ccontains [string]$state.pendingVerdict -and [string]$state.pendingAgentId -eq $agentId) {
-    Complete-Inspection ([string]$state.pendingVerdict) $batch $agentId
-    exit 0
-  }
+  $given = Get-GivenVerdict $state $agentId
+  if ($null -ne $given) { Complete-Inspection ([string]$given.code) $batch $agentId; exit 0 }
+  # Ele já terminou, sem veredito, antes deste hook.
+  if ($null -ne $state.stoppedAgents -and $null -ne $state.stoppedAgents.$agentId) { Complete-Inspection 'NO_VERDICT' $batch $agentId; exit 0 }
   Save-State @{
-    pendingVerdict = ''
-    pendingAgentId = ''
     inspection = [ordered]@{ verdict = 'WAITING'; at = (Get-NowSeconds); lote = $batch; agentId = $agentId; recorded = $false }
   }
   exit 0
 }
 
-# Primeiro plano: o veredito pendente vale se é do subagente desta chamada. Sem o id de um dos lados
-# (versões do Claude Code que não o mandam), vale o da mesma chamada, segundos antes; um mais velho é
-# de outra. Sem veredito, a inspeção fica sem veredito: não libera e não conta como reprovação.
-$pendingAge = (Get-NowSeconds) - [long]$state.pendingAt
-$responseId = Get-AgentId $payload.tool_response.agentId
-$pendingId = [string]$state.pendingAgentId
-$samePending = $pendingAge -le 120
-if ($responseId -ne '' -and $pendingId -ne '') { $samePending = $responseId -eq $pendingId }
-$verdict = 'NO_VERDICT'
-$agentId = $responseId
-if ($samePending -and $FactoryVerdictCodes -ccontains [string]$state.pendingVerdict) {
-  $verdict = [string]$state.pendingVerdict
-  if ($agentId -eq '') { $agentId = $pendingId }
+# Primeiro plano: vale o veredito do subagente desta chamada. Sem o id na resposta (versões do Claude
+# Code que não o mandam), vale o mais recente ainda não usado, de até 120 s; um mais velho é de outra
+# chamada. Sem veredito, a inspeção fica sem veredito: não libera e não conta como reprovação.
+$agentId = Get-AgentId $payload.tool_response.agentId
+$given = Get-GivenVerdict $state $agentId
+if ($agentId -eq '' -and $null -ne $state.verdicts) {
+  $now = Get-NowSeconds
+  foreach ($entry in @($state.verdicts.PSObject.Properties)) {
+    $v = $entry.Value
+    if ($v.used -or ($now - [long]$v.at) -gt 120) { continue }
+    if ($null -eq $given -or [long]$v.at -ge [long]$given.at) { $given = $v; $agentId = $entry.Name }
+  }
 }
+$verdict = 'NO_VERDICT'
+if ($null -ne $given -and -not $given.used) { $verdict = [string]$given.code }
 Complete-Inspection $verdict $batch $agentId
 exit 0

@@ -176,13 +176,22 @@ function Get-AgentId($value) {
   return ([string]$value) -replace '^agent-', ''
 }
 
-# Um veredito por inspeção: o subagente já deu o dele, pendente (esperando o registro do lançamento)
-# ou já na inspeção.
+# Uma ferramenta do board pelo nome do servidor no manifest, nunca escrito à mão no hook.
+function Get-BoardTool($manifest, [string]$name) {
+  return "mcp__$($manifest.board.server)__$name"
+}
+
+# O veredito que o subagente deu nesta corrida da estação, ou $null. Todo veredito aceito fica em
+# state.verdicts, pelo id do subagente ({ code, at, used }), até a estação começar de novo: um
+# veredito pendente não some quando outro inspetor dá o dele.
+function Get-GivenVerdict($state, [string]$agentId) {
+  if ($null -eq $state -or $agentId -eq '' -or $null -eq $state.verdicts) { return $null }
+  return $state.verdicts.$agentId
+}
+
+# Um veredito por inspeção (cada chamada do inspetor é um subagente com id próprio).
 function Test-VerdictGiven($state, [string]$agentId) {
-  if ($null -eq $state -or $agentId -eq '') { return $false }
-  if ([string]$state.pendingVerdict -ne '' -and [string]$state.pendingAgentId -eq $agentId) { return $true }
-  $inspection = $state.inspection
-  return ($null -ne $inspection -and [string]$inspection.agentId -eq $agentId -and $FactoryVerdictCodes -ccontains [string]$inspection.verdict)
+  return $null -ne (Get-GivenVerdict $state $agentId)
 }
 
 # O lote: só o que vem entre <<<LOTE e LOTE>>>. O resto (a issue original, no prompt do inspetor)

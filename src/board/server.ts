@@ -218,7 +218,7 @@ export function createBoardServer(deps: BoardServerDeps): McpServer {
         'Só para o subagente inspetor da estação: registra o veredito da inspeção, uma vez por inspeção. code é APPROVED (o lote passou em todas as checagens) ou REJECTED (alguma falhou); reasons traz o relatório, um item por checagem (em REJECTED, ao menos o motivo de cada checagem que falhou). Devolve o texto do veredito, com a primeira linha montada pela fábrica a partir do código. Não grava nada.',
       inputSchema: {
         code: z.enum(VERDICT_CODES).describe('APPROVED ou REJECTED'),
-        reasons: z.array(z.string()).max(50).default([]).describe('O relatório: um item por checagem; em REJECTED, o motivo de cada uma que falhou'),
+        reasons: z.array(z.string()).default([]).describe('O relatório: um item por checagem; em REJECTED, o motivo de cada uma que falhou'),
       },
       annotations: { readOnlyHint: true, openWorldHint: false },
     },

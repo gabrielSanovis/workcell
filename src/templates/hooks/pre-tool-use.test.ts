@@ -270,10 +270,10 @@ test('veredito em primeiro plano: a ferramenta chega antes do Agent, fica penden
   const id = nextAgent();
   const pre = decision(verdict(root, 'APPROVED', id));
   assert.equal(pre.permissionDecision, 'allow');
-  assert.deepEqual([(await state(root)).pendingVerdict, (await state(root)).pendingAgentId], ['APPROVED', id]);
+  assert.deepEqual([(await state(root)).verdicts[id].code, (await state(root)).verdicts[id].used], ['APPROVED', false]);
   inspectPrompt(root, `Issue DEMO-1.\n<<<LOTE\n${envelope('Problema: o total diverge')}\nLOTE>>>\n`, 'refinar', 'factory-inspetor-refinar', completed(id));
   const s = await state(root);
-  assert.deepEqual([s.inspection.verdict, s.inspection.agentId, s.pendingVerdict, s.pendingAgentId], ['APPROVED', id, '', '']);
+  assert.deepEqual([s.inspection.verdict, s.inspection.agentId, s.verdicts[id].used], ['APPROVED', id, true]);
   recordBatch(root, 'refinar', envelope('Problema: o total diverge'));
   assert.equal(decision(tool(root, UPDATE, descricao('Problema: o total diverge'))).permissionDecision, 'ask');
 });
@@ -293,7 +293,7 @@ test('veredito: só o inspetor da estação ativa, de dentro do subagente, com A
   for (const code of ['APROVADA', 'approved', 'MAYBE', '']) assert.match(why(verdict(root, code, nextAgent())), /O veredito é APPROVED ou REJECTED/, code);
   assert.match(why(verdict(root, 'REJECTED', nextAgent(), undefined, [' '])), /REJECTED precisa de ao menos um motivo/);
   const s = await state(root);
-  assert.deepEqual([s.pendingVerdict ?? '', s.inspection], ['', undefined], 'nada recusado foi registrado');
+  assert.deepEqual([s.verdicts, s.inspection], [undefined, undefined], 'nada recusado foi registrado');
   // O inspetor com o prefixo do plugin no tipo vale.
   assert.equal(decision(verdict(root, 'APPROVED', nextAgent(), 'projeto:factory-inspetor-refinar')).permissionDecision, 'allow');
 });
@@ -405,10 +405,10 @@ test('inspeção em segundo plano: o veredito que chega antes do registro do lan
   startStation(root);
   // Os hooks rodam em processos separados: o do veredito pode terminar antes do PostToolUse do Agent.
   verdict(root, 'APPROVED', 'a772aa9eb11e75f00');
-  assert.deepEqual([(await state(root)).pendingVerdict, (await state(root)).pendingAgentId], ['APPROVED', 'a772aa9eb11e75f00']);
+  assert.equal((await state(root)).verdicts.a772aa9eb11e75f00.code, 'APPROVED');
   const { lote } = inspectAsync(root, 'Problema: o total diverge');
   const s = await state(root);
-  assert.deepEqual([s.inspection.verdict, s.inspection.agentId, s.pendingVerdict, s.pendingAgentId], ['APPROVED', 'a772aa9eb11e75f00', '', '']);
+  assert.deepEqual([s.inspection.verdict, s.inspection.agentId, s.verdicts.a772aa9eb11e75f00.used], ['APPROVED', 'a772aa9eb11e75f00', true]);
   assert.equal(decision(recordBatch(root, 'refinar', lote)).permissionDecision, 'allow');
   // O veredito de outro subagente, chegado antes, não conclui: a inspeção fica aguardando.
   const other = await project(t);
@@ -416,6 +416,49 @@ test('inspeção em segundo plano: o veredito que chega antes do registro do lan
   verdict(other, 'APPROVED', 'outro-id');
   inspectAsync(other, 'Problema: o total diverge');
   assert.equal((await state(other)).inspection.verdict, 'WAITING');
+});
+
+test('inspeção em segundo plano: o fim do inspetor antes do registro do lançamento fecha sem veredito', { skip }, async (t) => {
+  const root = await project(t);
+  startStation(root);
+  // O SubagentStop terminou antes do PostToolUse do Agent: sem guardar o fim, a inspeção ficaria em WAITING.
+  subagentStop(root, 'agent-a772aa9eb11e75f00');
+  const { lote } = inspectAsync(root, 'Problema: o total diverge');
+  assert.deepEqual([(await state(root)).inspection.verdict, (await state(root)).rejections ?? 0], ['NO_VERDICT', 0]);
+  assert.equal(decision(recordBatch(root, 'refinar', lote)).permissionDecision, 'deny');
+  // O fim de outro subagente, guardado antes, não fecha este.
+  subagentStop(root, 'outro-id');
+  inspectAsync(root, 'Problema: o total diverge', 'mais-um');
+  assert.equal((await state(root)).inspection.verdict, 'WAITING');
+});
+
+test('dois inspetores: o veredito de um não some quando o outro dá o seu, e nenhum troca o próprio', { skip }, async (t) => {
+  const root = await project(t);
+  startStation(root);
+  const [a, b] = [nextAgent(), nextAgent()];
+  const prompt = `Issue DEMO-1.\n<<<LOTE\n${envelope('Problema: o total diverge')}\nLOTE>>>\n`;
+  verdict(root, 'REJECTED', a);
+  verdict(root, 'APPROVED', b);
+  // A tenta trocar a reprovação depois que B deu o veredito: recusado, e o PostToolUse que escapar não muda nada.
+  assert.match(decision(verdict(root, 'APPROVED', a)).permissionDecisionReason, /Você já deu o veredito desta inspeção/);
+  runHook(root, POST, { session_id: SESSION, cwd: root, hook_event_name: 'PostToolUse', tool_name: VERDICT, tool_input: { code: 'APPROVED', reasons: [] }, agent_id: a, agent_type: 'factory-inspetor-refinar' });
+  inspectPrompt(root, prompt, 'refinar', 'factory-inspetor-refinar', completed(a));
+  assert.deepEqual([(await state(root)).inspection.verdict, (await state(root)).rejections], ['REJECTED', 1]);
+  inspectPrompt(root, prompt, 'refinar', 'factory-inspetor-refinar', completed(b));
+  assert.deepEqual([(await state(root)).inspection.verdict, (await state(root)).rejections], ['APPROVED', 1]);
+  // O veredito usado não vale de novo, nem sem o id na resposta do Agent.
+  inspectPrompt(root, prompt, 'refinar', 'factory-inspetor-refinar', { status: 'completed', content: [{ type: 'text', text: 'Relatório.' }] });
+  assert.equal((await state(root)).inspection.verdict, 'NO_VERDICT');
+});
+
+test('inspeção em primeiro plano sem o id na resposta do Agent: vale o veredito recente ainda não usado', { skip }, async (t) => {
+  const root = await project(t);
+  startStation(root);
+  const id = nextAgent();
+  verdict(root, 'APPROVED', id);
+  inspectPrompt(root, `Issue DEMO-1.\n<<<LOTE\n${envelope('Problema: o total diverge')}\nLOTE>>>\n`, 'refinar', 'factory-inspetor-refinar', { status: 'completed', content: [{ type: 'text', text: 'Relatório.' }] });
+  const s = await state(root);
+  assert.deepEqual([s.inspection.verdict, s.inspection.agentId, s.verdicts[id].used], ['APPROVED', id, true]);
 });
 
 test('inspeção em segundo plano: depois de maxReturns reprovações, a estação para', { skip }, async (t) => {
@@ -444,13 +487,14 @@ test('inspeção em primeiro plano: o pendente só vale se é do subagente da ch
 test('inspeção: veredito de uma chamada interrompida não vale para a próxima inspeção', { skip }, async (t) => {
   const root = await project(t);
   startStation(root);
-  verdict(root, 'APPROVED', nextAgent());
+  const id = nextAgent();
+  verdict(root, 'APPROVED', id);
   // A chamada foi interrompida depois do veredito: o pendente fica, mas envelhece. Sem o id na
   // resposta do Agent (versões do Claude Code que não o mandam), só vale o de até 120 s.
   const s = await state(root);
-  await writeTree(root, { [`.claude/factory/state/${SESSION}.json`]: JSON.stringify({ ...s, pendingAt: s.pendingAt - 600 }) });
+  await writeTree(root, { [`.claude/factory/state/${SESSION}.json`]: JSON.stringify({ ...s, verdicts: { [id]: { ...s.verdicts[id], at: s.verdicts[id].at - 600 } } }) });
   inspectPrompt(root, `Issue DEMO-1.\n<<<LOTE\n${envelope('Problema: o total diverge')}\nLOTE>>>\n`, 'refinar', 'factory-inspetor-refinar', { status: 'completed', content: [{ type: 'text', text: 'Relatório.' }] });
-  assert.deepEqual([(await state(root)).inspection.verdict, (await state(root)).pendingVerdict], ['NO_VERDICT', '']);
+  assert.deepEqual([(await state(root)).inspection.verdict, (await state(root)).verdicts[id].used], ['NO_VERDICT', false]);
 });
 
 test('Skill depois de parar por reprovações: recusada; só o /factory-<estação> da pessoa recomeça', { skip }, async (t) => {

@@ -170,6 +170,9 @@ test('verdict: a primeira linha sai do código; código fora do enum e REJECTED 
     textOf(await call(client, 'verdict', { code: 'REJECTED', reasons: ['falta critério\nde aceite', 'título vago'] })),
     'REJECTED: o lote não passou nas checagens da inspeção.\n- falta critério de aceite\n- título vago',
   );
+  // Um motivo por checagem, e o preset não limita quantas checagens a estação tem.
+  const many = Array.from({ length: 80 }, (_, i) => `checagem ${i + 1} confere`);
+  assert.equal(textOf(await call(client, 'verdict', { code: 'APPROVED', reasons: many })).split('\n').length, 81);
   const empty = await call(client, 'verdict', { code: 'REJECTED', reasons: [] });
   assert.equal(empty.isError, true);
   assert.match(textOf(empty), /REJECTED precisa de ao menos um motivo/);
