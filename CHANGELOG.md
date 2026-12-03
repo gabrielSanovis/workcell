@@ -4,6 +4,25 @@ As versões seguem o [versionamento semântico](https://semver.org/lang/pt-BR/).
 estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração muda só com uma
 `schemaVersion` nova e o `workcell migrate`.
 
+## 0.4.0
+
+- Veredito determinístico do inspetor (issue #37): o inspetor deixa de escrever `APROVADA` ou
+  `REPROVADA` no começo do relatório e passa um código à ferramenta nova do board,
+  `mcp__factory-board__verdict` (`code`: `APPROVED` ou `REJECTED`; `reasons`: o relatório). Código
+  fora do enum é recusado pela própria ferramenta, e a primeira linha do texto que ela devolve é
+  montada num `switch` do board. O hook lê o `code` da chamada; a expressão regular que procurava a
+  palavra no texto saiu, e o `SubagentHandback` deixou de ser ouvido.
+- Um veredito por inspeção: o `PreToolUse` só aceita o do subagente inspetor da estação ativa e
+  recusa o segundo do mesmo subagente. Para mudar o resultado, a estação chama o inspetor de novo.
+- O inspetor em segundo plano que termina sem chamar a ferramenta (o `SubagentStop` dele) deixa a
+  inspeção sem veredito, em vez de aguardando.
+- Os estados internos da inspeção passaram para o inglês: `APPROVED`, `REJECTED`, `NO_VERDICT` e
+  `WAITING`. As mensagens para a pessoa seguem em português.
+- Mudança de comportamento dos inspetores: rode `workcell apply` para gerar os inspetores com a
+  ferramenta nova, os matchers dos hooks e a permissão de `verdict`. Uma estação em andamento
+  durante a atualização precisa passar o lote pelo inspetor de novo. Presets com bancada de
+  inspeção que esperam a palavra no começo do texto precisam ser conferidos.
+
 ## 0.3.2
 
 - Leitura da origem com o `mcp-atlassian` 0.24.x: ele devolve a issue em texto dentro de

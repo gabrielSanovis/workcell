@@ -10,6 +10,7 @@ import { markSyncedByTool } from './commands.js';
 import { BOARD_SERVER, BoardConfigError, projectRoot, readBoardConfig, readPerson, type BoardConfig } from './config.js';
 import { createLocalItem, TARGET_STATUSES, type Item } from './items.js';
 import { boardDir, BoardStore } from './store.js';
+import { VERDICT_CODES, VERDICT_TOOL, VerdictError, verdictText } from './verdict.js';
 import { boardData, itemDetailText, pendingText, pendingWrites, summaryText, toCard, type BoardFilter, type CopyContext } from './view.js';
 
 /**
@@ -207,6 +208,28 @@ export function createBoardServer(deps: BoardServerDeps): McpServer {
         if (!found) return { content: text(`O board não tem o item ${item}.`), isError: true };
         return { content: text(itemDetailText(toCard(found, true))) };
       }),
+  );
+
+  server.registerTool(
+    VERDICT_TOOL,
+    {
+      title: 'Dar o veredito da inspeção',
+      description:
+        'Só para o subagente inspetor da estação: registra o veredito da inspeção, uma vez por inspeção. code é APPROVED (o lote passou em todas as checagens) ou REJECTED (alguma falhou); reasons traz o relatório, um item por checagem (em REJECTED, ao menos o motivo de cada checagem que falhou). Devolve o texto do veredito, com a primeira linha montada pela fábrica a partir do código. Não grava nada.',
+      inputSchema: {
+        code: z.enum(VERDICT_CODES).describe('APPROVED ou REJECTED'),
+        reasons: z.array(z.string()).default([]).describe('O relatório: um item por checagem; em REJECTED, o motivo de cada uma que falhou'),
+      },
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    async ({ code, reasons }) => {
+      try {
+        return { content: text(verdictText(code, reasons)) };
+      } catch (e) {
+        if (e instanceof VerdictError) return { content: text(`O veredito não foi aceito: ${e.message}.`), isError: true };
+        throw e;
+      }
+    },
   );
 
   registerAppResource(server, 'Board da fábrica', BOARD_UI_URI, { mimeType: RESOURCE_MIME_TYPE }, async () => ({

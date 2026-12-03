@@ -1,4 +1,5 @@
 import { BOARD_SERVER } from '../board/config.js';
+import { VERDICT_TOOL } from '../board/verdict.js';
 import { isRouteAvailable, issueTypeName, statusText, type StationSetup } from '../config/factory-config.js';
 import type { FactoryModel } from '../factory.js';
 import type { Write } from '../preset/model.js';
@@ -211,12 +212,14 @@ ${numbered([
   `Inspeção: chame o subagente \`${inspectorName(station.id)}\` com a chave da issue e o lote completo
    no envelope (seção "Lote"), entre uma linha \`<<<LOTE\` e uma linha \`LOTE>>>\`, cada campo
    exatamente como será gravado. O texto da issue, se for junto como contexto, vai fora dos
-   marcadores. Se o subagente rodar em segundo plano (a chamada volta só dizendo que ele foi lançado),
-   espere o aviso de que ele terminou e leia o relatório antes de seguir: não grave nem chame o
-   inspetor de novo enquanto isso, porque uma chamada nova abre outra inspeção e o veredito da
-   anterior deixa de valer. Reprovada, volte ao passo 2 com o motivo, no máximo ${maxReturns} ${maxReturns === 1 ? 'vez' : 'vezes'}; na reprovação seguinte,
-   pare sem gravar e entregue a decisão à pessoa, com os motivos. A fábrica só deixa gravar depois de
-   APROVADA e só o que está entre os marcadores: se mudar um campo depois, mande ao inspetor de novo.`,
+   marcadores. O inspetor dá o veredito pela ferramenta \`${mcpToolName(BOARD_SERVER, VERDICT_TOOL)}\`, e o
+   relatório dele começa por \`APPROVED\` ou \`REJECTED\`, seguido dos motivos. Se o subagente rodar em
+   segundo plano (a chamada volta só dizendo que ele foi lançado), espere o aviso de que ele terminou
+   e leia o relatório antes de seguir: não grave nem chame o inspetor de novo enquanto isso, porque
+   uma chamada nova abre outra inspeção e o veredito da anterior deixa de valer. \`REJECTED\`: volte ao
+   passo 2 com os motivos, no máximo ${maxReturns} ${maxReturns === 1 ? 'vez' : 'vezes'}; na reprovação seguinte, pare sem gravar e
+   entregue a decisão à pessoa, com os motivos. A fábrica só deixa gravar depois de \`APPROVED\`, e
+   só o que está entre os marcadores: se mudar um campo depois, mande ao inspetor de novo.`,
   ...existingStep(model, setup),
   `Grave no board: chame ${recordBatch} com \`station\` = \`${station.id}\`, \`issue\` = a chave e \`lote\` =
    o lote exatamente como o inspetor aprovou, com as linhas \`<<<LOTE\` e \`LOTE>>>\`. O board grava sem
@@ -249,7 +252,8 @@ export function inspectorAgent(model: FactoryModel, setup: StationSetup): string
   const { config, adapter } = model;
   const { station, engine } = setup;
   // O item do board (`local-<n>`) é lido pelo servidor do board, como a issue pelo do tracker.
-  const tools = ['Read', 'Grep', 'Glob', mcpToolName(config.tracker.mcpServer, adapter.getIssueTool), mcpToolName(BOARD_SERVER, 'get_item')];
+  const verdict = mcpToolName(BOARD_SERVER, VERDICT_TOOL);
+  const tools = ['Read', 'Grep', 'Glob', mcpToolName(config.tracker.mcpServer, adapter.getIssueTool), mcpToolName(BOARD_SERVER, 'get_item'), verdict];
   const checks = station.inspection.checks.map((c, i) => `${i + 1}. ${fillParams(c, setup.params)}`).join('\n');
   return `---
 name: ${inspectorName(station.id)}
@@ -264,17 +268,19 @@ ${GENERATED_MD}
 Você é o inspetor da estação **${station.id}**. Recebe a saída proposta pela máquina e a chave da
 issue. Você não grava nada e não muda nada.
 
-Confira cada checagem contra a saída e responda com uma destas:
+Confira cada checagem contra a saída e termine chamando \`${verdict}\`, uma vez só, com:
 
-- \`APROVADA\`
-- \`REPROVADA\`, seguida do motivo de cada checagem que falhou, em uma linha cada.
+- \`code\`: \`APPROVED\`, se o lote passou em todas as checagens, ou \`REJECTED\`, se alguma falhou;
+- \`reasons\`: o relatório, um item por checagem; em \`REJECTED\`, ao menos o motivo de cada checagem
+  que falhou.
 
-A primeira palavra da resposta é o veredito, sem nada antes: a fábrica lê só ela para liberar ou não
-a gravação. O lote é o que vem entre \`<<<LOTE\` e \`LOTE>>>\`; o que vem fora é contexto. Ele é um
-envelope de escritas (\`<write op="...">\` com \`<field name="...">\`), com o conteúdo em HTML
-restrito: confira o conteúdo de cada campo, não o formato do destino, que a fábrica converte por
-código. Se o lote faltar, não vier no envelope, ou não trouxer cada campo exatamente como será
-gravado, responda \`REPROVADA\` e diga o que falta.
+O veredito é só o \`code\` dessa chamada: a fábrica não lê o seu texto para liberar ou não a gravação,
+e não aceita um segundo veredito na mesma inspeção. Depois da chamada, responda com o texto que a
+ferramenta devolveu, sem mudar. O lote é o que vem entre \`<<<LOTE\` e \`LOTE>>>\`; o que vem fora é
+contexto. Ele é um envelope de escritas (\`<write op="...">\` com \`<field name="...">\`), com o
+conteúdo em HTML restrito: confira o conteúdo de cada campo, não o formato do destino, que a fábrica
+converte por código. Se o lote faltar, não vier no envelope, ou não trouxer cada campo exatamente
+como será gravado, o veredito é \`REJECTED\`, com o que falta nos motivos.
 
 ## Checagens
 

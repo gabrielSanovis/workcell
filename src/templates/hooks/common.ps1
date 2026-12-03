@@ -161,6 +161,39 @@ function Get-Sha256Hex([string]$text) {
   return (($bytes | ForEach-Object { $_.ToString('x2') }) -join '')
 }
 
+# Os códigos que o inspetor passa à ferramenta de veredito do board (issue #37). Os outros estados da
+# inspeção: WAITING (o inspetor em segundo plano ainda não deu o veredito) e NO_VERDICT (terminou sem dar).
+$FactoryVerdictCodes = @('APPROVED', 'REJECTED')
+
+# O tipo do subagente sem o prefixo do plugin ("plugin:factory-inspetor-x").
+function Get-AgentName([string]$name) {
+  return $name -replace '^[^:]+:', ''
+}
+
+# O id do subagente: o Agent devolve "agentId" e os eventos de dentro dele trazem "agent_id"; o
+# prefixo "agent-" (o nome do transcript do subagente) não conta.
+function Get-AgentId($value) {
+  return ([string]$value) -replace '^agent-', ''
+}
+
+# Uma ferramenta do board pelo nome do servidor no manifest, nunca escrito à mão no hook.
+function Get-BoardTool($manifest, [string]$name) {
+  return "mcp__$($manifest.board.server)__$name"
+}
+
+# O veredito que o subagente deu nesta corrida da estação, ou $null. Todo veredito aceito fica em
+# state.verdicts, pelo id do subagente ({ code, at, used }), até a estação começar de novo: um
+# veredito pendente não some quando outro inspetor dá o dele.
+function Get-GivenVerdict($state, [string]$agentId) {
+  if ($null -eq $state -or $agentId -eq '' -or $null -eq $state.verdicts) { return $null }
+  return $state.verdicts.$agentId
+}
+
+# Um veredito por inspeção (cada chamada do inspetor é um subagente com id próprio).
+function Test-VerdictGiven($state, [string]$agentId) {
+  return $null -ne (Get-GivenVerdict $state $agentId)
+}
+
 # O lote: só o que vem entre <<<LOTE e LOTE>>>. O resto (a issue original, no prompt do inspetor)
 # é contexto e não conta como texto aprovado.
 function Get-Batch([string]$text) {

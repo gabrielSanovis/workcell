@@ -28,6 +28,6 @@ test('linha de status acha a raiz do repositório, sem $ nem aspas duplas por de
 });
 
 test('matcher do PreToolUse limpa o nome do servidor', () => {
-  assert.equal(preToolUseMatcher('mcp-atlassian'), 'Skill|Agent|Task|mcp__mcp-atlassian__.*|mcp__factory-board__record_batch');
-  assert.equal(preToolUseMatcher('a.b|c'), 'Skill|Agent|Task|mcp__abc__.*|mcp__factory-board__record_batch');
+  assert.equal(preToolUseMatcher('mcp-atlassian'), 'Skill|Agent|Task|mcp__mcp-atlassian__.*|mcp__factory-board__record_batch|mcp__factory-board__verdict');
+  assert.equal(preToolUseMatcher('a.b|c'), 'Skill|Agent|Task|mcp__abc__.*|mcp__factory-board__record_batch|mcp__factory-board__verdict');
 });

@@ -79,8 +79,9 @@ roteiro:
   escrita, já com o carimbo, e pergunta) ou pelo [board](#aval-pelo-board).
 - **Só o que foi inspecionado:** sem uma estação ativa e sem uma escrita a subir no board com o
   mesmo conteúdo, ou com uma ferramenta fora das permissões da máquina, a escrita é recusada.
-- **Inspeção:** só grava depois de o inspetor da estação responder `APROVADA`, e só o texto que ele
-  viu, convertido para o Jira por código. Na terceira reprovação a estação para, e a decisão fica
+- **Inspeção:** só grava depois de o inspetor da estação dar o veredito `APPROVED` pela ferramenta
+  de veredito do board (o código, não o texto dele), e só o texto que ele viu, convertido para o
+  Jira por código. Na terceira reprovação a estação para, e a decisão fica
   com você.
 - **Carimbo:** toda escrita leva `fábrica <nome> · estação <id> · máquina <nome>@<versão> ·
   <modelo> <esforço> · aval de <pessoa> (conversa|board)`.

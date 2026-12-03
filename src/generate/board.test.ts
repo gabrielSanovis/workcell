@@ -89,7 +89,7 @@ test('.mcp.json e settings.json: o servidor do board ligado e as ferramentas de 
   assert.deepEqual(mcp.mcpServers['factory-board'], { command: 'node', args: ['.claude/factory/board.mjs', 'serve'] });
   const settings = JSON.parse(await read('.claude/settings.json'));
   assert.deepEqual(settings.enabledMcpjsonServers, ['factory-board']);
-  for (const tool of ['open_board', 'pending', 'create_item', 'get_item', 'record_batch']) assert.ok(settings.permissions.allow.includes(`mcp__factory-board__${tool}`), tool);
+  for (const tool of ['open_board', 'pending', 'create_item', 'get_item', 'record_batch', 'verdict']) assert.ok(settings.permissions.allow.includes(`mcp__factory-board__${tool}`), tool);
   // Marcar sincronizado à mão fecha a escrita sem ela ir ao destino: a pessoa confirma.
   assert.ok(!settings.permissions.allow.includes('mcp__factory-board__mark_synced'));
   assert.deepEqual(settings.permissions.ask, ['mcp__factory-board__mark_synced']);
