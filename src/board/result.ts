@@ -46,11 +46,14 @@ function parseObject(text: string): Record<string, unknown> | undefined {
 
 /**
  * O `mcp-atlassian` 0.24.x devolve o JSON da issue em texto dentro de `{ "result": "..." }`. Sem tirar
- * esse envelope, a leitura da origem fica sem tipo e sem status, e a chave criada vem escapada.
+ * esse envelope, a leitura da origem fica sem tipo e sem status, e a chave criada vem escapada. O
+ * envelope sai mesmo com outros campos ao lado (`_meta`, `isError`) e com o `result` já em objeto;
+ * o texto de dentro sai mesmo quando não é JSON, porque a chave criada é procurada no texto.
  */
 function unwrapResult(text: string): string {
-  const outer = parseObject(text);
-  return outer && Object.keys(outer).length === 1 && typeof outer.result === 'string' ? outer.result : text;
+  const inner = parseObject(text)?.result;
+  if (isRecord(inner)) return JSON.stringify(inner);
+  return typeof inner === 'string' ? inner : text;
 }
 
 /** Argumento que chega como texto JSON (`fields`, `additional_fields`) é comparado aberto. */
