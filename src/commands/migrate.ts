@@ -113,7 +113,7 @@ export async function runMigrate(opts: CommandOptions): Promise<Outcome> {
   const file = join(opts.dir, CONFIG_FILE);
   const text = await readFile(file, 'utf8').catch(() => undefined);
   if (text === undefined) {
-    diag.error(CONFIG_FILE, '', 'configuracao-ausente', 'o projeto não tem fábrica; crie o factory/factory.yaml (https://github.com/gabrielSanovis/workcell/blob/main/docs/guia.md)');
+    diag.error(CONFIG_FILE, '', 'configuracao-ausente', 'o projeto não tem fábrica; crie o factory/factory.yaml (https://github.com/gabrielSanovis/workcell/blob/main/docs/guide.pt-BR.md)');
     return { diag };
   }
   const before = new Diagnostics();
@@ -123,7 +123,7 @@ export async function runMigrate(opts: CommandOptions): Promise<Outcome> {
     migrated = migrateText(text);
   } catch (e) {
     if (!(e instanceof MigrateError)) throw e;
-    diag.error(CONFIG_FILE, 'tracker', 'migracao-manual', `${e.message}; migre à mão seguindo https://github.com/gabrielSanovis/workcell/blob/main/docs/guia.md`);
+    diag.error(CONFIG_FILE, 'tracker', 'migracao-manual', `${e.message}; migre à mão seguindo https://github.com/gabrielSanovis/workcell/blob/main/docs/guide.pt-BR.md`);
     return { diag };
   }
   if (migrated === undefined) return { diag, summary: 'workcell migrate: o factory.yaml já está na schemaVersion 2\n' };

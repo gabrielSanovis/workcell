@@ -30,7 +30,7 @@ export interface LoadDeps {
 export async function loadFactory(root: string, deps: LoadDeps, diag: Diagnostics): Promise<FactoryModel | undefined> {
   const text = await readFile(join(root, CONFIG_FILE), 'utf8').catch(() => undefined);
   if (text === undefined) {
-    diag.error(CONFIG_FILE, '', 'configuracao-ausente', 'o projeto não tem fábrica; crie o factory/factory.yaml (https://github.com/gabrielSanovis/workcell/blob/main/docs/guia.md)');
+    diag.error(CONFIG_FILE, '', 'configuracao-ausente', 'o projeto não tem fábrica; crie o factory/factory.yaml (https://github.com/gabrielSanovis/workcell/blob/main/docs/guide.pt-BR.md)');
     return undefined;
   }
   const config = parseFactoryConfig(text, diag);

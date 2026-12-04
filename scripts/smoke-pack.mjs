@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const { name, version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-const EXPECTED = ['CHANGELOG.md', 'LICENSE', 'README.md', 'bin/board.mjs', 'bin/workcell.js', 'package.json'];
+const EXPECTED = ['CHANGELOG.md', 'LICENSE', 'README.md', 'README.pt-BR.md', 'bin/board.mjs', 'bin/workcell.js', 'package.json'];
 
 // Pelo npm run, o npm_execpath aponta o npm-cli.js e o Node roda ele direto. Fora dele, no Windows o
 // npm é um .cmd, que só roda pelo shell; os argumentos aqui não vêm de fora.

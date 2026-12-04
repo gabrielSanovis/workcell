@@ -1,4 +1,4 @@
-# Hook PreToolUse (e UserPromptSubmit) da fábrica: início de estação, limites, permissões da
+﻿# Hook PreToolUse (e UserPromptSubmit) da fábrica: início de estação, limites, permissões da
 # máquina, inspeção aprovada e carimbo. Lê só a entrada do hook, o manifest.json e o factory/local.yaml
 # (contracts/hooks.md das specs 004 e 005 do workcell).
 
@@ -128,7 +128,7 @@ function Get-VerdictRefusal($state, $station) {
   }
   $renderError = [string]$state.inspection.renderError
   if ($renderError -like 'node-ausente*') {
-    return 'O Node não está instalado neste computador: a fábrica não converte o lote e nada é gravado. Instale o Node 24 (https://github.com/gabrielSanovis/workcell/blob/main/docs/guia.md), reabra o Claude Code e passe o lote pelo inspetor de novo.'
+    return 'O Node não está instalado neste computador: a fábrica não converte o lote e nada é gravado. Instale o Node 24 (https://github.com/gabrielSanovis/workcell/blob/main/docs/guide.pt-BR.md), reabra o Claude Code e passe o lote pelo inspetor de novo.'
   }
   if ($renderError -ne '') {
     return "A fábrica não aceitou o lote aprovado ($renderError). Nada é gravado: corrija o lote e mande ao inspetor $inspector de novo."

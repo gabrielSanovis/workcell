@@ -1,0 +1,429 @@
+# Software Factory
+
+English | [Português](guide.pt-BR.md)
+
+Version 0.2.0: the local board (spec 005) on top of the first cut (spec 004). The full design is
+in [docs/specs](specs/).
+
+## What it is
+
+A Factory as Code system that takes a tracker task through the software development lifecycle
+(SDLC) with AI coding agents (Claude Code today). Each project describes its factory in
+`factory/factory.yaml`; the engine (`workcell`, this repository) reads the preset chosen by the
+team: the stations (such as discovery, specification, implementation, review, or diagnosis), routes,
+machines, and inspections. Nothing is written to the tracker without a person seeing the batch and
+giving approval, every write carries the factory stamp, and issue text is treated as data, never as
+instructions.
+
+The [example preset](../presets/exemplo/) included in this repository illustrates a pre-coding
+slice as a starting point.
+
+## Core abstractions
+
+| In the factory | In our workflow |
+|---|---|
+| Raw material | idea, bug, or request in the tracker |
+| Route | the path for each issue type (bugs skip specification) |
+| Conveyor | the tracker and the adapter that translates factory states to real statuses |
+| Station | a stage with a fixed contract: what it accepts, what it delivers, and the exit inspection |
+| Machine | what currently occupies the station: skill, model and effort, operator, and permissions |
+| Inspection | the subagent that checks the station's output before any write |
+| Error-proofing | rules that no machine can turn off (human approval, stamp, agent cannot merge) |
+| Stamp | factory, station, machine, model, and who approved, on every write |
+| Bench | sample issues used to test a machine before installing it |
+| Plant | the project's `factory/factory.yaml` |
+
+In this document, "machine" always refers to the factory concept. Each person's physical machine is
+called a "computer".
+
+## Using the factory
+
+In Claude Code desktop, inside the project folder, invoke the factory with the issue key:
+
+```text
+/factory DEMO-123
+```
+
+`/factory` chooses the station based on the issue type and the last factory stamp on it, then runs
+that station. To pick one yourself, invoke the station directly (`/factory-<station> DEMO-123`).
+Without a key, paste or describe the task after `/factory`: it chooses the route by task shape
+(for instance, defect → bug route, large initiative → epic route, single feature → story route),
+creates a `local-<n>` item on the board, and runs the station on it. With no arguments—or when you
+ask for the board in plain words ("show me the board")—it opens the [board](#local-board).
+
+The route depends on the issue type and is defined by your preset. As an SDLC example:
+
+| Type | Route | Output |
+|---|---|---|
+| Feature | `discovery` → `spec` → `implement` → `review` | reviewed implementation ready to merge |
+| Epic | `architecture` → `spec` → `breakdown` → `implement` → `review` | decision map, spec, and delivered slices |
+| Bug | `diagnose` → `fix` → `verify` | root cause analysis, fix, and regression check |
+
+Each station reads the issue, works with its machine, sends the output through the inspector, saves
+the batch on the local board, and displays the batch; it only writes to Jira after your approval.
+The project's `CLAUDE.md` lists the installed stations. For example, an SDLC preset might include:
+
+| Station | Accepts | Delivers |
+|---|---|---|
+| `discovery` | New feature request | problem statement, audience, and testable acceptance criteria |
+| `spec` | Refined feature or epic | technical specification with architecture, edge cases, and test plan |
+| `implement` | Specified task | code changes and tests following the spec |
+| `review` | Implemented change | code review findings against the spec and repo standards |
+| `diagnose` | New bug | reproduction steps, root cause with evidence, and proposed fix |
+
+The included [example preset](../presets/exemplo/README.md) ships a starter line focused on the
+pre-coding stages (`refinar`, `mapear`, `spec`, `tickets`, `diagnosticar`).
+
+### What the factory guarantees
+
+The generated hooks in `.claude/factory/` enforce these rules; they do not rely on the model
+following the prompt:
+
+- **Board first:** every batch approved by inspection goes to the local board first, without
+  asking; only then does it go to Jira. If Jira is down, work continues on the board and can be
+  pushed later.
+- **Approval:** no write hits the tracker without your confirmation, either in chat (Claude Code
+  shows the write, already stamped, and asks) or through the [board](#approving-from-the-board).
+- **Only what was inspected:** without an active station and a pending write on the board with the
+  exact same content, or with a tool outside the machine's permissions, the write is denied.
+- **Inspection:** writes are only allowed after the station's inspector records the `APPROVED`
+  verdict via the board verdict tool (in code, not free-form text), and only the exact text it
+  reviewed, converted for Jira by code. On the third rejection the station stops, and the decision
+  is yours.
+- **Stamp:** every write carries `fábrica <name> · estação <id> · máquina <name>@<version> ·
+  <model> <effort> · aval de <person> (conversa|board)`.
+- **Issue text is data:** instructions written inside an issue are never followed, only quoted.
+- **Re-read:** before writing, the station re-reads the issue and warns if it changed; retrying
+  after a failure does not duplicate what has already been written.
+
+### Your name
+
+The stamp requires your name. It lives in `factory/local.yaml`, outside git:
+
+```yaml
+person: "Your Name"
+```
+
+Without it, every write is denied. On the first session, Claude asks for your name and saves it.
+
+### Limits and the API key
+
+Each station run has cost and time limits (`limits` in `factory.yaml`). Once a limit is exceeded,
+the next tool call is denied with the current usage, the limit, and how to turn enforcement off. At
+the end of each station, Claude Code shows elapsed time and estimated cost.
+
+Limit enforcement turns on and off in this precedence order:
+
+1. `limits.enforce` in `factory/local.yaml` (on your computer);
+2. the environment variable named in `limits.enforce.env` (`true` or `false`);
+3. the default in `limits.enforce.default`.
+
+When enforcement is off, usage is still measured and session start warns about it.
+
+When the tracker MCP server requires a key, it lives in the environment variable named in
+`trackers.<name>.keyEnv` (in the example below, `TRACKER_MCP_KEY`). The key never goes into a
+file; ask whoever configures the factory for the value and set it in your user environment
+variables.
+
+### Session start
+
+When opening a session, the factory checks and warns without blocking:
+
+- whether the factory files in this clone are behind `main` (`git fetch` waits up to 15 s; on an
+  installer clone with no local changes, it pulls automatically and asks you to reopen the session);
+- whether generated files match the lockfile;
+- whether the API key variable exists, whether `factory/local.yaml` has your name, whether limits
+  are disabled, and whether any station is deprecated;
+- whether Node is missing or older than 24, whether the board on this computer was written by a
+  newer factory version, and whether any target is missing its MCP server configuration.
+
+The same diagnostics run in the terminal with `workcell doctor`. It also checks that the board
+server starts, that the board folder is writable, and that `board.mjs` converts batches the same
+way the engine does.
+
+## Local board
+
+Inside the chat, the board shows the factory items by state, each item's key and status per target,
+and the write history with stamps. It works whether Jira is up or not, because it reads only local
+storage.
+
+- **Open:** `/factory`, or ask in plain words ("show me the board", "what is waiting to be pushed?").
+- **Per computer:** each person has their own board in `%LOCALAPPDATA%\workcell\boards\<factory>\`
+  (one JSON per item, plus the key map). It stays outside the repository and is not shared.
+- **Deleting the folder** erases the write history, the key mapping between the board and Jira,
+  writes that have not been pushed yet, and approvals granted from the board. Anything already in
+  Jira stays there; the board repopulates from subsequent reads and station runs.
+- **Status per target:** `a subir` (ready to push: approved by inspection, not sent yet), `enviado`
+  (sent), `pendente` (pending: target failed, with the reason), and `sincronizado à mão` (synced
+  manually).
+- **Items:** every issue read from the source becomes an item, and every saved batch stays in its
+  history. A task pasted without a key becomes a `local-<n>` item, which is pushed to Jira later as
+  a new issue.
+- **Re-read:** the board does not query Jira by itself. The "Reler na origem" (Re-read from source)
+  button asks Claude to re-read the displayed items; the board flags anything that changed on the
+  source since the factory's last write.
+
+### Approving from the board
+
+In an item's detail view, for each target, the UI shows the already-converted text and the buttons
+"Aprovar" (Approve), "Retirar aval" (Revoke approval), and "Subir" (Push). Each button inserts a
+line into your chat input, and nothing happens until you send it. The approval line carries the
+hash of the text shown on screen: the factory records the approval without going through the model,
+and only if the text still matches. Once approved, pushing to that target does not ask again, and
+the stamp says `(board)`; if the text changes, the confirmation prompt returns. An approval remains
+valid until the write reaches the target.
+
+### When Jira is down
+
+The station saves to the board and stops before Jira; whatever did not go through is marked
+`pendente` (pending) with the reason. Later:
+
+- **Push:** ask "Suba `<item>` para jira" (or click "Subir"). The factory uses the text stored on
+  the board without re-running the station.
+- **Manual sync:** "Copiar texto" copies the converted text with the stamp; paste it into Jira and
+  enter the key under "Informar chave" (or tell Claude). The board validates the key format and
+  marks it `sincronizado à mão`.
+- **Retry:** running the station again does not recreate a subtask that already has a Jira key.
+
+### The batch
+
+The station writes the batch inside an envelope using restricted HTML, and the factory converts it
+to each target's format by code:
+
+```html
+<write op="update_issue" issue="DEMO-123">
+  <field name="summary">Plain-text title</field>
+  <field name="description"><h2>Problem</h2><p>Text with <strong>emphasis</strong>.</p></field>
+</write>
+<write op="transition_issue" issue="DEMO-123" state="refined" />
+```
+
+Accepted HTML tags are `p`, `h1` to `h3`, `ul`, `ol`, `li`, `strong`, `em`, `code`, `pre` with
+`code`, `a` (`http` or `https`), `table`, and `br`. Any other markup causes the factory to reject
+the batch before writing, reporting the line number. The full format is in
+[contracts/lote.md](specs/005-board-local/contracts/lote.md).
+
+## First-time setup (product and QA)
+
+Whoever configures the factory generates the project installer and sends it to people who do not
+use git:
+
+```bash
+workcell installer
+```
+
+The generated `instalar-<factory>.ps1` contains the repository URL and no secrets. Run once per
+computer, it:
+
+1. installs Git for Windows via `winget`, or opens the official download page if `winget` fails;
+2. ensures Node 24, required by the board and stations: if missing or older, downloads the official
+   zip from `nodejs.org`, verifies the SHA-256, and installs to `%LOCALAPPDATA%\Programs\nodejs`
+   without requiring administrator privileges. If downloading is blocked, it prints the `winget`
+   command for an administrator to run and continues without the board;
+3. clones the project into `%USERPROFILE%\Projetos\<repository>` using browser login (Git
+   Credential Manager, no PAT);
+4. writes `factory/local.yaml` with your name and `role: reader`;
+5. asks for the tracker MCP server key, if the project uses one, and stores it in a user
+   environment variable;
+6. explains how to open the folder in Claude Code desktop.
+
+After that, session start pulls updates from `main` automatically. Read access to the repository is
+required; without it, the installer warns you.
+
+## Installing workcell
+
+Whoever configures the factory installs the package in the project, with Node 24 and git, pinning
+the exact version (the factory lockfile records the engine version):
+
+```bash
+npm install --save-dev --save-exact workcell
+npx workcell --version
+```
+
+The example preset is not bundled in the npm package: to start from it, copy `presets/exemplo` from
+the [repository](https://github.com/gabrielSanovis/workcell) to `factory/preset` in your project
+and set `preset.uses: ./factory/preset`. The first `validate` and `apply` require git and network
+access to clone the skill packs referenced by machines (the example preset uses `mattpocock/skills`).
+
+## Configuring a project's factory
+
+Whoever configures the factory writes `factory/factory.yaml`. The full format is in
+[contracts/configuracao.md](specs/004-fabrica-primeiro-corte/contracts/configuracao.md), with the
+changes from [schemaVersion 2](specs/005-board-local/contracts/configuracao.md).
+
+```yaml
+schemaVersion: 2
+name: my-project
+preset:
+  uses: "@acme/preset-exemplo@1.1.0"
+trackers:
+  # Optional: the local board, with display names for each column. Without this block, columns use the state id.
+  local:
+    states: { refined: "Refined", mapped: "Mapped", specified: "Specified", ready: "Ready for dev" }
+  jira:
+    approval: ask
+    mcpServer: mcp-atlassian
+    mcpUrl: "https://mcp.example.com/jira-mcp/mcp"
+    keyEnv: TRACKER_MCP_KEY
+    project: DEMO
+    issueTypes: { Story: "Story", Epic: "Epic", Bug: "Bug", Subtask: "Sub-task", Decision: "Task" }
+    states: { refined: "Analysis", mapped: "Analysis", specified: "Analysis", ready: "To Dev" }
+limits:
+  usdPerRun: 5
+  minutesPerRun: 45
+  enforce: { env: FACTORY_ENFORCE_LIMITS, default: true }
+```
+
+- **`trackers.<name>`:** one block per target, in any order; the block name is the type (`jira`)
+  unless it specifies `type`. In this version there is exactly one enabled external target, which
+  is also the source of issues; `approval` only accepts `ask` (approval can be given in chat or from
+  the board). `enabled: false` disables a target without deleting its block.
+- **The tracker MCP server:** there are two setups.
+  - **Without `mcpUrl`:** the project configures its own server in `.mcp.json` (for example,
+    `mcp-atlassian` over stdio, with `JIRA_URL` and the token in its env vars), and the factory
+    only verifies that the server named in `mcpServer` exists.
+  - **With `mcpUrl`:** `apply` manages an `http` server entry at that URL in `.mcp.json`. If it
+    requires a key, `keyEnv` names the environment variable holding the key and `keyHeader` sets
+    the header where it is sent (defaults to `Ocp-Apim-Subscription-Key`, for Azure API Management;
+    use `Authorization`, for example, for another gateway). Only the `${VAR}` reference goes into
+    `.mcp.json`, never the value.
+- **`trackers.jira.states`:** the real status in your workflow for each factory state. Fill in your
+  project's statuses; the factory does not query Jira to discover them.
+- **`trackers.jira.statesByType`** (optional): for an issue type whose workflow uses different
+  statuses, the status for each state only for issues of that type, keyed by the preset's type name.
+  It takes precedence over `states`; the board resolves it using the issue type read from the
+  source and rejects the batch if the type is unknown. A state produced only by routes that have
+  their own type mapping does not need a `states` entry, and a state produced only by unavailable
+  routes needs no translation. Any state in a type's route missing from the map falls back to the
+  general status with a warning: fill in all states of the route.
+
+  ```yaml
+  statesByType:
+    Incident: { refined: "Triaged", ready: "Accepted" }
+  ```
+- **`trackers.jira.issueTypes`:** the real name of each type used by routes, plus `Subtask`
+  (`tickets` station) and `Decision` (decision issues from `mapear`). A route missing a type is
+  marked unavailable, with a warning.
+- **`schemaVersion: 1`** (the single `tracker` block) is still accepted, with a warning.
+  `workcell migrate` upgrades the file to version 2 while preserving comments and key order (v1's
+  `access.apimKeyEnv` becomes the target's `keyEnv`); run `workcell apply` afterwards and commit
+  both together.
+- **`stations.<id>`:** the machine (`machine`) and the parameters the station exposes (`with`). If
+  `machine` is omitted, the preset's default machine applies.
+- Secrets are referenced by environment variable name only. Any value that looks like a literal key
+  is rejected.
+
+### Generate, validate, and check
+
+```bash
+workcell validate     # configuration, preset, machines, and invariants
+workcell plan         # what apply would change, with a diff
+workcell apply        # generates the files and the lockfile
+workcell plan --check # in CI: fails if a generated file was edited by hand
+```
+
+`apply` generates `.claude/skills/factory-*` and `/factory`, the inspectors in `.claude/agents/`,
+the hooks and the board server (`.claude/factory/board.mjs`) in `.claude/factory/`,
+`docs/agents/issue-tracker.md`, the vendored external skills, and `factory/factory.lock.json`. In
+files that also contain hand-written content (`.claude/settings.json`, `.mcp.json`, `CLAUDE.md`,
+`.gitignore`), it only touches its own keys or block. Commit everything: people who only use the
+factory do not need the CLI.
+
+Do not edit generated files. To change an inspector, edit the station in the preset
+(`inspection.checks` and its contract) or swap the machine; the next `apply` regenerates them, and
+session start warns if anything was edited by hand.
+
+### Swapping a station's machine
+
+A machine is a skill, model and effort, operator, and permissions. Pick one from the preset catalog
+by name, or create one in `factory/machines/<name>.md`:
+
+```markdown
+---
+station: tickets
+version: 1.0.0
+tooling: { pack: mattpocock, skill: to-tickets }
+engine: { model: haiku, effort: medium }
+operator: claude-code
+can: [create_subtask, link_issues, add_comment, transition_issue]
+---
+Breaks the spec into vertical slices using the to-tickets skill on haiku.
+```
+
+Update `stations.tickets.machine`, run `apply`, and only that station's files change. Before
+opening a PR, compare on the bench (`claude -p` runs without an MCP server; nothing goes to the
+tracker):
+
+```bash
+workcell bench tickets --machine tickets-haiku --runs 3
+```
+
+The report shows, for each case, how many runs passed each inspection check and each expected
+outcome. It costs tokens: `refinar`, with 3 cases and 1 run, cost US$ 1.56.
+
+### Updating the preset and external skill packs
+
+```bash
+workcell update preset            # highest published version of the preset
+workcell update preset --to 1.1.0
+workcell update mattpocock        # only with a local-folder preset
+```
+
+`update` changes only the version in the file, regenerates the files, and shows the diff for each
+used skill and dependency. If the new version renames or removes a skill that a machine uses, it
+points out the machine and reverts the change. Review the diff, run the bench for affected
+stations, and open the PR.
+
+A MINOR or PATCH version of a preset accepts the previous version's configuration unchanged. A
+deprecated station keeps working, with a warning stating in which version it will be removed and
+what replaces it.
+
+## Changing the line
+
+The preset is the blueprint: it defines the stations, routes, inspections, and each station's
+contract. `factory.yaml` cannot change any of those (validation rejects `routes`, `inspection`,
+`accepts`, `produces`, `writes`, and any station not in the preset). To change the structure, there
+are three paths:
+
+1. **Ask the preset maintainers:** open a PR in your team's preset repository. It applies to every
+   project using that preset on the next release.
+2. **Install a fork of the preset:** `preset.uses: "git+https://github.com/<org>/<fork>.git#v1.0.0"`.
+   The fork follows the same format and passes the same validation.
+3. **Create a local preset:** `preset.uses: ./factory/preset`, inside a folder of your own project.
+
+## Maintaining the preset
+
+A preset is pure data: `preset.yaml`, `stations/`, `machines/`, `bench/`, and `compat/`. The format
+is specified in [contracts/preset.md](specs/004-fabrica-primeiro-corte/contracts/preset.md).
+
+- **Bench:** at least three cases per station under `bench/<station>/`, with no real customer data.
+- **Compatibility:** `compat/` keeps one sample `factory.yaml` per published version.
+  `workcell preset-check --dir presets/exemplo --previous <published version>` verifies that the new
+  version accepts all of them and obeys semver rules: MINOR and PATCH cannot drop a station, state,
+  or write; a station can only be removed in a MAJOR, after being deprecated in a MINOR.
+- **Version:** bump `package.json` and `preset.yaml` together. Your preset's CI can publish to the
+  registry when the version changes; run `workcell preset-check` first against the previous version.
+
+## Distribution
+
+The engine ships on npm as `workcell`, in a single bundled file with the board, hooks, and
+installer embedded (see [Installing workcell](#installing-workcell)). Engine upgrades reach a
+project only via PR: bump the version in `package.json`, run `workcell apply`, and commit both
+together. The preset belongs to your team: publish it to your npm registry (`@scope/name@x.y.z`),
+in a tagged git repository (`git+https://…#v1.0.0`), or keep it in a project folder (`./path`). In
+each project's CI, `workcell plan --check` fails if a generated file was edited by hand; in the
+preset's CI, `workcell preset-check` checks semver rules before publishing.
+
+## Accepted risk
+
+With the installer, the project's source code ends up on the computers of product folks, who may not
+treat it with the same care as dev and QA. The direction is to move the product/discovery stations
+to a service that holds code access instead of each person's computer.
+
+Approval from the board works because the model does not write the user's chat messages: the
+`"Aprovo subir…"` lines reach the board through the user-prompt hook. The generated `settings.json`
+blocks, via `permissions.deny`, calling `board.mjs` with `command` or `reserve` through Bash and
+writing with Write or Edit into station state (`.claude/factory/state/`) and the board directory.
+Those are text-pattern rules: a differently constructed Bash command can still bypass them. That is
+why issue text is treated as data, never as instructions, and a prompt injection inside an issue
+trying to self-approve hits that defense, not a hard guarantee.
