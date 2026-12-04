@@ -39,7 +39,7 @@ const STRUCTURE_KEYS = new Set(['routes', 'inspection', 'accepts', 'produces', '
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
 export const CHANGE_STRUCTURE =
-  'Para mudar as estações: peça a quem mantém o preset, instale um fork do preset ou crie um preset local (https://github.com/gabrielSanovis/workcell/blob/main/docs/guia.md#mudar-a-linha).';
+  'Para mudar as estações: peça a quem mantém o preset, instale um fork do preset ou crie um preset local (https://github.com/gabrielSanovis/workcell/blob/main/docs/guide.pt-BR.md#mudar-a-linha).';
 
 /** Primeira etapa: o formato do arquivo, sem olhar o preset. */
 function readRoot(text: string, diag: Diagnostics): { value: unknown } | undefined {

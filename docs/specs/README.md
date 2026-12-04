@@ -31,7 +31,7 @@ As specs e o código citam as regras do projeto pelo número:
 As specs ficaram como foram escritas. Desde então:
 
 - o CLI `factory` passou a se chamar `workcell`, e o pacote está na raiz deste repositório;
-- o guia `docs/fabrica.md` agora é o [`docs/guia.md`](../guia.md);
+- o guia `docs/fabrica.md` agora é o [`docs/guide.pt-BR.md`](../guide.pt-BR.md);
 - a variável da chave do servidor MCP saiu de `access.apimKeyEnv` (global) e foi para cada destino,
   em `trackers.<nome>.keyEnv` e `keyHeader` (a `schemaVersion` 1 ainda aceita o nome antigo);
 - o plano de implementação (`plan.md`) e a lista de tarefas (`tasks.md`) de cada versão não vieram.

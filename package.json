@@ -44,6 +44,7 @@
   "scripts": {
     "build": "tsc -b && node scripts/bundle.mjs",
     "lint": "eslint .",
+    "check:docs": "node scripts/check-docs.mjs",
     "test": "npm run -s build && node --test \"dist/**/*.test.js\"",
     "test:coverage": "npm run -s build && node -e \"require('node:fs').mkdirSync('coverage',{recursive:true})\" && node --enable-source-maps --test --experimental-test-coverage --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/lcov.info \"dist/**/*.test.js\"",
     "secrets": "secretlint \"**/*\"",

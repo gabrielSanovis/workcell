@@ -1,19 +1,22 @@
 # Fábrica de software
 
+[English](guide.md) | Português
+
 Versão 0.2.0: o board local (spec 005) sobre o primeiro corte (spec 004). O desenho completo está
 em [docs/specs](specs/).
 
 ## O que é
 
-Uma fábrica configurada por código ("Factory as Code") que leva uma tarefa do tracker por todo o
-ciclo de desenvolvimento com agentes do Claude Code. Cada projeto descreve a sua fábrica em
-`factory/factory.yaml`; o motor (`workcell`, este repositório) lê o preset que o
-time escolhe: as estações, os roteiros, as máquinas e as inspeções. O [preset de exemplo](../presets/exemplo/)
-é o ponto de partida.
+Uma fábrica configurada por código ("Factory as Code") que leva uma tarefa do tracker pelo ciclo
+de desenvolvimento de software (SDLC) com agentes de código com IA (hoje, o Claude Code). Cada
+projeto descreve a sua fábrica em `factory/factory.yaml`; o motor (`workcell`, este repositório) lê
+o preset que o time escolhe: as estações (como descoberta, especificação, implementação, revisão ou
+diagnóstico), os roteiros, as máquinas e as inspeções.
 
-O primeiro corte cobre só o que vem antes da codificação: entender a tarefa e deixá-la pronta
-para dev. Nada é gravado no tracker sem a pessoa ver o lote e dar o aval, toda escrita leva o carimbo
-da fábrica, e o texto da issue é tratado como dado, nunca como instrução.
+Nada é gravado no tracker sem a pessoa ver o lote e dar o aval, toda escrita leva o carimbo da
+fábrica, e o texto da issue é tratado como dado, nunca como instrução. O
+[preset de exemplo](../presets/exemplo/) deste repositório ilustra um recorte voltado ao que vem
+antes da codificação como ponto de partida.
 
 ## As abstrações
 
@@ -42,31 +45,35 @@ No Claude Code desktop, na pasta do projeto, chame a fábrica com a issue:
 ```
 
 O `/factory` escolhe a estação pelo tipo da issue e pelo último carimbo da fábrica nela, e a chama.
-Para escolher você mesmo, chame a estação direto (`/factory-refinar DEMO-123`). Sem chave, cole
-ou descreva a tarefa depois do `/factory`: ele escolhe o roteiro pela dimensão da tarefa (defeito →
-diagnosticar, grande demais para uma entrega → mapear, o resto → refinar), cria o item `local-<n>`
-no board e chama a estação com ele. Sem nada, ou pedindo o board com suas palavras ("me mostre como
-está o board"), ele abre o [board](#board-local).
+Para escolher você mesmo, chame a estação direto (`/factory-<estação> DEMO-123`). Sem chave, cole
+ou descreva a tarefa depois do `/factory`: ele escolhe o roteiro pela dimensão da tarefa (por
+exemplo, defeito → roteiro de bug, iniciativa grande → roteiro de épico, entrega única → roteiro de
+história), cria o item `local-<n>` no board e chama a estação com ele. Sem nada, ou pedindo o board
+com suas palavras ("me mostre como está o board"), ele abre o [board](#board-local).
 
-O roteiro depende do tipo da issue. No preset de exemplo:
+O roteiro depende do tipo da issue e é definido pelo preset. Como exemplo de SDLC:
 
 | Tipo | Roteiro | Resultado |
 |---|---|---|
-| História | refinar → spec → tickets | subtarefas prontas para dev |
-| Épico | mapear → spec → tickets | mapa de decisões, depois a spec e as subtarefas |
-| Bug | diagnosticar | comentário de diagnóstico, pronto para dev |
+| Feature | `descoberta` → `spec` → `implementação` → `revisão` | implementação revisada e pronta para merge |
+| Épico | `arquitetura` → `spec` → `quebra` → `implementação` → `revisão` | mapa de decisões, spec e fatias entregues |
+| Bug | `diagnóstico` → `correção` → `verificação` | causa raiz, correção e checagem de regressão |
 
 Cada estação lê a issue, trabalha com a máquina, passa a saída pelo inspetor, grava o lote no board
 local e mostra o lote; no Jira, só grava depois do seu aval. O `CLAUDE.md` do projeto lista as
-estações instaladas.
+estações instaladas. Por exemplo, um preset de SDLC pode ter:
 
 | Estação | Recebe | Entrega |
 |---|---|---|
-| refinar | História nova | descrição com problema, público e critério de aceite que dá para testar |
-| mapear | Épico grande demais para uma sessão | o mapa na descrição do épico e uma issue por decisão, ligadas por bloqueio |
-| spec | História refinada ou épico mapeado | a spec na descrição, com as seis seções |
-| tickets | issue com a spec | subtarefas em fatias verticais, com critério de aceite e bloqueios sem ciclo |
-| diagnosticar | Bug novo | como reproduzir, a causa com evidência e a correção proposta, sem mexer no código |
+| `descoberta` | Pedido novo | problema, público e critério de aceite que dá para testar |
+| `spec` | Feature ou épico refinado | especificação técnica com arquitetura, casos de borda e plano de testes |
+| `implementação` | Tarefa especificada | alterações de código e testes seguindo a spec |
+| `revisão` | Mudança implementada | achados de revisão contra a spec e os padrões do repositório |
+| `diagnóstico` | Bug novo | como reproduzir, a causa com evidência e a correção proposta |
+
+O [preset de exemplo](../presets/exemplo/README.md) incluído neste repositório traz uma linha
+inicial focada nas etapas anteriores à codificação (`refinar`, `mapear`, `spec`, `tickets`,
+`diagnosticar`).
 
 ### O que a fábrica garante
 
@@ -395,8 +402,8 @@ no do preset, `workcell preset-check` confere as regras de versão antes de publ
 ## Risco aceito
 
 Com o instalador, o código-fonte do projeto fica no computador de pessoas de produto, que não
-costumam ter com ele o mesmo cuidado que dev e QA. A direção é levar as estações de produto
-(refinar e mapear) para um serviço que tenha o acesso ao código, no lugar do computador de cada um.
+costumam ter com ele o mesmo cuidado que dev e QA. A direção é levar as estações de
+produto/descoberta para um serviço que tenha o acesso ao código, no lugar do computador de cada um.
 
 O aval pelo board vale porque o modelo não escreve as mensagens da pessoa: as linhas "Aprovo subir…"
 chegam ao board pelo hook da mensagem. O `settings.json` gerado barra, em `permissions.deny`, chamar o
