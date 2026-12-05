@@ -16,6 +16,8 @@ export interface CommandDeps {
   env?: NodeJS.ProcessEnv;
   /** Outros programas (npm, tar, claude); sem ele, os de verdade. */
   run?: Runner;
+  /** Sistema operacional (aviso de plataforma no validate e no doctor); sem ele, o do processo. */
+  platform?: NodeJS.Platform;
 }
 
 /**

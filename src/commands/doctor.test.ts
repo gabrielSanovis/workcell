@@ -1,27 +1,46 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { EXIT, run } from '../cli.js';
 import { fakeGit, PROJECT_CONFIG, projectFixture, tempDir, writeTree } from '../testing/fixtures.js';
-import { powershellSkip } from '../testing/powershell.js';
+import { powershell, powershellSkip } from '../testing/powershell.js';
 import type { CommandDeps } from './context.js';
 import { runApply } from './run.js';
 
 const skip = powershellSkip();
 
-async function installed(t: Parameters<typeof tempDir>[0], local: string) {
+const SETTINGS = '.claude/settings.json';
+
+/** Troca o programa do hook de escrita no settings.json gerado, como se o projeto o chamasse por outro. */
+async function hookCommand(root: string, command: string) {
+  const settings = JSON.parse(await readFile(join(root, SETTINGS), 'utf8')) as { hooks: { PreToolUse: { hooks: { command: string }[] }[] } };
+  for (const entry of settings.hooks.PreToolUse) for (const h of entry.hooks) h.command = command;
+  await writeTree(root, { [SETTINGS]: JSON.stringify(settings, null, 2) });
+}
+
+/**
+ * A fábrica instalada. Fora do Windows (o pipeline), o settings.json chama o `powershell.exe`, que lá
+ * não existe, e o doctor reprova (issue #47); para conferir o resto, o hook passa a chamar o `pwsh`.
+ * O teste "fora do Windows" abaixo usa o settings.json como gerado.
+ */
+async function installed(t: Parameters<typeof tempDir>[0], local: string, asGenerated = false) {
   const root = await tempDir(t);
   await writeTree(root, { ...projectFixture(PROJECT_CONFIG), 'factory/local.yaml': local });
   const { diag } = await runApply({ dir: root, json: false, check: false }, { out: () => {}, err: () => {}, git: fakeGit().git, cacheDir: await tempDir(t), motorVersion: '0.1.0' });
   assert.deepEqual(diag.errors, []);
+  if (!asGenerated && process.platform !== 'win32') await hookCommand(root, powershell()!);
   return root;
 }
 
-/** A pasta do board vem do LOCALAPPDATA no Windows e do XDG_DATA_HOME fora dele: as duas apontam para a mesma. */
-function deps(env: NodeJS.ProcessEnv) {
+/**
+ * A pasta do board vem do LOCALAPPDATA no Windows e do XDG_DATA_HOME fora dele: as duas apontam para a mesma.
+ * O sistema é o Windows, para o aviso de plataforma não entrar nas saídas conferidas; o teste dele passa o de verdade.
+ */
+function deps(env: NodeJS.ProcessEnv, platform: NodeJS.Platform = 'win32') {
   const io = { out: '', err: '' };
-  const d: CommandDeps = { out: (s) => (io.out += s), err: (s) => (io.err += s), git: fakeGit().git, cacheDir: '', motorVersion: '0.1.0', env: { ...env, XDG_DATA_HOME: env.LOCALAPPDATA } };
+  const d: CommandDeps = { out: (s) => (io.out += s), err: (s) => (io.err += s), git: fakeGit().git, cacheDir: '', motorVersion: '0.1.0', env: { ...env, XDG_DATA_HOME: env.LOCALAPPDATA }, platform };
   return { io, d };
 }
 
@@ -71,6 +90,36 @@ test('doctor: hook de escrita que não bloqueia neste computador é erro', { ski
   const error = out.errors.find((e) => e.code === 'hook-nao-bloqueia')!;
   assert.equal(error.file, '.claude/factory/hooks/pre-tool-use.ps1');
   assert.match(error.message, /as escritas no tracker passariam sem estação, inspeção nem carimbo/);
+});
+
+test('doctor: roda o hook de escrita com o comando do settings.json, não com o PowerShell que achou', { skip }, async (t) => {
+  const root = await installed(t, 'person: Ana\n');
+  await hookCommand(root, 'programa-que-nao-existe');
+  const { io, d } = deps({ ...withKey, LOCALAPPDATA: await tempDir(t) });
+  assert.equal(await run(['doctor', '--dir', root, '--json'], d), EXIT.failed);
+  const out = JSON.parse(io.out) as { errors: { code: string; message: string }[] };
+  assert.deepEqual(out.errors.map((e) => e.code), ['hook-nao-bloqueia']);
+  assert.match(out.errors[0]!.message, /programa-que-nao-existe não rodou/);
+});
+
+test('doctor: settings.json sem o hook de escrita da fábrica é erro', { skip }, async (t) => {
+  const root = await installed(t, 'person: Ana\n');
+  await writeTree(root, { [SETTINGS]: '{}\n' });
+  const { io, d } = deps({ ...withKey, LOCALAPPDATA: await tempDir(t) });
+  assert.equal(await run(['doctor', '--dir', root, '--json'], d), EXIT.failed);
+  const out = JSON.parse(io.out) as { errors: { code: string; message: string }[] };
+  assert.deepEqual(out.errors.map((e) => e.code), ['hook-nao-bloqueia']);
+  assert.match(out.errors[0]!.message, /não registra o hook de escrita/);
+});
+
+test('doctor: fora do Windows, avisa e reprova enquanto o settings.json chama o powershell.exe', { skip: skip || (process.platform === 'win32' && 'só fora do Windows') }, async (t) => {
+  const root = await installed(t, 'person: Ana\n', true);
+  const { io, d } = deps({ ...withKey, LOCALAPPDATA: await tempDir(t) }, process.platform);
+  assert.equal(await run(['doctor', '--dir', root, '--json'], d), EXIT.failed);
+  const out = JSON.parse(io.out) as { errors: { code: string; message: string }[]; warnings: { code: string }[] };
+  assert.deepEqual(out.errors.map((e) => e.code), ['hook-nao-bloqueia']);
+  assert.match(out.errors[0]!.message, /powershell\.exe não rodou/);
+  assert.deepEqual(out.warnings.map((w) => w.code), ['hooks-so-windows']);
 });
 
 test('doctor: o board abre, a pasta aceita gravação e a conversão bate; bundle estragado ou pasta sem gravação são erros', { skip }, async (t) => {

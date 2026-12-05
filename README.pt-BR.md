@@ -37,14 +37,17 @@ O `workcell` fala com o provedor de agente e com o tracker por adaptadores, para
 os roteiros, os lotes e o board local não dependam de um único fornecedor:
 
 - **Provedor de agente:** [Claude Code](https://claude.com/claude-code) (skills em `.claude/`,
-  agentes inspetores, permissões e hooks em PowerShell 5.1 no Windows; os testes dos hooks também
-  rodam com `pwsh` no Linux).
+  agentes inspetores, permissões e hooks em Windows PowerShell 5.1).
+- **Sistema operacional:** só o Windows, por enquanto. Os hooks e a linha de status gerados chamam o
+  `powershell.exe`, que não existe no macOS nem no Linux: lá o Claude Code não os roda, e as
+  escritas no tracker passariam sem estação, inspeção nem carimbo. O `workcell validate` e o
+  `workcell doctor` avisam, e o `doctor` reprova. As outras plataformas estão na
+  [#48](https://github.com/gabrielSanovis/workcell/issues/48).
 - **Tracker:** Jira (via `mcp-atlassian` ou servidor MCP compatível, além do board local embutido).
 
 ## Começar
 
-Requer Node 24, git e o Claude Code. Os hooks são em PowerShell 5.1 (Windows); os testes também
-rodam com `pwsh` no Linux.
+Requer Windows, Node 24, git e o Claude Code. Os hooks são em Windows PowerShell 5.1.
 
 No seu projeto, instale o pacote com a versão fixa (o lockfile da fábrica registra a versão do
 motor, e o pipeline confere os gerados com ela):
@@ -129,7 +132,8 @@ npm run smoke   # gera o .tgz, instala numa pasta vazia e roda o comando instala
 ```
 
 Os testes não usam rede: git, npm e `claude` são falsos (`src/testing/`). Os testes dos hooks rodam
-o PowerShell de verdade (`pwsh` ou `powershell.exe`) e são pulados onde não há nenhum. O `npm run
+o PowerShell de verdade (`pwsh` ou `powershell.exe`) e são pulados onde não há nenhum. No CI eles
+também rodam com `pwsh` no Linux, para testar os scripts; isso não faz a fábrica rodar no Linux. O `npm run
 build` gera o `dist/` (testes), o `bin/board.mjs` (o servidor do board, minificado, até 1,5 MB) e o
 `bin/workcell.js`, o pacote publicado, num arquivo só.
 
