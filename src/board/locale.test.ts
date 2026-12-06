@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import type { CallToolResult, ReadResourceResult } from '@modelcontextprotocol/sdk/types.js';
@@ -8,11 +10,12 @@ import { getLocale, setLocale } from '../i18n/locale.js';
 import { parseLote } from '../lote/envelope.js';
 import { LoteError } from '../lote/html.js';
 import { loadModel, PROJECT_CONFIG, projectFixture, tempDir, writeTree } from '../testing/fixtures.js';
+import { BATCH_RECORDED, batchText } from './batch.js';
 import { LEGACY_LOCALE, localLocale, MANIFEST_FILE, manifestLocale, readBoardLocale } from './config.js';
 import { main, type MainDeps } from './main.js';
 import { BOARD_UI_URI, createBoardServer } from './server.js';
 import { testManifest } from './test-manifest.js';
-import { detailRequest } from './ui/model.js';
+import { detailRequest, rereadRequest, uploadRequest } from './ui/model.js';
 import type { BoardData } from './view.js';
 
 /** O manifest que o `apply` gera, com o `locale` que o `factory.yaml` pedir (sem a linha, `en`). */
@@ -118,4 +121,37 @@ test('os comandos dos hooks respondem no idioma do manifest', async (t) => {
   const deps: MainDeps = { serve: async () => {}, stdin: async () => 'não é json', out: (text) => out.push(text), root, env: {} };
   assert.equal(await main(['render'], deps), 0);
   assert.match(JSON.parse(out[0]!).error, /^entrada-invalida: the input is not JSON \(/);
+});
+
+test('em en, a resposta do record_batch ainda traz o marcador que o post-tool-use procura', async (t) => {
+  const before = getLocale();
+  t.after(() => setLocale(before));
+  // O texto que o hook casa, lido do próprio hook: se um dos dois mudar, este teste acusa.
+  const hook = await readFile(fileURLToPath(new URL('../../src/templates/hooks/post-tool-use.ps1', import.meta.url)), 'utf8');
+  const marker = /-match '([^']+)'/.exec(hook.split('\n').find((l) => l.includes('Get-ResponseText') && l.includes('-match'))!)![1]!;
+  assert.equal(marker, BATCH_RECORDED);
+  const result = { items: ['a', 'b'], calls: [], waiting: [], skipped: [], warnings: [] };
+  for (const locale of ['en', 'pt-BR'] as const) {
+    setLocale(locale);
+    assert.match(batchText(result).split('\n')[0]!, new RegExp(marker), locale);
+  }
+  setLocale('en');
+  assert.equal(batchText({ ...result, items: ['a'] }).split('\n')[0], 'Lote gravado no board · Batch recorded on the board (1 item).');
+  setLocale('pt-BR');
+  assert.equal(batchText(result).split('\n')[0], 'Lote gravado no board (2 itens).');
+});
+
+test('os pedidos da tela são as frases que a skill /factory ensina, em cada idioma', (t) => {
+  const before = getLocale();
+  t.after(() => setLocale(before));
+  // A skill gerada (src/generate/board.ts, área generated) cita estas frases: mudar uma pede mudar a outra.
+  const card = { id: 'local-1', source: { name: 'jira', key: 'DEMO-1', readAt: 't' } } as Parameters<typeof detailRequest>[0];
+  const expected = {
+    en: ['Open the item local-1 on the board.', 'Push local-1 to jira.', 'Re-read from the source: DEMO-1'],
+    'pt-BR': ['Abra no board o item local-1.', 'Suba local-1 para jira.', 'Releia na origem: DEMO-1'],
+  } as const;
+  for (const locale of ['en', 'pt-BR'] as const) {
+    setLocale(locale);
+    assert.deepEqual([detailRequest(card), uploadRequest(card, 'jira'), rereadRequest([card])], expected[locale], locale);
+  }
 });

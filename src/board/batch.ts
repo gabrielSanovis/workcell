@@ -375,8 +375,21 @@ async function saveItem(store: BoardStore, item: Item, known: number, replaced: 
   if (keys.length) await store.addKeys(Object.fromEntries(keys));
 }
 
+/**
+ * O marcador de lote gravado: o `post-tool-use.ps1` só dá a inspeção por gravada quando a resposta do
+ * `record_batch` traz este texto, e sem isso o `pre-tool-use.ps1` nega toda escrita no destino. É
+ * contrato, como `APPROVED`: fica em português em qualquer idioma, na primeira linha.
+ */
+export const BATCH_RECORDED = 'Lote gravado no board';
+
+/** A primeira linha da resposta: a frase do idioma, com o marcador na frente se ela não o tiver. */
+function recordedLine(count: number): string {
+  const line = count === 1 ? tBoard('board.batch.recordedOne') : tBoard('board.batch.recordedMany', { count });
+  return line.includes(BATCH_RECORDED) ? line : `${BATCH_RECORDED} · ${line}`;
+}
+
 export function batchText(result: BatchResult): string {
-  const lines = [result.items.length === 1 ? tBoard('board.batch.recordedOne') : tBoard('board.batch.recordedMany', { count: result.items.length })];
+  const lines = [recordedLine(result.items.length)];
   lines.push(...result.warnings.map((w) => tBoard('board.batch.warning', { warning: w })));
   if (result.skipped.length) lines.push(tBoard('board.batch.skippedHead'), ...result.skipped.map((s) => tBoard('board.batch.skippedLine', { write: s.write, item: s.item, key: s.key, target: s.target })));
   if (result.calls.length) {
