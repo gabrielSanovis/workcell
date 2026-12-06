@@ -185,7 +185,7 @@ export function statusText(config: FactoryConfig, state: string, types: readonly
   });
   if (general === undefined && own.length === 0) return `"${state}"`;
   if (general === undefined && own.every((o) => o.status === own[0]!.status)) return `"${own[0]!.status}"`;
-  return [...(general === undefined ? [] : [`"${general}"`]), ...own.map((o) => `em ${o.type}, "${o.status}"`)].join('; ');
+  return [...(general === undefined ? [] : [`"${general}"`]), ...own.map((o) => t('generated.status.byType', { type: o.type, status: o.status }, config.locale))].join('; ');
 }
 
 /** Com tradução de tipos, um roteiro cujo tipo não foi traduzido não tem issue no tracker. */

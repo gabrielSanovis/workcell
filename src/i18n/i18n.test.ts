@@ -8,10 +8,10 @@ import { AREAS, CATALOGS, format, getLocale, LOCALES, setLocale, t } from './ind
 const SRC = fileURLToPath(new URL('../../src/', import.meta.url));
 
 /**
- * O que ainda não passou pelo catálogo, uma pasta por fatia da issue #52: os hooks (b), os textos
- * gerados (c) e o board (d). Quando a fatia chegar, a pasta sai daqui e o teste passa a cobri-la.
+ * O que ainda não passou pelo catálogo, uma pasta por fatia da issue #52: os hooks (b) e o board (d).
+ * Quando a fatia chegar, a pasta sai daqui e o teste passa a cobri-la.
  */
-const PENDING = ['board/', 'lote/', 'templates/'];
+const PENDING = ['board/', 'lote/', 'templates/hooks/'];
 /** Fora da varredura: o catálogo e o que só roda em teste. */
 const SKIP = ['i18n/', 'testing/'];
 

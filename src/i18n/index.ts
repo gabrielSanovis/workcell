@@ -2,6 +2,7 @@ import * as commands from './commands.js';
 import * as config from './config.js';
 import * as core from './core.js';
 import * as generate from './generate.js';
+import * as generated from './generated.js';
 import * as migrate from './migrate.js';
 import * as preset from './preset.js';
 import * as provider from './provider.js';
@@ -17,15 +18,15 @@ export type Locale = (typeof LOCALES)[number];
 export const DEFAULT_LOCALE: Locale = 'en';
 
 /** As áreas do catálogo, separadas para o teste achar chave repetida entre elas. */
-export const AREAS = { core, config, preset, commands, migrate, generate, provider } as const;
+export const AREAS = { core, config, preset, commands, migrate, generate, provider, generated } as const;
 
-const en = { ...core.en, ...config.en, ...preset.en, ...commands.en, ...migrate.en, ...generate.en, ...provider.en };
+const en = { ...core.en, ...config.en, ...preset.en, ...commands.en, ...migrate.en, ...generate.en, ...provider.en, ...generated.en };
 export type MessageKey = keyof typeof en;
 export type Params = Readonly<Record<string, string | number>>;
 
 export const CATALOGS: Readonly<Record<Locale, Readonly<Record<MessageKey, string>>>> = {
   en,
-  'pt-BR': { ...core.ptBR, ...config.ptBR, ...preset.ptBR, ...commands.ptBR, ...migrate.ptBR, ...generate.ptBR, ...provider.ptBR },
+  'pt-BR': { ...core.ptBR, ...config.ptBR, ...preset.ptBR, ...commands.ptBR, ...migrate.ptBR, ...generate.ptBR, ...provider.ptBR, ...generated.ptBR },
 };
 
 let current: Locale = DEFAULT_LOCALE;

@@ -13,8 +13,16 @@ estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração m
 - Sem `locale`, as mensagens saem em inglês. Para uma fábrica que já existe continuar em português,
   rode `workcell migrate`: ele grava `locale: pt-BR` (e passa para a `schemaVersion` 2, se for o
   caso), e o `workcell migrate --check` aponta o `locale` que falta.
-- Ainda em português, nas próximas partes da issue: os hooks, os arquivos gerados (skills,
-  inspetores, instalador, docs do tracker) e o board.
+- Arquivos gerados no idioma da fábrica (issue #52, parte c): as skills das estações, os
+  inspetores, o `/factory`, o bloco do `CLAUDE.md`, o `docs/agents/issue-tracker.md`, o cabeçalho
+  do `.gitignore` e o instalador saem no `locale` do `factory/factory.yaml` (nunca no do
+  `factory/local.yaml`, porque vão versionados). Numa fábrica `en`, o instalador padrão passa a se
+  chamar `install-<fábrica>.ps1`. O conteúdo do preset não é traduzido.
+- O lockfile registra o idioma dos gerados (`locale`); um lockfile sem o campo vale como `pt-BR`,
+  então uma fábrica em português continua passando no `workcell plan --check`, e o próximo
+  `workcell apply` só acrescenta o campo. Depois de trocar o `locale`, rode `workcell apply` e
+  commite: até lá, o `plan --check` falha.
+- Ainda em português, nas próximas partes da issue: os hooks e o board.
 
 ## 0.4.0
 

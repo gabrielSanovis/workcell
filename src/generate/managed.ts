@@ -47,7 +47,7 @@ export function managedOutput(model: FactoryModel): ManagedOutput {
   return {
     json,
     block: { file: CLAUDE_MD, content: claudeBlock(model) },
-    lines: { file: GITIGNORE, lines: IGNORED },
+    lines: { file: GITIGNORE, lines: IGNORED, header: t('generated.gitignoreHeader', {}, config.locale) },
   };
 }
 
@@ -174,12 +174,12 @@ export function applyBlock(text: string | undefined, content: string): string {
   return next.replace(/\r\n/g, '\n') === text.replace(/\r\n/g, '\n') ? text : next;
 }
 
-/** Garante as linhas no arquivo, acrescentando as que faltam no fim. */
-export function applyLines(text: string | undefined, lines: string[]): string {
+/** Garante as linhas no arquivo, acrescentando as que faltam no fim, depois do comentário `header`. */
+export function applyLines(text: string | undefined, lines: string[], header: string): string {
   const current = text ?? '';
   const present = new Set(current.split(/\r?\n/).map((l) => l.trim()));
   const missing = lines.filter((l) => !present.has(l));
   if (missing.length === 0) return current;
   const head = current === '' ? '' : `${current.replace(/\n*$/, '')}\n\n`;
-  return `${head}# fábrica de software (workcell apply)\n${missing.join('\n')}\n`;
+  return `${head}${header}\n${missing.join('\n')}\n`;
 }
