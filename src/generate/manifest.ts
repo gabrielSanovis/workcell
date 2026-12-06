@@ -71,6 +71,7 @@ export function generateManifest(model: FactoryModel): TextFile[] {
     $generated: GENERATED_NOTE,
     manifestVersion: MANIFEST_VERSION,
     factory: config.name,
+    locale: config.locale,
     preset: { name: preset.name, version: preset.version },
     board: boardManifest(model),
     targets: { [config.tracker.name]: targetManifest(model) },

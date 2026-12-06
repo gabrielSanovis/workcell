@@ -9,6 +9,9 @@ import { readPerson } from './config.js';
 import { lineHashes, type Item } from './items.js';
 import { BoardStore } from './store.js';
 import { testManifest } from './test-manifest.js';
+import { setLocale } from '../i18n/locale.js';
+
+setLocale('pt-BR');
 
 /** O aval por linha da tela cobre só as escritas que a tela mostrou, também as sem texto. */
 

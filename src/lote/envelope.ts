@@ -1,3 +1,4 @@
+import { tLote } from '../i18n/lote.js';
 import { type Block, LoteError, lineIndex, parseHtml } from './html.js';
 
 /**
@@ -59,18 +60,18 @@ const ATTR = /([a-z]+)="([^"]*)"/g;
 function readAttrs(text: string, line: number, raw: string): Record<string, string> {
   const attrs: Record<string, string> = {};
   const rest = text.replace(ATTR, (_m, name: string, value: string) => {
-    if (name in attrs) throw new LoteError(`atributo repetido em <write>: ${name}`, line, raw);
+    if (name in attrs) throw new LoteError(tLote('lote.attrRepeated', { name }), line, raw);
     attrs[name] = value;
     return '';
   });
-  if (rest.trim()) throw new LoteError(`atributo malformado em <write>: ${rest.trim()}; use nome="valor"`, line, raw);
+  if (rest.trim()) throw new LoteError(tLote('lote.attrMalformed', { rest: rest.trim() }), line, raw);
   return attrs;
 }
 
 function readField(name: string, body: string, line: number): LoteField {
   const kind = FIELD_KIND[name];
   if (kind === 'html') return { name, kind, blocks: parseHtml(body, line) };
-  if (/[<>]/.test(body)) throw new LoteError(`o campo ${name} é texto puro, sem marcação`, line, name);
+  if (/[<>]/.test(body)) throw new LoteError(tLote('lote.plainField', { name }), line, name);
   const text = body.replace(/\s+/g, ' ').trim();
   if (kind === 'list') return { name, kind, items: text.split(',').map((s) => s.trim()).filter(Boolean) };
   return { name, kind: 'text', text };
@@ -83,36 +84,36 @@ function readFields(body: string, bodyLine: number, op: LoteOp, line: number, ra
   const fields: LoteField[] = [];
   const rest = body.replace(FIELD, (m, name: string, content: string, offset: number) => {
     const fieldLine = lineOf(body, offset, bodyLine);
-    if (![...rule.required, ...rule.optional].includes(name)) throw new LoteError(`campo ${name} não é aceito em ${op}`, fieldLine, m.slice(0, 30));
-    if (fields.some((f) => f.name === name)) throw new LoteError(`campo ${name} repetido em ${op}`, fieldLine, name);
+    if (![...rule.required, ...rule.optional].includes(name)) throw new LoteError(tLote('lote.fieldNotAccepted', { name, op }), fieldLine, m.slice(0, 30));
+    if (fields.some((f) => f.name === name)) throw new LoteError(tLote('lote.fieldRepeated', { name, op }), fieldLine, name);
     const contentLine = lineOf(body, offset + m.indexOf('>') + 1, bodyLine);
     fields.push(readField(name, content, contentLine));
     return '';
   });
-  if (rest.trim()) throw new LoteError(`dentro de <write> só cabem <field name="...">; sobrou "${rest.trim().slice(0, 40)}"`, line, raw);
-  for (const name of rule.required) if (!fields.some((f) => f.name === name)) throw new LoteError(`${op} precisa do campo ${name}`, line, raw);
+  if (rest.trim()) throw new LoteError(tLote('lote.onlyFields', { rest: rest.trim().slice(0, 40) }), line, raw);
+  for (const name of rule.required) if (!fields.some((f) => f.name === name)) throw new LoteError(tLote('lote.fieldRequired', { op, name }), line, raw);
   return fields;
 }
 
 function checkTarget(name: string, value: string | undefined, refs: Set<string>, line: number, raw: string): void {
   if (value === undefined || KEY.test(value) || LOCAL_KEY.test(value)) return;
-  if (!REF.test(value)) throw new LoteError(`${name}="${value}" não é chave de issue nem ref`, line, raw);
-  if (!refs.has(value)) throw new LoteError(`a ref ${value} é usada antes de ser criada no lote`, line, raw);
+  if (!REF.test(value)) throw new LoteError(tLote('lote.notRef', { name, value }), line, raw);
+  if (!refs.has(value)) throw new LoteError(tLote('lote.refBeforeCreated', { value }), line, raw);
 }
 
 function checkNewRef(ref: string | undefined, refs: Set<string>, line: number, raw: string): void {
   if (ref === undefined) return;
-  if (!REF.test(ref)) throw new LoteError(`ref="${ref}" precisa ser minúsculas, números e hífen`, line, raw);
-  if (LOCAL_KEY.test(ref)) throw new LoteError(`ref="${ref}" tem a forma de uma chave do board (local-<n>); escolha outro nome`, line, raw);
-  if (refs.has(ref)) throw new LoteError(`a ref ${ref} já foi criada no lote`, line, raw);
+  if (!REF.test(ref)) throw new LoteError(tLote('lote.refFormat', { ref }), line, raw);
+  if (LOCAL_KEY.test(ref)) throw new LoteError(tLote('lote.refLocal', { ref }), line, raw);
+  if (refs.has(ref)) throw new LoteError(tLote('lote.refRepeated', { ref }), line, raw);
 }
 
 function checkAttrs(op: LoteOp, attrs: Record<string, string>, refs: Set<string>, line: number, raw: string): void {
   const rule = OPS[op].attrs;
   for (const name of Object.keys(attrs)) {
-    if (![...rule.required, ...rule.optional].includes(name)) throw new LoteError(`atributo ${name} não é aceito em ${op}`, line, raw);
+    if (![...rule.required, ...rule.optional].includes(name)) throw new LoteError(tLote('lote.attrNotAccepted', { name, op }), line, raw);
   }
-  for (const name of rule.required) if (!attrs[name]) throw new LoteError(`${op} precisa do atributo ${name}`, line, raw);
+  for (const name of rule.required) if (!attrs[name]) throw new LoteError(tLote('lote.attrRequired', { op, name }), line, raw);
   for (const name of TARGET_ATTRS) checkTarget(name, attrs[name], refs, line, raw);
   checkNewRef(attrs.ref, refs, line, raw);
 }
@@ -125,9 +126,9 @@ export function loteBody(text: string): { body: string; firstLine: number } {
   const start = text.indexOf('<<<LOTE');
   if (start === -1) return { body: text, firstLine: 1 };
   const end = text.indexOf('LOTE>>>', start);
-  if (end === -1) throw new LoteError('falta a linha LOTE>>> que fecha o lote', lineOf(text, text.length, 1));
+  if (end === -1) throw new LoteError(tLote('lote.missingEnd'), lineOf(text, text.length, 1));
   const second = text.indexOf('<<<LOTE', start + 1);
-  if (second !== -1) throw new LoteError('o texto tem mais de um <<<LOTE; mande um lote só, com todas as escritas', lineOf(text, second, 1), '<<<LOTE');
+  if (second !== -1) throw new LoteError(tLote('lote.twoBatches'), lineOf(text, second, 1), '<<<LOTE');
   const bodyStart = start + '<<<LOTE'.length;
   return { body: text.slice(bodyStart, end), firstLine: lineOf(text, bodyStart, 1) };
 }
@@ -143,11 +144,11 @@ export function parseLote(text: string): Lote {
   for (const m of body.matchAll(WRITE)) {
     const between = body.slice(last, m.index);
     const line = lineOf(body, m.index, firstLine);
-    if (between.trim()) throw new LoteError(`fora de <write> não cabe texto; sobrou "${between.trim().slice(0, 40)}"`, lineOf(body, last, firstLine), between.trim().slice(0, 40));
+    if (between.trim()) throw new LoteError(tLote('lote.textOutside', { rest: between.trim().slice(0, 40) }), lineOf(body, last, firstLine), between.trim().slice(0, 40));
     const raw = m[0].slice(0, m[0].indexOf('>') + 1);
     const attrs = readAttrs(m[1] ?? '', line, raw);
     const op = attrs.op as LoteOp;
-    if (!LOTE_OPS.includes(op)) throw new LoteError(`op="${attrs.op ?? ''}" não existe; as escritas são ${LOTE_OPS.join(', ')}`, line, raw);
+    if (!LOTE_OPS.includes(op)) throw new LoteError(tLote('lote.unknownOp', { op: attrs.op ?? '', ops: LOTE_OPS.join(', ') }), line, raw);
     delete attrs.op;
     checkAttrs(op, attrs, refs, line, raw);
     const bodyOffset = m.index + m[0].indexOf('>') + 1;
@@ -156,7 +157,7 @@ export function parseLote(text: string): Lote {
     writes.push({ op, attrs, fields, line });
     last = m.index + m[0].length;
   }
-  if (body.slice(last).trim()) throw new LoteError(`fora de <write> não cabe texto; sobrou "${body.slice(last).trim().slice(0, 40)}"`, lineOf(body, last, firstLine));
-  if (!writes.length) throw new LoteError('o lote não tem nenhuma escrita <write>', firstLine);
+  if (body.slice(last).trim()) throw new LoteError(tLote('lote.textOutside', { rest: body.slice(last).trim().slice(0, 40) }), lineOf(body, last, firstLine));
+  if (!writes.length) throw new LoteError(tLote('lote.noWrites'), firstLine);
   return { writes };
 }

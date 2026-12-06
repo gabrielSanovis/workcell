@@ -13,8 +13,17 @@ estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração m
 - Sem `locale`, as mensagens saem em inglês. Para uma fábrica que já existe continuar em português,
   rode `workcell migrate`: ele grava `locale: pt-BR` (e passa para a `schemaVersion` 2, se for o
   caso), e o `workcell migrate --check` aponta o `locale` que falta.
-- Ainda em português, nas próximas partes da issue: os hooks, os arquivos gerados (skills,
-  inspetores, instalador, docs do tracker) e o board.
+- Ainda em português, nas próximas partes da issue: os hooks e os arquivos gerados (skills,
+  inspetores, instalador, docs do tracker).
+- Board e lote no idioma da fábrica (issue #52, parte d): as descrições das ferramentas do board,
+  os resultados, os erros (inclusive os do lote recusado, que voltam ao agente) e a tela saem no
+  `locale` da fábrica. O `apply` grava `locale` no `.claude/factory/manifest.json`; o board o lê
+  dali, e o `locale` do `factory/local.yaml` vale sobre ele. A tela recebe o idioma no resultado de
+  `open_board` e leva só os textos dela, não o catálogo do CLI.
+- Manifest sem `locale` (gerado antes desta versão): o board continua em português até o próximo
+  `workcell apply`. Não mudam com o idioma os nomes das ferramentas, os códigos (`APPROVED`,
+  `board-ocupado`...), as situações (`a-subir`...), o carimbo e as linhas de aval da tela ("Aprovo
+  subir…"), que o hook reconhece pelo texto.
 
 ## 0.4.0
 

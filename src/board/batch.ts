@@ -1,3 +1,4 @@
+import { tBoard } from '../i18n/board.js';
 import { createHash, randomUUID } from 'node:crypto';
 import type { LoteWrite } from '../lote/envelope.js';
 import { getAdapter, type CallContext } from '../tracker/registry.js';
@@ -74,7 +75,7 @@ async function lookup(ctx: Ctx, ref: string): Promise<Item | undefined> {
 async function itemFor(ctx: Ctx, ref: string): Promise<Item> {
   const found = await lookup(ctx, ref);
   if (found) return found;
-  if (/^local-\d+$/.test(ref)) throw new BatchError(`o board não tem o item ${ref}`);
+  if (/^local-\d+$/.test(ref)) throw new BatchError(tBoard('board.cmd.noItem', { id: ref }));
   // O item da origem pode existir sem estar no mapa de chaves (gravado por uma versão anterior).
   const byOrigin = await lookup(ctx, sourceItemId(ctx.source, ref));
   if (byOrigin) return byOrigin;
@@ -158,7 +159,7 @@ function typeStatus(target: ManifestTarget, state: string, type: string): string
   // O nome lido na origem pode vir com outra caixa ou sem acento ("Incidencia" por "Incidência").
   const own = Object.entries(target.statesByType ?? {}).find(([name]) => sameName(name, type))?.[1];
   const status = own?.[state] ?? target.states[state];
-  if (status === undefined) throw new BatchError(`o ${target.displayName} não tem status para o estado ${state} em ${type}; confira states e statesByType no factory/factory.yaml`);
+  if (status === undefined) throw new BatchError(tBoard('board.batch.noStatusByType', { target: target.displayName, state, type }));
   return status;
 }
 
@@ -171,8 +172,8 @@ function transitionStatus(target: ManifestTarget, state: string, issue: string |
   if (type !== undefined) return typeStatus(target, state, type);
   const general = target.states[state];
   const byType = Object.values(target.statesByType ?? {}).some((states) => states[state] !== undefined && states[state] !== general);
-  if (byType) throw new BatchError(`o status de ${state} depende do tipo da issue${issue ? ` ${issue}` : ''}, que o board não conhece: leia a issue com ${target.getIssueTool} e grave o lote de novo`);
-  if (general === undefined) throw new BatchError(`o ${target.displayName} não tem status para o estado ${state}; confira states no factory/factory.yaml`);
+  if (byType) throw new BatchError(tBoard('board.batch.statusDependsOnType', { state, issue: issue ? ` ${issue}` : '', tool: target.getIssueTool }));
+  if (general === undefined) throw new BatchError(tBoard('board.batch.noStatus', { target: target.displayName, state }));
   return general;
 }
 
@@ -185,7 +186,7 @@ function callContext(ctx: Ctx, name: string, target: ManifestTarget, created: Se
     status: (state, issue) => transitionStatus(target, state, issue, issue === undefined ? undefined : findItem(ctx, issue)?.source?.type),
     key: (ref) => {
       const item = findItem(ctx, ref);
-      if (!item) throw new WaitingKey(`o item ${ref} não está no board`);
+      if (!item) throw new WaitingKey(tBoard('board.batch.notOnBoard', { ref }));
       const key = item.keys[name];
       if (key) return key;
       if (created.has(item.id)) {
@@ -193,7 +194,7 @@ function callContext(ctx: Ctx, name: string, target: ManifestTarget, created: Se
         placeholders[marker] = item.id;
         return marker;
       }
-      throw new WaitingKey(`aguardando a issue de ${item.id} no ${target.displayName}`);
+      throw new WaitingKey(tBoard('board.batch.waitingIssue', { id: item.id, target: target.displayName }));
     },
   };
 }
@@ -204,7 +205,7 @@ function targetWrite(ctx: Ctx, name: string, write: LoteWrite, render: LoteRende
   const base = { fields: rendered.fields, hashes: rendered.hashes };
   if (rendered.notCovered) return { status: 'pendente', reason: rendered.notCovered, ...base };
   const adapter = getAdapter(target.type);
-  if (!adapter) throw new BatchError(`o destino ${name} é de um tipo sem adaptador: ${target.type}`);
+  if (!adapter) throw new BatchError(tBoard('board.batch.noAdapter', { name, type: target.type }));
   try {
     const placeholders: Record<string, string> = {};
     const built = adapter.buildCall(write.op, write.attrs, rendered.fields, callContext(ctx, name, target, created, placeholders));
@@ -223,7 +224,7 @@ function checkTools(manifest: Manifest, station: string, render: LoteRender): vo
   for (const write of render.lote.writes) {
     for (const [name, target] of Object.entries(manifest.targets)) {
       const tool = target.ops[write.op];
-      if (!tool || !tools.has(tool)) throw new BatchError(`a máquina da estação ${station} não pode fazer ${write.op} (linha ${write.line}) no ${name}`);
+      if (!tool || !tools.has(tool)) throw new BatchError(tBoard('board.batch.cannotWrite', { station, op: write.op, line: write.line, target: name }));
     }
   }
 }
@@ -236,13 +237,13 @@ function applyState(item: Item, write: LoteWrite, station: string): void {
 /** Grava o lote no board e devolve as chamadas para cada destino externo. Nada é gravado se o lote for recusado. */
 export async function recordBatch(store: BoardStore, manifest: Manifest, input: BatchInput): Promise<BatchResult> {
   const station = manifest.stations[input.station];
-  if (!station) throw new BatchError(`a estação ${input.station} não existe nesta fábrica`);
+  if (!station) throw new BatchError(tBoard('board.batch.noStation', { station: input.station }));
   const render = renderLote(input.lote, manifest);
   checkTools(manifest, input.station, render);
   const source = Object.entries(manifest.targets).find(([, t]) => t.source)?.[0] ?? Object.keys(manifest.targets)[0]!;
   const ctx: Ctx = { store, manifest, source, items: new Map(), refs: new Map(), loaded: new Map() };
   const main = await itemFor(ctx, input.issue);
-  const warnings = main.changedAtSource ? [`a issue ${input.issue} mudou na origem desde a última escrita da fábrica: diga isso à pessoa antes de pedir o aval`] : [];
+  const warnings = main.changedAtSource ? [tBoard('board.batch.changedAtSource', { issue: input.issue })] : [];
   const batch = createHash('sha256').update(JSON.stringify([input.station, input.issue, input.lote]), 'utf8').digest('hex');
   const step: Step = { ctx, render, input, batch, replaced: new Map(), created: new Set(), stamp: stationStamp(manifest.factory, input.station, station), result: { items: [], calls: [], waiting: [], skipped: [], warnings } };
   for (const [index, write] of render.lote.writes.entries()) await addWrite(step, write, index);
@@ -279,7 +280,7 @@ function priorWrite(step: Step, item: Item, write: LoteWrite, index: number): It
   const same = item.writes.find((w) => w.batch === step.batch && w.batchIndex === index);
   if (same) return same;
   const open = isCreate(write) && Object.keys(item.keys).length === 0 && creationOpen(item) ? item.writes[0] : undefined;
-  if (open) step.result.warnings.push(`a criação de ${item.id} já estava no board por subir: o lote a refaz no lugar em vez de criar outra`);
+  if (open) step.result.warnings.push(tBoard('board.batch.redoCreate', { id: item.id }));
   return open;
 }
 
@@ -294,7 +295,7 @@ function addTarget(step: Step, item: Item, write: LoteWrite, index: number, name
   if (before && !OPEN.has(before.status)) {
     // O mesmo lote, já enviado: não sai de novo (uma nova tentativa não duplica no destino), mas a
     // estação fica sabendo; para enviar de novo de propósito, o lote precisa mudar.
-    step.result.warnings.push(`a escrita ${index + 1} deste lote já foi enviada para ${name}${before.sentAt ? ` em ${before.sentAt}` : ''}; o mesmo lote não sai de novo (para enviar de novo, mude o lote)`);
+    step.result.warnings.push(tBoard('board.batch.alreadySent', { n: index + 1, target: name, when: before.sentAt ? tBoard('board.batch.sentAt', { at: before.sentAt }) : '' }));
     return undefined;
   }
   const tw = targetWrite(step.ctx, name, write, step.render, index, step.created);
@@ -375,15 +376,15 @@ async function saveItem(store: BoardStore, item: Item, known: number, replaced: 
 }
 
 export function batchText(result: BatchResult): string {
-  const lines = [`Lote gravado no board (${result.items.length} ${result.items.length === 1 ? 'item' : 'itens'}).`];
-  lines.push(...result.warnings.map((w) => `Atenção: ${w}.`));
-  if (result.skipped.length) lines.push('Já existem no destino e não são criadas de novo:', ...result.skipped.map((s) => `- escrita ${s.write} (${s.item}): ${s.key} no ${s.target}`));
+  const lines = [result.items.length === 1 ? tBoard('board.batch.recordedOne') : tBoard('board.batch.recordedMany', { count: result.items.length })];
+  lines.push(...result.warnings.map((w) => tBoard('board.batch.warning', { warning: w })));
+  if (result.skipped.length) lines.push(tBoard('board.batch.skippedHead'), ...result.skipped.map((s) => tBoard('board.batch.skippedLine', { write: s.write, item: s.item, key: s.key, target: s.target })));
   if (result.calls.length) {
     lines.push(
-      'Agora chame cada ferramenta abaixo, na ordem, com os argumentos exatamente como estão: não converta nem reescreva texto. Troque só os marcadores <...>: a chave de um item pela chave que a chamada que o criou devolveu, e o id da transição pelo que a leitura de transições mostrar.',
+      tBoard('board.batch.callsHead'),
       JSON.stringify(result.calls, null, 2),
     );
-  } else lines.push('Nenhuma chamada a destino externo agora.');
-  if (result.waiting.length) lines.push('Escritas que ficam no board para subir depois:', ...result.waiting.map((w) => `- escrita ${w.write} (${w.item}) no ${w.target}: ${w.reason}`));
+  } else lines.push(tBoard('board.batch.noCalls'));
+  if (result.waiting.length) lines.push(tBoard('board.batch.waitingHead'), ...result.waiting.map((w) => tBoard('board.batch.waitingLine', { write: w.write, item: w.item, target: w.target, reason: w.reason })));
   return lines.join('\n');
 }

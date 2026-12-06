@@ -155,21 +155,29 @@ storage.
 - **Deleting the folder** erases the write history, the key mapping between the board and Jira,
   writes that have not been pushed yet, and approvals granted from the board. Anything already in
   Jira stays there; the board repopulates from subsequent reads and station runs.
-- **Status per target:** `a subir` (ready to push: approved by inspection, not sent yet), `enviado`
-  (sent), `pendente` (pending: target failed, with the reason), and `sincronizado à mão` (synced
-  manually).
+- **Status per target:** `a subir` (to push: approved by inspection, not sent yet), `enviado`
+  (sent), `pendente` (pending: target failed, with the reason), and `sincronizado-a-mao` (synced by
+  hand). These values are the contract (filters, results); the screen shows them in the factory's
+  language.
+- **Language:** the board speaks the factory's `locale` (tool descriptions, results, errors, and the
+  screen, which gets the language in the `open_board` result). `apply` copies it into
+  `.claude/factory/manifest.json`, and `locale` in `factory/local.yaml` still wins for one person. A
+  manifest generated before this field existed has no `locale`, and the board stays in Portuguese
+  until the next `workcell apply`. Tool names, codes, stamps, and the approval lines below do not
+  change with the language.
 - **Items:** every issue read from the source becomes an item, and every saved batch stays in its
   history. A task pasted without a key becomes a `local-<n>` item, which is pushed to Jira later as
   a new issue.
-- **Re-read:** the board does not query Jira by itself. The "Reler na origem" (Re-read from source)
-  button asks Claude to re-read the displayed items; the board flags anything that changed on the
+- **Re-read:** the board does not query Jira by itself. The "Re-read from source" button asks Claude to re-read the displayed items; the board flags anything that changed on the
   source since the factory's last write.
 
 ### Approving from the board
 
 In an item's detail view, for each target, the UI shows the already-converted text and the buttons
-"Aprovar" (Approve), "Retirar aval" (Revoke approval), and "Subir" (Push). Each button inserts a
-line into your chat input, and nothing happens until you send it. The approval line carries the
+"Approve", "Withdraw approval", and "Push". Each button inserts a line into your chat input, and
+nothing happens until you send it. The approval lines ("Aprovo subir…", "Retiro o aval de…",
+"Sincronizei à mão…") stay in Portuguese in every language: the factory's hook recognizes them by
+that text. The approval line carries the
 hash of the text shown on screen: the factory records the approval without going through the model,
 and only if the text still matches. Once approved, pushing to that target does not ask again, and
 the stamp says `(board)`; if the text changes, the confirmation prompt returns. An approval remains
@@ -180,11 +188,11 @@ valid until the write reaches the target.
 The station saves to the board and stops before Jira; whatever did not go through is marked
 `pendente` (pending) with the reason. Later:
 
-- **Push:** ask "Suba `<item>` para jira" (or click "Subir"). The factory uses the text stored on
-  the board without re-running the station.
-- **Manual sync:** "Copiar texto" copies the converted text with the stamp; paste it into Jira and
-  enter the key under "Informar chave" (or tell Claude). The board validates the key format and
-  marks it `sincronizado à mão`.
+- **Push:** ask "Push `<item>` to jira" (or click "Push"). The factory uses the text stored on the
+  board without re-running the station.
+- **Manual sync:** "Copy text" copies the converted text with the stamp; paste it into Jira and
+  enter the key under "Report key" (or tell Claude). The board validates the key format and marks it
+  synced by hand.
 - **Retry:** running the station again does not recreate a subtask that already has a Jira key.
 
 ### The batch
