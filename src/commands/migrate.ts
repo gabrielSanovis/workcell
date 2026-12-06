@@ -117,18 +117,21 @@ function replaceRange(text: string, range: Range, value: string): string {
 
 /**
  * O instalador gerado antes da schemaVersion 3 (`instalar-<fábrica>.ps1`), na raiz do projeto, passa a
- * `install-<fábrica>.ps1`, com o nome novo também na linha de uso. Sem ele, ou com o novo já lá, nada
- * muda. Devolve o que fez, para o resumo.
+ * `install-<fábrica>.ps1`, com o nome novo também na linha de uso. Com os dois lá (alguém já rodou o
+ * `workcell installer` na 3), o antigo fica e o resumo pede para apagá-lo. Devolve a frase do resumo.
  */
-async function renameInstaller(dir: string, factory: string, from: number): Promise<string | undefined> {
+async function renameInstaller(dir: string, factory: string, from: number): Promise<string> {
   const before = installerFile(from, factory);
   const after = installerFile(LATEST_SCHEMA, factory);
-  if (before === after) return undefined;
+  if (before === after) return '';
   const text = await readFile(join(dir, before), 'utf8').catch(() => undefined);
-  if (text === undefined || (await readFile(join(dir, after)).then(() => true, () => false))) return undefined;
+  if (text === undefined) return '';
+  if (await readFile(join(dir, after)).then(() => true, () => false)) {
+    return ` O ${before} ficou ao lado do ${after}: apague o antigo (e um gerado com --out, se houver).`;
+  }
   await writeFile(join(dir, before), text.replaceAll(before, after));
   await rename(join(dir, before), join(dir, after));
-  return `${before} → ${after}`;
+  return ` Instalador renomeado: ${before} → ${after}.`;
 }
 
 export async function runMigrate(opts: CommandOptions): Promise<Outcome> {
@@ -158,17 +161,30 @@ export async function runMigrate(opts: CommandOptions): Promise<Outcome> {
     return { diag };
   }
   if (opts.check) {
-    diag.error(CONFIG_FILE, 'schemaVersion', 'pending-migration', `o factory.yaml está na schemaVersion ${config.schemaVersion}; rode workcell migrate e workcell apply e commite os dois juntos`);
+    pendingMigration(diag, config.schemaVersion);
     return { diag };
   }
   await writeFile(file, migrated);
   return { diag, file, summary: await finish(opts.dir, config.name, config.schemaVersion) };
 }
 
+/**
+ * O `--check` com migração pendente. A 1 é erro (o formato muda); a 2 segue aceita e só os nomes
+ * gerados mudam na 3, então é aviso: o CI de quem atualizou só o motor não quebra.
+ */
+function pendingMigration(diag: Diagnostics, from: number): void {
+  if (from >= 2) {
+    diag.warn(CONFIG_FILE, 'schemaVersion', 'pending-migration', `o factory.yaml está na schemaVersion ${from}; a ${LATEST_SCHEMA} gera os nomes em inglês: rode workcell migrate e workcell apply quando quiser e commite os dois juntos`);
+    return;
+  }
+  diag.error(CONFIG_FILE, 'schemaVersion', 'pending-migration', `o factory.yaml está na schemaVersion ${from}; rode workcell migrate e workcell apply e commite os dois juntos`);
+}
+
 /** Depois de gravar o factory.yaml: o instalador e o resumo. */
 async function finish(dir: string, factory: string, from: number): Promise<string> {
   const installer = await renameInstaller(dir, factory, from);
-  const renamed = installer ? ` Instalador renomeado: ${installer}.` : '';
-  return `workcell migrate: factory.yaml na schemaVersion ${LATEST_SCHEMA}.${renamed} Rode workcell apply (o plano mostra os inspetores factory-inspetor-* renomeados para factory-inspector-*) e commite tudo junto.
-`;
+  return (
+    `workcell migrate: factory.yaml na schemaVersion ${LATEST_SCHEMA}.${installer} Rode workcell apply (o plano mostra os inspetores factory-inspetor-* renomeados para factory-inspector-*) e commite tudo junto.\n` +
+    'O board local deste computador passa para o formato 2 na primeira vez que a fábrica migrada o abrir; numa branch com um workcell anterior ao 0.5.0 ele abre só para leitura até a migração chegar nela.\n'
+  );
 }

@@ -193,6 +193,15 @@ const FORMAT_1_STATUS: Record<TargetStatus, string> = {
 };
 const FROM_FORMAT_1: Record<string, TargetStatus> = Object.fromEntries(Object.entries(FORMAT_1_STATUS).map(([now, before]) => [before, now as TargetStatus]));
 
+/** The statuses of format 1, accepted as aliases in the board tools during 0.5.x (removed in 0.6.0). */
+export const FORMAT_1_STATUSES = ['a-subir', 'enviado', 'pendente', 'sincronizado-a-mao'] as const;
+
+/** A status as the board tools receive it: a format-1 name reads as the current one. */
+export function currentStatus(status: string): TargetStatus | undefined {
+  if (Object.hasOwn(FROM_FORMAT_1, status)) return FROM_FORMAT_1[status];
+  return (TARGET_STATUSES as readonly string[]).includes(status) ? (status as TargetStatus) : undefined;
+}
+
 /** Every status of an item as read from disk, changed by `rename`; anything else is kept as it is. */
 function mapStatuses<T>(raw: T, rename: (status: string) => string | undefined): T {
   const item = raw as { writes?: unknown };

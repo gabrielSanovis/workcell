@@ -249,6 +249,9 @@ Quem configura escreve `factory/factory.yaml`. O formato completo está em
 mudanças da [schemaVersion 2](specs/005-board-local/contracts/configuracao.md). A `schemaVersion` 3
 tem o formato da 2 e gera os nomes em inglês (`factory-inspector-<estação>`,
 `install-<fábrica>.ps1`); o `workcell migrate` leva um projeto da 1 ou da 2 para a 3.
+O board local fica numa pasta por fábrica em cada computador, não por branch: depois que uma branch
+migrada o converte para o formato 2, uma branch com um workcell anterior ao 0.5.0 o abre só para
+leitura até a migração chegar nela.
 
 ```yaml
 schemaVersion: 3

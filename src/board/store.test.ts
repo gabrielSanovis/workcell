@@ -105,6 +105,23 @@ test('a factory on format 2 upgrades a format 1 board: every item and then board
   assert.equal(JSON.parse(await readFile(join(dir, 'board.json'), 'utf8')).format, 2);
   const disk = JSON.parse(await readFile(join(dir, 'items', 'jira-DEMO-1.json'), 'utf8'));
   assert.deepEqual(disk.writes.map((w: typeof legacyItem.writes[0]) => Object.values(w.targets).map((tw) => tw.status)), [['to-push', 'synced-manually'], ['pushed']]);
-  // The factory of a teammate still on schemaVersion 2 (format 1) opens it read-only until git pull.
-  assert.equal((await BoardStore.open(dir, 'fab', { format: 1 })).readOnly, true);
+  // A branch still on schemaVersion 2 (format 1), with this engine, keeps using the converted board in format 2.
+  const old = await BoardStore.open(dir, 'fab', { format: 1 });
+  assert.deepEqual([old.readOnly, old.format], [false, 2]);
+  await old.updateItem<typeof legacyItem>('jira-DEMO-1', (item) => ({ ...item!, writes: [{ targets: { jira: { status: 'pending' } } }] }));
+  assert.equal(JSON.parse(await readFile(join(dir, 'items', 'jira-DEMO-1.json'), 'utf8')).writes[0].targets.jira.status, 'pending');
+  assert.equal(JSON.parse(await readFile(join(dir, 'board.json'), 'utf8')).format, 2);
+});
+
+test('the upgrade leaves alone what is not an item: a bad name or broken JSON does not stop the board', async (t) => {
+  const dir = await tempDir(t);
+  await BoardStore.open(dir, 'fab', { format: 1 });
+  await writeFile(join(dir, 'items', 'jira-DEMO-1.json'), JSON.stringify(legacyItem));
+  await writeFile(join(dir, 'items', 'jira-DEMO-1 (1).json'), JSON.stringify(legacyItem));
+  await writeFile(join(dir, 'items', 'jira-DEMO-2.json'), '{ quebrado');
+  const store = await BoardStore.open(dir, 'fab', { format: 2 });
+  assert.equal(store.format, 2);
+  assert.equal(JSON.parse(await readFile(join(dir, 'items', 'jira-DEMO-1.json'), 'utf8')).writes[1].targets.jira.status, 'pushed');
+  assert.equal(await readFile(join(dir, 'items', 'jira-DEMO-2.json'), 'utf8'), '{ quebrado');
+  assert.equal(JSON.parse(await readFile(join(dir, 'items', 'jira-DEMO-1 (1).json'), 'utf8')).writes[1].targets.jira.status, 'enviado');
 });

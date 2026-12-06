@@ -23,7 +23,7 @@ export function testManifest(): Manifest {
   return {
     manifestVersion: MANIFEST_VERSION,
     factory: 'exemplo',
-    board: { server: 'factory-board', dir: 'exemplo', bundle: '.claude/factory/board.mjs', format: BOARD_FORMAT, columns: [{ state: 'refined', name: 'refined' }] },
+    board: { server: 'factory-board', dir: 'exemplo', bundle: '.claude/factory/board.mjs', format: BOARD_FORMAT, maxFormat: BOARD_FORMAT, columns: [{ state: 'refined', name: 'refined' }] },
     targets: {
       jira: {
         type: 'jira',

@@ -214,9 +214,13 @@ test('board gravado por versão mais nova e destino sem servidor MCP: avisos', {
   const checks = doctor(root, { ...KEY, LOCALAPPDATA: data }).checks;
   const board = checks.find((c) => c.code === 'board-outdated')!;
   assert.deepEqual([board.level, board.where], ['warn', 'board local']);
-  assert.match(board.message, /formato 99\); esta abre só para leitura/);
+  assert.match(board.message, /formato 99, gravado por um workcell mais novo que o desta branch .*; aqui ele abre só para leitura/);
   const server = checks.find((c) => c.code === 'target-without-server')!;
   assert.match(server.message, /O destino jira usa o servidor MCP mcp-inexistente, que não está configurado/);
   const { root: ok, data: okData } = await plain(t);
-  assert.ok(!codes(ok, { ...KEY, LOCALAPPDATA: okData }).includes('target-without-server'));
+  // O board convertido para o formato 2 por uma branch já migrada: a fábrica na 1, com o mesmo motor, lê e grava nele.
+  await writeTree(okData, { 'workcell/boards/exemplo/board.json': '{"format":2,"factory":"exemplo","createdAt":"x"}' });
+  const okCodes = codes(ok, { ...KEY, LOCALAPPDATA: okData });
+  assert.ok(!okCodes.includes('target-without-server'));
+  assert.ok(!okCodes.includes('board-outdated'));
 });

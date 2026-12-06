@@ -145,6 +145,7 @@ test('manifest: seção board com as colunas do bloco local na ordem do preset e
     dir: 'exemplo',
     bundle: '.claude/factory/board.mjs',
     format: 2,
+    maxFormat: 2,
     columns: [
       { state: 'refined', name: 'Refinadas' },
       { state: 'ready', name: 'ready' },

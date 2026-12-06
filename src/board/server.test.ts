@@ -232,6 +232,9 @@ test('pending filtra pela situação e traz o texto para colar à mão, com o ca
   assert.equal(entry!.status, 'pending');
   assert.equal(entry!.copy, 'description:\nTexto **aprovado**\n\n----\n_[fábrica exemplo · refinar] · aval de Ana Souza (à mão)_');
   assert.equal(textOf(await call(client, 'pending', { status: 'to-push' })), 'Nada a subir nem pendente no board.');
+  // O nome do formato 1 (fábrica antes da schemaVersion 3) vale como alias durante a 0.5.x.
+  assert.equal(textOf(await call(client, 'pending', { status: 'pendente' })), out);
+  assert.equal(textOf(await call(client, 'pending', { status: 'a-subir' })), 'Nada a subir nem pendente no board.');
   const byKey = textOf(await call(client, 'pending', { item: 'DEMO-1' }));
   assert.match(byKey, /^1 escrita a subir ou pendentes:/);
 });

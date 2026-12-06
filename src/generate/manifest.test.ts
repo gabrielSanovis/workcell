@@ -48,7 +48,7 @@ test('manifest.json (versão 2): fábrica, board, destinos com ferramentas e tra
     args: { issue_key: 'issueKey', fields: { json: { summary: 'content', description: 'content', labels: 'contentList' } } },
   });
   assert.deepEqual(jira.writeTools['mcp__mcp-atlassian__jira_add_comment'], { textField: 'comment', args: { issue_key: 'issueKey', comment: 'content' } });
-  assert.deepEqual(m.board, { server: 'factory-board', dir: 'exemplo', bundle: '.claude/factory/board.mjs', format: 1, columns: [{ state: 'refined', name: 'refined' }, { state: 'ready', name: 'ready' }] });
+  assert.deepEqual(m.board, { server: 'factory-board', dir: 'exemplo', bundle: '.claude/factory/board.mjs', format: 1, maxFormat: 2, columns: [{ state: 'refined', name: 'refined' }, { state: 'ready', name: 'ready' }] });
   for (const legacy of ['tracker', 'states', 'writeTools', 'transitionTool', 'stampFormat']) assert.equal(m[legacy], undefined, legacy);
   assert.deepEqual(m.limits, { usdPerRun: 5, minutesPerRun: 45, stations: { refinar: { minutesPerRun: 60 } } });
   assert.deepEqual(m.enforce, { env: 'FACTORY_ENFORCE_LIMITS', default: true });

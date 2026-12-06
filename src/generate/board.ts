@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { BOARD_BUNDLE, BOARD_SERVER } from '../board/config.js';
 import type { ManifestBoard } from '../board/manifest.js';
+import { BOARD_FORMAT } from '../board/store.js';
 import { generatedNames } from '../config/names.js';
 import { isRouteAvailable, issueTypeName, statusName } from '../config/factory-config.js';
 import { localStateName } from '../config/trackers.js';
@@ -37,6 +38,7 @@ export function boardManifest(model: FactoryModel): ManifestBoard {
     dir: config.name,
     bundle: BOARD_BUNDLE,
     format: generatedNames(config.schemaVersion).boardFormat,
+    maxFormat: BOARD_FORMAT,
     columns: preset.states.map((state) => ({ state, name: localStateName(config.local, state) })),
   };
 }

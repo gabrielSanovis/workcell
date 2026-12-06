@@ -177,12 +177,14 @@ function Test-Node {
   }
 }
 
-# Board gravado por uma versão mais nova da fábrica: este motor abre só para leitura.
+# Board num formato mais novo do que o bundle desta fábrica conhece: ele abre só para leitura. O
+# maxFormat é o formato mais novo que o bundle lê e grava; um manifest anterior a ele só tem o format.
 function Test-Board {
   $info = $null
   try { $info = Read-JsonFile (Join-Path (Get-BoardDir) 'board.json') } catch { $info = $null }
-  if ($null -ne $info -and [int]$info.format -gt [int]$manifest.board.format) {
-    Add-Issue 'warn' 'board-outdated' 'board local' "O board deste computador foi gravado por uma versão mais nova da fábrica (formato $($info.format)); esta abre só para leitura. Atualize a fábrica (git pull na main) e reabra o Claude Code."
+  $known = if ($null -ne $manifest.board.maxFormat) { [int]$manifest.board.maxFormat } else { [int]$manifest.board.format }
+  if ($null -ne $info -and [int]$info.format -gt $known) {
+    Add-Issue 'warn' 'board-outdated' 'board local' "O board deste computador está no formato $($info.format), gravado por um workcell mais novo que o desta branch (outra branch ou a main já migrada); aqui ele abre só para leitura. Traga para esta branch a versão nova da fábrica (merge ou git pull) e reabra o Claude Code."
   }
 }
 

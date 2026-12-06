@@ -8,7 +8,7 @@ import { VERSION } from '../version.js';
 import { BatchError, batchText, recordBatch } from './batch.js';
 import { markSyncedByTool } from './commands.js';
 import { BOARD_SERVER, BoardConfigError, projectRoot, readBoardConfig, readPerson, type BoardConfig } from './config.js';
-import { createLocalItem, TARGET_STATUSES, type Item } from './items.js';
+import { createLocalItem, currentStatus, FORMAT_1_STATUSES, TARGET_STATUSES, type Item, type TargetStatus } from './items.js';
 import { boardDir, BoardStore } from './store.js';
 import { VERDICT_CODES, VERDICT_TOOL, VerdictError, verdictText } from './verdict.js';
 import { boardData, itemDetailText, pendingText, pendingWrites, summaryText, toCard, type BoardFilter, type CopyContext } from './view.js';
@@ -57,12 +57,15 @@ async function guarded(run: () => Promise<CallToolResult>): Promise<CallToolResu
   }
 }
 
+/** O nome do formato 1 que a fábrica antes da schemaVersion 3 manda, lido como o atual (issue #53). */
+const toCurrent = (status: string): TargetStatus => currentStatus(status)!;
+
 const filterSchema = {
   filter: z
     .object({
       state: z.string().optional().describe('Estado da fábrica (refined, specified...); "" para os itens só lidos na origem'),
       target: z.string().optional().describe('Nome do destino, como no factory.yaml (ex.: jira)'),
-      status: z.enum(TARGET_STATUSES).optional().describe('Situação num destino'),
+      status: z.enum([...TARGET_STATUSES, ...FORMAT_1_STATUSES]).transform(toCurrent).optional().describe('Situação num destino (os nomes em português do formato 1 valem até a 0.6.0)'),
       item: z.string().optional().describe('Id do item no board ou a chave dele num destino; mostra o detalhe com o texto de cada escrita'),
     })
     .optional(),
@@ -71,7 +74,7 @@ const filterSchema = {
 const pendingSchema = {
   target: z.string().optional().describe('Só as escritas deste destino'),
   item: z.string().optional().describe('Só as escritas deste item (id no board ou chave num destino)'),
-  status: z.enum(['to-push', 'pending']).optional().describe('Só as escritas nesta situação'),
+  status: z.enum(['to-push', 'pending', 'a-subir', 'pendente']).transform(toCurrent).optional().describe('Só as escritas nesta situação (a-subir e pendente, do formato 1, valem até a 0.6.0)'),
 };
 
 /** Acha o item pelo id ou pela chave em qualquer destino (mapa de chaves). */

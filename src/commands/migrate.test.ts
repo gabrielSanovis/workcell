@@ -68,7 +68,10 @@ test('--check: 1 com migração pendente, sem gravar; 0 na schemaVersion 3', asy
   assert.equal(report.ok, false);
   assert.deepEqual(report.errors.map((e: { code: string }) => e.code), ['pending-migration']);
   assert.match(await readFile(join(pending.root, 'factory/factory.yaml'), 'utf8'), /^schemaVersion: 1/m);
-  assert.equal((await cli(t, PROJECT_CONFIG_V2, '--check')).code, EXIT.failed);
+  // A 2 segue aceita: o --check só avisa, para o CI de quem subiu só o motor não quebrar.
+  const two = await cli(t, PROJECT_CONFIG_V2, '--check', '--json');
+  assert.equal(two.code, EXIT.ok, two.out.join(''));
+  assert.deepEqual(JSON.parse(two.out.join('')).warnings.map((w: { code: string }) => w.code), ['pending-migration']);
   assert.equal((await cli(t, PROJECT_CONFIG_V3, '--check')).code, EXIT.ok);
 });
 
@@ -87,6 +90,16 @@ test('da schemaVersion 2 para a 3 muda só o número', () => {
   const v2 = PROJECT_CONFIG_V2.replace('name: exemplo\n', '# comentário\nname: exemplo\n');
   assert.equal(migrateText(v2), v2.replace('schemaVersion: 2', 'schemaVersion: 3'));
   assert.equal(migrateText(PROJECT_CONFIG_V3), undefined);
+});
+
+test('o migrate avisa quando o instalador novo já existe ao lado do antigo', async (t) => {
+  const p = await cli(t, PROJECT_CONFIG_V2, '--check');
+  await writeFile(join(p.root, 'instalar-exemplo.ps1'), 'antigo\n');
+  await writeFile(join(p.root, 'install-exemplo.ps1'), 'novo\n');
+  assert.equal(await p.call(), EXIT.ok);
+  assert.match(p.out.join(''), /O instalar-exemplo\.ps1 ficou ao lado do install-exemplo\.ps1: apague o antigo/);
+  assert.match(p.out.join(''), /board local deste computador passa para o formato 2/);
+  assert.equal(await readFile(join(p.root, 'instalar-exemplo.ps1'), 'utf8'), 'antigo\n');
 });
 
 test('depois do migrate, o plan mostra os inspetores renomeados e o apply troca os arquivos e o lockfile', async (t) => {

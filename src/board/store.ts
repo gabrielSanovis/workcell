@@ -81,6 +81,9 @@ async function writeAtomic(file: string, value: unknown): Promise<void> {
   }
 }
 
+/** O item sumiu entre listar e travar: não há o que regravar. */
+class SkipRewrite extends Error {}
+
 export class BoardStore {
   private constructor(
     readonly dir: string,
@@ -91,8 +94,10 @@ export class BoardStore {
   ) {}
 
   /**
-   * Abre o board (cria se não existe). Formato mais novo que o deste motor, ou que o da fábrica,
-   * abre só para leitura; formato mais velho que o da fábrica é atualizado.
+   * Abre o board (cria se não existe). Formato mais novo que o deste motor abre só para leitura;
+   * formato mais velho que o da fábrica é atualizado. Um board num formato mais novo que o da
+   * fábrica, mas que este motor conhece, continua no formato dele: a pasta do board é uma por fábrica
+   * neste computador, e uma branch ainda na schemaVersion 2 usa o board que a branch migrada converteu.
    */
   static async open(dir: string, factory: string, opts: StoreOptions = {}): Promise<BoardStore> {
     const { format: wanted = BOARD_FORMAT, ...rest } = opts;
@@ -104,7 +109,7 @@ export class BoardStore {
       info = { format: wanted, factory, createdAt: new Date(full.now()).toISOString() };
       await writeAtomic(infoFile, info);
     }
-    const readOnly = info.format > BOARD_FORMAT || info.format > wanted;
+    const readOnly = info.format > BOARD_FORMAT;
     const store = new BoardStore(dir, readOnly, info.format, full);
     if (readOnly || info.format >= wanted) return store;
     return store.upgrade(infoFile, info, wanted);
@@ -113,13 +118,29 @@ export class BoardStore {
   /**
    * Rewrites every item in the factory's format, each under its lock, and only then the format in
    * `board.json`: a stop halfway leaves items in both formats, which reading already accepts, and the
-   * next open finishes the job.
+   * next open finishes the job. A file that is not an item (a name outside the id pattern, a copy
+   * like `x (1).json`) or that does not parse is left as it is: it breaks only itself, as before.
    */
   private async upgrade(infoFile: string, info: BoardInfo, format: number): Promise<BoardStore> {
     const store = new BoardStore(this.dir, false, format, this.opts);
-    for (const name of await this.itemNames()) await store.updateItem(name.slice(0, -'.json'.length), (item) => item);
+    for (const name of await this.itemNames()) {
+      const id = name.slice(0, -'.json'.length);
+      if (ID.test(id)) await store.rewriteItem(id);
+    }
     await store.update<BoardInfo>(infoFile, (current) => ({ ...(current ?? info), format }));
     return store;
+  }
+
+  /** Regrava um item no formato do board; um que sumiu ou não é JSON fica como está. */
+  private async rewriteItem(id: string): Promise<void> {
+    try {
+      await this.update<unknown>(this.itemFile(id), (current) => {
+        if (current === undefined) throw new SkipRewrite();
+        return itemToDisk(itemFromDisk(current), this.format);
+      });
+    } catch (e) {
+      if (!(e instanceof SkipRewrite) && !(e instanceof SyntaxError)) throw e;
+    }
   }
 
   private itemFile(id: string): string {
@@ -162,7 +183,7 @@ export class BoardStore {
   }
 
   private async update<T>(file: string, change: (current: T | undefined) => T): Promise<T> {
-    if (this.readOnly) throw new BoardReadOnlyError('o board foi gravado por uma versão mais nova da fábrica: atualize o motor; até lá ele abre só para leitura');
+    if (this.readOnly) throw new BoardReadOnlyError(`o board deste computador está no formato ${this.format}, de um workcell mais novo que o desta fábrica (que conhece até o ${BOARD_FORMAT}): traga para esta branch a versão nova da fábrica (merge ou git pull); até lá ele abre só para leitura`);
     const release = await this.lock(file);
     try {
       const next = change(await readJson<T>(file));

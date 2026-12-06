@@ -27,15 +27,24 @@ estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração m
   vira `install-<fábrica>.ps1`. O formato do arquivo é o mesmo da 2; as 1 e 2 seguem aceitas, com o
   aviso `old-schema`, e continuam gerando os nomes em português.
 - O `workcell migrate` leva da 1 ou da 2 para a 3 (da 2 muda só o número) e renomeia o
-  `instalar-<fábrica>.ps1` da raiz do projeto, se houver. O `workcell plan` mostra cada inspetor como
+  `instalar-<fábrica>.ps1` da raiz do projeto, se houver (com os dois lá, pede para apagar o antigo).
+  O `migrate --check` numa fábrica na 2 só avisa (`pending-migration`, saída 0): o CI de quem
+  atualiza só o motor não quebra. Na 1 continua erro. O `workcell plan` mostra cada inspetor como
   `renomear`, com o caminho antigo em `from` no `--json`; o `apply` apaga o antigo, grava o novo e
   tira o antigo do lockfile.
 - Board local no formato 2: as situações de cada escrita em inglês (`a-subir` → `to-push`,
   `enviado` → `pushed`, `pendente` → `pending`, `sincronizado-a-mao` → `synced-manually`), também
   no filtro `status` da ferramenta `pending` do board. O resultado do `board.mjs result` usa as
-  mesmas palavras (`ignored`, `read`, `pushed`, `pending`). Uma fábrica na 3 converte o board deste
-  computador na primeira vez que o abre; numa fábrica na 1 ou na 2 o board fica no formato 1. Quem
-  ainda não puxou a fábrica migrada vê o board só para leitura (`board-outdated`) até o `git pull`.
+  mesmas palavras (`ignored`, `read`, `pushed`, `pending`). **Isso vale em qualquer
+  `schemaVersion`**: é o motor que fala, não os nomes gerados. Os nomes em português (`a-subir`,
+  `pendente`...) seguem aceitos como alias no `status` das ferramentas `pending` e `open_board` até
+  a 0.6.0; as ações do `result` não têm alias.
+- Uma fábrica na 3 converte o board deste computador para o formato 2 na primeira vez que o abre;
+  numa fábrica na 1 ou na 2 um board novo nasce no formato 1. A pasta do board é uma por fábrica no
+  computador, não uma por branch: um board já convertido continua no formato 2 numa branch ainda na
+  2 com o motor 0.5.0, e só abre só para leitura (`board-outdated`) numa branch com um motor anterior,
+  até a migração chegar nela. Na conversão, um arquivo que não é item (nome fora do padrão, JSON
+  quebrado) fica como está, sem derrubar o board.
 - Para migrar: `workcell migrate`, `workcell apply` e um commit só. Uma inspeção em andamento durante
   a troca precisa passar o lote pelo inspetor de novo, com o nome novo.
 
