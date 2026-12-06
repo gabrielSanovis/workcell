@@ -38,15 +38,18 @@ attempts.
 routes, batches, and the local board stay independent from any single vendor:
 
 - **Coding agent provider:** [Claude Code](https://claude.com/claude-code) (generated `.claude/`
-  skills, inspector agents, permissions, and PowerShell 5.1 hooks on Windows; hook tests also run
-  with `pwsh` on Linux).
+  skills, inspector agents, permissions, and Windows PowerShell 5.1 hooks).
+- **Operating system:** Windows only, for now. The generated hooks and status line call
+  `powershell.exe`, which does not exist on macOS or Linux: there Claude Code cannot run them, so
+  tracker writes would go through without station, inspection, or stamp. `workcell validate` and
+  `workcell doctor` warn about it, and `doctor` fails. Other platforms are tracked in
+  [#48](https://github.com/gabrielSanovis/workcell/issues/48).
 - **Issue tracker:** Jira (via `mcp-atlassian` or a compatible MCP server, alongside the built-in
   local board).
 
 ## Getting started
 
-Requires Node 24, git, and Claude Code. Hooks are written in PowerShell 5.1 (Windows); hook tests
-also run with `pwsh` on Linux.
+Requires Windows, Node 24, git, and Claude Code. Hooks are written in Windows PowerShell 5.1.
 
 In your project, install the package with an exact version (the factory lockfile records the engine
 version, and CI checks generated files against it):
@@ -130,7 +133,9 @@ npm run smoke   # builds the .tgz, installs into an empty folder, and runs the i
 ```
 
 Tests do not hit the network: git, npm, and `claude` are mocked (`src/testing/`). Hook tests run
-real PowerShell (`pwsh` or `powershell.exe`) and are skipped where neither is available.
+real PowerShell (`pwsh` or `powershell.exe`) and are skipped where neither is available. They also
+run with `pwsh` on Linux in CI, to test the scripts themselves; that does not make the factory run
+on Linux.
 `npm run build` outputs `dist/` (tests), `bin/board.mjs` (the minified board server, up to 1.5 MB),
 and `bin/workcell.js`, the published package, as a single bundle.
 

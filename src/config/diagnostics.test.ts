@@ -39,6 +39,13 @@ test('texto aponta arquivo e campo e recua as linhas seguintes da mensagem', () 
   );
 });
 
+test('texto sem arquivo nem campo não deixa ": " sobrando', () => {
+  const d = new Diagnostics();
+  d.error('', '', 'x', 'sem lugar');
+  d.warn('', '', 'y', 'aviso geral');
+  assert.equal(d.toText(), 'sem lugar\naviso: aviso geral\n');
+});
+
 test('JSON tem formatVersion 1, ok, errors e warnings e aceita campos a mais', () => {
   const d = new Diagnostics();
   d.error('f', 'c', 'k', 'm');

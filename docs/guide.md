@@ -139,7 +139,9 @@ When opening a session, the factory checks and warns without blocking:
 
 The same diagnostics run in the terminal with `workcell doctor`. It also checks that the board
 server starts, that the board folder is writable, and that `board.mjs` converts batches the same
-way the engine does.
+way the engine does. It runs the write hook with the exact command `.claude/settings.json` gives
+Claude Code, so a hook that cannot start on this computer (for example, `powershell.exe` outside
+Windows) is an error, not a pass.
 
 ## Local board
 

@@ -137,7 +137,10 @@ Ao abrir uma sessão, a fábrica confere e avisa, sem bloquear:
   versão mais nova da fábrica e se algum destino não tem o servidor MCP configurado.
 
 O mesmo diagnóstico no terminal: `workcell doctor`. Ele também confere que o servidor do board
-abre, que a pasta do board aceita gravação e que o `board.mjs` converte o lote como o motor.
+abre, que a pasta do board aceita gravação e que o `board.mjs` converte o lote como o motor. Ele
+roda o hook de escrita com o mesmo comando que o `.claude/settings.json` passa ao Claude Code: um
+hook que não abre neste computador (o `powershell.exe` fora do Windows, por exemplo) é erro, não
+aprovação.
 
 ## Board local
 
