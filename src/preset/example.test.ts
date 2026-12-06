@@ -46,6 +46,9 @@ test('the English example preset accepts this CLI version and its compat/ config
 
 // The two example presets are the same line in two languages: when one changes, the other follows.
 const STATION_NAMES: Record<string, string> = { refinar: 'refine', mapear: 'map', diagnosticar: 'diagnose', spec: 'spec', tickets: 'tickets' };
+// Parameter names and string defaults are translated on purpose; numbers and booleans are not.
+const PARAM_NAMES: Record<string, string> = { perguntasPorRodada: 'questionsPerRound', tamanhoMaximo: 'maxSliceSize' };
+const STRING_DEFAULTS: Record<string, string> = { 'uma sessão': 'one session' };
 
 test('presets/example mirrors presets/exemplo (same line, machines and number of bench cases)', async () => {
   const [en, pt] = await Promise.all([load(presetExampleDir()), load(presetExemploDir())]);
@@ -56,17 +59,26 @@ test('presets/example mirrors presets/exemplo (same line, machines and number of
   assert.deepEqual(en.packs, pt.packs);
   assert.deepEqual(en.prices, pt.prices);
   assert.deepEqual(en.routes, Object.fromEntries(Object.entries(pt.routes).map(([type, ids]) => [type, ids.map(rename)])));
-  const station = (s: Preset['stations'][number]) => ({
+  type Params = Preset['stations'][number]['params'];
+  const station = (s: Preset['stations'][number], params: Params) => ({
     issueTypes: s.issueTypes,
     accepts: s.accepts,
     produces: s.produces,
     writes: s.writes,
     defaultMachine: s.defaultMachine,
-    params: Object.values(s.params).map((p) => p.type),
+    params: Object.fromEntries(Object.entries(params).map(([name, p]) => [name, [p.type, p.default]])),
+    maxReturns: s.inspection.maxReturns,
     checks: s.inspection.checks.length,
   });
-  const ptStations = new Map(pt.stations.map((s) => [rename(s.id), station(s)]));
-  assert.deepEqual(new Map(en.stations.map((s) => [s.id, station(s)])), ptStations);
+  const translate = (params: Params): Params =>
+    Object.fromEntries(
+      Object.entries(params).map(([name, p]) => [
+        PARAM_NAMES[name] ?? `missing translation for ${name}`,
+        { ...p, default: typeof p.default === 'string' ? (STRING_DEFAULTS[p.default] ?? `missing translation for ${p.default}`) : p.default },
+      ]),
+    );
+  const ptStations = new Map(pt.stations.map((s) => [rename(s.id), station(s, translate(s.params))]));
+  assert.deepEqual(new Map(en.stations.map((s) => [s.id, station(s, s.params)])), ptStations);
   const machine = (m: Preset['machines'][number]) => [m.name, m.version, m.tooling, m.engine, m.can];
   assert.deepEqual(
     en.machines.map((m) => [m.station, ...machine(m)]).sort(),
