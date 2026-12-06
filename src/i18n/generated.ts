@@ -65,9 +65,10 @@ order they will be recorded, and the content of each field.
    \`{getItem}\`; the type is the one of the item's origin. It does not exist in
    {tracker} yet: use the key \`local-<n>\` in the batch, and its writes stay on the board to
    be pushed later, as a new issue, with the person's approval.`,
-  'generated.step.machine': `Work with the machine: read \`.claude/skills/{skill}/SKILL.md\` and follow its instructions; if it
-   asks for another skill, read \`.claude/skills/<name>/SKILL.md\` the same way.{params}{about}`,
+  'generated.step.machine': `Work with the machine: read \`{skillFile}\` and follow its instructions; if it
+   asks for another skill, read \`{otherSkillFile}\` the same way.{params}{about}`,
   'generated.step.machineAbout': '\n\n   About the machine: {body}',
+  'generated.step.otherSkill': '<name>',
   'generated.step.inspect': `Inspection: call the subagent \`{inspector}\` with the issue key and the complete batch
    in the envelope (section "Batch"), between a \`<<<LOTE\` line and a \`LOTE>>>\` line, each field
    exactly as it will be recorded. The issue text, if sent along as context, goes outside the
@@ -192,7 +193,7 @@ calls it. With nothing, \`/factory\` opens the local board in the conversation (
 target and history of the writes), whether {tracker} is up or not.
 
 Board without \`/factory\`: when the person asks to see the board, in any words ("show me
-how the board looks", "what is left to push?"), call \`mcp__factory-board__open_board\` (with \`filter\`
+how the board looks", "what is left to push?"), call {openBoard} (with \`filter\`
 if they ask for only a part). It reads only the local board; do not read {tracker} for that.
 
 Stations:
@@ -489,9 +490,10 @@ em que serão gravadas, e o conteúdo de cada campo.
    \`{getItem}\`; o tipo é o da origem do item. Ele ainda não existe no
    {tracker}: use a chave \`local-<n>\` no lote, e as escritas dele ficam no board para
    subir depois, como issue nova, com o aval da pessoa.`,
-  'generated.step.machine': `Trabalhe com a máquina: leia \`.claude/skills/{skill}/SKILL.md\` e siga as instruções dela; se ela
-   pedir outra skill, leia \`.claude/skills/<nome>/SKILL.md\` do mesmo jeito.{params}{about}`,
+  'generated.step.machine': `Trabalhe com a máquina: leia \`{skillFile}\` e siga as instruções dela; se ela
+   pedir outra skill, leia \`{otherSkillFile}\` do mesmo jeito.{params}{about}`,
   'generated.step.machineAbout': '\n\n   Sobre a máquina: {body}',
+  'generated.step.otherSkill': '<nome>',
   'generated.step.inspect': `Inspeção: chame o subagente \`{inspector}\` com a chave da issue e o lote completo
    no envelope (seção "Lote"), entre uma linha \`<<<LOTE\` e uma linha \`LOTE>>>\`, cada campo
    exatamente como será gravado. O texto da issue, se for junto como contexto, vai fora dos
@@ -616,7 +618,7 @@ a chama. Sem nada, \`/factory\` abre o board local na conversa (itens por estado
 destino e histórico das escritas), com o {tracker} no ar ou não.
 
 Board sem o \`/factory\`: quando a pessoa pedir para ver o board, em qualquer palavra ("me mostre
-como está o board", "o que falta subir?"), chame \`mcp__factory-board__open_board\` (com \`filter\`
+como está o board", "o que falta subir?"), chame {openBoard} (com \`filter\`
 se ela pedir só uma parte). Ele lê só o board local; não leia o {tracker} para isso.
 
 Estações:

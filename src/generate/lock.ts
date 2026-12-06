@@ -34,7 +34,8 @@ export async function readLock(root: string, diag: Diagnostics): Promise<Lock | 
  * de então: lido assim, o `plan --check` de uma fábrica em pt-BR continua sem diferença.
  */
 function checkLocale(lock: Record<string, unknown>, diag: Diagnostics): boolean {
-  lock.locale ??= LEGACY_LOCALE;
+  // Só a ausência vale como pt-BR: `null` é um valor e cai na validação, como qualquer outro.
+  if (lock.locale === undefined) lock.locale = LEGACY_LOCALE;
   if (isLocale(lock.locale)) return true;
   diag.error(LOCK_FILE, 'locale', 'lockfile-invalido', t('generate.lockInvalidLocale', { locale: String(lock.locale), allowed: LOCALES.join(', ') }));
   return false;

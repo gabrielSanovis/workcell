@@ -7,7 +7,7 @@ import { boardMcpServer, boardSettings } from './board.js';
 import { FACTORY_PATH_MARK, hookSettings } from './hooks.js';
 import { mcpToolName } from '../tracker/registry.js';
 import type { ManagedJsonItem, ManagedOutput } from './types.js';
-import { t } from '../i18n/index.js';
+import { LOCALES, t } from '../i18n/index.js';
 
 export const SETTINGS = '.claude/settings.json';
 export const MCP_JSON = '.mcp.json';
@@ -174,12 +174,25 @@ export function applyBlock(text: string | undefined, content: string): string {
   return next.replace(/\r\n/g, '\n') === text.replace(/\r\n/g, '\n') ? text : next;
 }
 
-/** Garante as linhas no arquivo, acrescentando as que faltam no fim, depois do comentário `header`. */
+/**
+ * Garante as linhas no arquivo, acrescentando as que faltam no fim, depois do comentário `header`.
+ * O comentário que a fábrica escreveu em outro idioma vira o atual, mesmo sem linha faltando: trocar
+ * o `locale` muda o `.gitignore` também. O resto do arquivo fica como está.
+ */
 export function applyLines(text: string | undefined, lines: string[], header: string): string {
-  const current = text ?? '';
+  const current = retitle(text ?? '', header);
   const present = new Set(current.split(/\r?\n/).map((l) => l.trim()));
   const missing = lines.filter((l) => !present.has(l));
   if (missing.length === 0) return current;
   const head = current === '' ? '' : `${current.replace(/\n*$/, '')}\n\n`;
   return `${head}${header}\n${missing.join('\n')}\n`;
+}
+
+/** Troca, linha a linha, o comentário da fábrica em outro idioma do catálogo pelo `header`. */
+function retitle(text: string, header: string): string {
+  const others = LOCALES.map((locale) => t('generated.gitignoreHeader', {}, locale)).filter((h) => h !== header);
+  return text
+    .split(/(\r?\n)/)
+    .map((part) => (others.includes(part.trim()) ? header : part))
+    .join('');
 }

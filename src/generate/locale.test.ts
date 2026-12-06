@@ -97,14 +97,30 @@ test('lockfile de antes do locale vale como pt-BR: a fábrica em pt-BR segue sem
   assert.ok((await check()).plan?.changes.some((c) => c.path === LOCK_FILE));
 });
 
-test('lockfile com locale desconhecido é recusado', async (t) => {
+for (const locale of ['fr', null]) {
+  test(`lockfile com locale ${JSON.stringify(locale)} é recusado (só a ausência vale como pt-BR)`, async (t) => {
+    const { root, apply, check, read } = await factory(t, PROJECT_CONFIG);
+    await apply();
+    const lock = JSON.parse(await read(LOCK_FILE));
+    await writeFile(join(root, LOCK_FILE), `${JSON.stringify({ ...lock, locale }, null, 2)}\n`);
+    const { diag } = await check();
+    assert.deepEqual(
+      diag.errors.map((e) => [e.code, e.field]),
+      [['lockfile-invalido', 'locale']],
+    );
+  });
+}
+
+test('trocar o locale troca o comentário da fábrica no .gitignore, sem mexer no resto', async (t) => {
   const { root, apply, check, read } = await factory(t, PROJECT_CONFIG);
+  await writeFile(join(root, '.gitignore'), 'node_modules/\n');
   await apply();
-  const lock = JSON.parse(await read(LOCK_FILE));
-  await writeFile(join(root, LOCK_FILE), `${JSON.stringify({ ...lock, locale: 'fr' }, null, 2)}\n`);
-  const { diag } = await check();
-  assert.deepEqual(
-    diag.errors.map((e) => [e.code, e.field]),
-    [['lockfile-invalido', 'locale']],
-  );
+  assert.equal(await read('.gitignore'), 'node_modules/\n\n# fábrica de software (workcell apply)\nfactory/local.yaml\n.claude/factory/state/\n');
+
+  await writeFile(join(root, 'factory/factory.yaml'), EN_CONFIG);
+  const { plan } = await check();
+  assert.match(plan!.changes.find((c) => c.path === '.gitignore')?.diff ?? '', /- # fábrica de software \(workcell apply\)\n\s*\+ # software factory \(workcell apply\)/);
+  await apply();
+  assert.equal(await read('.gitignore'), 'node_modules/\n\n# software factory (workcell apply)\nfactory/local.yaml\n.claude/factory/state/\n');
+  assert.deepEqual((await check()).plan?.changes, []);
 });

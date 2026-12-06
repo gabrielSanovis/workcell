@@ -6,6 +6,7 @@ import type { Write } from '../preset/model.js';
 import { toolingSkill } from '../factory.js';
 import { fillParams } from '../generate/text.js';
 import { generatedMd } from '../generate/types.js';
+import { SKILLS_DIR } from '../generate/vendor.js';
 import { type Locale, type MessageKey, t } from '../i18n/index.js';
 import { mcpToolName } from '../tracker/registry.js';
 
@@ -126,6 +127,13 @@ function loteSection(model: FactoryModel, setup: StationSetup): string {
   return t('generated.lote', { project: model.config.tracker.project, produces: setup.station.produces, ops, tracker: model.adapter.displayName }, locale);
 }
 
+/**
+ * O arquivo de uma skill, como o agente o lê no projeto.
+ * TODO(provedor): a pasta e o SKILL.md são do Claude Code; o adaptador do provedor ainda não diz onde
+ * ficam as skills (src/provider/adapter.ts), então o caminho vem do SKILLS_DIR do gerador.
+ */
+const skillFile = (name: string): string => `${SKILLS_DIR}/${name}/SKILL.md`;
+
 /** Os passos da skill de entrada, na ordem (o de conferir o que já está gravado só nas escritas que acumulam). */
 function steps(model: FactoryModel, setup: StationSetup): string[] {
   const { config, adapter } = model;
@@ -140,7 +148,11 @@ function steps(model: FactoryModel, setup: StationSetup): string[] {
   const about = body ? t('generated.step.machineAbout', { body: body.replace(/\n/g, '\n   ') }, locale) : '';
   return [
     t('generated.step.read', { getIssue, getItem: mcpToolName(BOARD_SERVER, 'get_item'), tracker }, locale),
-    t('generated.step.machine', { skill: toolingSkill(machine), params: paramsText(setup, locale), about }, locale),
+    t(
+      'generated.step.machine',
+      { skillFile: skillFile(toolingSkill(machine)), otherSkillFile: skillFile(t('generated.step.otherSkill', {}, locale)), params: paramsText(setup, locale), about },
+      locale,
+    ),
     t(
       'generated.step.inspect',
       {
@@ -235,5 +247,6 @@ export function claudeBlock(model: FactoryModel): string {
       ),
     )
     .join('\n');
-  return t('generated.claudeBlock', { factory: config.name, tracker: model.adapter.displayName, project: config.tracker.project, routes: routesText(model), stations }, locale);
+  const openBoard = `\`${mcpToolName(BOARD_SERVER, 'open_board')}\``;
+  return t('generated.claudeBlock', { factory: config.name, tracker: model.adapter.displayName, project: config.tracker.project, routes: routesText(model), stations, openBoard }, locale);
 }
