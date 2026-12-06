@@ -13,8 +13,19 @@ estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração m
 - Sem `locale`, as mensagens saem em inglês. Para uma fábrica que já existe continuar em português,
   rode `workcell migrate`: ele grava `locale: pt-BR` (e passa para a `schemaVersion` 2, se for o
   caso), e o `workcell migrate --check` aponta o `locale` que falta.
-- Ainda em português, nas próximas partes da issue: os hooks, os arquivos gerados (skills,
-  inspetores, instalador, docs do tracker) e o board.
+- Hooks no idioma da fábrica (issue #52, parte b): as recusas, os avisos do início de sessão, a
+  linha de status e o fim da estação saem do catálogo. O `workcell apply` grava os textos do
+  `locale` do `factory/factory.yaml` em `messages` no `.claude/factory/manifest.json`, e o hook só
+  troca cada `{nome}` pelo valor. O `locale` do `factory/local.yaml` não vale para os hooks, porque o
+  manifest é commitado e o mesmo para todos. Os códigos das checagens (`node-ausente`,
+  `hook-nao-bloqueia` e os outros) não mudam; o carimbo gravado no tracker continua como está. Rode
+  `workcell apply` para o manifest ganhar os textos: com um manifest antigo, o hook mostra a chave da
+  mensagem, sem falhar. Com o manifest ilegível, a recusa sai num texto de reserva fixo, em inglês e
+  português, que manda rodar o `workcell doctor`. O valor em dinheiro segue o idioma (`$1.25` em
+  `en`, `US$ 1.25` em `pt-BR`). No `workcell doctor`, as checagens do início de sessão saem no
+  idioma da fábrica, e o resto da saída no da pessoa.
+- Ainda em português, nas próximas partes da issue: os arquivos gerados (skills, inspetores,
+  instalador, docs do tracker) e o board.
 
 ## 0.4.0
 

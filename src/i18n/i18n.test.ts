@@ -9,9 +9,10 @@ const SRC = fileURLToPath(new URL('../../src/', import.meta.url));
 
 /**
  * O que ainda não passou pelo catálogo, uma pasta por fatia da issue #52: os hooks (b), os textos
- * gerados (c) e o board (d). Quando a fatia chegar, a pasta sai daqui e o teste passa a cobri-la.
+ * gerados (c) e o board (d). Quando a fatia chegar, a pasta sai daqui e o teste passa a cobri-la. Os
+ * hooks (b) já passaram: os .ps1 não entram nesta varredura, e o teste de baixo confere as chaves deles.
  */
-const PENDING = ['board/', 'lote/', 'templates/'];
+const PENDING = ['board/', 'lote/', 'templates/station.ts'];
 /** Fora da varredura: o catálogo e o que só roda em teste. */
 const SKIP = ['i18n/', 'testing/'];
 
@@ -124,4 +125,15 @@ test('nenhum throw nem diagnóstico com texto escrito fora do catálogo', () => 
     }
   }
   assert.deepEqual(found, []);
+});
+
+test('os hooks em PowerShell usam só chaves hooks.* do catálogo, e toda chave hooks.* é usada', () => {
+  const dir = join(SRC, 'templates/hooks');
+  const used = new Set<string>();
+  for (const name of readdirSync(dir).filter((n) => n.endsWith('.ps1'))) {
+    for (const m of readFileSync(join(dir, name), 'utf8').matchAll(/Get-Message '([^']+)'/g)) used.add(m[1]!);
+  }
+  const known = Object.keys(AREAS.hooks.en);
+  assert.deepEqual([...used].filter((k) => !known.includes(k)), [], 'chave usada num hook e ausente do catálogo');
+  assert.deepEqual(known.filter((k) => !used.has(k)), [], 'chave do catálogo que nenhum hook usa');
 });
