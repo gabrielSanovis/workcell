@@ -70,6 +70,7 @@ Um `factory/factory.yaml` mínimo, com o preset de exemplo copiado para o projet
 ```yaml
 schemaVersion: 2
 name: meu-projeto
+locale: pt-BR
 preset:
   uses: ./factory/preset
 trackers:
@@ -90,7 +91,7 @@ O guia completo está em [docs/guide.pt-BR.md](docs/guide.pt-BR.md), e o desenho
 | `workcell plan [--check] [--json]` | O que o `apply` mudaria, com a diferença. Com `--check`, sem rede, falha se um gerado não bate com a configuração e o lockfile (pipeline). |
 | `workcell apply` | Gera os arquivos e atualiza `factory/factory.lock.json`. |
 | `workcell doctor [--json]` | O diagnóstico do início de sessão no terminal e as checagens do board. |
-| `workcell migrate [--check] [--json]` | Passa o `factory.yaml` da `schemaVersion` 1 para a 2, sem mexer em comentários e ordem. |
+| `workcell migrate [--check] [--json]` | Atualiza o `factory.yaml` (da `schemaVersion` 1 para a 2, e `locale: pt-BR` quando não tem `locale`), sem mexer em comentários e ordem. |
 | `workcell installer [--out <arquivo>]` | Gera o instalador de primeiro acesso para quem não usa git (produto e QA). |
 | `workcell update <pacote\|preset> [--to <versão>]` | Sobe a versão de um pacote de skills ou do preset e mostra a diferença por skill. |
 | `workcell bench <estação> [--machine <nome>] [--runs <1-10>]` | Roda a bancada da estação com o `claude -p`, sem servidor MCP. |

@@ -5,6 +5,7 @@ import { Diagnostics } from '../config/diagnostics.js';
 import { HOOK_PATHS } from '../generate/hooks.js';
 import { checkBoard } from './doctor-board.js';
 import { MANIFEST } from '../generate/manifest.js';
+import { t } from '../i18n/index.js';
 import { ExternalError } from '../preset/resolve.js';
 import { powershell } from '../util/powershell.js';
 import type { CommandDeps, CommandOptions } from './context.js';
@@ -31,11 +32,11 @@ const WRITE_HOOK = HOOK_PATHS['pre-tool-use.ps1'];
 export async function runDoctor(opts: CommandOptions, deps: CommandDeps): Promise<Outcome> {
   const diag = new Diagnostics();
   if (!existsSync(join(opts.dir, SCRIPT))) {
-    diag.error(SCRIPT, '', 'fabrica-nao-instalada', 'o projeto não tem os hooks da fábrica: rode workcell apply e commite o resultado');
+    diag.error(SCRIPT, '', 'fabrica-nao-instalada', t('commands.doctor.notInstalled'));
     return { diag };
   }
   const shell = powershell();
-  if (!shell) throw new ExternalError('o workcell doctor precisa do PowerShell (powershell.exe no Windows ou pwsh)');
+  if (!shell) throw new ExternalError(t('commands.doctor.noPowershell'));
   const env = { ...(deps.env ?? process.env), CLAUDE_PROJECT_DIR: opts.dir };
   const result = runScript(shell, join(opts.dir, SCRIPT), { session_id: 'doctor', hook_event_name: 'SessionStart', cwd: opts.dir, source: 'startup' }, { ...env, FACTORY_DOCTOR: '1' });
   for (const c of readChecks(result.stdout, result.stderr)) (c.level === 'error' ? diag.error : diag.warn).call(diag, c.where, '', c.code, c.message);
@@ -63,8 +64,8 @@ function checkWriteHookBlocks(shell: string, dir: string, env: NodeJS.ProcessEnv
     decision = '';
   }
   if (decision !== 'deny') {
-    const detail = r.stderr.trim().split('\n')[0] || r.stdout.trim().split('\n')[0] || 'sem saída';
-    diag.error(WRITE_HOOK, '', 'hook-nao-bloqueia', `o hook de escrita não recusou uma escrita sem estação neste computador (${detail}): as escritas no tracker passariam sem estação, inspeção nem carimbo. Confira se o PowerShell roda scripts aqui (política de execução, modo de linguagem restrito) e fale com quem configura a fábrica.`);
+    const detail = r.stderr.trim().split('\n')[0] || r.stdout.trim().split('\n')[0] || t('commands.doctor.noOutput');
+    diag.error(WRITE_HOOK, '', 'hook-nao-bloqueia', t('commands.doctor.hookDoesNotBlock', { detail }));
   }
 }
 
@@ -72,6 +73,6 @@ function readChecks(stdout: string, stderr: string): Check[] {
   try {
     return (JSON.parse(stdout) as { checks: Check[] }).checks;
   } catch {
-    throw new ExternalError(`o diagnóstico da fábrica não rodou: ${stderr.trim() || stdout.trim() || 'sem saída'}`);
+    throw new ExternalError(t('commands.doctor.scriptFailed', { detail: stderr.trim() || stdout.trim() || t('commands.doctor.noOutput') }));
   }
 }

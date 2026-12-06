@@ -6,6 +6,10 @@ import { VERSION } from '../version.js';
 import { checkAgainstPrevious, checkCompatConfigs } from './compat.js';
 import type { Preset } from './model.js';
 import { loadPreset } from './preset.js';
+import { setLocale } from '../i18n/index.js';
+
+// Estes testes conferem o texto em português (o das fábricas que já existiam).
+setLocale('pt-BR');
 
 const REVISAR =
   '---\nid: revisar\ntitle: revisar\nissueTypes: [Story]\naccepts: []\nproduces: refined\nwrites: [update_issue, transition_issue]\ndefaultMachine: revisor\n' +

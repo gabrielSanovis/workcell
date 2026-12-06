@@ -7,6 +7,7 @@ import { stableJson } from './text.js';
 import { isSafeRelative } from '../util/paths.js';
 import { CLAUDE_MD, GITIGNORE, MCP_JSON, SETTINGS } from './managed.js';
 import { LOCK_FILE, type Lock, type PackLock } from './types.js';
+import { t } from '../i18n/index.js';
 
 /** As pastas que o motor gera: um caminho do lockfile fora delas não é do motor. */
 export const OWNED_ROOTS = ['.claude/skills/', '.claude/agents/', '.claude/factory/', 'docs/agents/'];
@@ -18,9 +19,9 @@ export async function readLock(root: string, diag: Diagnostics): Promise<Lock | 
   try {
     const lock = JSON.parse(text) as unknown;
     if (isRecord(lock) && lock.lockVersion === 1) return checkPaths(lock as unknown as Lock, diag);
-    diag.error(LOCK_FILE, 'lockVersion', 'lockfile-invalido', 'versão de lockfile desconhecida; atualize o workcell');
+    diag.error(LOCK_FILE, 'lockVersion', 'lockfile-invalido', t('generate.lockUnknownVersion'));
   } catch (e) {
-    diag.error(LOCK_FILE, '', 'lockfile-invalido', `o lockfile não é um JSON válido (${(e as Error).message}); rode workcell apply`);
+    diag.error(LOCK_FILE, '', 'lockfile-invalido', t('generate.lockInvalidJson', { detail: (e as Error).message }));
   }
   return undefined;
 }
@@ -40,7 +41,7 @@ function checkPaths(lock: Lock, diag: Diagnostics): Lock | undefined {
     ...Object.keys(lock.managed ?? {}).filter((p) => !MANAGED_FILES.includes(p)),
   ];
   if (bad.length === 0) return lock;
-  diag.error(LOCK_FILE, '', 'lockfile-invalido', `o lockfile cita caminhos fora das pastas da fábrica: ${bad.join(', ')}. Confira o histórico do arquivo (alguém o editou?) e rode workcell apply a partir de um lockfile válido`);
+  diag.error(LOCK_FILE, '', 'lockfile-invalido', t('generate.lockOutsidePaths', { paths: bad.join(', ') }));
   return undefined;
 }
 

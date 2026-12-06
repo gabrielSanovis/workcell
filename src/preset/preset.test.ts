@@ -3,6 +3,10 @@ import { test } from 'node:test';
 import { Diagnostics } from '../config/diagnostics.js';
 import { miniPreset, tempDir, writeTree } from '../testing/fixtures.js';
 import { loadPreset } from './preset.js';
+import { setLocale } from '../i18n/index.js';
+
+// Estes testes conferem o texto em português (o das fábricas que já existiam).
+setLocale('pt-BR');
 
 async function load(t: Parameters<typeof tempDir>[0], overrides: Record<string, string> = {}, motor = '0.1.0') {
   const dir = await tempDir(t);

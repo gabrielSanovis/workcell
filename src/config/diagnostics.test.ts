@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Diagnostics, FORMAT_VERSION } from './diagnostics.js';
+import { setLocale } from '../i18n/index.js';
+
+// Estes testes conferem o texto em português (o das fábricas que já existiam).
+setLocale('pt-BR');
 
 test('um erro carrega arquivo, campo, código e mensagem; avisos ficam à parte', () => {
   const d = new Diagnostics();

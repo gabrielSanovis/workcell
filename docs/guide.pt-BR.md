@@ -248,6 +248,7 @@ mudanças da [schemaVersion 2](specs/005-board-local/contracts/configuracao.md).
 ```yaml
 schemaVersion: 2
 name: meu-projeto
+locale: pt-BR
 preset:
   uses: "@acme/preset-exemplo@1.1.0"
 trackers:
@@ -268,6 +269,10 @@ limits:
   enforce: { env: FACTORY_ENFORCE_LIMITS, default: true }
 ```
 
+- **`locale`:** o idioma das mensagens da fábrica: `en` (o padrão, quando falta) ou `pt-BR`. Uma
+  pessoa pode trocar só para si com `locale` no `factory/local.yaml`. As fábricas criadas antes
+  deste campo continuam em português: o `workcell migrate` grava `locale: pt-BR` no arquivo sem
+  `locale`.
 - **`trackers.<nome>`:** um bloco por destino, sem ordem; o nome do bloco é o tipo (`jira`), a
   menos que ele diga `type`. Nesta versão há exatamente um destino externo habilitado, que também é
   a origem das issues; `approval` só aceita `ask` (o aval pode ser dado pela conversa ou pelo

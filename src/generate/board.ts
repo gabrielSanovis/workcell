@@ -9,6 +9,7 @@ import { entrySkillName } from '../templates/station.js';
 import { mcpToolName } from '../tracker/registry.js';
 import type { TextFile } from './skills.js';
 import { GENERATED_MD, type ManagedJsonItem } from './types.js';
+import { t } from '../i18n/index.js';
 
 /** No pacote publicado, o esbuild troca isto pelo bundle do board (scripts/bundle.mjs). */
 declare const FACTORY_BOARD_SOURCE: string | undefined;
@@ -25,7 +26,7 @@ function boardSource(): string {
   try {
     return readFileSync(new URL('../../bin/board.mjs', import.meta.url), 'utf8');
   } catch {
-    throw new Error('bin/board.mjs não existe: rode npm run build, que gera o bundle do board');
+    throw new Error(t('generate.boardBundleMissing'));
   }
 }
 

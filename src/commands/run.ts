@@ -9,6 +9,7 @@ import { type Change, computePlan, type Plan } from '../generate/plan.js';
 import { LOCK_FILE } from '../generate/types.js';
 import { vendorFromLock, vendorOnline } from '../generate/vendor.js';
 import type { PackDeps } from '../packs/packs.js';
+import { t } from '../i18n/index.js';
 import { insideRoot } from '../util/paths.js';
 import { type CommandDeps, type CommandOptions, loadDeps } from './context.js';
 
@@ -42,7 +43,7 @@ export async function runPlan(opts: CommandOptions, deps: CommandDeps): Promise<
   const model = await loadFactory(opts.dir, loadDeps(opts, deps), diag);
   if (!model) return { diag };
   const oldLock = await readLock(opts.dir, diag);
-  if (opts.check && !oldLock && diag.ok) diag.error(LOCK_FILE, '', 'lockfile-ausente', 'o projeto não tem lockfile; rode workcell apply e commite o resultado');
+  if (opts.check && !oldLock && diag.ok) diag.error(LOCK_FILE, '', 'lockfile-ausente', t('commands.run.noLockfile'));
   if (!diag.ok) return { diag, model };
   const vendored = opts.check ? await vendorFromLock(model, oldLock!, diag) : await vendorOnline(model, packDeps(opts, deps), diag, oldLock);
   if (!diag.ok) return { diag, model };
@@ -57,7 +58,7 @@ export async function runApply(opts: CommandOptions, deps: CommandDeps): Promise
   if (!outcome.plan || !outcome.diag.ok) return outcome;
   // O plano já barra caminho fora do projeto; aqui, de novo, antes de gravar ou apagar qualquer coisa.
   const outside = outcome.plan.writes.filter((w) => !insideRoot(opts.dir, w.path));
-  for (const w of outside) outcome.diag.error(w.path, '', 'caminho-fora-do-projeto', 'a fábrica não grava nem apaga fora da pasta do projeto');
+  for (const w of outside) outcome.diag.error(w.path, '', 'caminho-fora-do-projeto', t('commands.run.outsideProject'));
   if (outside.length) return outcome;
   for (const w of outcome.plan.writes) {
     const full = join(opts.dir, w.path);
@@ -89,18 +90,16 @@ function scanSecrets(plan: Plan, diag: Diagnostics): void {
   for (const w of plan.writes) {
     if (w.content === null || w.path === LOCK_FILE || w.path === BOARD_BUNDLE || w.path.startsWith('.claude/skills/') && !w.path.startsWith('.claude/skills/factory-')) continue;
     const tokens = w.content.toString().split(/[\s"'`,;()<>{}[\]|]+/);
-    if (tokens.some(looksLikeSecret)) diag.error(w.path, '', 'segredo-no-gerado', 'o arquivo gerado teria um valor com cara de segredo; confira a configuração');
+    if (tokens.some(looksLikeSecret)) diag.error(w.path, '', 'segredo-no-gerado', t('commands.run.secret'));
   }
 }
 
-const LABEL: Record<Change['kind'], string> = { criar: 'criar', alterar: 'alterar', adotar: 'adotar', remover: 'remover' };
-
 export function formatChanges(changes: Change[], withDiff: boolean): string {
   const count = (k: Change['kind']) => changes.filter((c) => c.kind === k).length;
-  const head = `${count('criar')} a criar, ${count('alterar')} a alterar, ${count('adotar')} a adotar, ${count('remover')} a remover\n`;
+  const head = t('cli.changesHead', { create: count('criar'), change: count('alterar'), adopt: count('adotar'), remove: count('remover') });
   const lines = changes.map((c) => {
     const detail = c.detail ? ` (${c.detail})` : '';
-    return `  ${LABEL[c.kind].padEnd(8)} ${c.path}${detail}\n${withDiff && c.diff ? c.diff : ''}`;
+    return `  ${t(`cli.change.${c.kind}`).padEnd(8)} ${c.path}${detail}\n${withDiff && c.diff ? c.diff : ''}`;
   });
   return head + lines.join('');
 }

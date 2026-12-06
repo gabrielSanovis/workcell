@@ -254,6 +254,7 @@ changes from [schemaVersion 2](specs/005-board-local/contracts/configuracao.md).
 ```yaml
 schemaVersion: 2
 name: my-project
+locale: en
 preset:
   uses: "@acme/preset-exemplo@1.1.0"
 trackers:
@@ -274,6 +275,10 @@ limits:
   enforce: { env: FACTORY_ENFORCE_LIMITS, default: true }
 ```
 
+- **`locale`:** the language of the factory's messages: `en` (the default when omitted) or `pt-BR`.
+  A person can override it for themselves with `locale` in `factory/local.yaml`. Factories created
+  before this field existed stay in Portuguese: `workcell migrate` writes `locale: pt-BR` in a file
+  without `locale`.
 - **`trackers.<name>`:** one block per target, in any order; the block name is the type (`jira`)
   unless it specifies `type`. In this version there is exactly one enabled external target, which
   is also the source of issues; `approval` only accepts `ask` (approval can be given in chat or from

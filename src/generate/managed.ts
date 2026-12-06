@@ -7,6 +7,7 @@ import { boardMcpServer, boardSettings } from './board.js';
 import { FACTORY_PATH_MARK, hookSettings } from './hooks.js';
 import { mcpToolName } from '../tracker/registry.js';
 import type { ManagedJsonItem, ManagedOutput } from './types.js';
+import { t } from '../i18n/index.js';
 
 export const SETTINGS = '.claude/settings.json';
 export const MCP_JSON = '.mcp.json';
@@ -71,9 +72,9 @@ export function applyJson(file: string, text: string | undefined, items: Managed
     try {
       original = JSON.parse(text);
     } catch (e) {
-      throw new SharedFileError(file, `${file} não é um JSON válido (${(e as Error).message}); corrija à mão e rode de novo`);
+      throw new SharedFileError(file, t('generate.sharedJsonInvalid', { file, detail: (e as Error).message }));
     }
-    if (!isRecord(original)) throw new SharedFileError(file, `${file} deveria ser um objeto JSON`);
+    if (!isRecord(original)) throw new SharedFileError(file, t('generate.sharedJsonNotObject', { file }));
   }
   const obj = structuredClone(original) as Record<string, unknown>;
   for (const key of stale) removeKey(obj, key);
@@ -167,7 +168,7 @@ export function applyBlock(text: string | undefined, content: string): string {
   const end = text.indexOf(BLOCK_END);
   if (begins === 0 && ends === 0) return `${text.replace(/(\r?\n)*$/, '')}${eol}${eol}${block}${eol}`;
   if (begins !== 1 || ends !== 1 || end < start) {
-    throw new SharedFileError(CLAUDE_MD, `os marcadores ${BLOCK_BEGIN} e ${BLOCK_END} do bloco da fábrica estão desbalanceados (${begins} de abertura, ${ends} de fechamento); corrija à mão: deixe um par só, na ordem, ou apague os dois`);
+    throw new SharedFileError(CLAUDE_MD, t('generate.markersUnbalanced', { begin: BLOCK_BEGIN, end: BLOCK_END, begins, ends }));
   }
   const next = text.slice(0, start) + block + text.slice(end + BLOCK_END.length);
   return next.replace(/\r\n/g, '\n') === text.replace(/\r\n/g, '\n') ? text : next;

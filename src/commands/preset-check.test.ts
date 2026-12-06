@@ -18,7 +18,7 @@ async function presetRepo(t: Parameters<typeof tempDir>[0], files: Record<string
 test('preset-check: compat/ válido, versão do package.json igual à do preset.yaml', async (t) => {
   const { dir, io, deps } = await presetRepo(t, { ...miniPreset(), 'compat/1.2.0.yaml': COMPAT, 'package.json': '{"version":"1.2.0"}' });
   assert.equal(await run(['preset-check', '--dir', dir], deps), EXIT.ok, io.err);
-  assert.match(io.out, /^workcell preset-check: ok \(preset-exemplo@1\.2\.0, 1 configuração\(ões\) de exemplo válidas\)\n$/);
+  assert.match(io.out, /^workcell preset-check: ok \(preset-exemplo@1\.2\.0, 1 valid example configuration\(s\)\)\n$/);
 });
 
 test('preset-check --previous: compara com a versão anterior (aqui, uma pasta)', async (t) => {
@@ -30,17 +30,17 @@ test('preset-check --previous: compara com a versão anterior (aqui, uma pasta)'
   // A origem anterior é como em preset.uses: aqui, uma pasta relativa à do preset.
   const fromDir = relative(dir, previous).replaceAll('\\', '/');
   assert.equal(await run(['preset-check', '--dir', dir, '--previous', fromDir], deps), EXIT.ok, io.err);
-  assert.match(io.out, /compatível com a 1\.2\.0\)\n$/);
+  assert.match(io.out, /compatible with 1\.2\.0\)\n$/);
   assert.equal(await run(['preset-check', '--dir', dir, '--previous', './'], deps), EXIT.failed, 'contra ela mesma, a versão não subiu');
-  assert.match(io.err, /a versão 1\.3\.0 não é maior que a anterior 1\.3\.0/);
+  assert.match(io.err, /version 1\.3\.0 is not greater than the previous 1\.3\.0/);
   io.err = '';
   assert.equal(await run(['preset-check', '--dir', dir, '--previous', previous], deps), EXIT.failed, 'caminho absoluto não é uma origem do preset.uses');
-  assert.match(io.err, /--previous: .*origem-invalida|a origem .* não é um pacote do feed/);
+  assert.match(io.err, /--previous: .*origem-invalida|the source .* is not a feed package/);
 });
 
 test('preset-check: package.json e preset.yaml com versões diferentes, e sem compat/', async (t) => {
   const { dir, io, deps } = await presetRepo(t, { ...miniPreset(), 'package.json': '{"version":"1.3.0"}' });
   assert.equal(await run(['preset-check', '--dir', dir], deps), EXIT.failed);
-  assert.match(io.err, /package\.json: version: o package\.json diz 1\.3\.0 e o preset\.yaml diz 1\.2\.0; suba as duas juntas/);
-  assert.match(io.err, /o preset não tem configurações de exemplo em compat\//);
+  assert.match(io.err, /package\.json: version: package\.json says 1\.3\.0 and preset\.yaml says 1\.2\.0; bump both together/);
+  assert.match(io.err, /the preset has no example configurations in compat\//);
 });

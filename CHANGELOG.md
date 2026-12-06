@@ -4,6 +4,18 @@ As versões seguem o [versionamento semântico](https://semver.org/lang/pt-BR/).
 estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração muda só com uma
 `schemaVersion` nova e o `workcell migrate`.
 
+## Próxima versão
+
+- Idioma da fábrica (issue #52, primeira parte): `locale: en | pt-BR` no `factory/factory.yaml`, e
+  o `factory/local.yaml` pode trocar só para uma pessoa. As mensagens do CLI (erros, avisos, resumos
+  e o uso) saem de um catálogo por chave em `src/i18n/`, com `en` como base e `pt-BR` completo.
+  Os códigos de diagnóstico não mudam.
+- Sem `locale`, as mensagens saem em inglês. Para uma fábrica que já existe continuar em português,
+  rode `workcell migrate`: ele grava `locale: pt-BR` (e passa para a `schemaVersion` 2, se for o
+  caso), e o `workcell migrate --check` aponta o `locale` que falta.
+- Ainda em português, nas próximas partes da issue: os hooks, os arquivos gerados (skills,
+  inspetores, instalador, docs do tracker) e o board.
+
 ## 0.4.0
 
 - Veredito determinístico do inspetor (issue #37): o inspetor deixa de escrever `APROVADA` ou

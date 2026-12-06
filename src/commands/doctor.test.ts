@@ -55,11 +55,11 @@ test('doctor: o mesmo diagnóstico do início de sessão, com onde olhar, e --js
   assert.deepEqual(out.warnings.map((e) => e.code), ['limites-desligados']);
 });
 
-test('doctor: projeto sem a fábrica instalada', async (t) => {
+test('doctor: projeto sem a fábrica instalada (sem fábrica, a mensagem sai em inglês)', async (t) => {
   const root = await tempDir(t);
   const { io, d } = deps(withKey);
   assert.equal(await run(['doctor', '--dir', root], d), EXIT.failed);
-  assert.match(io.err, /\.claude\/factory\/hooks\/session-start\.ps1: o projeto não tem os hooks da fábrica: rode workcell apply/);
+  assert.match(io.err, /\.claude\/factory\/hooks\/session-start\.ps1: the project does not have the factory hooks: run workcell apply/);
 });
 
 test('doctor: hook de escrita que não bloqueia neste computador é erro', { skip }, async (t) => {

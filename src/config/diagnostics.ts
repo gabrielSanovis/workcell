@@ -1,3 +1,5 @@
+import { t } from '../i18n/index.js';
+
 export interface Diagnostic {
   file: string;
   field: string;
@@ -36,7 +38,7 @@ export class Diagnostics {
   }
 
   toText(): string {
-    return [...this.errors.map((d) => line(d, '')), ...this.warnings.map((d) => line(d, 'aviso: '))].join('');
+    return [...this.errors.map((d) => line(d, '')), ...this.warnings.map((d) => line(d, t('diag.warning')))].join('');
   }
 }
 
