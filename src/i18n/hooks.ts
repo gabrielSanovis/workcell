@@ -6,6 +6,7 @@
  */
 export const en = {
   'hooks.log': 'factory, {hook}: {message}',
+  'hooks.usd': '${value}',
   'hooks.nodeMissing': 'Node is not installed on this computer',
   'hooks.noBatchInPrompt': "the inspector's prompt did not bring the batch between <<<LOTE and LOTE>>>",
 
@@ -112,6 +113,7 @@ export const en = {
 
 export const ptBR: Record<keyof typeof en, string> = {
   'hooks.log': 'fábrica, {hook}: {message}',
+  'hooks.usd': 'US$ {value}',
   'hooks.nodeMissing': 'o Node não está instalado neste computador',
   'hooks.noBatchInPrompt': 'o prompt do inspetor não trouxe o lote entre <<<LOTE e LOTE>>>',
 

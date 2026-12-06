@@ -37,16 +37,15 @@ function Get-Limit([string]$id, [string]$key) {
 function Test-Limits($state) {
   if (-not (Test-Enforced $manifest $localConfig)) { return }
   $id = [string]$state.station
-  $howTo = Get-Message 'hooks.limits.howTo'
   $minutes = [math]::Floor(((Get-NowSeconds) - [long]$state.startedAt) / 60)
   $maxMinutes = Get-Limit $id 'minutesPerRun'
   if ($null -ne $maxMinutes -and $minutes -gt $maxMinutes) {
-    Deny (Get-Message 'hooks.limits.minutes' @{ station = $id; max = $maxMinutes; minutes = $minutes; howTo = $howTo })
+    Deny (Get-Message 'hooks.limits.minutes' @{ station = $id; max = $maxMinutes; minutes = $minutes; howTo = (Get-Message 'hooks.limits.howTo') })
   }
   $spent = (Get-SessionCost $paths.Cost) - [double]$state.costAtStart
   $maxUsd = Get-Limit $id 'usdPerRun'
   if ($null -ne $maxUsd -and $spent -gt $maxUsd) {
-    Deny (Get-Message 'hooks.limits.usd' @{ station = $id; max = (Format-Usd $maxUsd); spent = (Format-Usd $spent); howTo = $howTo })
+    Deny (Get-Message 'hooks.limits.usd' @{ station = $id; max = (Format-Usd $maxUsd); spent = (Format-Usd $spent); howTo = (Get-Message 'hooks.limits.howTo') })
   }
 }
 

@@ -676,3 +676,15 @@ test('fábrica em inglês: as recusas saem em inglês, pelos textos do manifest;
     'Station refinar went over the limit of 45 min (60 min). Nothing was written. To continue, turn the limits off in factory/local.yaml (limits.enforce: false).',
   );
 });
+
+test('manifest ilegível (merge ruim): a escrita é recusada com a reserva que manda rodar o workcell doctor', { skip }, async (t) => {
+  const root = await project(t);
+  await writeTree(root, { '.claude/factory/manifest.json': '{ "factory": "exemplo", <<<<<<< HEAD' });
+  const run = tool(root, 'mcp__mcp-atlassian__jira_add_comment', { issue_key: 'DEMO-1', comment: 'x' });
+  assert.equal(run.status, 0, run.stderr);
+  const out = decision(run);
+  assert.equal(out.permissionDecision, 'deny');
+  assert.match(out.permissionDecisionReason, /^The factory could not check this call \(hook error: .+\)\. Nothing was written\. Run workcell doctor\. \/ A fábrica não conseguiu conferir esta chamada/);
+  assert.match(out.permissionDecisionReason, /Rode workcell doctor\.$/);
+  assert.match(run.stderr, /^workcell, pre-tool-use: /m);
+});

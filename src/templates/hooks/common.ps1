@@ -7,19 +7,32 @@ $FactoryUtf8 = New-Object System.Text.UTF8Encoding $false
 
 $HookRaw = ''
 
+# Reserva para quando o manifest não tem o texto: ilegível (um merge ruim, por exemplo), ausente ou
+# antigo. Só o que a pessoa precisa ver mesmo assim, nos dois idiomas, porque sem o manifest não se
+# sabe o da fábrica: a recusa que manda rodar o workcell doctor, o registro de erro e o valor em US$.
+$FactoryFallbackMessages = @{
+  'hooks.write.hookError' = 'The factory could not check this call (hook error: {error}). Nothing was written. Run workcell doctor. / A fábrica não conseguiu conferir esta chamada (erro no hook: {error}). Nada foi gravado. Rode workcell doctor.'
+  'hooks.log' = 'workcell, {hook}: {message}'
+  'hooks.usd' = 'US$ {value}'
+}
+
 # Uma mensagem do hook pela chave, no idioma da fábrica: o workcell apply grava os textos em
 # manifest.messages, e aqui só se troca cada {nome} pelo valor de mesmo nome (sem lógica de idioma).
-# Sem o texto (manifest antigo ou ausente), devolve a chave com os valores; nunca falha, porque roda
-# também dentro do catch que recusa a escrita.
+# Sem o texto nem reserva, devolve a chave com os valores; nunca falha, porque roda também dentro do
+# catch que recusa a escrita.
 function Get-Message([string]$key, [hashtable]$params = @{}) {
   try {
     $template = $null
     if ($null -ne $manifest -and $null -ne $manifest.messages) { $template = $manifest.messages.$key }
+    if ($null -eq $template) { $template = $FactoryFallbackMessages[$key] }
     if ($null -eq $template) {
       $values = @($params.Keys | Sort-Object | ForEach-Object { "$_=$($params[$_])" })
       if ($values.Count -eq 0) { return $key }
       return "$key ($($values -join ', '))"
     }
+    $template = [string]$template
+    # Caminho quente (spec 005, R5): a closure cria um módulo dinâmico, lento no PowerShell 5.1.
+    if ($params.Count -eq 0 -or -not $template.Contains('{')) { return $template }
     $fill = {
       param($m)
       $name = $m.Groups[1].Value
@@ -27,7 +40,7 @@ function Get-Message([string]$key, [hashtable]$params = @{}) {
       return $m.Value
     }.GetNewClosure()
     $evaluator = [System.Text.RegularExpressions.MatchEvaluator] $fill
-    return [regex]::Replace([string]$template, '\{(\w+)\}', $evaluator)
+    return [regex]::Replace($template, '\{(\w+)\}', $evaluator)
   } catch {
     return $key
   }
@@ -172,7 +185,7 @@ function Get-SessionCost([string]$costPath) {
 }
 
 function Format-Usd([double]$value) {
-  return 'US$ ' + $value.ToString('0.00', [Globalization.CultureInfo]::InvariantCulture)
+  return Get-Message 'hooks.usd' @{ value = $value.ToString('0.00', [Globalization.CultureInfo]::InvariantCulture) }
 }
 
 function Get-NowSeconds { return [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() }

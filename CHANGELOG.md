@@ -20,7 +20,10 @@ estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração m
   manifest é commitado e o mesmo para todos. Os códigos das checagens (`node-ausente`,
   `hook-nao-bloqueia` e os outros) não mudam; o carimbo gravado no tracker continua como está. Rode
   `workcell apply` para o manifest ganhar os textos: com um manifest antigo, o hook mostra a chave da
-  mensagem, sem falhar.
+  mensagem, sem falhar. Com o manifest ilegível, a recusa sai num texto de reserva fixo, em inglês e
+  português, que manda rodar o `workcell doctor`. O valor em dinheiro segue o idioma (`$1.25` em
+  `en`, `US$ 1.25` em `pt-BR`). No `workcell doctor`, as checagens do início de sessão saem no
+  idioma da fábrica, e o resto da saída no da pessoa.
 - Ainda em português, nas próximas partes da issue: os arquivos gerados (skills, inspetores,
   instalador, docs do tracker) e o board.
 

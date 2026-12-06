@@ -62,9 +62,9 @@ test('fábrica em inglês: a linha de status e o Stop falam inglês, pelos texto
   await runApply({ dir: root, json: false, check: false }, { out: () => {}, err: () => {}, git: fakeGit().git, cacheDir: await tempDir(t), motorVersion: '0.1.0' });
   assert.equal(statusline(root, 0.1).stdout, 'factory exemplo');
   await writeState(root, true);
-  assert.equal(statusline(root, 1.75).stdout, 'factory exemplo · station refinar · 12 min · US$ 1.25');
+  assert.equal(statusline(root, 1.75).stdout, 'factory exemplo · station refinar · 12 min · $1.25');
   const run = runHook(root, '.claude/factory/hooks/stop.ps1', { session_id: SESSION, hook_event_name: 'Stop', cwd: root });
-  assert.deepEqual(run.json, { systemMessage: 'Station refinar finished: 12 min, US$ 1.25 estimated.' });
+  assert.deepEqual(run.json, { systemMessage: 'Station refinar finished: 12 min, $1.25 estimated.' });
 });
 
 test('manifest antigo, sem messages: o hook não falha e mostra a chave com os valores', { skip }, async (t) => {
