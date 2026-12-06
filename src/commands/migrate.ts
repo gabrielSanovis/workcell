@@ -1,14 +1,15 @@
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { isMap, isScalar, parseDocument, type Pair, type YAMLMap } from 'yaml';
 import { Diagnostics } from '../config/diagnostics.js';
-import { CONFIG_FILE, parseFactoryConfig } from '../config/factory-config.js';
+import { CONFIG_FILE, LATEST_SCHEMA, parseFactoryConfig } from '../config/factory-config.js';
+import { installerFile } from '../config/names.js';
 import type { CommandOptions } from './context.js';
 import type { Outcome } from './run.js';
 
 /**
  * `workcell migrate` (docs/specs/005-board-local/contracts/configuracao.md#migração-factory-migrate): o
- * `factory.yaml` da `schemaVersion` 1 para a 2. É uma edição no texto, nas posições que a biblioteca
+ * `factory.yaml` da `schemaVersion` 1 ou 2 para a 3. É uma edição no texto, nas posições que a biblioteca
  * `yaml` informa: comentários, ordem das chaves e o resto do arquivo ficam como estavam.
  */
 
@@ -67,19 +68,25 @@ function migrateTracker(text: string, pair: Pair, keyEnv: string | undefined): s
   return text.slice(0, key.start) + keyLine + header + indented + text.slice(blockEnd);
 }
 
-/** O texto migrado, ou `undefined` quando o arquivo já está na `schemaVersion` 2. */
+/**
+ * O texto migrado, ou `undefined` quando o arquivo já está na última `schemaVersion`. Da 2 para a 3
+ * muda só o número: o formato é o mesmo, e os nomes em inglês (src/config/names.ts) vêm do
+ * `workcell apply` que segue.
+ */
 export function migrateText(text: string): string | undefined {
   const doc = parseDocument(text);
   const version = rootPair(doc, 'schemaVersion');
   if (!version || !isScalar(version.value)) throw new MigrateError('o factory.yaml não tem schemaVersion');
-  if (version.value.value === 2) return undefined;
+  if (version.value.value === LATEST_SCHEMA) return undefined;
+  const latest = String(LATEST_SCHEMA);
+  if (version.value.value === 2) return replaceRange(text, rangeOf(version.value), latest);
   const tracker = rootPair(doc, 'tracker');
   if (!tracker) throw new MigrateError('o factory.yaml na schemaVersion 1 não tem o bloco tracker');
   const access = rootPair(doc, 'access');
   const keyEnv = access ? accessKeyEnv(access) : undefined;
   // Primeiro o que vem depois no arquivo, para as posições do que vem antes continuarem valendo.
   const edits = [
-    { at: rangeOf(version.value).start, apply: (t: string) => replaceRange(t, rangeOf(version.value), '2') },
+    { at: rangeOf(version.value).start, apply: (t: string) => replaceRange(t, rangeOf(version.value), latest) },
     { at: rangeOf(tracker.key).start, apply: (t: string) => migrateTracker(t, tracker, keyEnv) },
     ...(access ? [{ at: rangeOf(access.key).start, apply: (t: string) => removeBlock(t, access) }] : []),
   ].sort((a, b) => b.at - a.at);
@@ -108,6 +115,22 @@ function replaceRange(text: string, range: Range, value: string): string {
   return text.slice(0, range.start) + value + text.slice(range.end);
 }
 
+/**
+ * O instalador gerado antes da schemaVersion 3 (`instalar-<fábrica>.ps1`), na raiz do projeto, passa a
+ * `install-<fábrica>.ps1`, com o nome novo também na linha de uso. Sem ele, ou com o novo já lá, nada
+ * muda. Devolve o que fez, para o resumo.
+ */
+async function renameInstaller(dir: string, factory: string, from: number): Promise<string | undefined> {
+  const before = installerFile(from, factory);
+  const after = installerFile(LATEST_SCHEMA, factory);
+  if (before === after) return undefined;
+  const text = await readFile(join(dir, before), 'utf8').catch(() => undefined);
+  if (text === undefined || (await readFile(join(dir, after)).then(() => true, () => false))) return undefined;
+  await writeFile(join(dir, before), text.replaceAll(before, after));
+  await rename(join(dir, before), join(dir, after));
+  return `${before} → ${after}`;
+}
+
 export async function runMigrate(opts: CommandOptions): Promise<Outcome> {
   const diag = new Diagnostics();
   const file = join(opts.dir, CONFIG_FILE);
@@ -117,7 +140,8 @@ export async function runMigrate(opts: CommandOptions): Promise<Outcome> {
     return { diag };
   }
   const before = new Diagnostics();
-  if (!parseFactoryConfig(text, before) || !before.ok) return { diag: before };
+  const config = parseFactoryConfig(text, before);
+  if (!config || !before.ok) return { diag: before };
   let migrated: string | undefined;
   try {
     migrated = migrateText(text);
@@ -126,16 +150,25 @@ export async function runMigrate(opts: CommandOptions): Promise<Outcome> {
     diag.error(CONFIG_FILE, 'tracker', 'manual-migration', `${e.message}; migre à mão seguindo https://github.com/gabrielSanovis/workcell/blob/main/docs/guide.pt-BR.md`);
     return { diag };
   }
-  if (migrated === undefined) return { diag, summary: 'workcell migrate: o factory.yaml já está na schemaVersion 2\n' };
+  if (migrated === undefined) return { diag, summary: `workcell migrate: o factory.yaml já está na schemaVersion ${LATEST_SCHEMA}
+` };
   const after = new Diagnostics();
   if (!parseFactoryConfig(migrated, after) || !after.ok) {
     diag.error(CONFIG_FILE, '', 'invalid-migration', `a migração gerou uma configuração inválida (${after.errors.map((e) => e.message).join('; ')}); migre à mão`);
     return { diag };
   }
   if (opts.check) {
-    diag.error(CONFIG_FILE, 'schemaVersion', 'pending-migration', 'o factory.yaml está na schemaVersion 1; rode workcell migrate e workcell apply e commite os dois juntos');
+    diag.error(CONFIG_FILE, 'schemaVersion', 'pending-migration', `o factory.yaml está na schemaVersion ${config.schemaVersion}; rode workcell migrate e workcell apply e commite os dois juntos`);
     return { diag };
   }
   await writeFile(file, migrated);
-  return { diag, file, summary: 'workcell migrate: factory.yaml na schemaVersion 2. Rode workcell apply e commite os dois juntos.\n' };
+  return { diag, file, summary: await finish(opts.dir, config.name, config.schemaVersion) };
+}
+
+/** Depois de gravar o factory.yaml: o instalador e o resumo. */
+async function finish(dir: string, factory: string, from: number): Promise<string> {
+  const installer = await renameInstaller(dir, factory, from);
+  const renamed = installer ? ` Instalador renomeado: ${installer}.` : '';
+  return `workcell migrate: factory.yaml na schemaVersion ${LATEST_SCHEMA}.${renamed} Rode workcell apply (o plano mostra os inspetores factory-inspetor-* renomeados para factory-inspector-*) e commite tudo junto.
+`;
 }

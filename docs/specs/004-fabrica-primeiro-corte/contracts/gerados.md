@@ -7,7 +7,7 @@ cada tipo; em JSON, no campo `"$generated"` quando o formato aceita, senão só 
 | Caminho | Tipo | Conteúdo |
 |---|---|---|
 | `.claude/skills/factory-<estação>/SKILL.md` | inteiro | skill de entrada da estação: `model` e `effort` da máquina, roteiro dos passos (ler a issue, chamar a skill da máquina, chamar o inspetor, mostrar o lote, gravar, transicionar), contrato e parâmetros já preenchidos |
-| `.claude/agents/factory-inspetor-<estação>.md` | inteiro | subagente inspetor: `model`, `effort`, `tools` só de leitura, checagens da estação |
+| `.claude/agents/factory-inspector-<estação>.md` (`factory-inspetor-` antes da `schemaVersion` 3) | inteiro | subagente inspetor: `model`, `effort`, `tools` só de leitura, checagens da estação |
 | `.claude/skills/<skill externa>/**` | inteiro (cópia) | skills do pacote externo sem alteração, mais as dependências, com a licença |
 | `.claude/factory/hooks/*.ps1` | inteiro | hooks ([hooks.md](hooks.md)) |
 | `.claude/factory/statusline.ps1` | inteiro | linha de status que grava o custo da sessão |

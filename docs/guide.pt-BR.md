@@ -208,7 +208,7 @@ Quem configura gera o instalador do projeto e o manda para quem não usa git:
 workcell installer
 ```
 
-O `instalar-<fábrica>.ps1` gerado tem o endereço do repositório e nenhum segredo. Rodado uma vez
+O `install-<fábrica>.ps1` gerado (`instalar-<fábrica>.ps1` antes da `schemaVersion` 3) tem o endereço do repositório e nenhum segredo. Rodado uma vez
 por computador, ele:
 
 1. instala o Git for Windows com `winget`, ou abre a página oficial se o `winget` falhar;
@@ -246,10 +246,12 @@ exemplo é o `mattpocock/skills`).
 
 Quem configura escreve `factory/factory.yaml`. O formato completo está em
 [contracts/configuracao.md](specs/004-fabrica-primeiro-corte/contracts/configuracao.md), com as
-mudanças da [schemaVersion 2](specs/005-board-local/contracts/configuracao.md).
+mudanças da [schemaVersion 2](specs/005-board-local/contracts/configuracao.md). A `schemaVersion` 3
+tem o formato da 2 e gera os nomes em inglês (`factory-inspector-<estação>`,
+`install-<fábrica>.ps1`); o `workcell migrate` leva um projeto da 1 ou da 2 para a 3.
 
 ```yaml
-schemaVersion: 2
+schemaVersion: 3
 name: meu-projeto
 preset:
   uses: "@acme/preset-exemplo@1.1.0"

@@ -7,19 +7,19 @@ import { BoardStore } from './store.js';
 const target = (status: TargetWrite['status'], extra: Partial<TargetWrite> = {}): TargetWrite => ({ status, fields: { description: 'x' }, hashes: { description: 'h' }, ...extra });
 
 test('situação por destino: transições do data-model', () => {
-  assert.equal(moveTarget(target('a-subir'), 'enviado', { key: 'DEMO-1', sentAt: 't' }).status, 'enviado');
-  assert.deepEqual(moveTarget(target('a-subir'), 'pendente', { reason: 'Jira 502' }).reason, 'Jira 502');
-  assert.equal(moveTarget(target('a-subir'), 'sincronizado-a-mao', { key: 'DEMO-2' }).key, 'DEMO-2');
-  assert.equal(moveTarget(target('pendente', { reason: 'x' }), 'enviado').reason, undefined);
-  assert.equal(moveTarget(target('pendente', { reason: 'x' }), 'pendente', { reason: 'y' }).reason, 'y');
-  assert.equal(moveTarget(target('pendente', { reason: 'x' }), 'sincronizado-a-mao').status, 'sincronizado-a-mao');
+  assert.equal(moveTarget(target('to-push'), 'pushed', { key: 'DEMO-1', sentAt: 't' }).status, 'pushed');
+  assert.deepEqual(moveTarget(target('to-push'), 'pending', { reason: 'Jira 502' }).reason, 'Jira 502');
+  assert.equal(moveTarget(target('to-push'), 'synced-manually', { key: 'DEMO-2' }).key, 'DEMO-2');
+  assert.equal(moveTarget(target('pending', { reason: 'x' }), 'pushed').reason, undefined);
+  assert.equal(moveTarget(target('pending', { reason: 'x' }), 'pending', { reason: 'y' }).reason, 'y');
+  assert.equal(moveTarget(target('pending', { reason: 'x' }), 'synced-manually').status, 'synced-manually');
 });
 
-test('enviado e sincronizado-a-mao são finais para aquela escrita', () => {
-  assert.throws(() => moveTarget(target('enviado'), 'pendente'), TransitionError);
-  assert.throws(() => moveTarget(target('enviado'), 'a-subir'), TransitionError);
-  assert.throws(() => moveTarget(target('sincronizado-a-mao'), 'enviado'), TransitionError);
-  assert.throws(() => moveTarget(target('a-subir'), 'a-subir'), TransitionError);
+test('pushed e synced-manually são finais para aquela escrita', () => {
+  assert.throws(() => moveTarget(target('pushed'), 'pending'), TransitionError);
+  assert.throws(() => moveTarget(target('pushed'), 'to-push'), TransitionError);
+  assert.throws(() => moveTarget(target('synced-manually'), 'pushed'), TransitionError);
+  assert.throws(() => moveTarget(target('to-push'), 'to-push'), TransitionError);
 });
 
 const read = (updated: string, readAt: string) => ({ name: 'jira', key: 'DEMO-1', type: 'História', status: 'Analysis', summary: 'S', description: 'D', updated, readAt });
@@ -42,7 +42,7 @@ test('mudança na origem é vista pela data de atualização, não pelo texto', 
 
 test('data mudou por causa de uma escrita da própria fábrica: não marca mudança', () => {
   let item = applySourceRead(undefined, read('2026-11-26T10:00:00Z', '2026-11-26T10:01:00Z'));
-  const write: ItemWrite = { at: 't', station: 'spec', stamp: 's', op: 'update_issue', html: {}, targets: { jira: target('enviado', { sentAt: '2026-11-26T10:30:00Z' }) } };
+  const write: ItemWrite = { at: 't', station: 'spec', stamp: 's', op: 'update_issue', html: {}, targets: { jira: target('pushed', { sentAt: '2026-11-26T10:30:00Z' }) } };
   item = { ...item, writes: [write] };
   item = applySourceRead(item, read('2026-11-26T10:30:01Z', '2026-11-26T10:40:00Z'));
   assert.equal(item.changedAtSource, false);

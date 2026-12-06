@@ -1,6 +1,6 @@
 # Instalador de primeiro acesso da fábrica __FACTORY__ (FR-024, research R10).
 # Rode uma vez por computador: botão direito > "Executar com o PowerShell", ou
-#   powershell -ExecutionPolicy Bypass -File instalar-__FACTORY__.ps1
+#   powershell -ExecutionPolicy Bypass -File __INSTALLER_FILE__
 # Não tem segredo nenhum: o login é no navegador, pelo Git Credential Manager.
 # Compatível com o Windows PowerShell 5.1.
 $ErrorActionPreference = 'Stop'

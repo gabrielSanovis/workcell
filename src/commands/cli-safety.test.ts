@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { EXIT, run } from '../cli.js';
 import { LOCK_FILE } from '../generate/types.js';
-import { fakeGit, loadModel, PROJECT_CONFIG_V2, projectFixture, tempDir, writeTree } from '../testing/fixtures.js';
+import { fakeGit, loadModel, PROJECT_CONFIG_V3, projectFixture, tempDir, writeTree } from '../testing/fixtures.js';
 import { benchEnv } from './bench.js';
 import type { CommandDeps } from './context.js';
 import { installerScript } from './installer.js';
@@ -13,7 +13,7 @@ import { installerScript } from './installer.js';
 
 async function setup(t: Parameters<typeof tempDir>[0], git = fakeGit().git) {
   const root = await tempDir(t);
-  await writeTree(root, projectFixture(PROJECT_CONFIG_V2));
+  await writeTree(root, projectFixture(PROJECT_CONFIG_V3));
   const io = { out: '', err: '' };
   const deps: CommandDeps = { out: (s) => (io.out += s), err: (s) => (io.err += s), git, cacheDir: await tempDir(t), motorVersion: '0.1.0' };
   return { root, io, deps };

@@ -7,7 +7,7 @@ import { applySourceRead, type Item } from '../board/items.js';
 import { BoardStore } from '../board/store.js';
 import { testManifest } from '../board/test-manifest.js';
 import { runApply } from '../commands/run.js';
-import { fakeGit, miniPreset, PROJECT_CONFIG_V2, tempDir, writeTree } from '../testing/fixtures.js';
+import { fakeGit, miniPreset, PROJECT_CONFIG_V3, tempDir, writeTree } from '../testing/fixtures.js';
 import { Diagnostics } from './diagnostics.js';
 import { parseFactoryConfig, statusName } from './factory-config.js';
 
@@ -55,7 +55,7 @@ const BY_TYPE = `    issueTypes:
 `;
 
 function config(extra: string, states = '    states:\n      refined: "Refinada"\n      ready: "Pronto para dev"\n'): string {
-  return PROJECT_CONFIG_V2.replace('    states:\n      refined: "Refinada"\n      ready: "Pronto para dev"\n', `${states}${extra}`);
+  return PROJECT_CONFIG_V3.replace('    states:\n      refined: "Refinada"\n      ready: "Pronto para dev"\n', `${states}${extra}`);
 }
 
 async function apply(t: Parameters<typeof tempDir>[0], factoryYaml: string, presetFiles = presetWithIncident()) {
@@ -133,7 +133,7 @@ test('os textos gerados e o manifest levam o status de cada tipo', async (t) => 
 });
 
 test('sem statesByType, os textos gerados não mudam', async (t) => {
-  const { diag, read } = await apply(t, PROJECT_CONFIG_V2);
+  const { diag, read } = await apply(t, PROJECT_CONFIG_V3);
   assert.ok(diag.ok, JSON.stringify(diag.errors));
   assert.match(await read('.claude/skills/factory-refinar/SKILL.md'), /Ao terminar: `refined` \(status "Refinada"\)\./);
   assert.match(await read('docs/agents/issue-tracker.md'), /\| `ready` \| Pronto para dev \|/);

@@ -39,6 +39,26 @@ with an alias or a new `schemaVersion` and `workcell migrate`.
 | provider | provedor | the agent runtime the factory generates for (Claude Code today) |
 | limits | limites | time and cost caps per station run |
 
+## Generated names
+
+From `schemaVersion` 3 on (`src/config/names.ts`); a project on 1 or 2 keeps the Portuguese names until
+it runs `workcell migrate` and `workcell apply`.
+
+| English (`schemaVersion` 3) | Portuguese (1 and 2) |
+|---|---|
+| `factory-inspector-<station>` | `factory-inspetor-<station>` |
+| `install-<factory>.ps1` | `instalar-<factory>.ps1` |
+
+The status of a write on each target, in the local board (board format 2; format 1 has the Portuguese
+ones and is read too):
+
+| English (format 2) | Portuguese (format 1) | What it is |
+|---|---|---|
+| `to-push` | `a-subir` | waiting for the push to the target |
+| `pushed` | `enviado` | the target took it (final) |
+| `pending` | `pendente` | the target refused it or does not cover the markup; `reason` says why |
+| `synced-manually` | `sincronizado-a-mao` | a person wrote it on the target by hand and gave the key (final) |
+
 ## Diagnostic codes
 
 The `code` of each error and warning in the `--json` of the commands. Up to 0.4 the codes were in

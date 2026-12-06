@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { generateManifest } from '../generate/manifest.js';
 import { textHash } from '../lote/normalize.js';
-import { loadModel, PROJECT_CONFIG_V2, projectFixture, tempDir, writeTree } from '../testing/fixtures.js';
+import { loadModel, PROJECT_CONFIG_V3, projectFixture, tempDir, writeTree } from '../testing/fixtures.js';
 import { recordBatch } from './batch.js';
 import { markSyncedByTool, reserveApproval, runCommands, type CommandContext } from './commands.js';
 import { lineHashes, type Item } from './items.js';
@@ -16,7 +16,7 @@ let cached: Manifest | undefined;
 async function setup(t: Parameters<typeof tempDir>[0]) {
   if (!cached) {
     const root = await tempDir(t);
-    await writeTree(root, projectFixture(PROJECT_CONFIG_V2));
+    await writeTree(root, projectFixture(PROJECT_CONFIG_V3));
     cached = JSON.parse(generateManifest(await loadModel(root))[0]!.content) as Manifest;
   }
   const store = await BoardStore.open(await tempDir(t), 'exemplo');
@@ -79,7 +79,7 @@ test('informar a chave marca sincronizado à mão, confere o formato e o texto, 
   const [ok] = await runCommands(ctx, [`Sincronizei à mão jira-DEMO-1 no jira com a chave DEMO-1 ${sha}.`]);
   assert.equal(ok!.ok, true, ok!.message);
   const after = await item(store);
-  assert.deepEqual([after.writes[0]!.targets.jira!.status, after.writes[0]!.targets.jira!.key], ['sincronizado-a-mao', 'DEMO-1']);
+  assert.deepEqual([after.writes[0]!.targets.jira!.status, after.writes[0]!.targets.jira!.key], ['synced-manually', 'DEMO-1']);
   assert.equal((await store.readKeys())['jira:DEMO-1'], 'jira-DEMO-1');
   const [nothing] = await runCommands(ctx, [`Sincronizei à mão jira-DEMO-1 no jira com a chave DEMO-1 ${sha}`]);
   assert.equal(nothing!.message, 'o item jira-DEMO-1 não tem nada a subir para jira');
@@ -109,5 +109,5 @@ test('a escrita que chega ao destino deixa o aval usado', async (t) => {
   const call = batch.calls[0]!;
   await recordResult(store, ctx.manifest, { hook_event_name: 'PostToolUse', tool_name: call.tool, tool_input: call.args, tool_response: 'ok' }, ctx.at);
   const tw = (await item(store)).writes[0]!.targets.jira!;
-  assert.deepEqual([tw.status, tw.approval?.used], ['enviado', true]);
+  assert.deepEqual([tw.status, tw.approval?.used], ['pushed', true]);
 });

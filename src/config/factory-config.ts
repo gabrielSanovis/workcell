@@ -7,9 +7,11 @@ import { checkMachineFitsStation, readEngine } from './machine.js';
 import { type ExternalTarget, type LocalTarget, readTrackersV1, readTrackersV2, type Targets } from './trackers.js';
 
 export const CONFIG_FILE = 'factory/factory.yaml';
-/** Aviso da `schemaVersion` 1: ela continua aceita até a próxima MAJOR, mas existe a 2 (`workcell migrate`). */
+/** Aviso das `schemaVersion` antigas: continuam aceitas até a próxima MAJOR, mas existe a 3 (`workcell migrate`). */
 export const SCHEMA_OLD = 'old-schema';
-export const SCHEMA_VERSIONS: readonly number[] = [1, 2];
+export const SCHEMA_VERSIONS: readonly number[] = [1, 2, 3];
+export type SchemaVersion = 1 | 2 | 3;
+export const LATEST_SCHEMA: SchemaVersion = 3;
 
 export interface Limits {
   usdPerRun?: number;
@@ -17,7 +19,7 @@ export interface Limits {
 }
 
 export interface FactoryConfig {
-  schemaVersion: 1 | 2;
+  schemaVersion: SchemaVersion;
   name: string;
   preset: { uses: string };
   /** O destino externo habilitado (nesta versão, um só), que também é a origem das issues. */
@@ -32,8 +34,11 @@ export interface FactoryConfig {
 }
 
 const ROOT_KEYS = ['schemaVersion', 'name', 'preset', 'stations', 'defaults', 'limits'];
-/** A chave dos destinos muda na schemaVersion 2: `tracker` (um só) vira `trackers` (um bloco por destino). */
-const TARGETS_KEY: Record<number, string> = { 1: 'tracker', 2: 'trackers' };
+/**
+ * A chave dos destinos muda na schemaVersion 2: `tracker` (um só) vira `trackers` (um bloco por destino).
+ * A 3 tem o mesmo formato da 2; muda só o que a fábrica gera, com os nomes em inglês (src/config/names.ts).
+ */
+const TARGETS_KEY: Record<number, string> = { 1: 'tracker', 2: 'trackers', 3: 'trackers' };
 /** Campos de estrutura: são do preset (blueprint), nunca do projeto (FR-002, FR-002a). */
 const STRUCTURE_KEYS = new Set(['routes', 'inspection', 'accepts', 'produces', 'writes', 'issueTypes', 'states', 'params']);
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
@@ -53,15 +58,15 @@ function readRoot(text: string, diag: Diagnostics): { value: unknown } | undefin
 }
 
 /** Chaves da raiz: a dos destinos depende da versão; `tracker` na 2 ganha uma mensagem própria. */
-function checkRootKeys(r: Reader, root: Record<string, unknown>, schemaVersion: 1 | 2): void {
+function checkRootKeys(r: Reader, root: Record<string, unknown>, schemaVersion: SchemaVersion): void {
   rejectStructure(r, root, '');
-  if (schemaVersion === 2 && root.tracker !== undefined) {
-    r.diag.error(CONFIG_FILE, 'tracker', 'use-trackers', 'na schemaVersion 2 os destinos ficam em trackers, um bloco por destino (ex.: trackers.jira)');
+  if (schemaVersion >= 2 && root.tracker !== undefined) {
+    r.diag.error(CONFIG_FILE, 'tracker', 'use-trackers', `na schemaVersion ${schemaVersion} os destinos ficam em trackers, um bloco por destino (ex.: trackers.jira)`);
   }
-  if (schemaVersion === 2 && root.access !== undefined) {
-    r.diag.error(CONFIG_FILE, 'access', 'field-moved', 'na schemaVersion 2 a variável da chave do servidor MCP fica no destino: trackers.<nome>.keyEnv');
+  if (schemaVersion >= 2 && root.access !== undefined) {
+    r.diag.error(CONFIG_FILE, 'access', 'field-moved', `na schemaVersion ${schemaVersion} a variável da chave do servidor MCP fica no destino: trackers.<nome>.keyEnv`);
   }
-  const extra = schemaVersion === 2 ? ['tracker', 'access'] : ['access'];
+  const extra = schemaVersion >= 2 ? ['tracker', 'access'] : ['access'];
   r.onlyKeys(withoutStructure(root), '', [...ROOT_KEYS, TARGETS_KEY[schemaVersion]!, ...extra]);
   rejectSecrets(r.diag, CONFIG_FILE, root);
 }
@@ -72,8 +77,8 @@ export function parseFactoryConfig(text: string, diag: Diagnostics): FactoryConf
   const r = new Reader(diag, CONFIG_FILE);
   const root = r.record(raw.value, '');
   if (!root || !readSchema(r, root.schemaVersion)) return undefined;
-  const schemaVersion = root.schemaVersion as 1 | 2;
-  if (schemaVersion === 1) diag.warn(CONFIG_FILE, 'schemaVersion', SCHEMA_OLD, 'existe a schemaVersion 2 (um bloco por destino em trackers); rode workcell migrate e workcell apply');
+  const schemaVersion = root.schemaVersion as SchemaVersion;
+  if (schemaVersion < LATEST_SCHEMA) diag.warn(CONFIG_FILE, 'schemaVersion', SCHEMA_OLD, OLD_SCHEMA_MESSAGE[schemaVersion]!);
   const before = diag.errors.length;
   checkRootKeys(r, root, schemaVersion);
   const name = readName(r, root.name);
@@ -88,6 +93,12 @@ export function parseFactoryConfig(text: string, diag: Diagnostics): FactoryConf
   const { limits, targets, ...required } = parts;
   return { schemaVersion, name, ...required, ...targets, ...(limits ? { limits } : {}) };
 }
+
+/** O que a versão mais nova traz para quem está numa antiga. */
+const OLD_SCHEMA_MESSAGE: Partial<Record<SchemaVersion, string>> = {
+  1: 'existe a schemaVersion 3 (um bloco por destino em trackers e os nomes gerados em inglês); rode workcell migrate e workcell apply',
+  2: 'existe a schemaVersion 3 (os nomes gerados em inglês: factory-inspector-*, install-<fábrica>.ps1); rode workcell migrate e workcell apply',
+};
 
 type Parts = Omit<FactoryConfig, 'schemaVersion' | 'name' | keyof Targets> & { targets: Targets };
 
@@ -109,7 +120,7 @@ function readSchema(r: Reader, value: unknown): boolean {
   }
   // Só um número inteiro fora da lista é versão desconhecida (saída 4, "atualize"); "2" entre aspas é erro de tipo.
   if (typeof value !== 'number' || !Number.isInteger(value)) {
-    r.diag.error(r.file, 'schemaVersion', 'invalid-type', `deveria ser um número inteiro, sem aspas (ex.: schemaVersion: 2); está ${JSON.stringify(value)}`);
+    r.diag.error(r.file, 'schemaVersion', 'invalid-type', `deveria ser um número inteiro, sem aspas (ex.: schemaVersion: 3); está ${JSON.stringify(value)}`);
     return false;
   }
   if (!SCHEMA_VERSIONS.includes(value)) {

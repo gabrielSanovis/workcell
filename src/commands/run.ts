@@ -102,11 +102,12 @@ function scanSecrets(plan: Plan, diag: Diagnostics): void {
   }
 }
 
-const LABEL: Record<Change['kind'], string> = { criar: 'criar', alterar: 'alterar', adotar: 'adotar', remover: 'remover' };
+const LABEL: Record<Change['kind'], string> = { criar: 'criar', alterar: 'alterar', adotar: 'adotar', remover: 'remover', renomear: 'renomear' };
 
 export function formatChanges(changes: Change[], withDiff: boolean): string {
   const count = (k: Change['kind']) => changes.filter((c) => c.kind === k).length;
-  const head = `${count('criar')} a criar, ${count('alterar')} a alterar, ${count('adotar')} a adotar, ${count('remover')} a remover\n`;
+  const renames = count('renomear') ? `, ${count('renomear')} a renomear` : '';
+  const head = `${count('criar')} a criar, ${count('alterar')} a alterar, ${count('adotar')} a adotar, ${count('remover')} a remover${renames}\n`;
   const lines = changes.map((c) => {
     const detail = c.detail ? ` (${c.detail})` : '';
     return `  ${LABEL[c.kind].padEnd(8)} ${c.path}${detail}\n${withDiff && c.diff ? c.diff : ''}`;

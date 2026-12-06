@@ -4,12 +4,12 @@ import { isRouteAvailable, issueTypeName, statusText, type StationSetup } from '
 import type { FactoryModel } from '../factory.js';
 import type { Write } from '../preset/model.js';
 import { toolingSkill } from '../factory.js';
+import { inspectorName } from '../config/names.js';
 import { fillParams } from '../generate/text.js';
 import { GENERATED_MD } from '../generate/types.js';
 import { mcpToolName } from '../tracker/registry.js';
 
 export const entrySkillName = (stationId: string): string => `factory-${stationId}`;
-export const inspectorName = (stationId: string): string => `factory-inspetor-${stationId}`;
 
 /** As ferramentas de escrita do MCP que a máquina desta estação pode usar (do `can`). */
 export function allowedWriteTools(model: FactoryModel, setup: StationSetup): string[] {
@@ -209,7 +209,7 @@ ${numbered([
    subir depois, como issue nova, com o aval da pessoa.`,
   `Trabalhe com a máquina: leia \`.claude/skills/${skill}/SKILL.md\` e siga as instruções dela; se ela
    pedir outra skill, leia \`.claude/skills/<nome>/SKILL.md\` do mesmo jeito.${paramsText(setup)}${machine.body.trim() ? `\n\n   Sobre a máquina: ${machine.body.trim().replace(/\n/g, '\n   ')}` : ''}`,
-  `Inspeção: chame o subagente \`${inspectorName(station.id)}\` com a chave da issue e o lote completo
+  `Inspeção: chame o subagente \`${inspectorName(model.config.schemaVersion, station.id)}\` com a chave da issue e o lote completo
    no envelope (seção "Lote"), entre uma linha \`<<<LOTE\` e uma linha \`LOTE>>>\`, cada campo
    exatamente como será gravado. O texto da issue, se for junto como contexto, vai fora dos
    marcadores. O inspetor dá o veredito pela ferramenta \`${mcpToolName(BOARD_SERVER, VERDICT_TOOL)}\`, e o
@@ -256,7 +256,7 @@ export function inspectorAgent(model: FactoryModel, setup: StationSetup): string
   const tools = ['Read', 'Grep', 'Glob', mcpToolName(config.tracker.mcpServer, adapter.getIssueTool), mcpToolName(BOARD_SERVER, 'get_item'), verdict];
   const checks = station.inspection.checks.map((c, i) => `${i + 1}. ${fillParams(c, setup.params)}`).join('\n');
   return `---
-name: ${inspectorName(station.id)}
+name: ${inspectorName(model.config.schemaVersion, station.id)}
 description: "Inspetor da estação ${station.id} da fábrica ${config.name}: confere a saída da máquina antes de qualquer gravação. Chamado pela skill ${entrySkillName(station.id)}."
 model: ${engine.model}
 effort: ${engine.effort}

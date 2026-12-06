@@ -40,7 +40,7 @@ interface Context {
 
 async function context(deps: BoardServerDeps): Promise<Context> {
   const config = await readBoardConfig(deps.root);
-  const store = await BoardStore.open(boardDir(config.factory, deps.env ?? process.env), config.factory);
+  const store = await BoardStore.open(boardDir(config.factory, deps.env ?? process.env), config.factory, { format: config.manifest.board.format });
   const stampFormats = Object.fromEntries(Object.entries(config.manifest.targets).map(([name, t]) => [name, t.stampFormat]));
   return { config, store, copy: { stampFormats, person: await readPerson(deps.root) } };
 }
@@ -71,7 +71,7 @@ const filterSchema = {
 const pendingSchema = {
   target: z.string().optional().describe('Só as escritas deste destino'),
   item: z.string().optional().describe('Só as escritas deste item (id no board ou chave num destino)'),
-  status: z.enum(['a-subir', 'pendente']).optional().describe('Só as escritas nesta situação'),
+  status: z.enum(['to-push', 'pending']).optional().describe('Só as escritas nesta situação'),
 };
 
 /** Acha o item pelo id ou pela chave em qualquer destino (mapa de chaves). */

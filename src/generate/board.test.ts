@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { parseBoardConfig } from '../board/config.js';
 import { runApply, runPlan } from '../commands/run.js';
-import { fakeGit, loadModel, presetExemploDir, PROJECT_CONFIG, PROJECT_CONFIG_V2, projectFixture, tempDir, writeTree } from '../testing/fixtures.js';
+import { fakeGit, loadModel, presetExemploDir, PROJECT_CONFIG, PROJECT_CONFIG_V3, projectFixture, tempDir, writeTree } from '../testing/fixtures.js';
 import { sha256Text } from '../util/hash.js';
 import { generateBoard } from './board.js';
 import { generateManifest } from './manifest.js';
@@ -136,7 +136,7 @@ test('plan --check acusa o board.mjs editado à mão', async (t) => {
 
 test('manifest: seção board com as colunas do bloco local na ordem do preset e o destino', async (t) => {
   const root = await tempDir(t);
-  const config = PROJECT_CONFIG_V2.replace('trackers:\n', 'trackers:\n  local:\n    states:\n      refined: Refinadas\n');
+  const config = PROJECT_CONFIG_V3.replace('trackers:\n', 'trackers:\n  local:\n    states:\n      refined: Refinadas\n');
   await writeTree(root, projectFixture(config));
   const [file] = generateManifest(await loadModel(root));
   const m = JSON.parse(file!.content);
@@ -144,7 +144,7 @@ test('manifest: seção board com as colunas do bloco local na ordem do preset e
     server: 'factory-board',
     dir: 'exemplo',
     bundle: '.claude/factory/board.mjs',
-    format: 1,
+    format: 2,
     columns: [
       { state: 'refined', name: 'Refinadas' },
       { state: 'ready', name: 'ready' },

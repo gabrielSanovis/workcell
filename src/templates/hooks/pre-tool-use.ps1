@@ -214,6 +214,9 @@ function Test-SameCall($actual, $expected, $rules, [string]$prefix, $ctx) {
 # Uma escrita a subir ou pendente no board, para este destino, com o mesmo conteúdo e os mesmos
 # argumentos desta chamada (contracts/hooks.md). É assim que se sobe fora da estação o que ficou no
 # board. Olha todos os itens: a chave da chamada pode ser a do pai (subtarefa) ou a de um link.
+# As situações abertas valem nos dois formatos do board: o 2 em inglês (to-push, pending) e o 1
+# (a-subir, pendente), da fábrica antes da schemaVersion 3 (issue #53).
+$OpenStatuses = @('to-push', 'pending', 'a-subir', 'pendente')
 function Find-BoardWrite($toolInput, $write, [string]$targetName) {
   $itemsDir = Join-Path (Get-BoardDir) 'items'
   if (-not (Test-Path -LiteralPath $itemsDir)) { return $null }
@@ -223,7 +226,7 @@ function Find-BoardWrite($toolInput, $write, [string]$targetName) {
     for ($i = 0; $i -lt $writes.Count; $i++) {
       $w = $writes[$i]
       $tw = $w.targets.$targetName
-      if ($null -eq $tw -or @('a-subir', 'pendente') -notcontains [string]$tw.status -or [string]$tw.call.tool -ne $tool) { continue }
+      if ($null -eq $tw -or $OpenStatuses -notcontains [string]$tw.status -or [string]$tw.call.tool -ne $tool) { continue }
       $texts = @($tw.fields.PSObject.Properties | ForEach-Object { @($_.Value) } | ForEach-Object { Get-Normalized ([string]$_) })
       $script:approved = $texts -join "`n"
       if ((Test-Args $toolInput $write.args '') -ne '') { continue }

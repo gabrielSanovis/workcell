@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { lineHashes, type Item } from '../../board/items.js';
 import { boardDir } from '../../board/store.js';
 import { runApply } from '../../commands/run.js';
-import { fakeGit, PROJECT_CONFIG, projectFixture, tempDir, writeTree } from '../../testing/fixtures.js';
+import { fakeGit, PROJECT_CONFIG_V3 as PROJECT_CONFIG, projectFixture, tempDir, writeTree } from '../../testing/fixtures.js';
 import { pathWithoutNode, powershellSkip, runHook } from '../../testing/powershell.js';
 
 /**
@@ -49,8 +49,8 @@ let agents = 0;
 /** O inspetor dá APPROVED pela ferramenta do board, de dentro do subagente; o Agent volta com o lote. */
 const approve = (p: P, lote = LOTE, env: Record<string, string> = {}) => {
   const agent_id = `inspetor-${++agents}`;
-  post(p, { tool_name: 'mcp__factory-board__verdict', tool_input: { code: 'APPROVED', reasons: [] }, agent_id, agent_type: 'factory-inspetor-refinar' }, env);
-  return post(p, { tool_name: 'Agent', tool_input: { subagent_type: 'factory-inspetor-refinar', prompt: `Issue DEMO-1.\n<<<LOTE\n${lote}\nLOTE>>>` }, tool_response: { status: 'completed', agentId: agent_id, content: [{ type: 'text', text: 'APPROVED' }] } }, env);
+  post(p, { tool_name: 'mcp__factory-board__verdict', tool_input: { code: 'APPROVED', reasons: [] }, agent_id, agent_type: 'factory-inspector-refinar' }, env);
+  return post(p, { tool_name: 'Agent', tool_input: { subagent_type: 'factory-inspector-refinar', prompt: `Issue DEMO-1.\n<<<LOTE\n${lote}\nLOTE>>>` }, tool_response: { status: 'completed', agentId: agent_id, content: [{ type: 'text', text: 'APPROVED' }] } }, env);
 };
 const state = async (p: P) => JSON.parse(await readFile(join(p.root, '.claude/factory/state', `${SESSION}.json`), 'utf8'));
 const boardItem = async (p: P, id: string) => JSON.parse(await readFile(join(boardDir('exemplo', p.env), 'items', `${id}.json`), 'utf8')) as Item;
@@ -58,7 +58,7 @@ const boardItem = async (p: P, id: string) => JSON.parse(await readFile(join(boa
 async function approveLine(p: P, id: string): Promise<string> {
   const open = (await boardItem(p, id)).writes.flatMap((w) => {
     const tw = w.targets.jira;
-    return tw && (tw.status === 'a-subir' || tw.status === 'pendente') ? [tw] : [];
+    return tw && (tw.status === 'to-push' || tw.status === 'pending') ? [tw] : [];
   });
   return `Aprovo subir ${id} para jira (sha256 ${open.flatMap(lineHashes).join(',')})`;
 }
@@ -98,7 +98,7 @@ test('record_batch: só com estação ativa, inspeção APPROVED e o mesmo lote;
   assert.match(decision(pre(p, RECORD, { station: 'refinar', issue: 'DEMO-1', lote: LOTE })).permissionDecisionReason, /ainda não passou pela inspeção/);
   approve(p);
   const other = decision(pre(p, RECORD, { station: 'refinar', issue: 'DEMO-1', lote: `<<<LOTE\n${LOTE.replace('ênfase', 'outra')}\nLOTE>>>` }));
-  assert.match(other.permissionDecisionReason, /não é o que o inspetor factory-inspetor-refinar aprovou/);
+  assert.match(other.permissionDecisionReason, /não é o que o inspetor factory-inspector-refinar aprovou/);
   assert.match(decision(pre(p, RECORD, { station: 'tickets', issue: 'DEMO-1', lote: LOTE })).permissionDecisionReason, /A estação ativa é refinar/);
   assert.equal((await state(p)).inspection.recorded, false);
   const ok = decision(pre(p, RECORD, { station: 'refinar', issue: 'DEMO-1', lote: `<<<LOTE\n${LOTE.replace(/\n/g, '\n  ')}\nLOTE>>>` }));
@@ -148,8 +148,8 @@ test('leitura da issue e resultado das escritas vão para o board; falha deixa p
   assert.equal(post(p, { ...failed, hook_event_name: 'PostToolUseFailure' }).status, 0);
   const after = await boardItem(p, 'jira-DEMO-1');
   assert.equal(after.state, 'refined');
-  assert.equal(after.writes[0]!.targets.jira!.status, 'enviado');
-  assert.deepEqual([after.writes[1]!.targets.jira!.status, after.writes[1]!.targets.jira!.reason], ['pendente', 'Jira indisponível (502)']);
+  assert.equal(after.writes[0]!.targets.jira!.status, 'pushed');
+  assert.deepEqual([after.writes[1]!.targets.jira!.status, after.writes[1]!.targets.jira!.reason], ['pending', 'Jira indisponível (502)']);
 });
 
 async function pending(p: P, lote: string, station = 'refinar') {
@@ -205,7 +205,7 @@ test('subir do board fora da estação: com aval do board passa sem pergunta; se
   assert.equal(changed.permissionDecision, 'deny');
   assert.match(changed.permissionDecisionReason, /Nenhuma estação da fábrica está ativa/);
   post(p, { tool_name: call.tool, tool_input: call.args, tool_response: 'ok' });
-  assert.equal((await boardItem(p, 'jira-DEMO-1')).writes[0]!.targets.jira!.status, 'enviado');
+  assert.equal((await boardItem(p, 'jira-DEMO-1')).writes[0]!.targets.jira!.status, 'pushed');
   assert.equal(decision(pre(p, call.tool, call.args)).permissionDecision, 'deny');
 });
 

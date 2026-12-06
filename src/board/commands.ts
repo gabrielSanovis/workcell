@@ -31,7 +31,7 @@ export interface CommandContext {
 
 class Refused extends Error {}
 
-const OPEN = new Set(['a-subir', 'pendente']);
+const OPEN = new Set(['to-push', 'pending']);
 
 /** As escritas daquele destino que ainda não chegaram lá, com a posição de cada uma no item. */
 function openWrites(item: Item, target: string): { index: number; tw: TargetWrite; line: string[] }[] {
@@ -111,7 +111,7 @@ async function markSynced(ctx: CommandContext, id: string, target: string, key: 
   if (format && !new RegExp(format.keyPattern).test(key)) throw new Refused(`a chave ${key} não tem o formato do ${format.displayName}`);
   await ctx.store.updateItem<Item>(id, (current) => {
     if (list !== undefined) checkHashes(current ?? item, target, list, 'informou');
-    const base = setTarget(current ?? item, target, (tw) => moveTarget(tw, 'sincronizado-a-mao', { key, sentAt: ctx.at }));
+    const base = setTarget(current ?? item, target, (tw) => moveTarget(tw, 'synced-manually', { key, sentAt: ctx.at }));
     return { ...base, keys: { ...base.keys, [target]: key } };
   });
   await ctx.store.addKeys({ [`${target}:${key}`]: id });

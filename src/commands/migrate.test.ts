@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { access, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { EXIT, run } from '../cli.js';
 import { Diagnostics } from '../config/diagnostics.js';
 import { parseFactoryConfig } from '../config/factory-config.js';
-import { fakeGit, PROJECT_CONFIG, PROJECT_CONFIG_V2, projectFixture, tempDir, writeTree } from '../testing/fixtures.js';
+import { fakeGit, PROJECT_CONFIG, PROJECT_CONFIG_V2, PROJECT_CONFIG_V3, projectFixture, tempDir, writeTree } from '../testing/fixtures.js';
 import { migrateText } from './migrate.js';
 
 const DIR = new URL('../../src/commands/testdata/migrate/', import.meta.url);
@@ -30,45 +30,46 @@ async function cli(t: Parameters<typeof tempDir>[0], config: string, ...args: st
 test('migra o factory.yaml de exemplo: comentários e ordem ficam, approval: ask e a keyEnv entram, access e o bloco local não', async () => {
   const before = await fixture('exemplo-v1.yaml');
   const after = migrateText(before)!;
-  assert.equal(after, await fixture('exemplo-v2.yaml'));
-  assert.match(after, /^schemaVersion: 2$/m);
+  assert.equal(after, await fixture('exemplo-v3.yaml'));
+  assert.match(after, /^schemaVersion: 3$/m);
   assert.match(after, /^trackers:\n {2}jira:\n {4}approval: ask\n {4}keyEnv: TRACKER_MCP_KEY\n {4}mcpServer: mcp-atlassian\n/m);
   assert.doesNotMatch(after, /type: jira|^ {2}local:|^access:|apimKeyEnv/m);
   assert.equal(after.split('\n').filter((l) => l.trim().startsWith('#')).length, before.split('\n').filter((l) => l.trim().startsWith('#')).length);
   const diag = new Diagnostics();
   const config = parseFactoryConfig(after, diag);
   assert.deepEqual(diag.errors, []);
-  assert.deepEqual([config!.schemaVersion, config!.tracker.name, config!.tracker.approval, config!.tracker.project], [2, 'jira', 'ask', 'DEMO']);
+  assert.deepEqual([config!.schemaVersion, config!.tracker.name, config!.tracker.approval, config!.tracker.project], [3, 'jira', 'ask', 'DEMO']);
   assert.equal(migrateText(after), undefined);
 });
 
 test('arquivo em CRLF continua em CRLF depois da migração, sem linha em LF no meio', async () => {
   const after = migrateText(crlf(await fixture('exemplo-v1.yaml')))!;
-  assert.equal(after, crlf(await fixture('exemplo-v2.yaml')));
+  assert.equal(after, crlf(await fixture('exemplo-v3.yaml')));
   assert.doesNotMatch(after, /[^\r]\n/);
 });
 
 test('workcell migrate grava, lembra do apply, e rodar de novo não muda nada', async (t) => {
   const p = await cli(t, PROJECT_CONFIG);
   assert.equal(p.code, EXIT.ok, p.err.join(''));
-  assert.match(p.out.join(''), /workcell migrate: factory\.yaml na schemaVersion 2\. Rode workcell apply e commite os dois juntos\./);
+  assert.match(p.out.join(''), /workcell migrate: factory\.yaml na schemaVersion 3\. Rode workcell apply .* e commite tudo junto\./);
   const migrated = await readFile(join(p.root, 'factory/factory.yaml'), 'utf8');
-  assert.match(migrated, /^schemaVersion: 2/m);
+  assert.match(migrated, /^schemaVersion: 3/m);
   assert.equal(await p.call(), EXIT.ok);
-  assert.match(p.out.join(''), /já está na schemaVersion 2/);
+  assert.match(p.out.join(''), /já está na schemaVersion 3/);
   assert.equal(await readFile(join(p.root, 'factory/factory.yaml'), 'utf8'), migrated);
   assert.equal(await run(['validate', '--dir', p.root], p.deps, p.root), EXIT.ok);
-  assert.doesNotMatch(p.out.join('') + p.err.join(''), /old-schema|existe a schemaVersion 2/);
+  assert.doesNotMatch(p.out.join('') + p.err.join(''), /old-schema|existe a schemaVersion/);
 });
 
-test('--check: 1 com migração pendente, sem gravar; 0 na schemaVersion 2', async (t) => {
+test('--check: 1 com migração pendente, sem gravar; 0 na schemaVersion 3', async (t) => {
   const pending = await cli(t, PROJECT_CONFIG, '--check', '--json');
   assert.equal(pending.code, EXIT.failed);
   const report = JSON.parse(pending.out.join(''));
   assert.equal(report.ok, false);
   assert.deepEqual(report.errors.map((e: { code: string }) => e.code), ['pending-migration']);
   assert.match(await readFile(join(pending.root, 'factory/factory.yaml'), 'utf8'), /^schemaVersion: 1/m);
-  assert.equal((await cli(t, PROJECT_CONFIG_V2, '--check')).code, EXIT.ok);
+  assert.equal((await cli(t, PROJECT_CONFIG_V2, '--check')).code, EXIT.failed);
+  assert.equal((await cli(t, PROJECT_CONFIG_V3, '--check')).code, EXIT.ok);
 });
 
 test('configuração inválida: as mensagens do validate e nada muda; tracker em estilo de fluxo pede a migração à mão', async (t) => {
@@ -82,9 +83,41 @@ test('configuração inválida: as mensagens do validate e nada muda; tracker em
   assert.equal(await readFile(join(manual.root, 'factory/factory.yaml'), 'utf8'), flow);
 });
 
-test('a geração dá o mesmo resultado antes e depois do migrate', async (t) => {
-  const p = await cli(t, PROJECT_CONFIG, '--check');
+test('da schemaVersion 2 para a 3 muda só o número', () => {
+  const v2 = PROJECT_CONFIG_V2.replace('name: exemplo\n', '# comentário\nname: exemplo\n');
+  assert.equal(migrateText(v2), v2.replace('schemaVersion: 2', 'schemaVersion: 3'));
+  assert.equal(migrateText(PROJECT_CONFIG_V3), undefined);
+});
+
+test('depois do migrate, o plan mostra os inspetores renomeados e o apply troca os arquivos e o lockfile', async (t) => {
+  const p = await cli(t, PROJECT_CONFIG_V2, '--check');
   assert.equal(await run(['apply', '--dir', p.root], p.deps, p.root), EXIT.ok);
+  const before = await readFile(join(p.root, 'factory/factory.lock.json'), 'utf8');
+  assert.match(before, /factory-inspetor-refinar\.md/);
+  await writeFile(join(p.root, 'instalar-exemplo.ps1'), '# rode: powershell -File instalar-exemplo.ps1\n');
   assert.equal(await p.call(), EXIT.ok);
+  assert.match(p.out.join(''), /Instalador renomeado: instalar-exemplo\.ps1 → install-exemplo\.ps1\./);
+  assert.equal(await readFile(join(p.root, 'install-exemplo.ps1'), 'utf8'), '# rode: powershell -File install-exemplo.ps1\n');
+  await assert.rejects(access(join(p.root, 'instalar-exemplo.ps1')));
+
+  p.out.length = 0;
+  assert.equal(await run(['plan', '--dir', p.root, '--json'], p.deps, p.root), EXIT.ok);
+  const changes = JSON.parse(p.out.join('')).changes as { kind: string; path: string; from?: string }[];
+  const renamed = changes.find((c) => c.kind === 'renomear');
+  assert.deepEqual(renamed && { path: renamed.path, from: renamed.from }, { path: '.claude/agents/factory-inspector-refinar.md', from: '.claude/agents/factory-inspetor-refinar.md' });
+  assert.ok(!changes.some((c) => c.kind === 'remover' || c.kind === 'criar'), JSON.stringify(changes));
+  p.out.length = 0;
+  assert.equal(await run(['plan', '--dir', p.root], p.deps, p.root), EXIT.ok);
+  assert.match(p.out.join(''), /a renomear\n[^]*renomear +\.claude\/agents\/factory-inspector-refinar\.md \(era \.claude\/agents\/factory-inspetor-refinar\.md\)/);
+
+  assert.equal(await run(['apply', '--dir', p.root], p.deps, p.root), EXIT.ok);
+  await assert.rejects(access(join(p.root, '.claude/agents/factory-inspetor-refinar.md')));
+  await access(join(p.root, '.claude/agents/factory-inspector-refinar.md'));
+  const lock = await readFile(join(p.root, 'factory/factory.lock.json'), 'utf8');
+  assert.doesNotMatch(lock, /factory-inspetor-/);
+  const manifest = JSON.parse(await readFile(join(p.root, '.claude/factory/manifest.json'), 'utf8'));
+  assert.equal(manifest.board.format, 2);
+  assert.equal(manifest.stations.refinar.inspector, 'factory-inspector-refinar');
+  assert.match(await readFile(join(p.root, '.claude/settings.json'), 'utf8'), /"matcher": "factory-inspector-\.\*"/);
   assert.equal(await run(['plan', '--check', '--dir', p.root], p.deps, p.root), EXIT.ok, p.out.join('') + p.err.join(''));
 });

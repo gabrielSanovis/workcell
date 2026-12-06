@@ -80,3 +80,31 @@ for (let i = 0; i < 25; i++) await store.updateItem('item', (c) => ({ n: (c?.n ?
   const store = await BoardStore.open(dir, 'fab');
   assert.deepEqual(await store.readItem('item'), { n: 50 });
 });
+
+const legacyItem = { id: 'jira-DEMO-1', writes: [{ targets: { jira: { status: 'a-subir' }, trello: { status: 'sincronizado-a-mao' } } }, { targets: { jira: { status: 'enviado' } } }] };
+
+test('format 1 board of a factory before schemaVersion 3: read in English, written in format 1', async (t) => {
+  const dir = await tempDir(t);
+  const store = await BoardStore.open(dir, 'fab', { format: 1 });
+  assert.equal(JSON.parse(await readFile(join(dir, 'board.json'), 'utf8')).format, 1);
+  await writeFile(join(dir, 'items', 'jira-DEMO-1.json'), JSON.stringify(legacyItem));
+  const read = await store.readItem<typeof legacyItem>('jira-DEMO-1');
+  assert.deepEqual(read!.writes.map((w) => Object.values(w.targets).map((tw) => tw.status)), [['to-push', 'synced-manually'], ['pushed']]);
+  assert.deepEqual(await store.listItems(), [read]);
+  await store.updateItem<typeof legacyItem>('jira-DEMO-1', (item) => ({ ...item!, writes: [{ targets: { jira: { status: 'pending' } } }] }));
+  const disk = JSON.parse(await readFile(join(dir, 'items', 'jira-DEMO-1.json'), 'utf8'));
+  assert.equal(disk.writes[0].targets.jira.status, 'pendente');
+});
+
+test('a factory on format 2 upgrades a format 1 board: every item and then board.json', async (t) => {
+  const dir = await tempDir(t);
+  await BoardStore.open(dir, 'fab', { format: 1 });
+  await writeFile(join(dir, 'items', 'jira-DEMO-1.json'), JSON.stringify(legacyItem));
+  const store = await BoardStore.open(dir, 'fab', { format: 2 });
+  assert.deepEqual([store.readOnly, store.format], [false, 2]);
+  assert.equal(JSON.parse(await readFile(join(dir, 'board.json'), 'utf8')).format, 2);
+  const disk = JSON.parse(await readFile(join(dir, 'items', 'jira-DEMO-1.json'), 'utf8'));
+  assert.deepEqual(disk.writes.map((w: typeof legacyItem.writes[0]) => Object.values(w.targets).map((tw) => tw.status)), [['to-push', 'synced-manually'], ['pushed']]);
+  // The factory of a teammate still on schemaVersion 2 (format 1) opens it read-only until git pull.
+  assert.equal((await BoardStore.open(dir, 'fab', { format: 1 })).readOnly, true);
+});

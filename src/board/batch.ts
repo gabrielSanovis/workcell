@@ -89,7 +89,7 @@ function ownerRef(write: LoteWrite): string | undefined {
 
 const isCreate = (write: LoteWrite) => write.op === 'create_issue' || write.op === 'create_subtask';
 
-const OPEN = new Set(['a-subir', 'pendente']);
+const OPEN = new Set(['to-push', 'pending']);
 
 /** A criação do item ainda não chegou a um destino e pode subir: a nova tentativa a reaproveita. */
 function creationOpen(item: Item): boolean {
@@ -202,7 +202,7 @@ function targetWrite(ctx: Ctx, name: string, write: LoteWrite, render: LoteRende
   const target = ctx.manifest.targets[name]!;
   const rendered = render.targets[name]![index]!;
   const base = { fields: rendered.fields, hashes: rendered.hashes };
-  if (rendered.notCovered) return { status: 'pendente', reason: rendered.notCovered, ...base };
+  if (rendered.notCovered) return { status: 'pending', reason: rendered.notCovered, ...base };
   const adapter = getAdapter(target.type);
   if (!adapter) throw new BatchError(`o destino ${name} é de um tipo sem adaptador: ${target.type}`);
   try {
@@ -210,10 +210,10 @@ function targetWrite(ctx: Ctx, name: string, write: LoteWrite, render: LoteRende
     const built = adapter.buildCall(write.op, write.attrs, rendered.fields, callContext(ctx, name, target, created, placeholders));
     const tool = target.ops[write.op] ?? built.tool;
     const marks = Object.keys(placeholders).length ? { placeholders } : {};
-    return { status: 'a-subir', ...base, call: { tool, args: built.args, ...(built.note ? { note: built.note } : {}), ...marks } };
+    return { status: 'to-push', ...base, call: { tool, args: built.args, ...(built.note ? { note: built.note } : {}), ...marks } };
   } catch (e) {
     if (!(e instanceof WaitingKey)) throw e;
-    return { status: 'a-subir', reason: e.message, ...base };
+    return { status: 'to-push', reason: e.message, ...base };
   }
 }
 
@@ -273,7 +273,7 @@ interface Step {
 /**
  * A escrita que esta já substitui no item: a do mesmo lote numa tentativa anterior (a gravação pode
  * ter parado no meio), ou a criação deste item que outro lote deixou por subir. Ela é refeita no
- * lugar, em vez de entrar outra vez e ficar `a-subir` para sempre ao lado da primeira.
+ * lugar, em vez de entrar outra vez e ficar `to-push` para sempre ao lado da primeira.
  */
 function priorWrite(step: Step, item: Item, write: LoteWrite, index: number): ItemWrite | undefined {
   const same = item.writes.find((w) => w.batch === step.batch && w.batchIndex === index);

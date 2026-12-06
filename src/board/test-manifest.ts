@@ -1,6 +1,7 @@
 import { mcpToolName } from '../tracker/adapter.js';
 import { jira } from '../tracker/jira.js';
 import { MANIFEST_VERSION, type Manifest, type ManifestStation } from './manifest.js';
+import { BOARD_FORMAT } from './store.js';
 
 /**
  * Um manifest mínimo de um projeto com o Jira, montado a partir do adaptador, para os testes do board
@@ -22,7 +23,7 @@ export function testManifest(): Manifest {
   return {
     manifestVersion: MANIFEST_VERSION,
     factory: 'exemplo',
-    board: { server: 'factory-board', dir: 'exemplo', bundle: '.claude/factory/board.mjs', format: 1, columns: [{ state: 'refined', name: 'refined' }] },
+    board: { server: 'factory-board', dir: 'exemplo', bundle: '.claude/factory/board.mjs', format: BOARD_FORMAT, columns: [{ state: 'refined', name: 'refined' }] },
     targets: {
       jira: {
         type: 'jira',

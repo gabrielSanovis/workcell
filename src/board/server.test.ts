@@ -5,7 +5,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { generateManifest } from '../generate/manifest.js';
-import { loadModel, PROJECT_CONFIG, projectFixture, tempDir, writeTree } from '../testing/fixtures.js';
+import { loadModel, PROJECT_CONFIG_V3 as PROJECT_CONFIG, projectFixture, tempDir, writeTree } from '../testing/fixtures.js';
 import { MANIFEST_FILE } from './config.js';
 import type { Item } from './items.js';
 import { BOARD_UI_URI, createBoardServer } from './server.js';
@@ -29,14 +29,14 @@ async function exampleManifest(t: Parameters<typeof tempDir>[0]): Promise<string
   return manifestText;
 }
 
-function write(status: 'a-subir' | 'enviado' | 'pendente', at: string): Item['writes'][number] {
+function write(status: 'to-push' | 'pushed' | 'pending', at: string): Item['writes'][number] {
   return {
     at,
     station: 'refinar',
     stamp: '[fábrica exemplo · refinar]',
     op: 'update_issue',
     html: { description: '<p>Texto <strong>aprovado</strong></p>' },
-    targets: { jira: { status, fields: { description: 'Texto **aprovado**' }, hashes: { description: 'abc' }, ...(status === 'pendente' ? { reason: 'jira fora' } : {}) } },
+    targets: { jira: { status, fields: { description: 'Texto **aprovado**' }, hashes: { description: 'abc' }, ...(status === 'pending' ? { reason: 'jira fora' } : {}) } },
   };
 }
 
@@ -68,7 +68,7 @@ const ITEMS: Item[] = [
     state: 'refined',
     station: 'refinar',
     source: { name: 'jira', key: 'DEMO-1', summary: 'Cupom no PDV', readAt: '2026-11-20T10:00:00Z', description: 'texto da origem' },
-    writes: [write('enviado', '2026-11-20T11:00:00Z'), write('pendente', '2026-11-21T09:00:00Z')],
+    writes: [write('pushed', '2026-11-20T11:00:00Z'), write('pending', '2026-11-21T09:00:00Z')],
   },
   { id: 'jira-DEMO-2', keys: { jira: 'DEMO-2' }, source: { name: 'jira', key: 'DEMO-2', summary: 'Só lida', readAt: '2026-11-22T10:00:00Z' }, writes: [] },
 ];
@@ -111,7 +111,7 @@ test('open_board: resumo por coluna e destino, itens compactos sem o texto das e
   const data = result.structuredContent as unknown as BoardData;
   assert.deepEqual(data.items.map((i) => i.id), ['jira-DEMO-2', 'jira-DEMO-1']);
   const card = data.items[1]!;
-  assert.equal(card.targets.jira, 'pendente');
+  assert.equal(card.targets.jira, 'pending');
   assert.equal(card.writes.length, 2);
   assert.equal(card.writes[0]!.html, undefined);
   assert.equal(card.source?.description, undefined);
@@ -123,7 +123,7 @@ test('open_board com filtro de item traz o detalhe; filtro por situação', asyn
   assert.equal(detail.items.length, 1);
   assert.deepEqual(detail.items[0]!.writes[1]!.html, { description: '<p>Texto <strong>aprovado</strong></p>' });
   assert.equal(detail.items[0]!.source?.description, 'texto da origem');
-  const pending = (await call(client, 'open_board', { filter: { status: 'pendente' } })).structuredContent as unknown as BoardData;
+  const pending = (await call(client, 'open_board', { filter: { status: 'pending' } })).structuredContent as unknown as BoardData;
   assert.deepEqual(pending.items.map((i) => i.id), ['jira-DEMO-1']);
   const bad = await call(client, 'open_board', { filter: { status: 'perdido' } });
   assert.equal(bad.isError, true);
@@ -227,11 +227,11 @@ test('nenhuma ferramenta abre conexão de rede', async (t) => {
 test('pending filtra pela situação e traz o texto para colar à mão, com o carimbo do destino', async (t) => {
   const { client, root } = await setup(t, ITEMS);
   await writeTree(root, { 'factory/local.yaml': 'person: "Ana Souza" # quem copia\n' });
-  const out = textOf(await call(client, 'pending', { status: 'pendente' }));
+  const out = textOf(await call(client, 'pending', { status: 'pending' }));
   const [entry] = JSON.parse(out.slice(out.indexOf('['))) as { copy: string; status: string }[];
-  assert.equal(entry!.status, 'pendente');
+  assert.equal(entry!.status, 'pending');
   assert.equal(entry!.copy, 'description:\nTexto **aprovado**\n\n----\n_[fábrica exemplo · refinar] · aval de Ana Souza (à mão)_');
-  assert.equal(textOf(await call(client, 'pending', { status: 'a-subir' })), 'Nada a subir nem pendente no board.');
+  assert.equal(textOf(await call(client, 'pending', { status: 'to-push' })), 'Nada a subir nem pendente no board.');
   const byKey = textOf(await call(client, 'pending', { item: 'DEMO-1' }));
   assert.match(byKey, /^1 escrita a subir ou pendentes:/);
 });

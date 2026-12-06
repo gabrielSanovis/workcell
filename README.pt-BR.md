@@ -71,7 +71,7 @@ máquinas citam (o do exemplo é o `mattpocock/skills`).
 Um `factory/factory.yaml` mínimo, com o preset de exemplo copiado para o projeto:
 
 ```yaml
-schemaVersion: 2
+schemaVersion: 3
 name: meu-projeto
 preset:
   uses: ./factory/preset

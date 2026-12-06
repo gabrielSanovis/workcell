@@ -2,7 +2,8 @@ import { MANIFEST_VERSION, type Manifest, type ManifestTarget, type ManifestWrit
 import { issueTypeName, SUBTASK_TYPE } from '../config/factory-config.js';
 import type { FactoryModel } from '../factory.js';
 import { WRITES } from '../preset/model.js';
-import { allowedWriteTools, inspectorName } from '../templates/station.js';
+import { inspectorName } from '../config/names.js';
+import { allowedWriteTools } from '../templates/station.js';
 import { mcpToolName } from '../tracker/registry.js';
 import { boardManifest } from './board.js';
 import type { TextFile } from './skills.js';
@@ -61,7 +62,7 @@ export function generateManifest(model: FactoryModel): TextFile[] {
         effort: s.engine.effort,
         produces: s.station.produces,
         tools: allowedWriteTools(model, s),
-        inspector: inspectorName(s.station.id),
+        inspector: inspectorName(config.schemaVersion, s.station.id),
         maxReturns: s.station.inspection.maxReturns,
       },
     ]),

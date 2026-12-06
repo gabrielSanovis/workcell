@@ -73,7 +73,7 @@ referenced by machines (the example preset uses `mattpocock/skills`).
 A minimal `factory/factory.yaml`, using the example preset copied into the project:
 
 ```yaml
-schemaVersion: 2
+schemaVersion: 3
 name: my-project
 preset:
   uses: ./factory/preset

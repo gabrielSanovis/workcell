@@ -59,9 +59,10 @@ export const VERDICT = mcpToolName(BOARD_SERVER, VERDICT_TOOL);
 
 /**
  * O SubagentStop do inspetor fecha sem veredito a inspeção em segundo plano em que ele terminou sem
- * chamar a ferramenta (contracts/hooks.md).
+ * chamar a ferramenta (contracts/hooks.md). O prefixo depende da `schemaVersion` (src/config/names.ts).
  */
-export const INSPECTOR_AGENT_MATCHER = 'factory-inspetor-.*';
+// TODO(provedor): o matcher é uma expressão regular do Claude Code sobre o tipo do subagente.
+export const inspectorAgentMatcher = (inspectorPrefix: string): string => `${inspectorPrefix}.*`;
 
 /**
  * A linha de status é quem grava o custo da sessão, e sem ela o limite de US$ não vale. Ela não tem
@@ -83,7 +84,7 @@ export const SESSION_START_MATCHER = 'startup|resume|clear';
  * UserPromptSubmit (estação chamada com /factory-<estação>),
  * Stop (consumo ao fim) e a linha de status, só se o projeto não tiver uma (FR-008, FR-013, R3).
  */
-export function hookSettings(mcpServer: string): ManagedJsonItem[] {
+export function hookSettings(mcpServer: string, inspectorPrefix: string): ManagedJsonItem[] {
   return [
     hook('PreToolUse', { matcher: preToolUseMatcher(mcpServer), hooks: [exec('pre-tool-use.ps1')] }),
     // Depois de uma leitura de issue ou de uma escrita no destino, o board registra o resultado (spec 005).
@@ -91,7 +92,7 @@ export function hookSettings(mcpServer: string): ManagedJsonItem[] {
     // traz o lote que o inspetor recebeu; o verdict, o código do veredito dele.
     hook('PostToolUse', { matcher: `Agent|Task|${trackerTools(mcpServer)}|${RECORD_BATCH}|${VERDICT}`, hooks: [exec('post-tool-use.ps1')] }),
     hook('PostToolUseFailure', { matcher: trackerTools(mcpServer), hooks: [exec('post-tool-use.ps1')] }),
-    hook('SubagentStop', { matcher: INSPECTOR_AGENT_MATCHER, hooks: [exec('post-tool-use.ps1')] }),
+    hook('SubagentStop', { matcher: inspectorAgentMatcher(inspectorPrefix), hooks: [exec('post-tool-use.ps1')] }),
     hook('SessionStart', { matcher: SESSION_START_MATCHER, hooks: [exec('session-start.ps1')] }),
     hook('UserPromptSubmit', { hooks: [exec('pre-tool-use.ps1')] }),
     hook('Stop', { hooks: [exec('stop.ps1')] }),

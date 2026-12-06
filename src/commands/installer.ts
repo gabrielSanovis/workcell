@@ -4,16 +4,17 @@ import { resolve } from 'node:path';
 import { looksLikeSecret } from '../config/check.js';
 import { isRouteAvailable } from '../config/factory-config.js';
 import { Diagnostics } from '../config/diagnostics.js';
+import { installerFile } from '../config/names.js';
 import { normalizeEol } from '../config/files.js';
 import { type FactoryModel, loadFactory } from '../factory.js';
 import { type CommandDeps, type CommandOptions, loadDeps } from './context.js';
 import type { Outcome } from './run.js';
 
-/** No pacote publicado, o esbuild troca isto pelo texto do instalar.ps1 (scripts/bundle.mjs). */
+/** No pacote publicado, o esbuild troca isto pelo texto do install.ps1 (scripts/bundle.mjs). */
 declare const FACTORY_INSTALLER_SOURCE: string | undefined;
 
 function template(): string {
-  const text = typeof FACTORY_INSTALLER_SOURCE === 'string' ? FACTORY_INSTALLER_SOURCE : readFileSync(new URL('../../src/templates/instalar.ps1', import.meta.url), 'utf8');
+  const text = typeof FACTORY_INSTALLER_SOURCE === 'string' ? FACTORY_INSTALLER_SOURCE : readFileSync(new URL('../../src/templates/install.ps1', import.meta.url), 'utf8');
   return normalizeEol(text).replace(/^﻿/, '');
 }
 
@@ -55,13 +56,14 @@ export function installerScript(model: FactoryModel, url: string): string {
     __KEY_ENV__: psQuote(model.config.tracker.keyEnv ?? ''),
     __FIRST_STATION__: firstStation(model),
     __PROJECT__: model.config.tracker.project,
+    __INSTALLER_FILE__: installerFile(model.config.schemaVersion, model.config.name),
   };
   const body = template().replace(/__[A-Z_]+__/g, (key) => values[key] ?? key);
   // BOM: o Windows PowerShell 5.1 lê .ps1 sem BOM na página de código do sistema e estraga os acentos.
   return `﻿# gerado pelo workcell installer a partir de factory/factory.yaml; não edite\n${body}`;
 }
 
-/** installer: gera o instalar-<fábrica>.ps1 de primeiro acesso, com o endereço do repositório fixo (FR-024, R10). */
+/** installer: gera o install-<fábrica>.ps1 (`instalar-` antes da schemaVersion 3) de primeiro acesso, com o endereço do repositório fixo (FR-024, R10). */
 export async function runInstaller(opts: CommandOptions, deps: CommandDeps): Promise<Outcome> {
   const diag = new Diagnostics();
   const model = await loadFactory(opts.dir, loadDeps(opts, deps), diag);
@@ -77,7 +79,7 @@ export async function runInstaller(opts: CommandOptions, deps: CommandDeps): Pro
     diag.error('git', 'origin', 'secret-in-generated', 'o instalador teria um valor com cara de segredo; confira o endereço do remoto origin');
     return { diag, model };
   }
-  const file = resolve(opts.dir, opts.out ?? `instalar-${model.config.name}.ps1`);
+  const file = resolve(opts.dir, opts.out ?? installerFile(model.config.schemaVersion, model.config.name));
   await writeFile(file, script, 'utf8');
   return { diag, model, file };
 }

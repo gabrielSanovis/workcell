@@ -21,6 +21,23 @@ estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração m
 - O `workcell doctor` aceita o código antigo vindo do `session-start.ps1` de um projeto que ainda
   não rodou `workcell apply` nesta versão. Rode `workcell apply` para gerar os hooks com os códigos
   novos.
+- `schemaVersion` 3 (issue #53): os nomes gerados passam para o inglês. Os inspetores
+  `factory-inspetor-<estação>` viram `factory-inspector-<estação>` (arquivo em `.claude/agents/`,
+  `inspector` no manifest e o matcher do `SubagentStop`), e o instalador `instalar-<fábrica>.ps1`
+  vira `install-<fábrica>.ps1`. O formato do arquivo é o mesmo da 2; as 1 e 2 seguem aceitas, com o
+  aviso `old-schema`, e continuam gerando os nomes em português.
+- O `workcell migrate` leva da 1 ou da 2 para a 3 (da 2 muda só o número) e renomeia o
+  `instalar-<fábrica>.ps1` da raiz do projeto, se houver. O `workcell plan` mostra cada inspetor como
+  `renomear`, com o caminho antigo em `from` no `--json`; o `apply` apaga o antigo, grava o novo e
+  tira o antigo do lockfile.
+- Board local no formato 2: as situações de cada escrita em inglês (`a-subir` → `to-push`,
+  `enviado` → `pushed`, `pendente` → `pending`, `sincronizado-a-mao` → `synced-manually`), também
+  no filtro `status` da ferramenta `pending` do board. O resultado do `board.mjs result` usa as
+  mesmas palavras (`ignored`, `read`, `pushed`, `pending`). Uma fábrica na 3 converte o board deste
+  computador na primeira vez que o abre; numa fábrica na 1 ou na 2 o board fica no formato 1. Quem
+  ainda não puxou a fábrica migrada vê o board só para leitura (`board-outdated`) até o `git pull`.
+- Para migrar: `workcell migrate`, `workcell apply` e um commit só. Uma inspeção em andamento durante
+  a troca precisa passar o lote pelo inspetor de novo, com o nome novo.
 
 ## 0.4.0
 

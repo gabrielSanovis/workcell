@@ -214,7 +214,7 @@ use git:
 workcell installer
 ```
 
-The generated `instalar-<factory>.ps1` contains the repository URL and no secrets. Run once per
+The generated `install-<factory>.ps1` (`instalar-<factory>.ps1` before `schemaVersion` 3) contains the repository URL and no secrets. Run once per
 computer, it:
 
 1. installs Git for Windows via `winget`, or opens the official download page if `winget` fails;
@@ -251,10 +251,12 @@ access to clone the skill packs referenced by machines (the example preset uses 
 
 Whoever configures the factory writes `factory/factory.yaml`. The full format is in
 [contracts/configuracao.md](specs/004-fabrica-primeiro-corte/contracts/configuracao.md), with the
-changes from [schemaVersion 2](specs/005-board-local/contracts/configuracao.md).
+changes from [schemaVersion 2](specs/005-board-local/contracts/configuracao.md). `schemaVersion` 3
+has the same format as 2 and generates the names in English (`factory-inspector-<station>`,
+`install-<factory>.ps1`); `workcell migrate` takes a project from 1 or 2 to 3.
 
 ```yaml
-schemaVersion: 2
+schemaVersion: 3
 name: my-project
 preset:
   uses: "@acme/preset-exemplo@1.1.0"

@@ -29,7 +29,7 @@ const USAGE = `Uso: workcell <comando> [--dir <pasta>] [--json]
                     roda a bancada da estação com o claude -p, sem gravar no tracker
   preset-check [--previous <origem>]
                     no repositório do preset (--dir): valida compat/ e as regras de versão
-  migrate [--check] passa o factory/factory.yaml da schemaVersion 1 para a 2, sem mexer no resto
+  migrate [--check] passa o factory/factory.yaml para a schemaVersion 3 (nomes gerados em inglês), sem mexer no resto
   --version         versão do CLI
 
 Códigos de saída: 0 ok, 1 validação ou diferença, 2 uso, 3 dependência externa, 4 schemaVersion desconhecida.
@@ -168,7 +168,7 @@ function report(name: string, opts: CommandOptions, outcome: Outcome, deps: Comm
 
 /** Formato do `--json` (contracts/cli.md): só cresce. */
 function jsonReport({ diag, plan, file, extra }: Outcome, changes: Change[], code: number): Record<string, unknown> {
-  const listed = plan ? { changes: changes.map((c): Omit<Change, 'diff'> => ({ kind: c.kind, path: c.path, ...(c.detail ? { detail: c.detail } : {}) })) } : {};
+  const listed = plan ? { changes: changes.map((c): Omit<Change, 'diff'> => ({ kind: c.kind, path: c.path, ...(c.from ? { from: c.from } : {}), ...(c.detail ? { detail: c.detail } : {}) })) } : {};
   return { ...diag.toJson(listed), ...(file ? { file } : {}), ...extra, ok: code === EXIT.ok };
 }
 

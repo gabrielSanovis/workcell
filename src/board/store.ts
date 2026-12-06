@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { link, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { itemFromDisk, itemToDisk } from './items.js';
 
 /**
  * Armazenamento do board local (docs/specs/005-board-local/contracts/board.md#armazenamento): JSON em
@@ -10,7 +11,12 @@ import { dirname, join } from 'node:path';
  * escrita no mesmo item.
  */
 
-export const BOARD_FORMAT = 1;
+/**
+ * The newest storage format this engine knows. Format 2 has the target statuses in English (issue
+ * #53); format 1 is the one of factories before `schemaVersion` 3. The generated manifest says which
+ * one the board writes (`board.format`): a format-1 board moves to 2 when the factory does.
+ */
+export const BOARD_FORMAT = 2;
 const ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
 export class BoardBusyError extends Error {}
@@ -30,6 +36,8 @@ export interface StoreOptions {
   /** Trava mais velha que isto é de um processo que morreu: é descartada. */
   staleLockMs?: number;
   now?: () => number;
+  /** The format to write, from the manifest (`board.format`); a board in an older one is upgraded. */
+  format?: number;
 }
 
 interface BoardInfo {
@@ -77,20 +85,41 @@ export class BoardStore {
   private constructor(
     readonly dir: string,
     readonly readOnly: boolean,
-    private readonly opts: Required<StoreOptions>,
+    /** The format of the files on disk: items are always read and handled in the newest one. */
+    readonly format: number,
+    private readonly opts: Required<Omit<StoreOptions, 'format'>>,
   ) {}
 
-  /** Abre o board (cria se não existe). Formato mais novo que o deste motor abre só para leitura. */
+  /**
+   * Abre o board (cria se não existe). Formato mais novo que o deste motor, ou que o da fábrica,
+   * abre só para leitura; formato mais velho que o da fábrica é atualizado.
+   */
   static async open(dir: string, factory: string, opts: StoreOptions = {}): Promise<BoardStore> {
-    const full = { lockWaitMs: 2000, staleLockMs: 30_000, now: Date.now, ...opts };
+    const { format: wanted = BOARD_FORMAT, ...rest } = opts;
+    const full = { lockWaitMs: 2000, staleLockMs: 30_000, now: Date.now, ...rest };
     await mkdir(join(dir, 'items'), { recursive: true });
     const infoFile = join(dir, 'board.json');
     let info = await readJson<BoardInfo>(infoFile);
     if (!info) {
-      info = { format: BOARD_FORMAT, factory, createdAt: new Date(full.now()).toISOString() };
+      info = { format: wanted, factory, createdAt: new Date(full.now()).toISOString() };
       await writeAtomic(infoFile, info);
     }
-    return new BoardStore(dir, info.format > BOARD_FORMAT, full);
+    const readOnly = info.format > BOARD_FORMAT || info.format > wanted;
+    const store = new BoardStore(dir, readOnly, info.format, full);
+    if (readOnly || info.format >= wanted) return store;
+    return store.upgrade(infoFile, info, wanted);
+  }
+
+  /**
+   * Rewrites every item in the factory's format, each under its lock, and only then the format in
+   * `board.json`: a stop halfway leaves items in both formats, which reading already accepts, and the
+   * next open finishes the job.
+   */
+  private async upgrade(infoFile: string, info: BoardInfo, format: number): Promise<BoardStore> {
+    const store = new BoardStore(this.dir, false, format, this.opts);
+    for (const name of await this.itemNames()) await store.updateItem(name.slice(0, -'.json'.length), (item) => item);
+    await store.update<BoardInfo>(infoFile, (current) => ({ ...(current ?? info), format }));
+    return store;
   }
 
   private itemFile(id: string): string {
@@ -98,19 +127,23 @@ export class BoardStore {
     return join(this.dir, 'items', `${id}.json`);
   }
 
+  private async itemNames(): Promise<string[]> {
+    return (await readdir(join(this.dir, 'items'))).filter((n) => n.endsWith('.json')).sort();
+  }
+
   async readItem<T>(id: string): Promise<T | undefined> {
-    return readJson<T>(this.itemFile(id));
+    return itemFromDisk(await readJson<T>(this.itemFile(id)));
   }
 
   async listItems<T>(): Promise<T[]> {
-    const names = (await readdir(join(this.dir, 'items'))).filter((n) => n.endsWith('.json')).sort();
-    const items = await Promise.all(names.map((n) => readJson<T>(join(this.dir, 'items', n))));
-    return items.filter((i): i is Awaited<T> => i !== undefined) as T[];
+    const items = await Promise.all((await this.itemNames()).map((n) => readJson<T>(join(this.dir, 'items', n))));
+    return items.filter((i): i is Awaited<T> => i !== undefined).map((i) => itemFromDisk(i)) as T[];
   }
 
   /** Lê, muda e grava um item sob a trava; `change` recebe `undefined` quando o item não existe. */
   async updateItem<T>(id: string, change: (current: T | undefined) => T): Promise<T> {
-    return this.update(this.itemFile(id), change);
+    const next = await this.update<T>(this.itemFile(id), (current) => itemToDisk(change(itemFromDisk(current)), this.format));
+    return itemFromDisk(next) as T;
   }
 
   async readKeys(): Promise<Record<string, string>> {

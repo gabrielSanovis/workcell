@@ -118,8 +118,8 @@ Saída de recusa:
 
 Registra o veredito do inspetor, para que a inspeção da estação não dependa do modelo seguir o
 roteiro (FR-013). Matchers: `PostToolUse` em `Agent|Task|mcp__factory-board__verdict` (com as
-ferramentas dos destinos e o `record_batch`), `SubagentStop` em `factory-inspetor-.*`. Só conta o
-subagente `factory-inspetor-<estação ativa>` (o nome está no manifest, com o `maxReturns` da
+ferramentas dos destinos e o `record_batch`), `SubagentStop` em `factory-inspector-.*` (`factory-inspetor-.*` antes da `schemaVersion` 3). Só conta o
+subagente `factory-inspector-<estação ativa>` (o nome está no manifest, com o `maxReturns` da
 estação).
 
 - **Veredito:** um código, nunca o texto (issue #37). O inspetor termina chamando

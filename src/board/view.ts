@@ -70,17 +70,17 @@ export interface BoardData {
 }
 
 /** Ordem de atenção: o que ainda precisa de alguém vem antes do que já terminou. */
-const ATTENTION: TargetStatus[] = ['pendente', 'a-subir', 'sincronizado-a-mao', 'enviado'];
+const ATTENTION: TargetStatus[] = ['pending', 'to-push', 'synced-manually', 'pushed'];
 
 export const STATUS_LABEL: Record<TargetStatus, string> = {
-  'a-subir': 'a subir',
-  pendente: 'pendente',
-  enviado: 'enviado',
-  'sincronizado-a-mao': 'sincronizado à mão',
+  'to-push': 'a subir',
+  pending: 'pendente',
+  pushed: 'enviado',
+  'synced-manually': 'sincronizado à mão',
 };
 
 /** Escritas que ainda não chegaram ao destino. */
-const OPEN: readonly TargetStatus[] = ['a-subir', 'pendente'];
+const OPEN: readonly TargetStatus[] = ['to-push', 'pending'];
 
 function targetStatuses(item: Item): Record<string, TargetStatus> {
   const out: Record<string, TargetStatus> = {};

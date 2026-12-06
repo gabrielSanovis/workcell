@@ -51,5 +51,5 @@ test('result e render sem manifest, ou com entrada que não é JSON: erro em JSO
   const data = await tempDir(t);
   const ignored = deps({ root, env: { LOCALAPPDATA: data, XDG_DATA_HOME: data }, stdin: async () => '{"tool_name":"mcp__outro__x"}' });
   await main(['result'], ignored);
-  assert.deepEqual(JSON.parse(ignored.output[0]!), { ok: true, action: 'ignorado', why: 'mcp__outro__x não é de um destino da fábrica' });
+  assert.deepEqual(JSON.parse(ignored.output[0]!), { ok: true, action: 'ignored', why: 'mcp__outro__x não é de um destino da fábrica' });
 });

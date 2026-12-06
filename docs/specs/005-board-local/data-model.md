@@ -51,17 +51,22 @@ de cada um ([contracts/lote.md](contracts/lote.md)).
 ### Situação por destino (`targets.<destino>.status`)
 
 ```text
-a-subir ──(gravação ok)──────────────► enviado
-   │  └──(destino falhou)───────────► pendente (reason)
+to-push ──(gravação ok)──────────────► pushed
+   │  └──(destino falhou)───────────► pending (reason)
    │                                     │
-   │                                     ├─(nova tentativa ok)──► enviado
-   │                                     └─(chave informada)────► sincronizado-a-mao
-   └──(chave informada à mão)────────────────────────────────────► sincronizado-a-mao
+   │                                     ├─(nova tentativa ok)──► pushed
+   │                                     └─(chave informada)────► synced-manually
+   └──(chave informada à mão)────────────────────────────────────► synced-manually
 ```
 
+Os nomes são os do formato 2 do board (issue #53). No formato 1, o das fábricas antes da
+`schemaVersion` 3, eles são `a-subir`, `enviado`, `pendente` e `sincronizado-a-mao`: o board lê os
+dois e grava no formato do manifest (`board.format`); uma fábrica na 3 converte o board do formato 1
+ao abri-lo.
+
 - Uma escrita nova da fábrica no mesmo item não apaga a anterior: cada uma tem a própria situação.
-- `enviado` e `sincronizado-a-mao` são finais para aquela escrita.
-- A recusa do aval na conversa deixa a escrita em `a-subir`.
+- `pushed` e `synced-manually` são finais para aquela escrita.
+- A recusa do aval na conversa deixa a escrita em `to-push`.
 
 ### Aval do board (`targets.<destino>.approval`)
 
