@@ -41,7 +41,7 @@ export class Diagnostics {
 }
 
 function line(d: Diagnostic, prefix: string): string {
-  const where = d.field ? `${d.file}: ${d.field}` : d.file;
+  const where = [d.file, d.field].filter(Boolean).join(': ');
   const [first = '', ...rest] = d.message.split('\n');
-  return `${prefix}${where}: ${first}\n${rest.map((l) => `  ${l}\n`).join('')}`;
+  return `${prefix}${where ? `${where}: ` : ''}${first}\n${rest.map((l) => `  ${l}\n`).join('')}`;
 }

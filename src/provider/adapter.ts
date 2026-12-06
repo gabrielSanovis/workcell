@@ -17,6 +17,8 @@ export interface HookResult {
  * código já usa.
  */
 export interface ProviderAdapter {
+  /** O arquivo de configuração do agente em que ficam os hooks, relativo à raiz do projeto. */
+  readonly settingsFile: string;
   /**
    * A chamada que o provedor faria ao hook da fábrica antes da ferramenta `tool`, lida da
    * configuração gerada no projeto, com a entrada de uma chamada na sessão `session`; `null` quando

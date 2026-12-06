@@ -154,7 +154,7 @@ test('avisos não reprovam e aparecem na saída', async (t) => {
 test('validate avisa, sem reprovar, que os hooks gerados só rodam no Windows', async (t) => {
   const { deps, root, out, err } = await setup(t);
   assert.equal(await run(['validate', '--dir', root], { ...deps, platform: 'linux' }), EXIT.ok);
-  assert.match(out.join('') + err.join(''), /aviso: .*powershell\.exe \(Windows PowerShell\), que só existe no Windows/);
+  assert.match(out.join('') + err.join(''), /^aviso: \.claude\/settings\.json: os hooks e a linha de status gerados chamam o powershell\.exe \(Windows PowerShell\), que só existe no Windows/m);
   out.length = 0;
   assert.equal(await run(['validate', '--dir', root, '--json'], { ...deps, platform: 'win32' }), EXIT.ok);
   assert.deepEqual(JSON.parse(out.join('')).warnings, []);

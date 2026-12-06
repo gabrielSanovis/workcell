@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { isRecord } from '../config/check.js';
 import { FACTORY_PATH_MARK } from '../generate/hooks.js';
 import { SETTINGS } from '../generate/managed.js';
 import type { HookProbe, ProviderAdapter } from './adapter.js';
@@ -15,8 +16,6 @@ interface HookEntry {
   hooks?: unknown;
 }
 
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
-
 /** Matcher do Claude Code: vazio ou `*` pega tudo; senão, expressão regular sobre o nome inteiro. */
 function covers(matcher: unknown, tool: string): boolean {
   if (matcher === undefined || matcher === '' || matcher === '*') return true;
@@ -31,7 +30,7 @@ function covers(matcher: unknown, tool: string): boolean {
 function readSettings(dir: string): Record<string, unknown> | null {
   try {
     const settings: unknown = JSON.parse(readFileSync(join(dir, SETTINGS), 'utf8'));
-    return isObject(settings) ? settings : null;
+    return isRecord(settings) ? settings : null;
   } catch {
     return null;
   }
@@ -39,18 +38,21 @@ function readSettings(dir: string): Record<string, unknown> | null {
 
 /** O Claude Code: hooks no `.claude/settings.json`, na forma exec (`command` e `args`). */
 export const claudeCode: ProviderAdapter = {
+  settingsFile: SETTINGS,
+
   toolHookProbe(dir, tool, session): HookProbe | null {
     const hooks = readSettings(dir)?.hooks;
-    const entries = isObject(hooks) ? hooks.PreToolUse : undefined;
+    const entries = isRecord(hooks) ? hooks.PreToolUse : undefined;
     if (!Array.isArray(entries)) return null;
     const factory = (entries as unknown[])
-      .filter((e): e is HookEntry => isObject(e) && covers(e.matcher, tool))
+      .filter((e): e is HookEntry => isRecord(e) && covers(e.matcher, tool))
       .flatMap((e) => (Array.isArray(e.hooks) ? (e.hooks as unknown[]) : []))
-      .filter((h): h is Hook => isObject(h) && JSON.stringify(h).includes(FACTORY_PATH_MARK))[0];
+      .find((h): h is Hook => isRecord(h) && JSON.stringify(h).includes(FACTORY_PATH_MARK));
     if (!factory || typeof factory.command !== 'string' || !Array.isArray(factory.args)) return null;
-    const args = (factory.args as unknown[]).map((a) => String(a).replaceAll('${CLAUDE_PROJECT_DIR}', dir));
+    const expand = (text: string): string => text.replaceAll('${CLAUDE_PROJECT_DIR}', dir);
+    const args = (factory.args as unknown[]).map((a) => expand(String(a)));
     const input = JSON.stringify({ session_id: session, hook_event_name: 'PreToolUse', cwd: dir, tool_name: tool, tool_input: {} });
-    return { command: factory.command, args, input };
+    return { command: expand(factory.command), args, input };
   },
 
   /**
@@ -62,7 +64,7 @@ export const claudeCode: ProviderAdapter = {
     if (status !== 0) return false;
     try {
       const out: unknown = JSON.parse(stdout);
-      return isObject(out) && isObject(out.hookSpecificOutput) && out.hookSpecificOutput.permissionDecision === 'deny';
+      return isRecord(out) && isRecord(out.hookSpecificOutput) && out.hookSpecificOutput.permissionDecision === 'deny';
     } catch {
       return false;
     }

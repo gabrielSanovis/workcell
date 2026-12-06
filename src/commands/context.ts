@@ -18,6 +18,8 @@ export interface CommandDeps {
   run?: Runner;
   /** Sistema operacional (aviso de plataforma no validate e no doctor); sem ele, o do processo. */
   platform?: NodeJS.Platform;
+  /** PowerShell do diagnóstico (doctor), `null` para nenhum; sem ele, o que houver no computador. */
+  powershell?: string | null;
 }
 
 /**

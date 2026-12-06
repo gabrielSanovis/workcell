@@ -9,7 +9,7 @@ import { ExternalError } from '../preset/resolve.js';
 import { getProvider } from '../provider/registry.js';
 import { powershell } from '../util/powershell.js';
 import type { CommandDeps, CommandOptions } from './context.js';
-import type { Outcome } from './run.js';
+import { type Outcome, warnPlatformGap } from './run.js';
 
 interface Check {
   level: 'error' | 'warn';
@@ -32,17 +32,22 @@ const WRITE_HOOK = HOOK_PATHS['pre-tool-use.ps1'];
  */
 export async function runDoctor(opts: CommandOptions, deps: CommandDeps): Promise<Outcome> {
   const diag = new Diagnostics();
-  const gap = getProvider().platformGap(deps.platform ?? process.platform);
-  if (gap) diag.warn('', '', 'hooks-so-windows', gap);
+  warnPlatformGap(diag, deps);
   if (!existsSync(join(opts.dir, SCRIPT))) {
     diag.error(SCRIPT, '', 'fabrica-nao-instalada', 'o projeto não tem os hooks da fábrica: rode workcell apply e commite o resultado');
     return { diag };
   }
-  const shell = powershell();
-  if (!shell) throw new ExternalError('o workcell doctor precisa do PowerShell (powershell.exe no Windows ou pwsh)');
-  const env = { ...(deps.env ?? process.env), CLAUDE_PROJECT_DIR: opts.dir };
-  // TODO(provedor): a entrada do início de sessão e o CLAUDE_PROJECT_DIR ainda são do Claude Code,
+  // TODO(provedor): o CLAUDE_PROJECT_DIR e a entrada do início de sessão ainda são do Claude Code,
   // e o script roda pelo PowerShell detectado, não pelo comando do settings.json (issue #48).
+  const env = { ...(deps.env ?? process.env), CLAUDE_PROJECT_DIR: opts.dir };
+  const shell = deps.powershell !== undefined ? deps.powershell : powershell();
+  if (!shell) {
+    // Sem PowerShell para o diagnóstico, o hook de escrita ainda é sondado pelo comando do provedor:
+    // fora do Windows, a pessoa precisa ver que os hooks não rodam, não só que falta o pwsh.
+    checkWriteHookBlocks(opts.dir, env, diag);
+    if (diag.ok) throw new ExternalError('o workcell doctor precisa do PowerShell (powershell.exe no Windows ou pwsh)');
+    return { diag };
+  }
   const result = runScript(shell, join(opts.dir, SCRIPT), { session_id: 'doctor', hook_event_name: 'SessionStart', cwd: opts.dir, source: 'startup' }, { ...env, FACTORY_DOCTOR: '1' });
   for (const c of readChecks(result.stdout, result.stderr)) (c.level === 'error' ? diag.error : diag.warn).call(diag, c.where, '', c.code, c.message);
   checkWriteHookBlocks(opts.dir, env, diag);
@@ -74,7 +79,7 @@ function checkWriteHookBlocks(dir: string, env: NodeJS.ProcessEnv, diag: Diagnos
   const tool = Object.values(manifest.targets).flatMap((t) => Object.keys(t.writeTools)).sort()[0]!;
   const hook = provider.toolHookProbe(dir, tool, 'doctor-sem-estacao');
   if (!hook) {
-    diag.error(WRITE_HOOK, '', 'hook-nao-bloqueia', `a configuração do agente (.claude/settings.json) não registra o hook de escrita da fábrica para ${tool}: as escritas no tracker passariam sem estação, inspeção nem carimbo. Rode workcell apply e commite o resultado.`);
+    diag.error(WRITE_HOOK, '', 'hook-nao-bloqueia', `a configuração do agente (${provider.settingsFile}) não registra o hook de escrita da fábrica para ${tool}: as escritas no tracker passariam sem estação, inspeção nem carimbo. Rode workcell apply e commite o resultado.`);
     return;
   }
   const r = runCommand(hook.command, hook.args, hook.input, env, dir);

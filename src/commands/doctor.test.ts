@@ -145,6 +145,17 @@ test('doctor: fora do Windows, avisa e reprova enquanto o settings.json chama o 
   assert.deepEqual(out.warnings.map((w) => w.code), ['hooks-so-windows']);
 });
 
+test('doctor: sem PowerShell nenhum fora do Windows, mostra o aviso e o hook que não abre, não só a falta do pwsh', async (t) => {
+  const root = await installed(t, 'person: Ana\n', true);
+  await hookCommand(root, 'programa-que-nao-existe');
+  const { io, d } = deps({ ...withKey, LOCALAPPDATA: await tempDir(t) }, 'linux');
+  assert.equal(await run(['doctor', '--dir', root, '--json'], { ...d, powershell: null }), EXIT.failed);
+  const out = JSON.parse(io.out) as { errors: { code: string; message: string }[]; warnings: { code: string }[] };
+  assert.deepEqual(out.errors.map((e) => e.code), ['hook-nao-bloqueia']);
+  assert.match(out.errors[0]!.message, /programa-que-nao-existe não rodou/);
+  assert.deepEqual(out.warnings.map((w) => w.code), ['hooks-so-windows']);
+});
+
 test('doctor: o board abre, a pasta aceita gravação e a conversão bate; bundle estragado ou pasta sem gravação são erros', { skip }, async (t) => {
   const root = await installed(t, 'person: Ana\n');
   const data = await tempDir(t);

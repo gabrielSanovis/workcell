@@ -22,6 +22,13 @@ test('Claude Code: o hook da fábrica do PreToolUse que cobre a ferramenta, com 
   assert.deepEqual(JSON.parse(probe.input), { session_id: 'sessao-x', hook_event_name: 'PreToolUse', cwd: root, tool_name: TOOL, tool_input: {} });
 });
 
+test('Claude Code: a pasta do projeto entra também no command', async (t) => {
+  const wrapper = { type: 'command', command: '${CLAUDE_PROJECT_DIR}/.claude/factory/hooks/run.cmd', args: [] };
+  const root = await project(t, { hooks: { PreToolUse: [{ hooks: [wrapper] }] } });
+  assert.equal(provider.toolHookProbe(root, TOOL, 's')!.command, `${root}/.claude/factory/hooks/run.cmd`);
+  assert.equal(provider.settingsFile, '.claude/settings.json');
+});
+
 test('Claude Code: matcher que não cobre a ferramenta não conta; vazio e * cobrem tudo', async (t) => {
   assert.equal(provider.toolHookProbe(await project(t, { hooks: { PreToolUse: [{ matcher: 'Skill', hooks: [FACTORY] }] } }), TOOL, 's'), null);
   assert.equal(provider.toolHookProbe(await project(t, { hooks: { PreToolUse: [{ matcher: 'mcp__jira', hooks: [FACTORY] }] } }), TOOL, 's'), null, 'o matcher pega o nome inteiro');
