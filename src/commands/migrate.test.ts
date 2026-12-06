@@ -118,4 +118,7 @@ test('--check: locale ausente é migração pendente no campo locale, sem gravar
   assert.equal(pending.code, EXIT.failed);
   assert.deepEqual(JSON.parse(pending.out.join('')).errors.map((e: { field: string; code: string }) => `${e.field}|${e.code}`), ['locale|migracao-pendente']);
   assert.equal(await readFile(join(pending.root, 'factory/factory.yaml'), 'utf8'), before);
+  const both = await cli(t, withoutLocale(PROJECT_CONFIG), '--check', '--json');
+  assert.equal(both.code, EXIT.failed);
+  assert.deepEqual(JSON.parse(both.out.join('')).errors.map((e: { field: string; code: string }) => `${e.field}|${e.code}`), ['schemaVersion|migracao-pendente', 'locale|migracao-pendente']);
 });

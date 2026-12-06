@@ -1,6 +1,7 @@
 /** Mensagens da configuração do projeto: factory.yaml, local.yaml, destinos e máquinas. */
 export const en = {
   'config.localeInvalid': 'the factory knows the languages {locales}; this file declares {value}',
+  'config.localeInvalidHidden': 'the factory knows the languages {locales}; this file declares another value',
   // factory.yaml
   'config.changeStructure':
     'To change the stations: ask whoever maintains the preset, install a fork of the preset or create a local preset (https://github.com/gabrielSanovis/workcell/blob/main/docs/guide.md#changing-the-line).',
@@ -71,6 +72,7 @@ export const en = {
 
 export const ptBR: Record<keyof typeof en, string> = {
   'config.localeInvalid': 'a fábrica conhece os idiomas {locales}; o arquivo declara {value}',
+  'config.localeInvalidHidden': 'a fábrica conhece os idiomas {locales}; o arquivo declara outro valor',
   'config.changeStructure':
     'Para mudar as estações: peça a quem mantém o preset, instale um fork do preset ou crie um preset local (https://github.com/gabrielSanovis/workcell/blob/main/docs/guide.pt-BR.md#mudar-a-linha).',
   'config.useTrackers': 'na schemaVersion 2 os destinos ficam em trackers, um bloco por destino (ex.: trackers.jira)',

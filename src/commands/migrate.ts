@@ -171,7 +171,6 @@ export async function runMigrate(opts: CommandOptions): Promise<Outcome> {
 }
 
 const DONE = { both: 'migrate.doneBoth', schema: 'migrate.doneSchema', locale: 'migrate.doneLocale' } as const;
-const PENDING = { both: 'migrate.pendingSchema', schema: 'migrate.pendingSchema', locale: 'migrate.pendingLocale' } as const;
 
 /** Confere o texto migrado e grava (ou, com --check, só aponta o que falta). */
 async function finish(opts: CommandOptions, file: string, { text, pending }: { text: string; pending: Pending }, diag: Diagnostics): Promise<Outcome> {
@@ -182,7 +181,8 @@ async function finish(opts: CommandOptions, file: string, { text, pending }: { t
   }
   const kind = pending.schema && pending.locale ? 'both' : pending.schema ? 'schema' : 'locale';
   if (opts.check) {
-    diag.error(CONFIG_FILE, pending.schema ? 'schemaVersion' : 'locale', 'migracao-pendente', t(PENDING[kind], { locale: MIGRATED_LOCALE }));
+    if (pending.schema) diag.error(CONFIG_FILE, 'schemaVersion', 'migracao-pendente', t('migrate.pendingSchema'));
+    if (pending.locale) diag.error(CONFIG_FILE, 'locale', 'migracao-pendente', t('migrate.pendingLocale', { locale: MIGRATED_LOCALE }));
     return { diag };
   }
   await writeFile(file, text);

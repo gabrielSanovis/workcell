@@ -1,7 +1,7 @@
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { type Diagnostics, UNKNOWN_SCHEMA } from './config/diagnostics.js';
-import { detectLocale } from './config/locale.js';
+import { checkLocalLocale, detectLocale } from './config/locale.js';
 import { type CommandDeps, type CommandOptions, defaultCacheDir, realGit } from './commands/context.js';
 import { runDoctor } from './commands/doctor.js';
 import { runBench } from './commands/bench.js';
@@ -120,6 +120,8 @@ export async function run(argv: string[], deps: CommandDeps = defaultDeps(), cwd
   if (parsed.kind === 'exit') return parsed.code;
   const { name, opts } = parsed;
   setLocale(await detectLocale(opts.dir));
+  const localLocale = await checkLocalLocale(opts.dir);
+  if (!localLocale.ok) return report(name, opts, { diag: localLocale }, deps);
   try {
     return report(name, opts, await COMMANDS[name]!.run(opts, deps), deps);
   } catch (e) {

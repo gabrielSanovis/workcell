@@ -110,9 +110,15 @@ export class Reader {
 export function readLocale(r: Reader, value: unknown): Locale | undefined {
   if (value === undefined) return DEFAULT_LOCALE;
   if (isLocale(value)) return value;
-  r.diag.error(r.file, 'locale', 'locale-invalido', t('config.localeInvalid', { value: JSON.stringify(value), locales: LOCALES.join(', ') }));
+  const locales = LOCALES.join(', ');
+  // Só um texto curto, sem cara de segredo, volta na mensagem: um token colado ali não vaza no terminal nem no --json.
+  const shown = typeof value === 'string' && value.length <= SHOWN_LOCALE_MAX && !looksLikeSecret(value);
+  r.diag.error(r.file, 'locale', 'locale-invalido', shown ? t('config.localeInvalid', { value: JSON.stringify(value), locales }) : t('config.localeInvalidHidden', { locales }));
   return undefined;
 }
+
+/** Tamanho máximo de um `locale` desconhecido que a mensagem repete (um idioma de verdade cabe com folga). */
+const SHOWN_LOCALE_MAX = 20;
 
 /** Todos os campos lidos vieram; usado no fim de cada leitor para decidir se devolve o objeto. */
 export function allDefined(...values: unknown[]): boolean {
