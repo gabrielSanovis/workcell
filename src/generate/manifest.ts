@@ -8,7 +8,7 @@ import { mcpToolName } from '../tracker/registry.js';
 import { boardManifest } from './board.js';
 import type { TextFile } from './skills.js';
 import { stableJson } from './text.js';
-import { GENERATED_NOTE } from './types.js';
+import { generatedNote } from './types.js';
 
 export const MANIFEST = '.claude/factory/manifest.json';
 
@@ -69,7 +69,7 @@ export function generateManifest(model: FactoryModel): TextFile[] {
   );
   const { stations: stationLimits = {}, enforce = { default: true }, ...limits } = config.limits ?? {};
   const manifest: Manifest & Record<string, unknown> = {
-    $generated: GENERATED_NOTE,
+    $generated: generatedNote(config.locale),
     manifestVersion: MANIFEST_VERSION,
     factory: config.name,
     preset: { name: preset.name, version: preset.version },

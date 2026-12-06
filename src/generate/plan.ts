@@ -179,7 +179,7 @@ async function planManaged(ctx: Ctx, out: ManagedOutput): Promise<Record<string,
     owned[out.block.file] = [BLOCK_KEY];
   }
   if (out.lines) {
-    await planShared(ctx, out.lines.file, (text) => applyLines(text, out.lines!.lines));
+    await planShared(ctx, out.lines.file, (text) => applyLines(text, out.lines!.lines, out.lines!.header));
     owned[out.lines.file] = [...out.lines.lines];
   }
   return owned;

@@ -8,11 +8,11 @@ import { AREAS, CATALOGS, format, getLocale, LOCALES, setLocale, t } from './ind
 const SRC = fileURLToPath(new URL('../../src/', import.meta.url));
 
 /**
- * O que ainda não passou pelo catálogo, uma pasta por fatia da issue #52: os hooks (b), os textos
- * gerados (c) e o board (d). Quando a fatia chegar, a pasta sai daqui e o teste passa a cobri-la. Os
- * hooks (b) já passaram: os .ps1 não entram nesta varredura, e o teste de baixo confere as chaves deles.
+ * O que ainda não passou pelo catálogo: o board (fatia d da issue #52). Quando ela chegar, as pastas
+ * saem daqui e o teste passa a cobri-las. Os hooks (b) já passaram: os .ps1 não entram nesta
+ * varredura, e o teste de baixo confere as chaves deles.
  */
-const PENDING = ['board/', 'lote/', 'templates/station.ts'];
+const PENDING = ['board/', 'lote/'];
 /** Fora da varredura: o catálogo e o que só roda em teste. */
 const SKIP = ['i18n/', 'testing/'];
 

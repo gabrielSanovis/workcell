@@ -1,6 +1,12 @@
-/** Cabeçalho dos arquivos inteiros gerados (contracts/gerados.md). */
+import { type Locale, t } from '../i18n/index.js';
+
+/**
+ * Cabeçalho dos arquivos inteiros gerados (contracts/gerados.md), no idioma da fábrica. O texto fixo
+ * fica para o cabeçalho dos scripts dos hooks, que é gerado sem o modelo da fábrica.
+ */
 export const GENERATED_NOTE = 'gerado pelo workcell apply a partir de factory/factory.yaml; não edite';
-export const GENERATED_MD = `<!-- ${GENERATED_NOTE} -->`;
+export const generatedNote = (locale: Locale): string => t('generated.note', {}, locale);
+export const generatedMd = (locale: Locale): string => `<!-- ${generatedNote(locale)} -->`;
 
 /** Arquivo inteiro do motor: texto gerado ou cópia de skill (conteúdo conhecido ou só o hash). */
 export interface OwnedFile {
@@ -25,8 +31,8 @@ export interface ManagedOutput {
   json: { file: string; items: ManagedJsonItem[] }[];
   /** Bloco entre marcadores num Markdown escrito à mão. */
   block?: { file: string; content: string };
-  /** Linhas que precisam existir no arquivo (ex.: `.gitignore`). */
-  lines?: { file: string; lines: string[] };
+  /** Linhas que precisam existir no arquivo (ex.: `.gitignore`), com o comentário que as apresenta. */
+  lines?: { file: string; lines: string[]; header: string };
 }
 
 export interface PackLock {
@@ -39,6 +45,8 @@ export interface PackLock {
 export interface Lock {
   lockVersion: 1;
   motor: string;
+  /** O idioma em que os gerados saíram; ausente nos lockfiles de antes dele, que eram todos em pt-BR. */
+  locale: Locale;
   preset: { uses: string; resolved: string; version: string; sha256: string };
   packs: Record<string, PackLock>;
   generated: Record<string, string>;
