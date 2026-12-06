@@ -58,8 +58,9 @@ version, and CI checks generated files against it):
 npm install --save-dev --save-exact workcell
 ```
 
-Copy [`presets/exemplo`](presets/exemplo/) from this repository into `factory/preset` (the preset
-is not bundled in the npm package) and run:
+Copy [`presets/example`](presets/example/) from this repository into `factory/preset` (the preset
+is not bundled in the npm package; [`presets/exemplo`](presets/exemplo/) is the same line in
+Portuguese) and run:
 
 ```bash
 npx workcell validate      # checks configuration, preset, machines, and invariants

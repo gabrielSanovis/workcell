@@ -1,0 +1,23 @@
+# Example blueprint: states, routes, skill packs and prices.
+# Compatibility belongs to this preset (semver): MINOR/PATCH do not break projects; a station only
+# leaves in a MAJOR, after being deprecated in an earlier MINOR (contracts/preset.md).
+presetSchema: 1
+name: preset-example
+version: 1.1.0
+motor: ">=0.1.0 <1.0.0"
+states: [refined, mapped, specified, ready]
+routes:
+  Story: [refine, spec, tickets]
+  Epic: [map, spec, tickets]
+  Bug: [diagnose]
+packs:
+  mattpocock:
+    source: "https://github.com/mattpocock/skills"
+    ref: v1.3.2
+    # The skills refer to the pack's own setup; here the generated docs/agents/issue-tracker.md plays that role.
+    exclude: [setup-matt-pocock-skills]
+# USD per million tokens, only to estimate usage in the limit messages.
+prices:
+  opus: { input: 15, output: 75 }
+  sonnet: { input: 3, output: 15 }
+  haiku: { input: 1, output: 5 }

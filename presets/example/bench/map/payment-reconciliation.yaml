@@ -1,0 +1,18 @@
+# Big, foggy epic: the machine names the destination and creates only decision issues, with blocks.
+issue:
+  type: Epic
+  title: "Store payment reconciliation"
+  description: |
+    Today finance reconciles paid orders with the payment gateway statement in a spreadsheet, at the end of the month.
+    We want the system to do it. The store uses four different gateways.
+answers:
+  - "The destination is a spec ready to break into tickets: what the system reconciles, with which data and what it shows finance."
+  - "We don't know whether the gateways have an API or only a file; that needs research before deciding how to import."
+  - "Fees and payout timing matter: finance wants to know whether the gateway paid correctly."
+  - "Chargeback disputes are not in scope for now."
+expect:
+  - "the epic's description names the destination: a spec ready to break into tickets"
+  - "there is a research issue on how each gateway delivers the statement (API or file)"
+  - "the decision on how to import the statement comes after the research: it is an issue blocked by it or is still in Not yet specified, never the other way around"
+  - "no issue is a build issue (e.g.: implement the import)"
+  - "chargeback disputes appear as out of scope"
