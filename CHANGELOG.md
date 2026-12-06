@@ -13,6 +13,17 @@ estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração m
 - Sem `locale`, as mensagens saem em inglês. Para uma fábrica que já existe continuar em português,
   rode `workcell migrate`: ele grava `locale: pt-BR` (e passa para a `schemaVersion` 2, se for o
   caso), e o `workcell migrate --check` aponta o `locale` que falta.
+- Hooks no idioma da fábrica (issue #52, parte b): as recusas, os avisos do início de sessão, a
+  linha de status e o fim da estação saem do catálogo. O `workcell apply` grava os textos do
+  `locale` do `factory/factory.yaml` em `messages` no `.claude/factory/manifest.json`, e o hook só
+  troca cada `{nome}` pelo valor. O `locale` do `factory/local.yaml` não vale para os hooks, porque o
+  manifest é commitado e o mesmo para todos. Os códigos das checagens (`node-ausente`,
+  `hook-nao-bloqueia` e os outros) não mudam; o carimbo gravado no tracker continua como está. Rode
+  `workcell apply` para o manifest ganhar os textos: com um manifest antigo, o hook mostra a chave da
+  mensagem, sem falhar. Com o manifest ilegível, a recusa sai num texto de reserva fixo, em inglês e
+  português, que manda rodar o `workcell doctor`. O valor em dinheiro segue o idioma (`$1.25` em
+  `en`, `US$ 1.25` em `pt-BR`). No `workcell doctor`, as checagens do início de sessão saem no
+  idioma da fábrica, e o resto da saída no da pessoa.
 - Arquivos gerados no idioma da fábrica (issue #52, parte c): as skills das estações, os
   inspetores, o `/factory`, o bloco do `CLAUDE.md`, o `docs/agents/issue-tracker.md`, o cabeçalho
   do `.gitignore` e o instalador saem no `locale` do `factory/factory.yaml` (nunca no do
@@ -22,7 +33,7 @@ estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração m
   então uma fábrica em português continua passando no `workcell plan --check`, e o próximo
   `workcell apply` só acrescenta o campo. Depois de trocar o `locale`, rode `workcell apply` e
   commite: até lá, o `plan --check` falha.
-- Ainda em português, nas próximas partes da issue: os hooks e o board.
+- Ainda em português, na próxima parte da issue: o board.
 
 ## 0.4.0
 

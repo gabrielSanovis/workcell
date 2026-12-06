@@ -275,7 +275,13 @@ limits:
 - **`locale`:** o idioma das mensagens da fábrica: `en` (o padrão, quando falta) ou `pt-BR`. Uma
   pessoa pode trocar só para si com `locale` no `factory/local.yaml`. As fábricas criadas antes
   deste campo continuam em português: o `workcell migrate` grava `locale: pt-BR` no arquivo sem
-  `locale`.
+  `locale`. Os hooks (recusas, avisos do início de sessão, linha de status, fim da estação) falam só
+  o idioma do `factory/factory.yaml`: o `workcell apply` grava os textos deles no
+  `.claude/factory/manifest.json`, que é commitado e o mesmo para todos, então o `locale` do
+  `factory/local.yaml` de uma pessoa não os muda. O `workcell doctor` roda as checagens do início de
+  sessão, então os textos delas (e rótulos como "computador") seguem o idioma da fábrica, e o resto
+  da saída do doctor segue o seu: com a fábrica em `en` e `locale: pt-BR` para você, os dois se
+  misturam.
   Os arquivos gerados (as skills das estações, os inspetores, o `/factory`, o bloco do
   `CLAUDE.md`, o `docs/agents/issue-tracker.md`, o cabeçalho do `.gitignore` e o instalador) saem
   no `locale` do `factory/factory.yaml`, nunca no do `factory/local.yaml`: eles vão versionados e

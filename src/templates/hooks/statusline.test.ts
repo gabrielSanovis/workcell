@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { access, readFile } from 'node:fs/promises';
+import { access, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { runApply } from '../../commands/run.js';
-import { fakeGit, projectFixture, tempDir, writeTree } from '../../testing/fixtures.js';
+import { fakeGit, PROJECT_CONFIG, projectFixture, tempDir, writeTree } from '../../testing/fixtures.js';
 import { powershellSkip, runHook } from '../../testing/powershell.js';
 
 const skip = powershellSkip();
@@ -54,4 +54,26 @@ test('Stop: estação sem transição continua ativa', { skip }, async (t) => {
   const run = runHook(root, '.claude/factory/hooks/stop.ps1', { session_id: SESSION, hook_event_name: 'Stop', cwd: root });
   assert.equal(run.stdout, '');
   await access(join(root, '.claude/factory/state', `${SESSION}.json`));
+});
+
+test('fábrica em inglês: a linha de status e o Stop falam inglês, pelos textos do manifest', { skip }, async (t) => {
+  const root = await tempDir(t);
+  await writeTree(root, projectFixture(PROJECT_CONFIG.replace('locale: pt-BR', 'locale: en')));
+  await runApply({ dir: root, json: false, check: false }, { out: () => {}, err: () => {}, git: fakeGit().git, cacheDir: await tempDir(t), motorVersion: '0.1.0' });
+  assert.equal(statusline(root, 0.1).stdout, 'factory exemplo');
+  await writeState(root, true);
+  assert.equal(statusline(root, 1.75).stdout, 'factory exemplo · station refinar · 12 min · $1.25');
+  const run = runHook(root, '.claude/factory/hooks/stop.ps1', { session_id: SESSION, hook_event_name: 'Stop', cwd: root });
+  assert.deepEqual(run.json, { systemMessage: 'Station refinar finished: 12 min, $1.25 estimated.' });
+});
+
+test('manifest antigo, sem messages: o hook não falha e mostra a chave com os valores', { skip }, async (t) => {
+  const root = await project(t);
+  const path = join(root, '.claude/factory/manifest.json');
+  const manifest = JSON.parse(await readFile(path, 'utf8'));
+  delete manifest.messages;
+  await writeFile(path, JSON.stringify(manifest));
+  const run = statusline(root, 0.1);
+  assert.equal(run.status, 0, run.stderr);
+  assert.equal(run.stdout, 'hooks.status.factory (factory=exemplo)');
 });

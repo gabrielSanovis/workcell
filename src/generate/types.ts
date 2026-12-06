@@ -2,7 +2,7 @@ import { type Locale, t } from '../i18n/index.js';
 
 /**
  * Cabeçalho dos arquivos inteiros gerados (contracts/gerados.md), no idioma da fábrica. O texto fixo
- * fica para os hooks e o manifest, que ainda não passaram pelo catálogo (issue #52, fatias b e d).
+ * fica para o cabeçalho dos scripts dos hooks, que é gerado sem o modelo da fábrica.
  */
 export const GENERATED_NOTE = 'gerado pelo workcell apply a partir de factory/factory.yaml; não edite';
 export const generatedNote = (locale: Locale): string => t('generated.note', {}, locale);
