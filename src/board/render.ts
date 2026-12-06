@@ -88,6 +88,6 @@ export function renderForHook(text: string, manifest: Pick<Manifest, 'targets'>)
     return { ok: true, rendered: renderedText(render), notCovered };
   } catch (e) {
     if (!(e instanceof LoteError)) throw e;
-    return { ok: false, error: `marcacao-recusada: ${e.message} (linha ${e.line}${e.markup ? `, ${e.markup}` : ''})` };
+    return { ok: false, error: `markup-rejected: ${e.message} (linha ${e.line}${e.markup ? `, ${e.markup}` : ''})` };
   }
 }

@@ -13,7 +13,8 @@ estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração m
   `apply`, `doctor`, `migrate`, `update`, `bench`, `installer` e `preset check` passou para o inglês
   (`fabrica-nao-instalada` → `factory-not-installed`, `hook-nao-bloqueia` → `hook-not-blocking`,
   `node-ausente` → `node-missing`...). A tabela completa está no glossário. Os códigos de erro do
-  `board.mjs` que os hooks mostram (`board-busy`, `invalid-input`, `internal-error`...) também.
+  `board.mjs` e dos hooks que a pessoa vê (`board-busy`, `invalid-input`, `markup-rejected`,
+  `missing-batch`, `node-missing`...) também.
 - **Obsoleto**: o código antigo, em português, segue aceito como alias nesta versão e sai ao lado do
   novo, como `legacyCode`, no `--json`. Sai na 0.6.0: quem automatiza sobre o `code` deve trocar
   para o novo nesta versão. O `formatVersion` continua 1 (o formato só cresceu).

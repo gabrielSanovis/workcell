@@ -22,6 +22,14 @@ test('the old code is an alias: it becomes the new one and goes out as legacyCod
   assert.equal(legacyCode('hook-not-blocking'), 'hook-nao-bloqueia');
   assert.equal(legacyCode('hook-nao-bloqueia'), 'hook-nao-bloqueia');
   assert.equal(legacyCode('something-else'), undefined);
+  // Nada herdado de Object.prototype vira alias.
+  for (const inherited of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
+    assert.equal(canonicalCode(inherited), inherited);
+    assert.equal(legacyCode(inherited), undefined);
+  }
+  const proto = new Diagnostics();
+  proto.error('f', '', 'constructor', 'm');
+  assert.deepEqual(proto.toJson().errors, [{ file: 'f', field: '', code: 'constructor', message: 'm' }]);
 
   // O doctor roda o session-start.ps1 que o projeto já tem: até o próximo apply, ele manda o código antigo.
   const d = new Diagnostics();
@@ -52,4 +60,15 @@ test('no source file emits an old code', async () => {
   const files = (await readdir(join(ROOT, 'src'), { recursive: true })).filter((f) => /\.(ts|ps1)$/.test(f) && !/\.test\.ts$/.test(f) && !f.endsWith('codes.ts'));
   const old = new RegExp(`['"\`](${Object.keys(LEGACY_CODES).join('|')})['"\`:*]`);
   for (const f of files) assert.doesNotMatch(await readFile(join(ROOT, 'src', f), 'utf8'), old, f);
+});
+
+test('every "code: message" error the board and hooks send uses a code from the table', async () => {
+  const files = (await readdir(join(ROOT, 'src'), { recursive: true })).filter((f) => /\.(ts|ps1)$/.test(f) && !/\.test\.ts$/.test(f));
+  const known = new Set(Object.values(LEGACY_CODES));
+  const found: string[] = [];
+  for (const f of files) {
+    for (const m of (await readFile(join(ROOT, 'src', f), 'utf8')).matchAll(/['"`]([a-z]+(?:-[a-z]+)+): /g)) found.push(`${f}: ${m[1]}`);
+  }
+  assert.ok(found.length >= 4, 'the scan finds the known prefixes');
+  assert.deepEqual(found.filter((x) => !known.has(x.slice(x.lastIndexOf(' ') + 1))), []);
 });

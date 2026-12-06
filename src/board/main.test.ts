@@ -37,7 +37,7 @@ test('render: por destino, o texto convertido e normalizado; ou o erro do parser
   assert.deepEqual(JSON.parse(ok.output[0]!), { ok: true, rendered: { jira: 'Olá *mundo*' }, notCovered: { jira: [] } });
   const bad = deps({ root, stdin: async () => JSON.stringify({ lote: '<write op="add_comment" issue="DEMO-1">\n<field name="comment"><div>x</div></field></write>' }) });
   await main(['render'], bad);
-  assert.match(JSON.parse(bad.output[0]!).error, /^marcacao-recusada: .*\(linha 2/);
+  assert.match(JSON.parse(bad.output[0]!).error, /^markup-rejected: .*\(linha 2/);
 });
 
 test('result e render sem manifest, ou com entrada que não é JSON: erro em JSON, saída 0', async (t) => {

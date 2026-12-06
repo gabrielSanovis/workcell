@@ -18,6 +18,7 @@ export const LEGACY_CODES: Readonly<Record<string, string>> = {
   'aval-obrigatorio': 'approval-required',
   'bancada-vazia': 'empty-bench',
   'board-desatualizado': 'board-outdated',
+  'board-falhou': 'board-failed',
   'board-indisponivel': 'board-unavailable',
   'board-nao-abre': 'board-not-starting',
   'board-ocupado': 'board-busy',
@@ -60,6 +61,7 @@ export const LEGACY_CODES: Readonly<Record<string, string>> = {
   'inspecao-vazia': 'empty-inspection',
   'limites-desligados': 'limits-disabled',
   'local-obrigatorio': 'local-board-required',
+  'lote-ausente': 'missing-batch',
   'lockfile-ausente': 'missing-lockfile',
   'lockfile-desatualizado': 'outdated-lockfile',
   'lockfile-invalido': 'invalid-lockfile',
@@ -68,6 +70,7 @@ export const LEGACY_CODES: Readonly<Record<string, string>> = {
   'maquina-duplicada': 'duplicate-machine',
   'maquina-mudou-de-estacao': 'machine-changed-station',
   'maquina-removida': 'machine-removed',
+  'marcacao-recusada': 'markup-rejected',
   'migracao-invalida': 'invalid-migration',
   'migracao-manual': 'manual-migration',
   'migracao-pendente': 'pending-migration',
@@ -123,14 +126,16 @@ export const LEGACY_CODES: Readonly<Record<string, string>> = {
   'versao-nao-subiu': 'version-not-bumped',
 };
 
-const LEGACY_BY_CODE: Readonly<Record<string, string>> = Object.fromEntries(Object.entries(LEGACY_CODES).map(([old, code]) => [code, old]));
+// Maps, not object lookups: a code such as `constructor` must not pick up Object.prototype.
+const TO_CODE: ReadonlyMap<string, string> = new Map(Object.entries(LEGACY_CODES));
+const TO_LEGACY: ReadonlyMap<string, string> = new Map(Object.entries(LEGACY_CODES).map(([old, code]) => [code, old]));
 
 /** The current code for `code`: an old (Portuguese) code becomes its English name; anything else stays. */
 export function canonicalCode(code: string): string {
-  return LEGACY_CODES[code] ?? code;
+  return TO_CODE.get(code) ?? code;
 }
 
 /** The old code still sent as an alias in 0.5.x, or undefined for a code that never had one. */
 export function legacyCode(code: string): string | undefined {
-  return LEGACY_BY_CODE[canonicalCode(code)];
+  return TO_LEGACY.get(canonicalCode(code));
 }

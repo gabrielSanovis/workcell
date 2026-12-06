@@ -50,6 +50,7 @@ checks it).
 |---|---|
 | `approval-required` | `aval-obrigatorio` |
 | `board-busy` | `board-ocupado` |
+| `board-failed` | `board-falhou` |
 | `board-folder-not-writable` | `board-pasta` |
 | `board-not-starting` | `board-nao-abre` |
 | `board-outdated` | `board-desatualizado` |
@@ -104,6 +105,8 @@ checks it).
 | `machine-of-other-station` | `maquina-de-outra-estacao` |
 | `machine-removed` | `maquina-removida` |
 | `manual-migration` | `migracao-manual` |
+| `markup-rejected` | `marcacao-recusada` |
+| `missing-batch` | `lote-ausente` |
 | `missing-config` | `configuracao-ausente` |
 | `missing-engine` | `motor-ausente` |
 | `missing-lockfile` | `lockfile-ausente` |

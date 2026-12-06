@@ -31,7 +31,7 @@ function Save-State($values) {
 # O lote aprovado convertido para cada destino, por código (board.mjs render). Sem Node ou com
 # marcação recusada, nenhuma escrita é liberada (contracts/hooks.md).
 function Get-Rendered([string]$batch) {
-  if ($batch.Trim() -eq '') { return @{ renderError = 'lote-ausente: o prompt do inspetor não trouxe o lote entre <<<LOTE e LOTE>>>' } }
+  if ($batch.Trim() -eq '') { return @{ renderError = 'missing-batch: o prompt do inspetor não trouxe o lote entre <<<LOTE e LOTE>>>' } }
   $json = ([ordered]@{ lote = $batch } | ConvertTo-Json -Compress)
   $r = Invoke-Board $project 'render' $json
   if ($r.ok) { return @{ rendered = $r.rendered; notCovered = $r.notCovered } }

@@ -56,7 +56,7 @@ function Invoke-Board([string]$project, [string]$command, [string]$json) {
   $process.WaitForExit()
   $parsed = $null
   try { $parsed = $out | ConvertFrom-Json } catch { $parsed = $null }
-  if ($null -eq $parsed) { return [pscustomobject]@{ ok = $false; error = "board-falhou: $($errors.Result.Trim())" } }
+  if ($null -eq $parsed) { return [pscustomobject]@{ ok = $false; error = "board-failed: $($errors.Result.Trim())" } }
   return $parsed
 }
 

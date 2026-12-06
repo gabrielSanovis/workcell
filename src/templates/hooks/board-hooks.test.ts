@@ -81,10 +81,10 @@ test('lote com marcação recusada ou sem Node: nada é liberado, nem o board', 
   const p = await project(t);
   pre(p, 'Skill', { skill: 'factory-refinar' });
   approve(p, '<write op="add_comment" issue="DEMO-1"><field name="comment"><div>x</div></field></write>');
-  assert.match((await state(p)).inspection.renderError, /^marcacao-recusada: .*div/);
+  assert.match((await state(p)).inspection.renderError, /^markup-rejected: .*div/);
   const denied = decision(pre(p, RECORD, { station: 'refinar', issue: 'DEMO-1', lote: 'x' }));
   assert.equal(denied.permissionDecision, 'deny');
-  assert.match(denied.permissionDecisionReason, /A fábrica não aceitou o lote aprovado \(marcacao-recusada/);
+  assert.match(denied.permissionDecisionReason, /A fábrica não aceitou o lote aprovado \(markup-rejected/);
   const system = pathWithoutNode();
   approve(p, LOTE, { PATH: system, Path: system });
   assert.match((await state(p)).inspection.renderError, /^node-missing/);

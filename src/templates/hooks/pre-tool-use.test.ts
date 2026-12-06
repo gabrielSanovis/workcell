@@ -533,7 +533,7 @@ test('só o lote entre os marcadores conta como aprovado; o texto da issue em vo
   const id = nextAgent();
   verdict(root, 'APPROVED', id, 'factory-inspetor-tickets');
   inspectPrompt(root, 'Lote sem marcadores: Pronto.', 'tickets', 'factory-inspetor-tickets', completed(id));
-  assert.match(decision(tool(root, TRANSITION, { issue_key: 'DEMO-1', transition_id: '41', comment: 'Pronto.' })).permissionDecisionReason, /lote-ausente: o prompt do inspetor não trouxe o lote entre <<<LOTE e LOTE>>>/);
+  assert.match(decision(tool(root, TRANSITION, { issue_key: 'DEMO-1', transition_id: '41', comment: 'Pronto.' })).permissionDecisionReason, /missing-batch: o prompt do inspetor não trouxe o lote entre <<<LOTE e LOTE>>>/);
 });
 
 const CREATE = 'mcp__mcp-atlassian__jira_create_issue';
