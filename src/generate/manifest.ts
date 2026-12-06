@@ -1,6 +1,7 @@
 import { MANIFEST_VERSION, type Manifest, type ManifestTarget, type ManifestWriteTool } from '../board/manifest.js';
 import { issueTypeName, SUBTASK_TYPE } from '../config/factory-config.js';
 import type { FactoryModel } from '../factory.js';
+import { hookMessages } from '../i18n/index.js';
 import { WRITES } from '../preset/model.js';
 import { allowedWriteTools, inspectorName } from '../templates/station.js';
 import { mcpToolName } from '../tracker/registry.js';
@@ -82,6 +83,9 @@ export function generateManifest(model: FactoryModel): TextFile[] {
     deprecated: model.setups
       .filter((s) => s.station.deprecated)
       .map((s) => ({ station: s.station.id, ...s.station.deprecated })),
+    // Os textos dos hooks no idioma da fábrica (issue #52): o manifest é commitado e vale para todos,
+    // então o locale do factory/local.yaml de cada pessoa não entra aqui.
+    messages: hookMessages(config.locale),
   };
   return [{ path: MANIFEST, content: stableJson(manifest) }];
 }

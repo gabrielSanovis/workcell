@@ -7,6 +7,32 @@ $FactoryUtf8 = New-Object System.Text.UTF8Encoding $false
 
 $HookRaw = ''
 
+# Uma mensagem do hook pela chave, no idioma da fábrica: o workcell apply grava os textos em
+# manifest.messages, e aqui só se troca cada {nome} pelo valor de mesmo nome (sem lógica de idioma).
+# Sem o texto (manifest antigo ou ausente), devolve a chave com os valores; nunca falha, porque roda
+# também dentro do catch que recusa a escrita.
+function Get-Message([string]$key, [hashtable]$params = @{}) {
+  try {
+    $template = $null
+    if ($null -ne $manifest -and $null -ne $manifest.messages) { $template = $manifest.messages.$key }
+    if ($null -eq $template) {
+      $values = @($params.Keys | Sort-Object | ForEach-Object { "$_=$($params[$_])" })
+      if ($values.Count -eq 0) { return $key }
+      return "$key ($($values -join ', '))"
+    }
+    $fill = {
+      param($m)
+      $name = $m.Groups[1].Value
+      if ($params.ContainsKey($name)) { return [string]$params[$name] }
+      return $m.Value
+    }.GetNewClosure()
+    $evaluator = [System.Text.RegularExpressions.MatchEvaluator] $fill
+    return [regex]::Replace([string]$template, '\{(\w+)\}', $evaluator)
+  } catch {
+    return $key
+  }
+}
+
 # A entrada fica também em $HookRaw: o board recebe o JSON como veio, sem passar pelo ConvertTo-Json.
 function Read-HookInput {
   $reader = New-Object System.IO.StreamReader([Console]::OpenStandardInput(), $FactoryUtf8)
@@ -35,7 +61,7 @@ function Find-Target($manifest, [string]$tool) {
 # saída já lida. O Node entra só fora do caminho quente (spec 005, R5). Sem Node, devolve o erro.
 function Invoke-Board([string]$project, [string]$command, [string]$json) {
   $node = Get-Command node -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-  if ($null -eq $node) { return [pscustomobject]@{ ok = $false; error = 'node-ausente: o Node não está instalado neste computador' } }
+  if ($null -eq $node) { return [pscustomobject]@{ ok = $false; error = "node-ausente: $(Get-Message 'hooks.nodeMissing')" } }
   $psi = New-Object System.Diagnostics.ProcessStartInfo
   $psi.FileName = $node.Source
   $psi.Arguments = "`"$(Join-Path $project '.claude/factory/board.mjs')`" $command"

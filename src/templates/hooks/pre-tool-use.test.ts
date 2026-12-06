@@ -658,3 +658,21 @@ test('sem manifest (projeto sem fábrica), o hook não faz nada', { skip }, asyn
   await writeTree(root, { '.claude/factory/hooks/pre-tool-use.ps1': await readFile(join(await project(t), HOOK), 'utf8') });
   assert.equal(tool(root, UPDATE, {}).stdout, '');
 });
+
+test('fábrica em inglês: as recusas saem em inglês, pelos textos do manifest; o local.yaml não muda o idioma', { skip }, async (t) => {
+  const root = await tempDir(t);
+  // O locale de uma pessoa não vale para os hooks: o manifest é commitado e o mesmo para todos.
+  const config = PROJECT_CONFIG.replace('locale: pt-BR', 'locale: en') + LIMITS;
+  await writeTree(root, { ...projectFixture(config), 'factory/local.yaml': 'person: "Ana Souza"\nlocale: pt-BR\n' });
+  const { diag } = await runApply({ dir: root, json: false, check: false }, { out: () => {}, err: () => {}, git: fakeGit().git, cacheDir: await tempDir(t), motorVersion: '0.1.0' });
+  assert.deepEqual(diag.errors, []);
+  const denied = (tool(root, UPDATE, { issue_key: 'DEMO-1', fields: '{"description":"x"}' }).json as Out).hookSpecificOutput;
+  assert.equal(denied.permissionDecision, 'deny');
+  assert.match(denied.permissionDecisionReason, /^No factory station is active: every write to the tracker goes through a station/);
+  await writeState(root, 60);
+  const limit = (tool(root, 'Read', { file_path: 'x' }).json as Out).hookSpecificOutput;
+  assert.equal(
+    limit.permissionDecisionReason,
+    'Station refinar went over the limit of 45 min (60 min). Nothing was written. To continue, turn the limits off in factory/local.yaml (limits.enforce: false).',
+  );
+});
