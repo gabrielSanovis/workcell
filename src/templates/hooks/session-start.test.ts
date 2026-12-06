@@ -85,7 +85,7 @@ test('mudança na main fora dos arquivos da fábrica não conta', { skip }, asyn
 test('role reader e árvore limpa: baixa da main (só pull --ff-only) e pede para reabrir', { skip }, async (t) => {
   const { clone, remote } = await computers(t, { local: 'person: Ana\nrole: reader\n', behind: true });
   // O doctor só confere: não atualiza.
-  assert.deepEqual(codes(clone), ['fabrica-desatualizada']);
+  assert.deepEqual(codes(clone), ['factory-outdated']);
   const out = start(clone).json as Start;
   assert.match(out.systemMessage, /pronta|atualizada/);
   assert.match(out.systemMessage, /fábrica atualizada da main \(1 commit\(s\)\); reabra a sessão/);
@@ -127,13 +127,13 @@ test('gerado editado à mão difere do lockfile; fim de linha CRLF não conta', 
   assert.deepEqual(codes(clone), [], 'CRLF e BOM do .ps1 batem com o lockfile');
   await writeFile(skill, `${await readFile(skill, 'utf8')}\nMinha regra.\n`);
   const check = doctor(clone).checks[0]!;
-  assert.equal(check.code, 'gerado-diferente');
+  assert.equal(check.code, 'generated-mismatch');
   assert.match(check.message, /\.claude\/skills\/factory-refinar\/SKILL\.md/);
 });
 
 test('sem nome em local.yaml e limites desligados: avisa e pede o nome ao Claude', { skip }, async (t) => {
   const { clone } = await computers(t, { local: 'limits:\n  enforce: false\n' });
-  assert.deepEqual(codes(clone), ['sem-nome', 'limites-desligados']);
+  assert.deepEqual(codes(clone), ['missing-name', 'limits-disabled']);
   const out = start(clone).json as Start;
   assert.match(out.hookSpecificOutput.additionalContext, /Pergunte o nome da pessoa e grave em factory\/local\.yaml/);
   assert.match(out.systemMessage, /O consumo continua medido/);
@@ -145,7 +145,7 @@ test('estação depreciada no manifest: avisa com a substituta', { skip }, async
   const manifest = JSON.parse(await readFile(path, 'utf8'));
   manifest.deprecated = [{ station: 'refinar', since: '1.1.0', removedIn: '2.0.0', replacedBy: 'refinar-v2', reason: 'Troca de máquina.' }];
   await writeFile(path, JSON.stringify(manifest));
-  const check = doctor(clone).checks.find((c) => c.code === 'estacao-depreciada')!;
+  const check = doctor(clone).checks.find((c) => c.code === 'deprecated-station')!;
   assert.equal(check.message, 'A estação refinar está depreciada desde 1.1.0 e sai em 2.0.0; use refinar-v2. Troca de máquina.');
 });
 
@@ -166,10 +166,10 @@ test('linha de status que não é a da fábrica: o limite de US$ não vale, e o 
   await writeFile(path, JSON.stringify(manifest));
   const settings = JSON.parse(await readFile(join(clone, '.claude/settings.json'), 'utf8'));
   assert.match(settings.statusLine.command, /\.claude\/factory\/statusline\.ps1/);
-  assert.ok(!codes(clone).includes('custo-sem-medida'), 'com a linha da fábrica, nada a avisar');
+  assert.ok(!codes(clone).includes('cost-not-measured'), 'com a linha da fábrica, nada a avisar');
   settings.statusLine = { type: 'command', command: 'minha-linha.sh' };
   await writeFile(join(clone, '.claude/settings.json'), JSON.stringify(settings));
-  const check = doctor(clone).checks.find((c) => c.code === 'custo-sem-medida')!;
+  const check = doctor(clone).checks.find((c) => c.code === 'cost-not-measured')!;
   assert.equal(check.where, '.claude/settings.json');
   assert.match(check.message, /o limite de US\$ não vale \(o de tempo continua\)/);
 });
@@ -179,7 +179,7 @@ test('outro servidor MCP para o mesmo tracker: o início de sessão avisa', { sk
   const mcp = JSON.parse(await readFile(join(clone, '.mcp.json'), 'utf8'));
   mcp.mcpServers['jira-pessoal'] = { type: 'http', url: 'https://example.invalid/mcp' };
   await writeFile(join(clone, '.mcp.json'), JSON.stringify(mcp));
-  const check = doctor(clone).checks.find((c) => c.code === 'outro-servidor-do-tracker')!;
+  const check = doctor(clone).checks.find((c) => c.code === 'other-tracker-server')!;
   assert.equal(check.where, '.mcp.json');
   assert.match(check.message, /O servidor MCP jira-pessoal, em \.mcp\.json, aponta para o mesmo tracker que mcp-atlassian/);
 });
@@ -198,13 +198,13 @@ test('Node: ausente ou mais antigo que o 24 avisa, com o que fazer', { skip }, a
   const env = { ...KEY, LOCALAPPDATA: data };
   assert.ok(!codes(root, env).some((c) => c.startsWith('node-')));
   const system = pathWithoutNode();
-  const missing = doctor(root, { ...env, PATH: system, Path: system }).checks.find((c) => c.code === 'node-ausente')!;
+  const missing = doctor(root, { ...env, PATH: system, Path: system }).checks.find((c) => c.code === 'node-missing')!;
   assert.deepEqual([missing.level, missing.where], ['warn', 'computador']);
   assert.match(missing.message, /o board da fábrica \(\/factory\) não abre e as estações não gravam nada\. Rode o instalador da fábrica de novo/);
   const fake = await tempDir(t);
   await fakeNode(fake, 'v20.11.1');
   const withFake = `${fake}${delimiter}${system}`;
-  const old = doctor(root, { ...env, PATH: withFake, Path: withFake }).checks.find((c) => c.code === 'node-antigo')!;
+  const old = doctor(root, { ...env, PATH: withFake, Path: withFake }).checks.find((c) => c.code === 'node-outdated')!;
   assert.match(old.message, /O Node deste computador é o v20\.11\.1; a fábrica precisa do 24 ou mais novo/);
 });
 
@@ -212,11 +212,11 @@ test('board gravado por versão mais nova e destino sem servidor MCP: avisos', {
   const { root, data } = await plain(t, PROJECT_CONFIG.replace('mcpServer: mcp-atlassian', 'mcpServer: mcp-inexistente').replace('  mcpUrl: https://example.invalid/mcp\n', ''));
   await writeTree(data, { 'workcell/boards/exemplo/board.json': '{"format":99,"factory":"exemplo","createdAt":"x"}' });
   const checks = doctor(root, { ...KEY, LOCALAPPDATA: data }).checks;
-  const board = checks.find((c) => c.code === 'board-desatualizado')!;
+  const board = checks.find((c) => c.code === 'board-outdated')!;
   assert.deepEqual([board.level, board.where], ['warn', 'board local']);
   assert.match(board.message, /formato 99\); esta abre só para leitura/);
-  const server = checks.find((c) => c.code === 'destino-sem-servidor')!;
+  const server = checks.find((c) => c.code === 'target-without-server')!;
   assert.match(server.message, /O destino jira usa o servidor MCP mcp-inexistente, que não está configurado/);
   const { root: ok, data: okData } = await plain(t);
-  assert.ok(!codes(ok, { ...KEY, LOCALAPPDATA: okData }).includes('destino-sem-servidor'));
+  assert.ok(!codes(ok, { ...KEY, LOCALAPPDATA: okData }).includes('target-without-server'));
 });

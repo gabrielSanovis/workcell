@@ -69,12 +69,12 @@ export async function runInstaller(opts: CommandOptions, deps: CommandDeps): Pro
   const remote = await deps.git(['remote', 'get-url', 'origin'], opts.dir).catch(() => '');
   const url = publicRepoUrl(remote);
   if (!url) {
-    diag.error('git', 'origin', 'repositorio-sem-https', 'o instalador precisa do endereço https do repositório no remoto origin (o login pelo navegador não vale para ssh)');
+    diag.error('git', 'origin', 'repository-without-https', 'o instalador precisa do endereço https do repositório no remoto origin (o login pelo navegador não vale para ssh)');
     return { diag, model };
   }
   const script = installerScript(model, url);
   if (script.split(/[\s"'`,;()<>{}[\]|]+/).some(looksLikeSecret)) {
-    diag.error('git', 'origin', 'segredo-no-gerado', 'o instalador teria um valor com cara de segredo; confira o endereço do remoto origin');
+    diag.error('git', 'origin', 'secret-in-generated', 'o instalador teria um valor com cara de segredo; confira o endereço do remoto origin');
     return { diag, model };
   }
   const file = resolve(opts.dir, opts.out ?? `instalar-${model.config.name}.ps1`);

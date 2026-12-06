@@ -35,7 +35,7 @@ test('preset-check --previous: compara com a versão anterior (aqui, uma pasta)'
   assert.match(io.err, /a versão 1\.3\.0 não é maior que a anterior 1\.3\.0/);
   io.err = '';
   assert.equal(await run(['preset-check', '--dir', dir, '--previous', previous], deps), EXIT.failed, 'caminho absoluto não é uma origem do preset.uses');
-  assert.match(io.err, /--previous: .*origem-invalida|a origem .* não é um pacote do feed/);
+  assert.match(io.err, /--previous: .*invalid-source|a origem .* não é um pacote do feed/);
 });
 
 test('preset-check: package.json e preset.yaml com versões diferentes, e sem compat/', async (t) => {

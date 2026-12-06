@@ -35,7 +35,7 @@ function Find-Target($manifest, [string]$tool) {
 # saída já lida. O Node entra só fora do caminho quente (spec 005, R5). Sem Node, devolve o erro.
 function Invoke-Board([string]$project, [string]$command, [string]$json) {
   $node = Get-Command node -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-  if ($null -eq $node) { return [pscustomobject]@{ ok = $false; error = 'node-ausente: o Node não está instalado neste computador' } }
+  if ($null -eq $node) { return [pscustomobject]@{ ok = $false; error = 'node-missing: o Node não está instalado neste computador' } }
   $psi = New-Object System.Diagnostics.ProcessStartInfo
   $psi.FileName = $node.Source
   $psi.Arguments = "`"$(Join-Path $project '.claude/factory/board.mjs')`" $command"

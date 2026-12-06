@@ -49,8 +49,8 @@ test('arquivo à mão no caminho de um gerado, sem a configuração citar a ferr
   const { deps, opts } = await project(t, { '.claude/skills/factory-refinar/SKILL.md': 'meu\n', '.claude/skills/perguntas/SKILL.md': 'minha versão\n' });
   const { diag } = await runPlan(opts, deps);
   assert.deepEqual(diag.errors.map((e) => [e.file, e.code]), [
-    ['.claude/skills/factory-refinar/SKILL.md', 'conflito-com-arquivo-manual'],
-    ['.claude/skills/perguntas/SKILL.md', 'conflito-com-arquivo-manual'],
+    ['.claude/skills/factory-refinar/SKILL.md', 'conflicts-with-manual-file'],
+    ['.claude/skills/perguntas/SKILL.md', 'conflicts-with-manual-file'],
   ]);
 });
 
@@ -107,5 +107,5 @@ test('chave gerenciada que sai da configuração sai do arquivo compartilhado', 
 test('JSON compartilhado inválido não é reescrito', async (t) => {
   const { deps, opts } = await project(t, { '.claude/settings.json': '{ quebrado' });
   const { diag } = await runPlan(opts, deps);
-  assert.deepEqual(diag.errors.map((e) => [e.file, e.code]), [['.claude/settings.json', 'arquivo-compartilhado-invalido']]);
+  assert.deepEqual(diag.errors.map((e) => [e.file, e.code]), [['.claude/settings.json', 'invalid-shared-file']]);
 });

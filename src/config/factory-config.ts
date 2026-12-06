@@ -8,7 +8,7 @@ import { type ExternalTarget, type LocalTarget, readTrackersV1, readTrackersV2, 
 
 export const CONFIG_FILE = 'factory/factory.yaml';
 /** Aviso da `schemaVersion` 1: ela continua aceita até a próxima MAJOR, mas existe a 2 (`workcell migrate`). */
-export const SCHEMA_OLD = 'schema-antiga';
+export const SCHEMA_OLD = 'old-schema';
 export const SCHEMA_VERSIONS: readonly number[] = [1, 2];
 
 export interface Limits {
@@ -47,7 +47,7 @@ function readRoot(text: string, diag: Diagnostics): { value: unknown } | undefin
     return { value: parseYamlText(text, CONFIG_FILE) };
   } catch (e) {
     if (!(e instanceof FileFormatError)) throw e;
-    diag.error(CONFIG_FILE, '', 'sintaxe', e.message);
+    diag.error(CONFIG_FILE, '', 'syntax-error', e.message);
     return undefined;
   }
 }
@@ -59,7 +59,7 @@ function checkRootKeys(r: Reader, root: Record<string, unknown>, schemaVersion: 
     r.diag.error(CONFIG_FILE, 'tracker', 'use-trackers', 'na schemaVersion 2 os destinos ficam em trackers, um bloco por destino (ex.: trackers.jira)');
   }
   if (schemaVersion === 2 && root.access !== undefined) {
-    r.diag.error(CONFIG_FILE, 'access', 'campo-movido', 'na schemaVersion 2 a variável da chave do servidor MCP fica no destino: trackers.<nome>.keyEnv');
+    r.diag.error(CONFIG_FILE, 'access', 'field-moved', 'na schemaVersion 2 a variável da chave do servidor MCP fica no destino: trackers.<nome>.keyEnv');
   }
   const extra = schemaVersion === 2 ? ['tracker', 'access'] : ['access'];
   r.onlyKeys(withoutStructure(root), '', [...ROOT_KEYS, TARGETS_KEY[schemaVersion]!, ...extra]);
@@ -98,7 +98,7 @@ function complete(parts: { [K in keyof Parts]: Parts[K] | undefined }): parts is
 function readName(r: Reader, value: unknown): string | undefined {
   const name = r.string(value, 'name');
   if (name === undefined || NAME.test(name)) return name;
-  r.diag.error(r.file, 'name', 'nome-invalido', 'use letras, números, ponto, hífen e _');
+  r.diag.error(r.file, 'name', 'invalid-name', 'use letras, números, ponto, hífen e _');
   return undefined;
 }
 
@@ -109,7 +109,7 @@ function readSchema(r: Reader, value: unknown): boolean {
   }
   // Só um número inteiro fora da lista é versão desconhecida (saída 4, "atualize"); "2" entre aspas é erro de tipo.
   if (typeof value !== 'number' || !Number.isInteger(value)) {
-    r.diag.error(r.file, 'schemaVersion', 'tipo-invalido', `deveria ser um número inteiro, sem aspas (ex.: schemaVersion: 2); está ${JSON.stringify(value)}`);
+    r.diag.error(r.file, 'schemaVersion', 'invalid-type', `deveria ser um número inteiro, sem aspas (ex.: schemaVersion: 2); está ${JSON.stringify(value)}`);
     return false;
   }
   if (!SCHEMA_VERSIONS.includes(value)) {
@@ -122,7 +122,7 @@ function readSchema(r: Reader, value: unknown): boolean {
 function rejectStructure(r: Reader, obj: Record<string, unknown>, prefix: string): void {
   for (const key of Object.keys(obj)) {
     if (!STRUCTURE_KEYS.has(key)) continue;
-    r.diag.error(r.file, prefix ? `${prefix}.${key}` : key, 'estrutura-do-preset', `estações, roteiros e inspeções são do preset e não se configuram no projeto. ${CHANGE_STRUCTURE}`);
+    r.diag.error(r.file, prefix ? `${prefix}.${key}` : key, 'preset-structure', `estações, roteiros e inspeções são do preset e não se configuram no projeto. ${CHANGE_STRUCTURE}`);
   }
 }
 
@@ -139,7 +139,7 @@ function readPresetRef(r: Reader, value: unknown): FactoryConfig['preset'] | und
     r.diag.error(
       r.file,
       'preset.uses',
-      'origem-invalida',
+      'invalid-source',
       'use um pacote do feed (@escopo/nome@1.2.3), um fork em git (git+https://…#tag) ou uma pasta local (./caminho)',
     );
     return undefined;
@@ -291,10 +291,10 @@ export function checkAgainstPreset(
 function checkStationIds(config: FactoryConfig, preset: Preset, presetLabel: string, diag: Diagnostics): void {
   const byId = new Set(preset.stations.map((s) => s.id));
   for (const id of Object.keys(config.stations)) {
-    if (!byId.has(id)) diag.error(CONFIG_FILE, `stations.${id}`, 'estacao-desconhecida', `a estação não existe no preset ${presetLabel}@${preset.version}.\n${CHANGE_STRUCTURE}`);
+    if (!byId.has(id)) diag.error(CONFIG_FILE, `stations.${id}`, 'unknown-station', `a estação não existe no preset ${presetLabel}@${preset.version}.\n${CHANGE_STRUCTURE}`);
   }
   for (const id of Object.keys(config.limits?.stations ?? {})) {
-    if (!byId.has(id)) diag.error(CONFIG_FILE, `limits.stations.${id}`, 'estacao-desconhecida', `a estação não existe no preset ${presetLabel}@${preset.version}`);
+    if (!byId.has(id)) diag.error(CONFIG_FILE, `limits.stations.${id}`, 'unknown-station', `a estação não existe no preset ${presetLabel}@${preset.version}`);
   }
 }
 
@@ -303,12 +303,12 @@ function machineCatalog(preset: Preset, projectMachines: Machine[], diag: Diagno
   const stations = new Set(preset.stations.map((s) => s.id));
   for (const m of projectMachines) {
     if (catalog.has(m.name)) {
-      diag.error(m.file, '', 'maquina-duplicada', `já existe uma máquina ${m.name} no catálogo do preset; dê outro nome à máquina do projeto`);
+      diag.error(m.file, '', 'duplicate-machine', `já existe uma máquina ${m.name} no catálogo do preset; dê outro nome à máquina do projeto`);
       continue;
     }
-    if (!stations.has(m.station)) diag.error(m.file, 'station', 'estacao-desconhecida', `a estação ${m.station} não existe no preset`);
+    if (!stations.has(m.station)) diag.error(m.file, 'station', 'unknown-station', `a estação ${m.station} não existe no preset`);
     if ('pack' in m.tooling && !preset.packs[m.tooling.pack]) {
-      diag.error(m.file, 'tooling.pack', 'pacote-desconhecido', `o pacote ${m.tooling.pack} não está em packs do preset`);
+      diag.error(m.file, 'tooling.pack', 'unknown-pack', `o pacote ${m.tooling.pack} não está em packs do preset`);
     }
     catalog.set(m.name, m);
   }
@@ -321,12 +321,12 @@ function checkIssueTypes(target: ExternalTarget, preset: Preset, diag: Diagnosti
   const known = [...Object.keys(preset.routes), SUBTASK_TYPE, DECISION_TYPE];
   for (const key of Object.keys(map)) {
     if (!known.includes(key)) {
-      diag.error(CONFIG_FILE, `${target.path}.issueTypes.${key}`, 'tipo-desconhecido', `o preset não tem roteiro para ${key}; os tipos são ${known.join(', ')}`);
+      diag.error(CONFIG_FILE, `${target.path}.issueTypes.${key}`, 'unknown-type', `o preset não tem roteiro para ${key}; os tipos são ${known.join(', ')}`);
     }
   }
   for (const type of Object.keys(preset.routes)) {
     if (map[type] === undefined) {
-      diag.warn(CONFIG_FILE, `${target.path}.issueTypes`, 'roteiro-sem-tipo', `o roteiro ${type} fica indisponível: falta em ${target.path}.issueTypes o tipo de issue real para ele`);
+      diag.warn(CONFIG_FILE, `${target.path}.issueTypes`, 'route-without-type', `o roteiro ${type} fica indisponível: falta em ${target.path}.issueTypes o tipo de issue real para ele`);
     }
   }
 }
@@ -334,7 +334,7 @@ function checkIssueTypes(target: ExternalTarget, preset: Preset, diag: Diagnosti
 function checkUnknownStates(states: Record<string, string>, path: string, preset: Preset, diag: Diagnostics): void {
   for (const key of Object.keys(states)) {
     if (!preset.states.includes(key)) {
-      diag.error(CONFIG_FILE, `${path}.states.${key}`, 'estado-desconhecido', `o preset não tem o estado ${key}; os estados são ${preset.states.join(', ')}`);
+      diag.error(CONFIG_FILE, `${path}.states.${key}`, 'unknown-state', `o preset não tem o estado ${key}; os estados são ${preset.states.join(', ')}`);
     }
   }
 }
@@ -348,9 +348,9 @@ function checkStatesByType(target: ExternalTarget, preset: Preset, diag: Diagnos
   const known = Object.keys(preset.routes);
   for (const [type, states] of Object.entries(target.statesByType ?? {})) {
     const field = `${target.path}.statesByType.${type}`;
-    if (!known.includes(type)) diag.error(CONFIG_FILE, field, 'tipo-desconhecido', `o preset não tem roteiro para ${type}; os tipos são ${known.join(', ')}`);
+    if (!known.includes(type)) diag.error(CONFIG_FILE, field, 'unknown-type', `o preset não tem roteiro para ${type}; os tipos são ${known.join(', ')}`);
     for (const state of Object.keys(states).filter((s) => !preset.states.includes(s))) {
-      diag.error(CONFIG_FILE, `${field}.${state}`, 'estado-desconhecido', `o preset não tem o estado ${state}; os estados são ${preset.states.join(', ')}`);
+      diag.error(CONFIG_FILE, `${field}.${state}`, 'unknown-state', `o preset não tem o estado ${state}; os estados são ${preset.states.join(', ')}`);
     }
     checkSharedType(target, known, type, field, diag);
     if (known.includes(type) && isTypeAvailable(target, type)) checkMissingByType(target, preset, type, states, diag);
@@ -365,7 +365,7 @@ function checkSharedType(target: ExternalTarget, known: string[], type: string, 
   const name = realTypeName(target, type);
   const shared = all.filter((t) => t !== type && realTypeName(target, t) === name);
   if (shared.length === 0) return;
-  diag.error(CONFIG_FILE, field, 'tipo-compartilhado', `${type} tem o mesmo tipo real (${name}) que ${shared.join(', ')} em issueTypes; statesByType precisa de um tipo real só dele`);
+  diag.error(CONFIG_FILE, field, 'shared-type', `${type} tem o mesmo tipo real (${name}) que ${shared.join(', ')} em issueTypes; statesByType precisa de um tipo real só dele`);
 }
 
 /** Estado do roteiro do tipo que falta no mapa dele: usa o status geral, com aviso. */
@@ -374,7 +374,7 @@ function checkMissingByType(target: ExternalTarget, preset: Preset, type: string
     const general = target.states[state];
     if (states[state] !== undefined || general === undefined) continue;
     const field = `${target.path}.statesByType.${type}.${state}`;
-    diag.warn(CONFIG_FILE, field, 'status-geral-no-tipo', `${realTypeName(target, type)} vai usar o status geral "${general}" para ${state}; se o workflow desse tipo não tem esse status, informe-o aqui`);
+    diag.warn(CONFIG_FILE, field, 'general-status-for-type', `${realTypeName(target, type)} vai usar o status geral "${general}" para ${state}; se o workflow desse tipo não tem esse status, informe-o aqui`);
   }
 }
 
@@ -410,7 +410,7 @@ function checkStates(config: FactoryConfig, preset: Preset, diag: Diagnostics): 
       const types = typesProducing(target, preset, state);
       // Só roteiros indisponíveis produzem o estado (o tipo deles não está em issueTypes): nada a traduzir.
       if (routed && types.every((t) => target.statesByType?.[t]?.[state] !== undefined)) continue;
-      diag.error(CONFIG_FILE, `${target.path}.states.${state}`, 'estado-sem-traducao', `informe o status real do ${target.type} para o estado ${state} da fábrica`);
+      diag.error(CONFIG_FILE, `${target.path}.states.${state}`, 'unmapped-state', `informe o status real do ${target.type} para o estado ${state} da fábrica`);
     }
   }
 }
@@ -421,7 +421,7 @@ function stationSetup(r: Reader, config: FactoryConfig, station: Station, catalo
   const name = chosen?.machine ?? station.defaultMachine;
   const machine = catalog.get(name);
   if (!machine) {
-    r.diag.error(r.file, `${field}.machine`, 'maquina-desconhecida', `a máquina ${name} não está no catálogo do preset nem em factory/machines/`);
+    r.diag.error(r.file, `${field}.machine`, 'unknown-machine', `a máquina ${name} não está no catálogo do preset nem em factory/machines/`);
     return undefined;
   }
   const before = r.diag.errors.length;
@@ -434,7 +434,7 @@ function stationSetup(r: Reader, config: FactoryConfig, station: Station, catalo
 
 function engineFor(r: Reader, machine: Machine, config: FactoryConfig, field: string): Engine | undefined {
   const engine = machine.engine ?? config.defaults.engine;
-  if (!engine) r.diag.error(r.file, `${field}.machine`, 'motor-ausente', `a máquina ${machine.name} não declara engine e não há defaults.engine`);
+  if (!engine) r.diag.error(r.file, `${field}.machine`, 'missing-engine', `a máquina ${machine.name} não declara engine e não há defaults.engine`);
   return engine;
 }
 
@@ -444,9 +444,9 @@ function readParamValues(r: Reader, station: Station, values: Record<string, unk
     const param = station.params[key];
     if (!param) {
       const known = Object.keys(station.params);
-      r.diag.error(r.file, `${field}.${key}`, 'parametro-desconhecido', `a estação ${station.id} não tem esse parâmetro; ${known.length ? `os parâmetros são ${known.join(', ')}` : 'ela não tem parâmetros'}`);
+      r.diag.error(r.file, `${field}.${key}`, 'unknown-parameter', `a estação ${station.id} não tem esse parâmetro; ${known.length ? `os parâmetros são ${known.join(', ')}` : 'ela não tem parâmetros'}`);
     } else if (typeof value !== param.type || isRecord(value)) {
-      r.diag.error(r.file, `${field}.${key}`, 'tipo-invalido', `deveria ser do tipo ${param.type}`);
+      r.diag.error(r.file, `${field}.${key}`, 'invalid-type', `deveria ser do tipo ${param.type}`);
     } else {
       out[key] = value as string | number | boolean;
     }
@@ -460,7 +460,7 @@ function warnDeprecated(diag: Diagnostics, station: Station, configured: boolean
   diag.warn(
     configured ? CONFIG_FILE : station.file,
     configured ? `stations.${station.id}` : '',
-    'estacao-depreciada',
+    'deprecated-station',
     `a estação ${station.id} está depreciada desde ${d.since} e sai na ${d.removedIn}${replaced}. ${d.reason}`,
   );
 }

@@ -85,7 +85,7 @@ export async function runBench(opts: CommandOptions, deps: CommandDeps): Promise
 async function benchSetup(model: FactoryModel, id: string, diag: Diagnostics): Promise<StationSetup | undefined> {
   const setup = model.setups.find((s) => s.station.id === id);
   if (!setup) {
-    diag.error(CONFIG_FILE, 'stations', 'estacao-desconhecida', `o preset não tem a estação ${id}; as estações são ${model.setups.map((s) => s.station.id).join(', ')}`);
+    diag.error(CONFIG_FILE, 'stations', 'unknown-station', `o preset não tem a estação ${id}; as estações são ${model.setups.map((s) => s.station.id).join(', ')}`);
     return undefined;
   }
   const skill = toolingSkill(setup.machine);
@@ -93,7 +93,7 @@ async function benchSetup(model: FactoryModel, id: string, diag: Diagnostics): P
     diag.error(
       setup.machine.file,
       'tooling',
-      'skill-nao-instalada',
+      'skill-not-installed',
       `a skill ${skill} da máquina ${setup.machine.name} não está em ${SKILLS_DIR}: ponha a máquina na configuração e rode workcell apply antes da bancada`,
     );
   }
@@ -102,7 +102,7 @@ async function benchSetup(model: FactoryModel, id: string, diag: Diagnostics): P
 
 async function readCases(dir: string, diag: Diagnostics): Promise<BenchCase[]> {
   const names = (await readdir(dir).catch(() => [])).filter((f) => f.endsWith('.yaml')).sort();
-  if (names.length === 0) diag.error(dir, '', 'bancada-vazia', 'a estação não tem casos de bancada no preset');
+  if (names.length === 0) diag.error(dir, '', 'empty-bench', 'a estação não tem casos de bancada no preset');
   const cases: BenchCase[] = [];
   for (const file of names) {
     const data = parseYamlText(await readFile(join(dir, file), 'utf8'), file) as Omit<BenchCase, 'name'>;

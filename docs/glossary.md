@@ -1,0 +1,160 @@
+# Glossary
+
+The English names workcell uses in code, docs, messages and contracts, next to the Portuguese ones
+the project started with. Fix the term here before renaming anything (issue #53): code, docs and
+messages use the same word for the same thing.
+
+New code is born in English. Existing folders, types and comments move to English when a file is
+touched for another reason, never in a sweep PR (the same rule as the `adaptador-de-provedor` skill).
+Contracts that people automate on (diagnostic codes, generated names, lockfile fields) change only
+with an alias or a new `schemaVersion` and `workcell migrate`.
+
+## Terms
+
+| English | Português | What it is |
+|---|---|---|
+| factory | fábrica | the project's configured line: preset, stations, machines, trackers, hooks |
+| line | linha | the order of stations an issue goes through |
+| station | estação | one step of the line: what it accepts, what it produces, its inspection |
+| machine | máquina | how a station does its work: the skill, model and effort it runs with |
+| route | roteiro | the stations an issue type goes through, in order (`routes.Story`) |
+| state | estado | a factory state a station produces (`refined`, `ready`); a tracker status is mapped to it |
+| status | status | the tracker's own name for a state (`states`, `statesByType`) |
+| inspection | inspeção | the check of a station's batch before anything is written |
+| inspector | inspetor | the subagent that runs the inspection and returns the verdict |
+| verdict | veredito | the inspector's result: `APPROVED` or `REJECTED` |
+| batch | lote | the writes a station records on the board for approval |
+| approval | aval | a person's explicit OK before a write reaches an external target |
+| stamp | carimbo | the mark of which station, machine and person produced a write |
+| bench | bancada | the preset's test cases for each station (`bench/<station>/*.yaml`) |
+| board | board | the local board where batches wait for approval and are pushed |
+| preset | preset | the versioned package with stations, machines, routes and bench |
+| pack | pacote | an external skill package a machine uses (`packs.<name>`) |
+| engine | motor | the workcell version a preset or factory requires |
+| tracker | tracker | where issues live (Jira, the local board) |
+| target | destino | a tracker the factory writes to (`trackers.<name>`) |
+| source | origem | the tracker issues are read from; also where a preset comes from |
+| lockfile | lockfile | `factory/factory.lock`: the exact versions and hashes generated |
+| generated files | gerados | what `workcell apply` writes into the project |
+| provider | provedor | the agent runtime the factory generates for (Claude Code today) |
+| limits | limites | time and cost caps per station run |
+
+## Diagnostic codes
+
+The `code` of each error and warning in the `--json` of the commands. Up to 0.4 the codes were in
+Portuguese; in 0.5.x the old code is still accepted and goes out next to the new one as
+`legacyCode`. It is removed in 0.6.0. Keep this table in step with `src/config/codes.ts` (a test
+checks it).
+
+| Code | Legacy code (0.4) |
+|---|---|
+| `approval-required` | `aval-obrigatorio` |
+| `board-busy` | `board-ocupado` |
+| `board-folder-not-writable` | `board-pasta` |
+| `board-not-starting` | `board-nao-abre` |
+| `board-outdated` | `board-desatualizado` |
+| `board-read-only` | `board-so-leitura` |
+| `board-unavailable` | `board-indisponivel` |
+| `broken-route` | `roteiro-quebrado` |
+| `conflicts-with-manual-file` | `conflito-com-arquivo-manual` |
+| `conversion-mismatch` | `conversao-falha` |
+| `cost-not-measured` | `custo-sem-medida` |
+| `deprecated-station` | `estacao-depreciada` |
+| `duplicate-file` | `arquivo-repetido` |
+| `duplicate-machine` | `maquina-duplicada` |
+| `duplicate-server` | `servidor-repetido` |
+| `empty-bench` | `bancada-vazia` |
+| `empty-compat` | `compat-vazio` |
+| `empty-inspection` | `inspecao-vazia` |
+| `empty-route` | `roteiro-vazio` |
+| `expected-variable-name` | `nome-de-variavel` |
+| `external-dependency` | `dependencia-externa` |
+| `factory-not-installed` | `fabrica-nao-instalada` |
+| `factory-outdated` | `fabrica-desatualizada` |
+| `field-moved` | `campo-movido` |
+| `general-status-for-type` | `status-geral-no-tipo` |
+| `generated-mismatch` | `gerado-diferente` |
+| `git-not-logged-in` | `sem-login` |
+| `hook-not-blocking` | `hook-nao-bloqueia` |
+| `hooks-windows-only` | `hooks-so-windows` |
+| `incompatible-contract` | `contrato-incompativel` |
+| `incompatible-engine` | `motor-incompativel` |
+| `internal-error` | `erro-interno` |
+| `invalid-id` | `id-invalido` |
+| `invalid-input` | `entrada-invalida` |
+| `invalid-lockfile` | `lockfile-invalido` |
+| `invalid-migration` | `migracao-invalida` |
+| `invalid-name` | `nome-invalido` |
+| `invalid-operator` | `operador-invalido` |
+| `invalid-path` | `caminho-invalido` |
+| `invalid-range` | `faixa-invalida` |
+| `invalid-shared-file` | `arquivo-compartilhado-invalido` |
+| `invalid-source` | `origem-invalida` |
+| `invalid-type` | `tipo-invalido` |
+| `invalid-url` | `url-invalida` |
+| `invalid-value` | `valor-invalido` |
+| `invalid-version` | `versao-invalida` |
+| `invariant` | `invariante` |
+| `key-env-unset` | `chave-ausente` |
+| `key-header-without-key-env` | `sem-chave` |
+| `limits-disabled` | `limites-desligados` |
+| `local-board-required` | `local-obrigatorio` |
+| `local-changes` | `mudanca-local` |
+| `machine-changed-station` | `maquina-mudou-de-estacao` |
+| `machine-of-other-station` | `maquina-de-outra-estacao` |
+| `machine-removed` | `maquina-removida` |
+| `manual-migration` | `migracao-manual` |
+| `missing-config` | `configuracao-ausente` |
+| `missing-engine` | `motor-ausente` |
+| `missing-lockfile` | `lockfile-ausente` |
+| `missing-name` | `sem-nome` |
+| `missing-preset` | `preset-ausente` |
+| `missing-skill` | `skill-ausente` |
+| `missing-version` | `sem-versao` |
+| `node-missing` | `node-ausente` |
+| `node-outdated` | `node-antigo` |
+| `offline` | `sem-rede` |
+| `old-schema` | `schema-antiga` |
+| `other-tracker-server` | `outro-servidor-do-tracker` |
+| `outdated-lockfile` | `lockfile-desatualizado` |
+| `pack-changed` | `pacote-mudou` |
+| `parameter-without-default` | `parametro-sem-padrao` |
+| `path-outside-project` | `caminho-fora-do-projeto` |
+| `pending-migration` | `migracao-pendente` |
+| `permission-outside-station` | `permissao-fora-da-estacao` |
+| `preset-pack` | `pacote-do-preset` |
+| `preset-structure` | `estrutura-do-preset` |
+| `preset-without-version` | `preset-sem-versao` |
+| `removal-without-deprecation` | `remocao-sem-depreciacao` |
+| `repository-without-https` | `repositorio-sem-https` |
+| `required-field` | `campo-obrigatorio` |
+| `reserved-name` | `nome-reservado` |
+| `route-lost-station` | `roteiro-perdeu-estacao` |
+| `route-without-type` | `roteiro-sem-tipo` |
+| `secret-in-generated` | `segredo-no-gerado` |
+| `secret` | `segredo` |
+| `shared-type` | `tipo-compartilhado` |
+| `single-external-target` | `destino-externo` |
+| `skill-missing-from-pack` | `skill-ausente-no-pacote` |
+| `skill-not-installed` | `skill-nao-instalada` |
+| `state-removed` | `estado-removido` |
+| `station-outside-route` | `estacao-fora-de-roteiro` |
+| `station-removed` | `estacao-removida` |
+| `syntax-error` | `sintaxe` |
+| `target-without-server` | `destino-sem-servidor` |
+| `type-not-accepted` | `tipo-nao-aceito` |
+| `unknown-field` | `campo-desconhecido` |
+| `unknown-machine` | `maquina-desconhecida` |
+| `unknown-pack` | `pacote-desconhecido` |
+| `unknown-parameter` | `parametro-desconhecido` |
+| `unknown-schema` | `schema-desconhecida` |
+| `unknown-state` | `estado-desconhecido` |
+| `unknown-station` | `estacao-desconhecida` |
+| `unknown-tracker` | `tracker-desconhecido` |
+| `unknown-type` | `tipo-desconhecido` |
+| `unknown-write` | `escrita-desconhecida` |
+| `unmapped-state` | `estado-sem-traducao` |
+| `update-failed` | `atualizacao-falhou` |
+| `update-reverted` | `atualizacao-desfeita` |
+| `version-mismatch` | `versao-divergente` |
+| `version-not-bumped` | `versao-nao-subiu` |

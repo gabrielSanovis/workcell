@@ -77,11 +77,11 @@ function uniqueOwned(files: OwnedFile[], diag: Diagnostics): OwnedFile[] {
   const byPath = new Map<string, OwnedFile>();
   for (const f of files) {
     if (f.origin !== 'gerado' && RESERVED_SKILL.test(f.path)) {
-      diag.error(f.path, '', 'nome-reservado', `a skill ${f.path.split('/')[2]} tem o nome de uma skill que a fábrica gera (factory, factory-<estação>); exclua-a do pacote`);
+      diag.error(f.path, '', 'reserved-name', `a skill ${f.path.split('/')[2]} tem o nome de uma skill que a fábrica gera (factory, factory-<estação>); exclua-a do pacote`);
       continue;
     }
     const other = byPath.get(f.path);
-    if (other && other.sha256 !== f.sha256) diag.error(f.path, '', 'arquivo-repetido', `o caminho vem de duas origens com conteúdo diferente (${other.origin} e ${f.origin}); exclua a skill de um dos pacotes ou renomeie a máquina local`);
+    if (other && other.sha256 !== f.sha256) diag.error(f.path, '', 'duplicate-file', `o caminho vem de duas origens com conteúdo diferente (${other.origin} e ${f.origin}); exclua a skill de um dos pacotes ou renomeie a máquina local`);
     if (!other) byPath.set(f.path, f);
   }
   return [...byPath.values()].sort((a, b) => (a.path < b.path ? -1 : 1));
@@ -91,7 +91,7 @@ function uniqueOwned(files: OwnedFile[], diag: Diagnostics): OwnedFile[] {
 function guardWrites(ctx: Ctx): Plan['writes'] {
   return ctx.writes.filter((w) => {
     if (insideRoot(ctx.input.model.root, w.path)) return true;
-    ctx.diag.error(w.path, '', 'caminho-fora-do-projeto', 'a fábrica não grava nem apaga fora da pasta do projeto');
+    ctx.diag.error(w.path, '', 'path-outside-project', 'a fábrica não grava nem apaga fora da pasta do projeto');
     return false;
   });
 }
@@ -128,7 +128,7 @@ async function planOwned(ctx: Ctx, f: OwnedFile): Promise<void> {
     ctx.diag.error(
       f.path,
       '',
-      'conflito-com-arquivo-manual',
+      'conflicts-with-manual-file',
       'o arquivo já existe e não foi gerado pela fábrica, e a configuração não cita a ferramenta dele. Mova ou apague o arquivo, ou cite a skill numa máquina para adotá-la.',
     );
     return;
@@ -160,7 +160,7 @@ async function planShared(ctx: Ctx, file: string, next: (text: string | undefine
     after = next(text);
   } catch (e) {
     if (!(e instanceof SharedFileError)) throw e;
-    ctx.diag.error(e.file, '', 'arquivo-compartilhado-invalido', e.message);
+    ctx.diag.error(e.file, '', 'invalid-shared-file', e.message);
     return undefined;
   }
   if (after === undefined || after === text) return text;

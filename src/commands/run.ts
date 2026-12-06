@@ -33,7 +33,7 @@ function packDeps(opts: CommandOptions, deps: CommandDeps): PackDeps {
 export function warnPlatformGap(diag: Diagnostics, deps: CommandDeps): void {
   const provider = getProvider();
   const gap = provider.platformGap(deps.platform ?? process.platform);
-  if (gap) diag.warn(provider.settingsFile, '', 'hooks-so-windows', gap);
+  if (gap) diag.warn(provider.settingsFile, '', 'hooks-windows-only', gap);
 }
 
 /** validate: configuração, preset, máquinas e as skills pedidas nos pacotes; avisa se os hooks não rodam neste sistema. */
@@ -51,7 +51,7 @@ export async function runPlan(opts: CommandOptions, deps: CommandDeps): Promise<
   const model = await loadFactory(opts.dir, loadDeps(opts, deps), diag);
   if (!model) return { diag };
   const oldLock = await readLock(opts.dir, diag);
-  if (opts.check && !oldLock && diag.ok) diag.error(LOCK_FILE, '', 'lockfile-ausente', 'o projeto não tem lockfile; rode workcell apply e commite o resultado');
+  if (opts.check && !oldLock && diag.ok) diag.error(LOCK_FILE, '', 'missing-lockfile', 'o projeto não tem lockfile; rode workcell apply e commite o resultado');
   if (!diag.ok) return { diag, model };
   const vendored = opts.check ? await vendorFromLock(model, oldLock!, diag) : await vendorOnline(model, packDeps(opts, deps), diag, oldLock);
   if (!diag.ok) return { diag, model };
@@ -66,7 +66,7 @@ export async function runApply(opts: CommandOptions, deps: CommandDeps): Promise
   if (!outcome.plan || !outcome.diag.ok) return outcome;
   // O plano já barra caminho fora do projeto; aqui, de novo, antes de gravar ou apagar qualquer coisa.
   const outside = outcome.plan.writes.filter((w) => !insideRoot(opts.dir, w.path));
-  for (const w of outside) outcome.diag.error(w.path, '', 'caminho-fora-do-projeto', 'a fábrica não grava nem apaga fora da pasta do projeto');
+  for (const w of outside) outcome.diag.error(w.path, '', 'path-outside-project', 'a fábrica não grava nem apaga fora da pasta do projeto');
   if (outside.length) return outcome;
   for (const w of outcome.plan.writes) {
     const full = join(opts.dir, w.path);
@@ -98,7 +98,7 @@ function scanSecrets(plan: Plan, diag: Diagnostics): void {
   for (const w of plan.writes) {
     if (w.content === null || w.path === LOCK_FILE || w.path === BOARD_BUNDLE || w.path.startsWith('.claude/skills/') && !w.path.startsWith('.claude/skills/factory-')) continue;
     const tokens = w.content.toString().split(/[\s"'`,;()<>{}[\]|]+/);
-    if (tokens.some(looksLikeSecret)) diag.error(w.path, '', 'segredo-no-gerado', 'o arquivo gerado teria um valor com cara de segredo; confira a configuração');
+    if (tokens.some(looksLikeSecret)) diag.error(w.path, '', 'secret-in-generated', 'o arquivo gerado teria um valor com cara de segredo; confira a configuração');
   }
 }
 

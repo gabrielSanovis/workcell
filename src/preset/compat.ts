@@ -13,7 +13,7 @@ export const COMPAT_DIR = 'compat';
  */
 export async function checkCompatConfigs(preset: Preset, label: string, diag: Diagnostics): Promise<number> {
   const names = (await readdir(join(preset.dir, COMPAT_DIR)).catch(() => [])).filter((f) => f.endsWith('.yaml')).sort();
-  if (names.length === 0) diag.error(`${label}/${COMPAT_DIR}`, '', 'compat-vazio', 'o preset não tem configurações de exemplo em compat/: crie ao menos uma para cada versão publicada');
+  if (names.length === 0) diag.error(`${label}/${COMPAT_DIR}`, '', 'empty-compat', 'o preset não tem configurações de exemplo em compat/: crie ao menos uma para cada versão publicada');
   for (const name of names) {
     const file = `${label}/${COMPAT_DIR}/${name}`;
     const own = new Diagnostics();
@@ -34,7 +34,7 @@ export function checkAgainstPrevious(current: Preset, previous: Preset, label: s
   const before = parseVersion(previous.version)!;
   const file = `${label}/preset.yaml`;
   if (compareVersions(now, before) <= 0) {
-    diag.error(file, 'version', 'versao-nao-subiu', `a versão ${current.version} não é maior que a anterior ${previous.version}`);
+    diag.error(file, 'version', 'version-not-bumped', `a versão ${current.version} não é maior que a anterior ${previous.version}`);
     return;
   }
   const major = now[0] > before[0];
@@ -47,11 +47,11 @@ export function checkAgainstPrevious(current: Preset, previous: Preset, label: s
   if (major) return;
   checkCatalog(current, previous, label, diag);
   for (const state of previous.states.filter((s) => !current.states.includes(s))) {
-    diag.error(file, 'states', 'estado-removido', `o estado ${state} saiu numa versão ${kind(current.version)}; tirar estado só numa MAJOR`);
+    diag.error(file, 'states', 'state-removed', `o estado ${state} saiu numa versão ${kind(current.version)}; tirar estado só numa MAJOR`);
   }
   for (const [type, ids] of Object.entries(previous.routes)) {
     const lost = ids.filter((id) => !(current.routes[type] ?? []).includes(id));
-    if (lost.length) diag.error(file, `routes.${type}`, 'roteiro-perdeu-estacao', `o roteiro ${type} perdeu ${lost.join(', ')} numa versão ${kind(current.version)}; isso só numa MAJOR`);
+    if (lost.length) diag.error(file, `routes.${type}`, 'route-lost-station', `o roteiro ${type} perdeu ${lost.join(', ')} numa versão ${kind(current.version)}; isso só numa MAJOR`);
   }
 }
 
@@ -64,8 +64,8 @@ function checkCatalog(current: Preset, previous: Preset, label: string, diag: Di
   for (const old of previous.machines) {
     const next = now.get(old.name);
     const file = `${label}/machines/${old.name}.md`;
-    if (!next) diag.error(file, '', 'maquina-removida', `a máquina ${old.name} saiu do catálogo numa versão ${kind(current.version)}; quem a escolheu em stations.<id>.machine para de funcionar, e isso só numa MAJOR`);
-    else if (next.station !== old.station) diag.error(file, 'station', 'maquina-mudou-de-estacao', `a máquina ${old.name} passou da estação ${old.station} para ${next.station} numa versão ${kind(current.version)}; isso só numa MAJOR`);
+    if (!next) diag.error(file, '', 'machine-removed', `a máquina ${old.name} saiu do catálogo numa versão ${kind(current.version)}; quem a escolheu em stations.<id>.machine para de funcionar, e isso só numa MAJOR`);
+    else if (next.station !== old.station) diag.error(file, 'station', 'machine-changed-station', `a máquina ${old.name} passou da estação ${old.station} para ${next.station} numa versão ${kind(current.version)}; isso só numa MAJOR`);
   }
 }
 
@@ -76,15 +76,15 @@ function kind(version: string): string {
 /** Estação removida: só numa MAJOR, e só se estava depreciada na versão anterior. */
 function removed(old: Station, version: string, major: boolean, label: string, diag: Diagnostics): void {
   const file = `${label}/stations/${old.id}.md`;
-  if (!major) diag.error(file, '', 'estacao-removida', `a estação ${old.id} saiu numa versão ${kind(version)}; remover ou renomear estação só numa MAJOR, depois de depreciá-la numa MINOR`);
-  else if (!old.deprecated) diag.error(file, '', 'remocao-sem-depreciacao', `a estação ${old.id} saiu na ${version} sem ter sido depreciada numa MINOR anterior (deprecated com motivo e substituta)`);
+  if (!major) diag.error(file, '', 'station-removed', `a estação ${old.id} saiu numa versão ${kind(version)}; remover ou renomear estação só numa MAJOR, depois de depreciá-la numa MINOR`);
+  else if (!old.deprecated) diag.error(file, '', 'removal-without-deprecation', `a estação ${old.id} saiu na ${version} sem ter sido depreciada numa MINOR anterior (deprecated com motivo e substituta)`);
 }
 
 /** Numa MINOR/PATCH, o contrato da estação não pode recusar o que uma configuração antiga fazia. */
 function checkContract(old: Station, next: Station, label: string, version: string, diag: Diagnostics): void {
   const file = `${label}/stations/${next.id}.md`;
   const breaking = (field: string, what: string) =>
-    diag.error(file, field, 'contrato-incompativel', `a estação ${next.id} ${what} numa versão ${kind(version)}; isso quebra configurações antigas e só pode numa MAJOR`);
+    diag.error(file, field, 'incompatible-contract', `a estação ${next.id} ${what} numa versão ${kind(version)}; isso quebra configurações antigas e só pode numa MAJOR`);
   if (next.produces !== old.produces) breaking('produces', `passou a produzir ${next.produces} em vez de ${old.produces}`);
   const lostWrites = old.writes.filter((w) => !next.writes.includes(w));
   if (lostWrites.length) breaking('writes', `perdeu as escritas ${lostWrites.join(', ')}`);

@@ -87,13 +87,13 @@ test('statesByType é lido na schemaVersion 2 e vale antes de states para o tipo
 test('contra o preset: statesByType só com tipos de roteiro e estados do preset', async (t) => {
   const bad = config(`${BY_TYPE}      Inventado:\n        ready: "X"\n`).replace('        ready: "Accepted"\n', '        ready: "Accepted"\n        pronto: "Y"\n');
   const { codes } = await apply(t, bad);
-  assert.deepEqual(codes, ['trackers.jira.statesByType.Incident.pronto|estado-desconhecido', 'trackers.jira.statesByType.Inventado|tipo-desconhecido']);
+  assert.deepEqual(codes, ['trackers.jira.statesByType.Incident.pronto|unknown-state', 'trackers.jira.statesByType.Inventado|unknown-type']);
 });
 
 test('statesByType de um tipo cujo nome real é também o de outro tipo: erro', async (t) => {
   const shared = config(BY_TYPE.replace('Story: "História"', 'Story: "Chamado"').replace('Incident: "Incidente"', 'Incident: "Chamado"'));
   const { codes } = await apply(t, shared);
-  assert.deepEqual(codes, ['trackers.jira.statesByType.Incident|tipo-compartilhado']);
+  assert.deepEqual(codes, ['trackers.jira.statesByType.Incident|shared-type']);
 });
 
 test('estado produzido só por roteiros com status próprio não precisa de states; os outros continuam precisando', async (t) => {
@@ -102,17 +102,17 @@ test('estado produzido só por roteiros com status próprio não precisa de stat
   assert.deepEqual((await apply(t, config(onlyIncident, '    states: {}\n'))).codes, []);
   // Com a Story disponível, o ready dela continua sem status.
   const missing = config(BY_TYPE, '    states:\n      refined: "Refinada"\n');
-  assert.deepEqual((await apply(t, missing)).codes, ['trackers.jira.states.ready|estado-sem-traducao']);
+  assert.deepEqual((await apply(t, missing)).codes, ['trackers.jira.states.ready|unmapped-state']);
   // Estação fora de roteiro roda com qualquer tipo: o estado dela precisa de states.
   const loose = { ...miniPreset(), 'preset.yaml': miniPreset()['preset.yaml']!.replace('Story: [refinar, tickets]', 'Story: [refinar]') };
-  assert.deepEqual((await apply(t, config('', '    states:\n      refined: "Refinada"\n'), loose)).codes, ['trackers.jira.states.ready|estado-sem-traducao']);
+  assert.deepEqual((await apply(t, config('', '    states:\n      refined: "Refinada"\n'), loose)).codes, ['trackers.jira.states.ready|unmapped-state']);
 });
 
 test('statesByType parcial: o estado do roteiro do tipo que falta no mapa usa o status geral, com aviso', async (t) => {
   const partial = config(BY_TYPE.replace('        ready: "Accepted"\n', ''));
   const { codes, warnings, read } = await apply(t, partial);
   assert.deepEqual(codes, []);
-  assert.deepEqual(warnings, ['trackers.jira.statesByType.Incident.ready|status-geral-no-tipo']);
+  assert.deepEqual(warnings, ['trackers.jira.statesByType.Incident.ready|general-status-for-type']);
   assert.match(await read('.claude/skills/factory/SKILL.md'), /- Incidente:\n[^\n]*\n {3}2\. `factory-tickets` \(entra em `refined` \(status "Triaged"\); termina em `ready` \(status "Pronto para dev"\)\)/);
 });
 

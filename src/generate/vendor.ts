@@ -48,7 +48,7 @@ export async function vendorOnline(model: FactoryModel, deps: PackDeps, diag: Di
     const index = await indexSkills(pack.dir);
     const closure = await resolveClosure(pack.dir, index, roots.map((r) => r.skill), source.exclude);
     for (const r of roots.filter((r) => closure.missing.includes(r.skill))) {
-      diag.error(r.machine.file, 'tooling.skill', 'skill-ausente-no-pacote', `o pacote ${name} ${source.ref} não tem a skill ${r.skill}; ela foi renomeada ou removida`);
+      diag.error(r.machine.file, 'tooling.skill', 'skill-missing-from-pack', `o pacote ${name} ${source.ref} não tem a skill ${r.skill}; ela foi renomeada ou removida`);
     }
     const copied = await vendorFiles(pack.dir, index, closure.skills);
     packs[name] = { source: pack.source, ref: pack.ref, commit: pack.commit, files: Object.fromEntries(copied.map((f) => [f.path, sha256Text(f.content)])) };
@@ -64,12 +64,12 @@ function checkPinned(name: string, now: PackLock, locked: PackLock | undefined, 
   if (!locked || locked.source !== now.source || locked.ref !== now.ref) return;
   const update = `Se a troca é esperada, rode workcell update ${name} --to ${now.ref}; senão, apague o cache do pacote e rode de novo.`;
   if (locked.commit !== now.commit) {
-    diag.error(LOCK_FILE, `packs.${name}.commit`, 'pacote-mudou', `a tag ${now.ref} do pacote ${name} aponta para ${now.commit.slice(0, 12)}, mas o lockfile travou ${locked.commit.slice(0, 12)}: a tag foi movida ou o cache foi alterado. ${update}`);
+    diag.error(LOCK_FILE, `packs.${name}.commit`, 'pack-changed', `a tag ${now.ref} do pacote ${name} aponta para ${now.commit.slice(0, 12)}, mas o lockfile travou ${locked.commit.slice(0, 12)}: a tag foi movida ou o cache foi alterado. ${update}`);
     return;
   }
   const differ = filesThatDiffer(now.files, locked.files);
   if (differ.length > 0) {
-    diag.error(LOCK_FILE, `packs.${name}.files`, 'pacote-mudou', `${differ.slice(0, 3).join(', ')} do pacote ${name} não batem com o lockfile, no mesmo commit: o cache foi alterado. ${update}`);
+    diag.error(LOCK_FILE, `packs.${name}.files`, 'pack-changed', `${differ.slice(0, 3).join(', ')} do pacote ${name} não batem com o lockfile, no mesmo commit: o cache foi alterado. ${update}`);
   }
 }
 
@@ -109,12 +109,12 @@ export async function vendorFromLock(model: FactoryModel, lock: Lock, diag: Diag
     const source = model.preset.packs[name]!;
     const locked = lock.packs[name];
     if (!locked || locked.source !== source.source || locked.ref !== source.ref) {
-      diag.error('factory/factory.lock.json', `packs.${name}`, 'lockfile-desatualizado', `o lockfile não tem o pacote ${name} em ${source.ref}; rode workcell apply`);
+      diag.error('factory/factory.lock.json', `packs.${name}`, 'outdated-lockfile', `o lockfile não tem o pacote ${name} em ${source.ref}; rode workcell apply`);
       continue;
     }
     const copied = new Set(Object.keys(locked.files).map((p) => p.split('/')[0]));
     for (const r of roots.filter((r) => !copied.has(r.skill))) {
-      diag.error('factory/factory.lock.json', `packs.${name}`, 'lockfile-desatualizado', `a skill ${r.skill} da máquina ${r.machine.name} não está no lockfile; rode workcell apply`);
+      diag.error('factory/factory.lock.json', `packs.${name}`, 'outdated-lockfile', `a skill ${r.skill} da máquina ${r.machine.name} não está no lockfile; rode workcell apply`);
     }
     for (const [path, sha256] of Object.entries(locked.files)) files.push({ path: `${SKILLS_DIR}/${path}`, sha256, origin: 'pacote' });
   }

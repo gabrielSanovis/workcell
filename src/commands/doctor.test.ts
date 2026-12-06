@@ -70,8 +70,8 @@ test('doctor: o mesmo diagnóstico do início de sessão, com onde olhar, e --js
   const out = JSON.parse(json.io.out) as { formatVersion: number; ok: boolean; errors: { code: string }[]; warnings: { code: string }[] };
   assert.equal(out.formatVersion, 1);
   assert.equal(out.ok, false);
-  assert.deepEqual(out.errors.map((e) => e.code), ['chave-ausente', 'sem-nome']);
-  assert.deepEqual(out.warnings.map((e) => e.code), ['limites-desligados']);
+  assert.deepEqual(out.errors.map((e) => e.code), ['key-env-unset', 'missing-name']);
+  assert.deepEqual(out.warnings.map((e) => e.code), ['limits-disabled']);
 });
 
 test('doctor: projeto sem a fábrica instalada', async (t) => {
@@ -87,7 +87,7 @@ test('doctor: hook de escrita que não bloqueia neste computador é erro', { ski
   const { io, d } = deps(withKey);
   assert.equal(await run(['doctor', '--dir', root, '--json'], d), EXIT.failed);
   const out = JSON.parse(io.out) as { errors: { code: string; file: string; message: string }[] };
-  const error = out.errors.find((e) => e.code === 'hook-nao-bloqueia')!;
+  const error = out.errors.find((e) => e.code === 'hook-not-blocking')!;
   assert.equal(error.file, '.claude/factory/hooks/pre-tool-use.ps1');
   assert.match(error.message, /as escritas no tracker passariam sem estação, inspeção nem carimbo/);
 });
@@ -99,8 +99,8 @@ test('doctor: deny com saída 1 não protege (no Claude Code, saída 1 é erro q
   const { io, d } = deps({ ...withKey, LOCALAPPDATA: await tempDir(t) });
   assert.equal(await run(['doctor', '--dir', root, '--json'], d), EXIT.failed);
   const out = JSON.parse(io.out) as { errors: { code: string; message: string }[] };
-  // O script trocado também é `gerado-diferente` no início de sessão; aqui importa o hook.
-  assert.match(out.errors.find((e) => e.code === 'hook-nao-bloqueia')!.message, /\(saída 1: /);
+  // O script trocado também é `generated-mismatch` no início de sessão; aqui importa o hook.
+  assert.match(out.errors.find((e) => e.code === 'hook-not-blocking')!.message, /\(saída 1: /);
 });
 
 test('doctor: hook da fábrica cujo matcher não cobre a escrita no tracker é erro', { skip }, async (t) => {
@@ -111,7 +111,7 @@ test('doctor: hook da fábrica cujo matcher não cobre a escrita no tracker é e
   const { io, d } = deps({ ...withKey, LOCALAPPDATA: await tempDir(t) });
   assert.equal(await run(['doctor', '--dir', root, '--json'], d), EXIT.failed);
   const out = JSON.parse(io.out) as { errors: { code: string; message: string }[] };
-  assert.deepEqual(out.errors.map((e) => e.code), ['hook-nao-bloqueia']);
+  assert.deepEqual(out.errors.map((e) => e.code), ['hook-not-blocking']);
   assert.match(out.errors[0]!.message, /não registra o hook de escrita da fábrica para mcp__/);
 });
 
@@ -121,7 +121,7 @@ test('doctor: roda o hook de escrita com o comando do settings.json, não com o 
   const { io, d } = deps({ ...withKey, LOCALAPPDATA: await tempDir(t) });
   assert.equal(await run(['doctor', '--dir', root, '--json'], d), EXIT.failed);
   const out = JSON.parse(io.out) as { errors: { code: string; message: string }[] };
-  assert.deepEqual(out.errors.map((e) => e.code), ['hook-nao-bloqueia']);
+  assert.deepEqual(out.errors.map((e) => e.code), ['hook-not-blocking']);
   assert.match(out.errors[0]!.message, /programa-que-nao-existe não rodou/);
 });
 
@@ -131,7 +131,7 @@ test('doctor: settings.json sem o hook de escrita da fábrica é erro', { skip }
   const { io, d } = deps({ ...withKey, LOCALAPPDATA: await tempDir(t) });
   assert.equal(await run(['doctor', '--dir', root, '--json'], d), EXIT.failed);
   const out = JSON.parse(io.out) as { errors: { code: string; message: string }[] };
-  assert.deepEqual(out.errors.map((e) => e.code), ['hook-nao-bloqueia']);
+  assert.deepEqual(out.errors.map((e) => e.code), ['hook-not-blocking']);
   assert.match(out.errors[0]!.message, /não registra o hook de escrita/);
 });
 
@@ -140,9 +140,9 @@ test('doctor: fora do Windows, avisa e reprova enquanto o settings.json chama o 
   const { io, d } = deps({ ...withKey, LOCALAPPDATA: await tempDir(t) }, process.platform);
   assert.equal(await run(['doctor', '--dir', root, '--json'], d), EXIT.failed);
   const out = JSON.parse(io.out) as { errors: { code: string; message: string }[]; warnings: { code: string }[] };
-  assert.deepEqual(out.errors.map((e) => e.code), ['hook-nao-bloqueia']);
+  assert.deepEqual(out.errors.map((e) => e.code), ['hook-not-blocking']);
   assert.match(out.errors[0]!.message, /powershell\.exe não rodou/);
-  assert.deepEqual(out.warnings.map((w) => w.code), ['hooks-so-windows']);
+  assert.deepEqual(out.warnings.map((w) => w.code), ['hooks-windows-only']);
 });
 
 test('doctor: sem PowerShell nenhum fora do Windows, mostra o aviso e o hook que não abre, não só a falta do pwsh', async (t) => {
@@ -151,9 +151,9 @@ test('doctor: sem PowerShell nenhum fora do Windows, mostra o aviso e o hook que
   const { io, d } = deps({ ...withKey, LOCALAPPDATA: await tempDir(t) }, 'linux');
   assert.equal(await run(['doctor', '--dir', root, '--json'], { ...d, powershell: null }), EXIT.failed);
   const out = JSON.parse(io.out) as { errors: { code: string; message: string }[]; warnings: { code: string }[] };
-  assert.deepEqual(out.errors.map((e) => e.code), ['hook-nao-bloqueia']);
+  assert.deepEqual(out.errors.map((e) => e.code), ['hook-not-blocking']);
   assert.match(out.errors[0]!.message, /programa-que-nao-existe não rodou/);
-  assert.deepEqual(out.warnings.map((w) => w.code), ['hooks-so-windows']);
+  assert.deepEqual(out.warnings.map((w) => w.code), ['hooks-windows-only']);
 });
 
 test('doctor: o board abre, a pasta aceita gravação e a conversão bate; bundle estragado ou pasta sem gravação são erros', { skip }, async (t) => {
@@ -166,6 +166,6 @@ test('doctor: o board abre, a pasta aceita gravação e a conversão bate; bundl
   const bad = deps({ ...withKey, LOCALAPPDATA: `${data}/blocked` });
   assert.equal(await run(['doctor', '--dir', root, '--json'], bad.d), EXIT.failed);
   const codes = (JSON.parse(bad.io.out) as { errors: { code: string; message: string }[] }).errors;
-  assert.deepEqual(codes.map((e) => e.code).filter((c) => c.startsWith('board') || c.startsWith('conversao')), ['board-nao-abre', 'board-pasta', 'conversao-falha']);
-  assert.match(codes.find((e) => e.code === 'conversao-falha')!.message, /o render devolveu \{\}/);
+  assert.deepEqual(codes.map((e) => e.code).filter((c) => c.startsWith('board') || c.startsWith('conversion')), ['board-not-starting', 'board-folder-not-writable', 'conversion-mismatch']);
+  assert.match(codes.find((e) => e.code === 'conversion-mismatch')!.message, /o render devolveu \{\}/);
 });

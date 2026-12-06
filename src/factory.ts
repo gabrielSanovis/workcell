@@ -30,7 +30,7 @@ export interface LoadDeps {
 export async function loadFactory(root: string, deps: LoadDeps, diag: Diagnostics): Promise<FactoryModel | undefined> {
   const text = await readFile(join(root, CONFIG_FILE), 'utf8').catch(() => undefined);
   if (text === undefined) {
-    diag.error(CONFIG_FILE, '', 'configuracao-ausente', 'o projeto não tem fábrica; crie o factory/factory.yaml (https://github.com/gabrielSanovis/workcell/blob/main/docs/guide.pt-BR.md)');
+    diag.error(CONFIG_FILE, '', 'missing-config', 'o projeto não tem fábrica; crie o factory/factory.yaml (https://github.com/gabrielSanovis/workcell/blob/main/docs/guide.pt-BR.md)');
     return undefined;
   }
   const config = parseFactoryConfig(text, diag);
@@ -38,7 +38,7 @@ export async function loadFactory(root: string, deps: LoadDeps, diag: Diagnostic
   if (deps.machineFor) useMachine(config, deps.machineFor);
   const adapter = getAdapter(config.tracker.type);
   if (!adapter) {
-    diag.error(CONFIG_FILE, `${config.tracker.path}.type`, 'tracker-desconhecido', `o motor não tem adaptador para ${config.tracker.type}; os adaptadores são ${adapterTypes().join(', ')}`);
+    diag.error(CONFIG_FILE, `${config.tracker.path}.type`, 'unknown-tracker', `o motor não tem adaptador para ${config.tracker.type}; os adaptadores são ${adapterTypes().join(', ')}`);
   }
   const presetRef = await resolveOrReport(config, root, deps, diag);
   if (!presetRef || !adapter) return undefined;
@@ -60,7 +60,7 @@ async function resolveOrReport(config: FactoryConfig, root: string, deps: LoadDe
     return await resolvePreset(config.preset.uses, root, deps.remote);
   } catch (e) {
     if (!(e instanceof LocalPresetMissing)) throw e;
-    diag.error(CONFIG_FILE, 'preset.uses', 'preset-ausente', e.message);
+    diag.error(CONFIG_FILE, 'preset.uses', 'missing-preset', e.message);
     return undefined;
   }
 }
@@ -69,7 +69,7 @@ async function checkLocalTooling(root: string, machines: Machine[], diag: Diagno
   for (const m of machines) {
     if (!('local' in m.tooling)) continue;
     const skill = await stat(join(root, m.tooling.local, 'SKILL.md')).catch(() => undefined);
-    if (!skill?.isFile()) diag.error(m.file, 'tooling.local', 'skill-ausente', `não há SKILL.md em ${m.tooling.local}`);
+    if (!skill?.isFile()) diag.error(m.file, 'tooling.local', 'missing-skill', `não há SKILL.md em ${m.tooling.local}`);
   }
 }
 

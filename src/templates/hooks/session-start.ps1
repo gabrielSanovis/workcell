@@ -52,11 +52,11 @@ function Test-UpToDate {
   if (-not (Test-GitOk $fetch)) {
     $relogin = 'Rode git fetch uma vez no terminal desta pasta para entrar de novo (o navegador abre) e reabra a sessão.'
     if ($null -eq $fetch) {
-      Add-Issue 'warn' 'sem-rede' 'git' "O git não respondeu em $FetchTimeoutSeconds s: sem rede, ou o login do git expirou. $relogin A sessão segue com a fábrica deste computador."
+      Add-Issue 'warn' 'offline' 'git' "O git não respondeu em $FetchTimeoutSeconds s: sem rede, ou o login do git expirou. $relogin A sessão segue com a fábrica deste computador."
     } elseif ($fetch.Err -match 'Cannot prompt|could not read (Username|Password)|Authentication failed|terminal prompts disabled') {
-      Add-Issue 'warn' 'sem-login' 'git' "O git não tem um login válido para o repositório, então não deu para conferir se a fábrica está igual à $MainBranch. $relogin"
+      Add-Issue 'warn' 'git-not-logged-in' 'git' "O git não tem um login válido para o repositório, então não deu para conferir se a fábrica está igual à $MainBranch. $relogin"
     } else {
-      Add-Issue 'warn' 'sem-rede' 'git' "Não deu para conferir se a fábrica está igual à $MainBranch (sem rede ou sem acesso ao repositório). A sessão segue com a fábrica deste computador."
+      Add-Issue 'warn' 'offline' 'git' "Não deu para conferir se a fábrica está igual à $MainBranch (sem rede ou sem acesso ao repositório). A sessão segue com a fábrica deste computador."
     }
     return
   }
@@ -64,23 +64,23 @@ function Test-UpToDate {
   if (-not (Test-GitOk $behind) -or [int]$behind.Out -eq 0) { return }
   $count = [int]$behind.Out
   if ($localConfig['role'] -ne 'reader') {
-    Add-Issue 'error' 'fabrica-desatualizada' 'git' "A fábrica deste clone está $count commit(s) atrás da $MainBranch. Atualize da $MainBranch (git pull ou merge) e reabra a sessão."
+    Add-Issue 'error' 'factory-outdated' 'git' "A fábrica deste clone está $count commit(s) atrás da $MainBranch. Atualize da $MainBranch (git pull ou merge) e reabra a sessão."
     return
   }
   $dirty = Invoke-Git 'status --porcelain'
   $branch = Invoke-Git 'rev-parse --abbrev-ref HEAD'
   if (-not (Test-GitOk $dirty) -or $dirty.Out -ne '' -or $branch.Out -ne $MainBranch) {
-    Add-Issue 'error' 'mudanca-local' 'git' "A fábrica está $count commit(s) atrás da $MainBranch, mas este computador tem mudanças locais (ou não está na $MainBranch). Nada foi atualizado, para não misturar nem descartar. Peça ajuda a quem configura a fábrica."
+    Add-Issue 'error' 'local-changes' 'git' "A fábrica está $count commit(s) atrás da $MainBranch, mas este computador tem mudanças locais (ou não está na $MainBranch). Nada foi atualizado, para não misturar nem descartar. Peça ajuda a quem configura a fábrica."
     return
   }
   if ($Doctor) {
-    Add-Issue 'error' 'fabrica-desatualizada' 'git' "A fábrica deste clone está $count commit(s) atrás da $MainBranch. A próxima sessão atualiza sozinha."
+    Add-Issue 'error' 'factory-outdated' 'git' "A fábrica deste clone está $count commit(s) atrás da $MainBranch. A próxima sessão atualiza sozinha."
     return
   }
   if (Test-GitOk (Invoke-Git "pull --ff-only --quiet origin $MainBranch" 30000)) {
     [void]$Notes.Add("fábrica atualizada da $MainBranch ($count commit(s)); reabra a sessão para usar a versão nova")
   } else {
-    Add-Issue 'error' 'atualizacao-falhou' 'git' "A fábrica está $count commit(s) atrás da $MainBranch e a atualização falhou. Peça ajuda a quem configura a fábrica."
+    Add-Issue 'error' 'update-failed' 'git' "A fábrica está $count commit(s) atrás da $MainBranch e a atualização falhou. Peça ajuda a quem configura a fábrica."
   }
 }
 
@@ -94,7 +94,7 @@ function Get-TextHash([string]$path) {
 function Test-Lockfile {
   $lock = Read-JsonFile (Join-Path $project 'factory/factory.lock.json')
   if ($null -eq $lock) {
-    Add-Issue 'error' 'lockfile-ausente' 'factory/factory.lock.json' 'Falta factory/factory.lock.json: rode workcell apply e commite o resultado.'
+    Add-Issue 'error' 'missing-lockfile' 'factory/factory.lock.json' 'Falta factory/factory.lock.json: rode workcell apply e commite o resultado.'
     return
   }
   $expected = [ordered]@{}
@@ -110,7 +110,7 @@ function Test-Lockfile {
   if ($differ.Count -eq 0) { return }
   $shown = ($differ | Select-Object -First 3) -join ', '
   if ($differ.Count -gt 3) { $shown += " e mais $($differ.Count - 3)" }
-  Add-Issue 'error' 'gerado-diferente' 'factory/factory.lock.json' "Arquivos da fábrica diferentes do lockfile: $shown. Não edite os gerados: desfaça a mudança (git checkout -- <arquivo>) ou peça a quem configura para rodar workcell apply."
+  Add-Issue 'error' 'generated-mismatch' 'factory/factory.lock.json' "Arquivos da fábrica diferentes do lockfile: $shown. Não edite os gerados: desfaça a mudança (git checkout -- <arquivo>) ou peça a quem configura para rodar workcell apply."
 }
 
 # Só a linha de status da fábrica grava o custo da sessão. Se o projeto tem outra, o limite de US$
@@ -121,7 +121,7 @@ function Test-CostMeasured {
   try { $settings = Read-JsonFile (Join-Path $project '.claude/settings.json') } catch { }
   $command = [string]$settings.statusLine.command
   if ($command -notmatch [regex]::Escape('.claude/factory/statusline.ps1')) {
-    Add-Issue 'warn' 'custo-sem-medida' '.claude/settings.json' 'A linha de status deste projeto não é a da fábrica, então o custo das estações não é medido e o limite de US$ não vale (o de tempo continua). Para medir, a linha de status do projeto precisa chamar .claude/factory/statusline.ps1.'
+    Add-Issue 'warn' 'cost-not-measured' '.claude/settings.json' 'A linha de status deste projeto não é a da fábrica, então o custo das estações não é medido e o limite de US$ não vale (o de tempo continua). Para medir, a linha de status do projeto precisa chamar .claude/factory/statusline.ps1.'
   }
 }
 
@@ -144,7 +144,7 @@ function Test-OtherServers($target) {
       if ($null -eq $group) { continue }
       foreach ($s in $group.PSObject.Properties) {
         if ($s.Name -ne [string]$target.mcpServer -and [string]$s.Value.url -eq $url) {
-          Add-Issue 'warn' 'outro-servidor-do-tracker' $source.where "O servidor MCP $($s.Name), em $($source.where), aponta para o mesmo tracker que $($target.mcpServer). As escritas por ele não passam pela fábrica (sem estação, inspeção nem carimbo); remova-o ou use só $($target.mcpServer)."
+          Add-Issue 'warn' 'other-tracker-server' $source.where "O servidor MCP $($s.Name), em $($source.where), aponta para o mesmo tracker que $($target.mcpServer). As escritas por ele não passam pela fábrica (sem estação, inspeção nem carimbo); remova-o ou use só $($target.mcpServer)."
         }
       }
     }
@@ -157,7 +157,7 @@ function Test-Node {
   $howTo = 'Rode o instalador da fábrica de novo (ele instala o Node 24 na sua pasta, sem administrador) ou peça a quem configura, e reabra o Claude Code.'
   $node = Get-Command node -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
   if ($null -eq $node) {
-    Add-Issue 'warn' 'node-ausente' 'computador' "O Node não está instalado: o board da fábrica (/factory) não abre e as estações não gravam nada. $howTo"
+    Add-Issue 'warn' 'node-missing' 'computador' "O Node não está instalado: o board da fábrica (/factory) não abre e as estações não gravam nada. $howTo"
     return
   }
   $info = New-Object System.Diagnostics.ProcessStartInfo
@@ -173,7 +173,7 @@ function Test-Node {
     $process.WaitForExit(5000) | Out-Null
   } catch { $version = '' }
   if ($version -match '^v(\d+)\.' -and [int]$Matches[1] -lt 24) {
-    Add-Issue 'warn' 'node-antigo' 'computador' "O Node deste computador é o $version; a fábrica precisa do 24 ou mais novo para o board e as estações. $howTo"
+    Add-Issue 'warn' 'node-outdated' 'computador' "O Node deste computador é o $version; a fábrica precisa do 24 ou mais novo para o board e as estações. $howTo"
   }
 }
 
@@ -182,7 +182,7 @@ function Test-Board {
   $info = $null
   try { $info = Read-JsonFile (Join-Path (Get-BoardDir) 'board.json') } catch { $info = $null }
   if ($null -ne $info -and [int]$info.format -gt [int]$manifest.board.format) {
-    Add-Issue 'warn' 'board-desatualizado' 'board local' "O board deste computador foi gravado por uma versão mais nova da fábrica (formato $($info.format)); esta abre só para leitura. Atualize a fábrica (git pull na main) e reabra o Claude Code."
+    Add-Issue 'warn' 'board-outdated' 'board local' "O board deste computador foi gravado por uma versão mais nova da fábrica (formato $($info.format)); esta abre só para leitura. Atualize a fábrica (git pull na main) e reabra o Claude Code."
   }
 }
 
@@ -199,7 +199,7 @@ function Test-TargetServers {
   foreach ($t in @($manifest.targets.PSObject.Properties)) {
     $server = [string]$t.Value.mcpServer
     if (-not $known.ContainsKey($server)) {
-      Add-Issue 'warn' 'destino-sem-servidor' '.mcp.json' "O destino $($t.Name) usa o servidor MCP $server, que não está configurado neste computador nem no .mcp.json: nada sobe para lá e as issues não são lidas. Peça a quem configura."
+      Add-Issue 'warn' 'target-without-server' '.mcp.json' "O destino $($t.Name) usa o servidor MCP $server, que não está configurado neste computador nem no .mcp.json: nada sobe para lá e as issues não são lidas. Peça a quem configura."
     }
   }
 }
@@ -207,16 +207,16 @@ function Test-TargetServers {
 function Test-Environment {
   $keyEnv = [string]$manifest.keyEnv
   if ($keyEnv -ne '' -and [string]::IsNullOrEmpty([Environment]::GetEnvironmentVariable($keyEnv))) {
-    Add-Issue 'error' 'chave-ausente' 'variáveis de ambiente' "A variável $keyEnv não está definida: o servidor MCP do tracker não vai autenticar. Defina-a nas variáveis de ambiente do usuário (peça o valor a quem configura) e reabra o Claude Code."
+    Add-Issue 'error' 'key-env-unset' 'variáveis de ambiente' "A variável $keyEnv não está definida: o servidor MCP do tracker não vai autenticar. Defina-a nas variáveis de ambiente do usuário (peça o valor a quem configura) e reabra o Claude Code."
   }
   Test-Node
   Test-Board
   Test-TargetServers
   if ([string]$localConfig['person'] -eq '') {
-    Add-Issue 'error' 'sem-nome' 'factory/local.yaml' 'Falta o seu nome em factory/local.yaml (person: "Seu Nome"). Ele vai no carimbo de toda escrita; sem ele, nada é gravado no tracker.'
+    Add-Issue 'error' 'missing-name' 'factory/local.yaml' 'Falta o seu nome em factory/local.yaml (person: "Seu Nome"). Ele vai no carimbo de toda escrita; sem ele, nada é gravado no tracker.'
   }
   if (-not (Test-Enforced $manifest $localConfig)) {
-    Add-Issue 'warn' 'limites-desligados' 'factory/local.yaml' 'Os limites de tempo e custo estão desligados neste computador. O consumo continua medido e aparece ao fim de cada estação.'
+    Add-Issue 'warn' 'limits-disabled' 'factory/local.yaml' 'Os limites de tempo e custo estão desligados neste computador. O consumo continua medido e aparece ao fim de cada estação.'
   }
   Test-CostMeasured
   Test-OtherTrackerServers
@@ -224,7 +224,7 @@ function Test-Environment {
     if ($null -eq $d) { continue }
     $message = "A estação $($d.station) está depreciada desde $($d.since) e sai em $($d.removedIn)"
     if ($d.replacedBy) { $message += "; use $($d.replacedBy)" }
-    Add-Issue 'warn' 'estacao-depreciada' '.claude/factory/manifest.json' "$message. $($d.reason)"
+    Add-Issue 'warn' 'deprecated-station' '.claude/factory/manifest.json' "$message. $($d.reason)"
   }
 }
 
@@ -253,7 +253,7 @@ if ($Issues.Count -eq 0) {
 } else {
   $summary = "${head}: $($Issues.Count) aviso(s).`n$($lines -join "`n")"
   $context = $summary
-  if (@($Issues | Where-Object { $_.code -eq 'sem-nome' }).Count -gt 0) {
+  if (@($Issues | Where-Object { $_.code -eq 'missing-name' }).Count -gt 0) {
     $context += "`nPergunte o nome da pessoa e grave em factory/local.yaml a linha person: `"Nome`" (o arquivo fica fora do git)."
   }
 }

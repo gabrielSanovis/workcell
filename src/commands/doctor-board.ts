@@ -78,7 +78,7 @@ function conversionMatches(dir: string, env: NodeJS.ProcessEnv, expected: unknow
 
 export async function checkBoard(dir: string, env: NodeJS.ProcessEnv, diag: Diagnostics): Promise<void> {
   if (!existsSync(join(dir, BOARD_BUNDLE))) {
-    diag.error(BOARD_BUNDLE, '', 'board-nao-abre', 'o projeto não tem o board.mjs: rode workcell apply e commite o resultado');
+    diag.error(BOARD_BUNDLE, '', 'board-not-starting', 'o projeto não tem o board.mjs: rode workcell apply e commite o resultado');
     return;
   }
   let config;
@@ -86,14 +86,14 @@ export async function checkBoard(dir: string, env: NodeJS.ProcessEnv, diag: Diag
     config = await readBoardConfig(dir);
   } catch (e) {
     if (!(e instanceof BoardConfigError)) throw e;
-    diag.error(BOARD_BUNDLE, '', 'board-nao-abre', e.message);
+    diag.error(BOARD_BUNDLE, '', 'board-not-starting', e.message);
     return;
   }
   const childEnv = { ...env, CLAUDE_PROJECT_DIR: dir };
   const server = await serverAnswers(dir, childEnv);
-  if (server) diag.error(BOARD_BUNDLE, '', 'board-nao-abre', `o servidor do board não abriu (${server}): /factory não mostra o board. Confira o Node 24 e rode workcell apply`);
+  if (server) diag.error(BOARD_BUNDLE, '', 'board-not-starting', `o servidor do board não abriu (${server}): /factory não mostra o board. Confira o Node 24 e rode workcell apply`);
   const folder = await folderWritable(config.factory, env);
-  if (folder) diag.error('board local', '', 'board-pasta', `a pasta do board não aceita gravação (${folder}): as estações não gravam o lote`);
+  if (folder) diag.error('board local', '', 'board-folder-not-writable', `a pasta do board não aceita gravação (${folder}): as estações não gravam o lote`);
   const conversion = conversionMatches(dir, childEnv, renderForHook(SAMPLE_LOTE, config.manifest));
-  if (conversion) diag.error(BOARD_BUNDLE, '', 'conversao-falha', `a conversão do lote não bate com a do motor (${conversion}): rode workcell apply com a versão atual da fábrica`);
+  if (conversion) diag.error(BOARD_BUNDLE, '', 'conversion-mismatch', `a conversão do lote não bate com a do motor (${conversion}): rode workcell apply com a versão atual da fábrica`);
 }

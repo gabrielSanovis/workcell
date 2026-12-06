@@ -14,7 +14,7 @@ export class Reader {
       return undefined;
     }
     if (!isRecord(value)) {
-      this.diag.error(this.file, field, 'tipo-invalido', 'deveria ser um mapa (chave: valor)');
+      this.diag.error(this.file, field, 'invalid-type', 'deveria ser um mapa (chave: valor)');
       return undefined;
     }
     return value;
@@ -26,7 +26,7 @@ export class Reader {
       return undefined;
     }
     if (typeof value !== 'string' || value.trim() === '') {
-      this.diag.error(this.file, field, 'tipo-invalido', 'deveria ser um texto não vazio');
+      this.diag.error(this.file, field, 'invalid-type', 'deveria ser um texto não vazio');
       return undefined;
     }
     return value;
@@ -38,7 +38,7 @@ export class Reader {
       return undefined;
     }
     if (!Array.isArray(value) || !value.every((v) => typeof v === 'string' && v.trim() !== '')) {
-      this.diag.error(this.file, field, 'tipo-invalido', 'deveria ser uma lista de textos');
+      this.diag.error(this.file, field, 'invalid-type', 'deveria ser uma lista de textos');
       return undefined;
     }
     return value as string[];
@@ -50,7 +50,7 @@ export class Reader {
       return undefined;
     }
     if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
-      this.diag.error(this.file, field, 'valor-invalido', 'deveria ser um número positivo');
+      this.diag.error(this.file, field, 'invalid-value', 'deveria ser um número positivo');
       return undefined;
     }
     return value;
@@ -62,7 +62,7 @@ export class Reader {
       return undefined;
     }
     if (typeof value !== 'boolean') {
-      this.diag.error(this.file, field, 'tipo-invalido', 'deveria ser true ou false');
+      this.diag.error(this.file, field, 'invalid-type', 'deveria ser true ou false');
       return undefined;
     }
     return value;
@@ -74,7 +74,7 @@ export class Reader {
       this.diag.error(
         this.file,
         field,
-        'nome-de-variavel',
+        'expected-variable-name',
         'deveria ser só o nome de uma variável de ambiente (letras, números e _), nunca o valor',
       );
       return undefined;
@@ -91,17 +91,17 @@ export class Reader {
         this.diag.error(
           this.file,
           field,
-          'invariante',
+          'invariant',
           'o aval humano, o carimbo, a confirmação antes de gravar, o merge e os segredos são regras do motor e não se configuram (Princípios II e V).',
         );
       } else {
-        this.diag.error(this.file, field, 'campo-desconhecido', `campo desconhecido; os aceitos aqui são: ${allowed.join(', ')}`);
+        this.diag.error(this.file, field, 'unknown-field', `campo desconhecido; os aceitos aqui são: ${allowed.join(', ')}`);
       }
     }
   }
 
   missing(field: string): void {
-    this.diag.error(this.file, field, 'campo-obrigatorio', 'campo obrigatório');
+    this.diag.error(this.file, field, 'required-field', 'campo obrigatório');
   }
 }
 
@@ -167,7 +167,7 @@ export function rejectSecrets(diag: Diagnostics, file: string, value: unknown, p
       diag.error(
         file,
         path,
-        'segredo',
+        'secret',
         'o valor parece uma chave ou token. Segredo nunca vai em arquivo: use só o nome da variável de ambiente.',
       );
     }
@@ -189,7 +189,7 @@ export function readMarkdownHead(text: string, r: Reader): { head: Record<string
     parsed = parseFrontmatter(text, r.file);
   } catch (e) {
     if (!(e instanceof FileFormatError)) throw e;
-    r.diag.error(r.file, '', 'sintaxe', e.message);
+    r.diag.error(r.file, '', 'syntax-error', e.message);
     return undefined;
   }
   const head = r.record(parsed.data, '');

@@ -127,7 +127,7 @@ function Get-VerdictRefusal($state, $station) {
     return "A saída da estação $id $why. Chame o subagente $inspector com o lote completo, no envelope entre <<<LOTE e LOTE>>>, e grave só depois do veredito APPROVED."
   }
   $renderError = [string]$state.inspection.renderError
-  if ($renderError -like 'node-ausente*') {
+  if ($renderError -like 'node-missing*') {
     return 'O Node não está instalado neste computador: a fábrica não converte o lote e nada é gravado. Instale o Node 24 (https://github.com/gabrielSanovis/workcell/blob/main/docs/guide.pt-BR.md), reabra o Claude Code e passe o lote pelo inspetor de novo.'
   }
   if ($renderError -ne '') {

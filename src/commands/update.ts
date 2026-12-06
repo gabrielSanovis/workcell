@@ -61,7 +61,7 @@ async function applyEdit(edit: VersionEdit, opts: CommandOptions, deps: CommandD
   }
   if (outcome.diag.ok && outcome.plan) return outcome;
   await writeFile(edit.file, before);
-  outcome.diag.error(edit.label, edit.path.join('.'), 'atualizacao-desfeita', `a versão ${edit.to} não serve para esta configuração; ${edit.label} voltou para ${edit.from}`);
+  outcome.diag.error(edit.label, edit.path.join('.'), 'update-reverted', `a versão ${edit.to} não serve para esta configuração; ${edit.label} voltou para ${edit.from}`);
   return { ...outcome, plan: undefined };
 }
 
@@ -90,16 +90,16 @@ async function packEdit(model: FactoryModel, opts: CommandOptions, deps: Command
   const name = opts.target!;
   const pack = model.preset.packs[name];
   if (!pack) {
-    diag.error(model.presetRef.label, 'packs', 'pacote-desconhecido', `o preset não tem o pacote ${name}; os pacotes são ${Object.keys(model.preset.packs).join(', ') || 'nenhum'} (ou use workcell update preset)`);
+    diag.error(model.presetRef.label, 'packs', 'unknown-pack', `o preset não tem o pacote ${name}; os pacotes são ${Object.keys(model.preset.packs).join(', ') || 'nenhum'} (ou use workcell update preset)`);
     return undefined;
   }
   if (parsePresetSource(model.presetRef.uses)?.kind !== 'local') {
-    diag.error(CONFIG_FILE, 'preset.uses', 'pacote-do-preset', `a versão do pacote ${name} é do preset ${model.presetRef.uses}: peça a quem mantém o preset ou suba o preset (workcell update preset)`);
+    diag.error(CONFIG_FILE, 'preset.uses', 'preset-pack', `a versão do pacote ${name} é do preset ${model.presetRef.uses}: peça a quem mantém o preset ou suba o preset (workcell update preset)`);
     return undefined;
   }
   const to = opts.to ?? latest(await gitTags(deps, pack.source));
   if (!to) {
-    diag.error(model.presetRef.label, `packs.${name}.ref`, 'sem-versao', `não achei tags com versão em ${pack.source}; diga qual com --to`);
+    diag.error(model.presetRef.label, `packs.${name}.ref`, 'missing-version', `não achei tags com versão em ${pack.source}; diga qual com --to`);
     return undefined;
   }
   const label = `${model.presetRef.label}/preset.yaml`;
@@ -110,13 +110,13 @@ async function presetEdit(model: FactoryModel, opts: CommandOptions, deps: Comma
   const uses = model.presetRef.uses;
   const source = parsePresetSource(uses);
   if (!source || source.kind === 'local') {
-    diag.error(CONFIG_FILE, 'preset.uses', 'preset-sem-versao', 'o preset está numa pasta local e não tem versão para subir: mude os arquivos da pasta e rode workcell apply');
+    diag.error(CONFIG_FILE, 'preset.uses', 'preset-without-version', 'o preset está numa pasta local e não tem versão para subir: mude os arquivos da pasta e rode workcell apply');
     return undefined;
   }
   const available = source.kind === 'feed' ? await feedVersions(deps, opts.dir, source.name) : await gitTags(deps, source.url);
   const version = opts.to ?? latest(available);
   if (!version) {
-    diag.error(CONFIG_FILE, 'preset.uses', 'sem-versao', 'não achei versões do preset; diga qual com --to');
+    diag.error(CONFIG_FILE, 'preset.uses', 'missing-version', 'não achei versões do preset; diga qual com --to');
     return undefined;
   }
   const to = source.kind === 'feed' ? `${source.name}@${version.replace(/^v/, '')}` : `git+${source.url}#${version}`;

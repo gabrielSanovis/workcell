@@ -83,7 +83,8 @@ trackers:
     states: { refined: "Refinada", mapped: "Mapeada", specified: "Especificada", ready: "Pronta para dev" }
 ```
 
-O guia completo está em [docs/guide.pt-BR.md](docs/guide.pt-BR.md), e o desenho, em [docs/specs](docs/specs/).
+O guia completo está em [docs/guide.pt-BR.md](docs/guide.pt-BR.md), e o desenho, em [docs/specs](docs/specs/). Os termos e os
+códigos de diagnóstico estão no [glossário](docs/glossary.md), em inglês.
 
 ## Comandos
 

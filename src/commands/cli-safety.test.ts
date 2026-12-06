@@ -29,7 +29,7 @@ test('lockfile adulterado com ../ não faz o apply apagar o arquivo fora do proj
   lock.generated[`../${victim.split(/[\\/]/).pop()}`] = 'x';
   await writeFile(join(root, LOCK_FILE), JSON.stringify(lock));
   assert.equal(await run(['apply', '--dir', root], deps), EXIT.failed);
-  assert.match(io.err, /lockfile-invalido|caminhos fora das pastas da fábrica/);
+  assert.match(io.err, /invalid-lockfile|caminhos fora das pastas da fábrica/);
   assert.equal(await readFile(victim, 'utf8'), 'não apague');
 });
 

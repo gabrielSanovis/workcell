@@ -27,13 +27,13 @@ test('keyEnv e keyHeader ficam no destino; sem keyHeader, o cabeçalho é o padr
   const { config, errors } = parse(V2('    mcpUrl: https://mcp.example.com/mcp\n    keyEnv: TRACKER_MCP_KEY\n    keyHeader: Authorization\n'));
   assert.deepEqual(errors, []);
   assert.deepEqual([config!.tracker.keyEnv, config!.tracker.keyHeader], ['TRACKER_MCP_KEY', 'Authorization']);
-  assert.deepEqual(parse(V2('    keyHeader: X-Chave\n')).errors, ['trackers.jira.keyHeader|sem-chave']);
-  assert.deepEqual(parse(V2('    keyEnv: "o valor da chave"\n')).errors, ['trackers.jira.keyEnv|nome-de-variavel']);
+  assert.deepEqual(parse(V2('    keyHeader: X-Chave\n')).errors, ['trackers.jira.keyHeader|key-header-without-key-env']);
+  assert.deepEqual(parse(V2('    keyEnv: "o valor da chave"\n')).errors, ['trackers.jira.keyEnv|expected-variable-name']);
 });
 
 test('access na schemaVersion 2 aponta o lugar novo; na 1, apimKeyEnv vira a keyEnv do destino', () => {
   const { errors, messages } = parse(V2('', 'access:\n  apimKeyEnv: TRACKER_MCP_KEY\n'));
-  assert.deepEqual(errors, ['access|campo-movido']);
+  assert.deepEqual(errors, ['access|field-moved']);
   assert.match(messages[0]!, /trackers\.<nome>\.keyEnv/);
   const v1 = parse(`schemaVersion: 1
 name: exemplo
@@ -53,9 +53,9 @@ access:
 
 test('schemaVersion entre aspas é erro de tipo, não versão desconhecida', () => {
   const quoted = parse(V2('').replace('schemaVersion: 2', 'schemaVersion: "2"'));
-  assert.deepEqual(quoted.errors, ['schemaVersion|tipo-invalido']);
+  assert.deepEqual(quoted.errors, ['schemaVersion|invalid-type']);
   assert.match(quoted.messages[0]!, /sem aspas.*"2"/);
-  assert.deepEqual(parse(V2('').replace('schemaVersion: 2', 'schemaVersion: 9')).errors, ['schemaVersion|schema-desconhecida']);
+  assert.deepEqual(parse(V2('').replace('schemaVersion: 2', 'schemaVersion: 9')).errors, ['schemaVersion|unknown-schema']);
 });
 
 // Tokens falsos montados aqui, para a varredura de segredos do repositório não os confundir com reais.
@@ -68,7 +68,7 @@ test('segredo dentro da URL do MCP é recusado: no parâmetro, no usuário e sen
     `https://bot:${FAKE_ATLASSIAN}@mcp.example.com/mcp`,
     'https://mcp.example.com/k/AbCdEf0123456789GhIjKl/mcp',
   ]) {
-    assert.ok(parse(V2(`    mcpUrl: "${url}"\n`)).errors.some((e) => e.endsWith('|segredo')), url);
+    assert.ok(parse(V2(`    mcpUrl: "${url}"\n`)).errors.some((e) => e.endsWith('|secret')), url);
   }
   assert.deepEqual(parse(V2('    mcpUrl: https://mcp.example.com/jira/mcp?region=sa-east-1\n')).errors, []);
   assert.equal(looksLikeSecret(`header Bearer ${FAKE_GITHUB}`), true);
@@ -77,6 +77,6 @@ test('segredo dentro da URL do MCP é recusado: no parâmetro, no usuário e sen
 
 test('chave de projeto do destino: só letras, números, _ e hífen (ela entra no instalador)', () => {
   for (const project of ['DEMO$(Write-Host x)', 'DE MO', '"@']) {
-    assert.deepEqual(parse(V2('').replace('project: DEMO', `project: '${project.replace(/'/g, "''")}'`)).errors, ['trackers.jira.project|valor-invalido'], project);
+    assert.deepEqual(parse(V2('').replace('project: DEMO', `project: '${project.replace(/'/g, "''")}'`)).errors, ['trackers.jira.project|invalid-value'], project);
   }
 });

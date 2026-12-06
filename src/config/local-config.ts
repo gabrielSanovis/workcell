@@ -19,7 +19,7 @@ export function parseLocalConfig(text: string | undefined, diag: Diagnostics): L
     raw = parseYamlText(text, LOCAL_FILE);
   } catch (e) {
     if (!(e instanceof FileFormatError)) throw e;
-    diag.error(LOCAL_FILE, '', 'sintaxe', e.message);
+    diag.error(LOCAL_FILE, '', 'syntax-error', e.message);
     return {};
   }
   if (raw === null || raw === undefined) return {};
@@ -36,7 +36,7 @@ export function parseLocalConfig(text: string | undefined, diag: Diagnostics): L
 
 function readRole(r: Reader, value: unknown): LocalConfig['role'] {
   if (value === undefined || value === 'reader') return value;
-  r.diag.error(LOCAL_FILE, 'role', 'valor-invalido', 'o único papel aceito é reader');
+  r.diag.error(LOCAL_FILE, 'role', 'invalid-value', 'o único papel aceito é reader');
   return undefined;
 }
 

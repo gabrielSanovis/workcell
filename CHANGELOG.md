@@ -4,6 +4,23 @@ As versões seguem o [versionamento semântico](https://semver.org/lang/pt-BR/).
 estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração muda só com uma
 `schemaVersion` nova e o `workcell migrate`.
 
+## 0.5.0
+
+- Glossário em inglês ([docs/glossary.md](docs/glossary.md)), fixado antes de qualquer renome
+  (issue #53): estação → station, máquina → machine, roteiro → route, inspeção → inspection,
+  lote → batch, aval → approval, carimbo → stamp, bancada → bench.
+- Códigos de diagnóstico em inglês: o `code` de cada erro e aviso no `--json` do `validate`, `plan`,
+  `apply`, `doctor`, `migrate`, `update`, `bench`, `installer` e `preset check` passou para o inglês
+  (`fabrica-nao-instalada` → `factory-not-installed`, `hook-nao-bloqueia` → `hook-not-blocking`,
+  `node-ausente` → `node-missing`...). A tabela completa está no glossário. Os códigos de erro do
+  `board.mjs` que os hooks mostram (`board-busy`, `invalid-input`, `internal-error`...) também.
+- **Obsoleto**: o código antigo, em português, segue aceito como alias nesta versão e sai ao lado do
+  novo, como `legacyCode`, no `--json`. Sai na 0.6.0: quem automatiza sobre o `code` deve trocar
+  para o novo nesta versão. O `formatVersion` continua 1 (o formato só cresceu).
+- O `workcell doctor` aceita o código antigo vindo do `session-start.ps1` de um projeto que ainda
+  não rodou `workcell apply` nesta versão. Rode `workcell apply` para gerar os hooks com os códigos
+  novos.
+
 ## 0.4.0
 
 - Veredito determinístico do inspetor (issue #37): o inspetor deixa de escrever `APROVADA` ou

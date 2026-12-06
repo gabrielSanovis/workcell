@@ -77,12 +77,12 @@ function readMcpUrl(r: Reader, value: unknown, field: string): string | undefine
   if (url === undefined) return url;
   const parsed = /^https:\/\/[^\s]+$/.test(url) ? URL.parse(url) : null;
   if (!parsed) {
-    r.diag.error(r.file, field, 'url-invalida', 'o endereço do MCP precisa ser https');
+    r.diag.error(r.file, field, 'invalid-url', 'o endereço do MCP precisa ser https');
     return undefined;
   }
   const parts = [...parsed.searchParams.values(), ...parsed.pathname.split('/').map(safeDecode)];
   if (parsed.username || parsed.password || parts.some(looksLikeSecret)) {
-    r.diag.error(r.file, field, 'segredo', 'o endereço do MCP leva um usuário, uma senha ou um token. Segredo nunca vai em arquivo: use keyEnv com o nome da variável de ambiente.');
+    r.diag.error(r.file, field, 'secret', 'o endereço do MCP leva um usuário, uma senha ou um token. Segredo nunca vai em arquivo: use keyEnv com o nome da variável de ambiente.');
     return undefined;
   }
   return url;
@@ -99,7 +99,7 @@ function safeDecode(part: string): string {
 function readProject(r: Reader, value: unknown, field: string): string | undefined {
   const project = r.string(value, field);
   if (project === undefined || PROJECT_KEY.test(project)) return project;
-  r.diag.error(r.file, field, 'valor-invalido', 'a chave do projeto no destino tem letras, números, _ e hífen, começando por letra (ex.: DEMO)');
+  r.diag.error(r.file, field, 'invalid-value', 'a chave do projeto no destino tem letras, números, _ e hífen, começando por letra (ex.: DEMO)');
   return undefined;
 }
 
@@ -107,8 +107,8 @@ function readKey(r: Reader, t: Record<string, unknown>, path: string): { keyEnv?
   const keyEnv = r.envName(t.keyEnv, `${path}.keyEnv`, false);
   const keyHeader = r.string(t.keyHeader, `${path}.keyHeader`, false);
   if (keyHeader === undefined) return keyEnv ? { keyEnv } : {};
-  if (!HEADER.test(keyHeader)) r.diag.error(r.file, `${path}.keyHeader`, 'valor-invalido', 'nome de cabeçalho HTTP: letras, números e hífen');
-  else if (t.keyEnv === undefined) r.diag.error(r.file, `${path}.keyHeader`, 'sem-chave', 'keyHeader só vale com keyEnv, a variável com a chave');
+  if (!HEADER.test(keyHeader)) r.diag.error(r.file, `${path}.keyHeader`, 'invalid-value', 'nome de cabeçalho HTTP: letras, números e hífen');
+  else if (t.keyEnv === undefined) r.diag.error(r.file, `${path}.keyHeader`, 'key-header-without-key-env', 'keyHeader só vale com keyEnv, a variável com a chave');
   return keyEnv && HEADER.test(keyHeader) ? { keyEnv, keyHeader } : {};
 }
 
@@ -157,8 +157,8 @@ function readLocal(r: Reader, value: unknown): LocalTarget | undefined {
   const l = r.record(value ?? {}, field);
   if (!l) return undefined;
   r.onlyKeys(l, field, ['type', 'states', 'enabled']);
-  if (l.type !== undefined && l.type !== LOCAL) r.diag.error(r.file, `${field}.type`, 'tipo-invalido', `o bloco ${LOCAL} é o board local; o tipo dele é ${LOCAL}`);
-  if (l.enabled === false) r.diag.error(r.file, `${field}.enabled`, 'local-obrigatorio', 'o board local recebe toda escrita da fábrica e não pode ser desabilitado');
+  if (l.type !== undefined && l.type !== LOCAL) r.diag.error(r.file, `${field}.type`, 'invalid-type', `o bloco ${LOCAL} é o board local; o tipo dele é ${LOCAL}`);
+  if (l.enabled === false) r.diag.error(r.file, `${field}.enabled`, 'local-board-required', 'o board local recebe toda escrita da fábrica e não pode ser desabilitado');
   const states = l.states === undefined ? {} : readTextMap(r, l.states, `${field}.states`);
   return states ? { states } : undefined;
 }
@@ -168,19 +168,19 @@ function readType(r: Reader, value: unknown, name: string, path: string): string
   if (type === undefined) return undefined;
   const known = formatTypes().filter((f) => f !== LOCAL);
   if (known.includes(type)) return type;
-  r.diag.error(r.file, `${path}.type`, 'tipo-desconhecido', `o motor não tem destino do tipo ${type}; os tipos são ${known.join(', ')}`);
+  r.diag.error(r.file, `${path}.type`, 'unknown-type', `o motor não tem destino do tipo ${type}; os tipos são ${known.join(', ')}`);
   return undefined;
 }
 
 function readApproval(r: Reader, value: unknown, path: string): 'ask' | undefined {
   if (value === undefined || value === 'ask') return 'ask';
-  r.diag.error(r.file, `${path}.approval`, 'aval-obrigatorio', 'nesta versão, destino externo sempre pede aval: use approval: ask');
+  r.diag.error(r.file, `${path}.approval`, 'approval-required', 'nesta versão, destino externo sempre pede aval: use approval: ask');
   return undefined;
 }
 
 function readExternal(r: Reader, name: string, value: unknown): ExternalTarget | undefined {
   const path = `trackers.${name}`;
-  if (!TARGET_NAME.test(name)) r.diag.error(r.file, path, 'nome-invalido', 'nome de destino: letras minúsculas, números e hífen, começando por letra');
+  if (!TARGET_NAME.test(name)) r.diag.error(r.file, path, 'invalid-name', 'nome de destino: letras minúsculas, números e hífen, começando por letra');
   const t = r.record(value, path);
   if (!t) return undefined;
   r.onlyKeys(t, path, V2_KEYS);
@@ -198,13 +198,13 @@ function checkTargets(r: Reader, trackers: Record<string, ExternalTarget>): Exte
   const servers = new Map<string, string>();
   for (const t of Object.values(trackers)) {
     const other = servers.get(t.mcpServer);
-    if (other) r.diag.error(r.file, `${t.path}.mcpServer`, 'servidor-repetido', `o servidor ${t.mcpServer} já é do destino ${other}`);
+    if (other) r.diag.error(r.file, `${t.path}.mcpServer`, 'duplicate-server', `o servidor ${t.mcpServer} já é do destino ${other}`);
     servers.set(t.mcpServer, t.name);
   }
   const enabled = Object.values(trackers).filter((t) => t.enabled);
   if (enabled.length === 1 && enabled[0]!.source) return enabled[0];
   const why = enabled.length === 0 ? 'nenhum está habilitado' : enabled.length > 1 ? `estão habilitados ${enabled.map((t) => t.name).join(', ')}` : `${enabled[0]!.name} não é origem (source: false)`;
-  r.diag.error(r.file, 'trackers', 'destino-externo', `nesta versão, a fábrica precisa de exatamente um destino externo habilitado, que também é a origem das issues; ${why}`);
+  r.diag.error(r.file, 'trackers', 'single-external-target', `nesta versão, a fábrica precisa de exatamente um destino externo habilitado, que também é a origem das issues; ${why}`);
   return undefined;
 }
 

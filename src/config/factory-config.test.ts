@@ -105,7 +105,7 @@ test('limits sem enforce liga por padrão', () => {
 });
 
 test('schemaVersion obrigatório e conhecido', () => {
-  assert.deepEqual(parse(BASE.replace('schemaVersion: 1\n', '')).codes, ['schemaVersion|campo-obrigatorio']);
+  assert.deepEqual(parse(BASE.replace('schemaVersion: 1\n', '')).codes, ['schemaVersion|required-field']);
   const unknown = parse(BASE.replace('schemaVersion: 1', 'schemaVersion: 99'));
   assert.deepEqual(unknown.codes, [`schemaVersion|${UNKNOWN_SCHEMA}`]);
   assert.match(unknown.diag.errors[0]!.message, /Atualize o workcell/);
@@ -115,64 +115,64 @@ test('preset.uses obrigatório nas três formas', () => {
   for (const uses of ['./preset', '@acme/factory-preset@1.0.0', 'git+https://github.com/o/r#v1.0.0']) {
     assert.deepEqual(parse(BASE.replace('./factory/preset', `"${uses}"`)).codes, [], uses);
   }
-  assert.deepEqual(parse(BASE.replace('./factory/preset', 'preset-exemplo')).codes, ['preset.uses|origem-invalida']);
-  assert.deepEqual(parse(BASE.replace('  uses: ./factory/preset\n', '  {}\n')).codes, ['preset.uses|campo-obrigatorio']);
+  assert.deepEqual(parse(BASE.replace('./factory/preset', 'preset-exemplo')).codes, ['preset.uses|invalid-source']);
+  assert.deepEqual(parse(BASE.replace('  uses: ./factory/preset\n', '  {}\n')).codes, ['preset.uses|required-field']);
 });
 
 test('routes, inspection, accepts, produces e writes são recusados com os três caminhos', () => {
   const { codes, diag } = parse(BASE + 'routes:\n  Story: [refinar]\nstations:\n  refinar:\n    inspection: {}\n    writes: [create_issue]\n    accepts: []\n    produces: ready\n');
   assert.deepEqual(codes, [
-    'routes|estrutura-do-preset',
-    'stations.refinar.accepts|estrutura-do-preset',
-    'stations.refinar.inspection|estrutura-do-preset',
-    'stations.refinar.produces|estrutura-do-preset',
-    'stations.refinar.writes|estrutura-do-preset',
+    'routes|preset-structure',
+    'stations.refinar.accepts|preset-structure',
+    'stations.refinar.inspection|preset-structure',
+    'stations.refinar.produces|preset-structure',
+    'stations.refinar.writes|preset-structure',
   ]);
   for (const e of diag.errors) assert.match(e.message, /peça a quem mantém o preset, instale um fork do preset ou crie um preset local/);
 });
 
 test('campo que desliga invariante é recusado', () => {
   const { codes } = parse(BASE + 'approval: false\nstations:\n  refinar:\n    stamp: false\n');
-  assert.deepEqual(codes, ['approval|invariante', 'stations.refinar.stamp|invariante']);
+  assert.deepEqual(codes, ['approval|invariant', 'stations.refinar.stamp|invariant']);
 });
 
 test('segredo só por nome de variável', () => {
   const { codes } = parse(BASE + 'access:\n  apimKeyEnv: "minha chave"\nlimits:\n  enforce: { env: "1x" }\n');
-  assert.deepEqual(codes, ['access.apimKeyEnv|nome-de-variavel', 'limits.enforce.env|nome-de-variavel']);
+  assert.deepEqual(codes, ['access.apimKeyEnv|expected-variable-name', 'limits.enforce.env|expected-variable-name']);
   const leaked = parse(`${BASE}stations:\n  refinar:\n    with: { token: ${FAKE_GITHUB_TOKEN} }\n`);
-  assert.deepEqual(leaked.codes, ['stations.refinar.with.token|segredo']);
+  assert.deepEqual(leaked.codes, ['stations.refinar.with.token|secret']);
 });
 
 test('limits com valores positivos', () => {
   const { codes } = parse(BASE + 'limits:\n  usdPerRun: 0\n  minutesPerRun: -1\n  stations:\n    refinar: { usdPerRun: "x" }\n  enforce: { default: "sim" }\n');
   assert.deepEqual(codes, [
-    'limits.enforce.default|tipo-invalido',
-    'limits.minutesPerRun|valor-invalido',
-    'limits.stations.refinar.usdPerRun|valor-invalido',
-    'limits.usdPerRun|valor-invalido',
+    'limits.enforce.default|invalid-type',
+    'limits.minutesPerRun|invalid-value',
+    'limits.stations.refinar.usdPerRun|invalid-value',
+    'limits.usdPerRun|invalid-value',
   ]);
 });
 
 test('campos obrigatórios, tipos e campo desconhecido', () => {
   const { codes } = parse('schemaVersion: 1\nname: "nome com espaço"\npreset: {uses: ./p}\ntracker:\n  type: jira\n  mcpUrl: http://x\n  states: []\nextra: 1\n');
   assert.deepEqual(codes, [
-    'extra|campo-desconhecido',
-    'name|nome-invalido',
-    'tracker.mcpServer|campo-obrigatorio',
-    'tracker.mcpUrl|url-invalida',
-    'tracker.project|campo-obrigatorio',
-    'tracker.states|tipo-invalido',
+    'extra|unknown-field',
+    'name|invalid-name',
+    'tracker.mcpServer|required-field',
+    'tracker.mcpUrl|invalid-url',
+    'tracker.project|required-field',
+    'tracker.states|invalid-type',
   ]);
 });
 
 test('sintaxe inválida e arquivo que não é mapa', () => {
-  assert.deepEqual(parse('a: [\n').codes, ['|sintaxe']);
-  assert.deepEqual(parse('- 1\n').codes, ['|tipo-invalido']);
+  assert.deepEqual(parse('a: [\n').codes, ['|syntax-error']);
+  assert.deepEqual(parse('- 1\n').codes, ['|invalid-type']);
 });
 
 test('defaults.engine inválido e estados inválidos', () => {
   const { codes } = parse(BASE.replace('ready: "Pronto para dev"', 'ready: 3') + 'defaults:\n  engine: { model: opus }\n');
-  assert.deepEqual(codes, ['defaults.engine.effort|campo-obrigatorio', 'tracker.states.ready|tipo-invalido']);
+  assert.deepEqual(codes, ['defaults.engine.effort|required-field', 'tracker.states.ready|invalid-type']);
 });
 
 test('contra o preset: montagem com máquina padrão, parâmetros padrão e motor da máquina', async (t) => {
@@ -200,27 +200,27 @@ test('contra o preset: máquina do projeto, parâmetro preenchido e motor padrã
 
 test('contra o preset: estação que o preset não tem, com os três caminhos', async (t) => {
   const { codes, diag } = await againstPreset(t, BASE + 'stations:\n  revisao-ux: {}\nlimits:\n  stations:\n    outra: { usdPerRun: 1 }\n');
-  assert.deepEqual(codes, ['limits.stations.outra|estacao-desconhecida', 'stations.revisao-ux|estacao-desconhecida']);
+  assert.deepEqual(codes, ['limits.stations.outra|unknown-station', 'stations.revisao-ux|unknown-station']);
   assert.match(diag.errors.find((e) => e.field === 'stations.revisao-ux')!.message, /factory\/preset@1\.2\.0\.\nPara mudar as estações/);
 });
 
 test('contra o preset: tracker.states para todo estado produzido e só estados do preset', async (t) => {
   const { codes } = await againstPreset(t, BASE.replace('    ready: "Pronto para dev"\n', '    pronto: "Pronto"\n'));
-  assert.deepEqual(codes, ['tracker.states.pronto|estado-desconhecido', 'tracker.states.ready|estado-sem-traducao']);
+  assert.deepEqual(codes, ['tracker.states.pronto|unknown-state', 'tracker.states.ready|unmapped-state']);
 });
 
 test('contra o preset: with só com parâmetros declarados e do tipo declarado', async (t) => {
   const { codes } = await againstPreset(t, BASE + 'stations:\n  refinar:\n    with: { perguntas: "3", cor: azul }\n  tickets:\n    with: { x: 1 }\n');
-  assert.deepEqual(codes, ['stations.refinar.with.cor|parametro-desconhecido', 'stations.refinar.with.perguntas|tipo-invalido', 'stations.tickets.with.x|parametro-desconhecido']);
+  assert.deepEqual(codes, ['stations.refinar.with.cor|unknown-parameter', 'stations.refinar.with.perguntas|invalid-type', 'stations.tickets.with.x|unknown-parameter']);
 });
 
 test('contra o preset: máquina desconhecida, de outra estação e com permissão a mais', async (t) => {
   const wide = '---\nstation: refinar\nversion: 1.0.0\ntooling: { pack: exemplo, skill: s }\nengine: { model: opus, effort: high }\noperator: claude-code\ncan: [create_issue]\n---\n';
   const { codes } = await againstPreset(t, BASE + 'stations:\n  refinar:\n    machine: larga\n  tickets:\n    machine: nenhuma\n', { larga: wide });
-  assert.deepEqual(codes, ['can|permissao-fora-da-estacao', 'stations.tickets.machine|maquina-desconhecida']);
+  assert.deepEqual(codes, ['can|permission-outside-station', 'stations.tickets.machine|unknown-machine']);
   const other = await againstPreset(t, BASE + 'stations:\n  tickets:\n    machine: entrevista\n');
   // A máquina é do preset e foi escolhida no factory.yaml: o erro aponta o campo da escolha, não o arquivo do preset.
-  assert.deepEqual(other.codes, ['stations.tickets.machine|maquina-de-outra-estacao', 'stations.tickets.machine|permissao-fora-da-estacao']);
+  assert.deepEqual(other.codes, ['stations.tickets.machine|machine-of-other-station', 'stations.tickets.machine|permission-outside-station']);
   assert.ok(other.diag.errors.every((e) => e.file === 'factory/factory.yaml'), JSON.stringify(other.diag.errors));
 });
 
@@ -232,7 +232,7 @@ test('contra o preset: máquina do projeto duplicada, de estação ou pacote ine
     solta: m('revisar', 'outro'),
     'sem-motor': m('refinar', 'exemplo'),
   });
-  assert.deepEqual(codes, ['station|estacao-desconhecida', 'stations.refinar.machine|motor-ausente', 'tooling.pack|pacote-desconhecido', '|maquina-duplicada'].sort());
+  assert.deepEqual(codes, ['station|unknown-station', 'stations.refinar.machine|missing-engine', 'tooling.pack|unknown-pack', '|duplicate-machine'].sort());
 });
 
 test('contra o preset: estação depreciada avisa, configurada ou não', async (t) => {
@@ -252,7 +252,7 @@ test('contra o preset: tracker.issueTypes traduz os tipos dos roteiros, o da sub
   assert.equal(decisionTypeName(ok.config!), 'Tarefa');
   assert.equal(decisionTypeName(parseFactoryConfig(BASE, new Diagnostics())!), 'Task', 'sem tradução, o padrão');
   const bad = await againstPreset(t, BASE.replace('  states:', '  issueTypes:\n    Bug: "Defeito"\n  states:'));
-  assert.deepEqual(bad.codes, ['tracker.issueTypes.Bug|tipo-desconhecido']);
-  assert.deepEqual(bad.diag.warnings.filter((w) => w.code !== SCHEMA_OLD).map((w) => w.code), ['roteiro-sem-tipo']);
+  assert.deepEqual(bad.codes, ['tracker.issueTypes.Bug|unknown-type']);
+  assert.deepEqual(bad.diag.warnings.filter((w) => w.code !== SCHEMA_OLD).map((w) => w.code), ['route-without-type']);
   assert.match(bad.diag.warnings.filter((w) => w.code !== SCHEMA_OLD)[0]!.message, /o roteiro Story fica indisponível/);
 });

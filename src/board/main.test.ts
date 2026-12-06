@@ -43,11 +43,11 @@ test('render: por destino, o texto convertido e normalizado; ou o erro do parser
 test('result e render sem manifest, ou com entrada que não é JSON: erro em JSON, saída 0', async (t) => {
   const empty = deps({ root: await tempDir(t), stdin: async () => '{"tool_name":"x"}' });
   assert.equal(await main(['result'], empty), 0);
-  assert.match(JSON.parse(empty.output[0]!).error, /^board-indisponivel: o projeto não tem/);
+  assert.match(JSON.parse(empty.output[0]!).error, /^board-unavailable: o projeto não tem/);
   const root = await projectWithManifest(t);
   const garbage = deps({ root, stdin: async () => 'não é json' });
   await main(['render'], garbage);
-  assert.match(JSON.parse(garbage.output[0]!).error, /^entrada-invalida: a entrada não é JSON/);
+  assert.match(JSON.parse(garbage.output[0]!).error, /^invalid-input: a entrada não é JSON/);
   const data = await tempDir(t);
   const ignored = deps({ root, env: { LOCALAPPDATA: data, XDG_DATA_HOME: data }, stdin: async () => '{"tool_name":"mcp__outro__x"}' });
   await main(['result'], ignored);

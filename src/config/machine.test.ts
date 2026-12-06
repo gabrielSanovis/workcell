@@ -75,13 +75,13 @@ test('erros de cabeçalho', () => {
   );
   assert.equal(m, undefined);
   assert.deepEqual(d.errors.map((e) => `${e.field}:${e.code}`).sort(), [
-    ':nome-invalido',
-    'can:escrita-desconhecida',
-    'engine.effort:valor-invalido',
-    'extra:campo-desconhecido',
-    'operator:operador-invalido',
-    'tooling.local:caminho-invalido',
-    'version:versao-invalida',
+    ':invalid-name',
+    'can:unknown-write',
+    'engine.effort:invalid-value',
+    'extra:unknown-field',
+    'operator:invalid-operator',
+    'tooling.local:invalid-path',
+    'version:invalid-version',
   ]);
 });
 
@@ -90,13 +90,13 @@ test('sintaxe inválida e cabeçalho que não é mapa', () => {
   assert.equal(parseMachine('a', 'sem cabeçalho', 'm.md', 'projeto', d), undefined);
   assert.equal(parseMachine('a', '---\n- x\n---\n', 'm.md', 'projeto', d), undefined);
   assert.equal(parseMachine('a', '---\ntooling: { pack: p }\n---\n', 'm.md', 'projeto', d), undefined);
-  assert.deepEqual(d.errors.map((e) => e.code).slice(0, 2), ['sintaxe', 'tipo-invalido']);
+  assert.deepEqual(d.errors.map((e) => e.code).slice(0, 2), ['syntax-error', 'invalid-type']);
 });
 
 test('can fora do writes da estação e máquina de outra estação', () => {
   const d = new Diagnostics();
   const m = parseMachine('x', OK.replace('can: [', 'can: [create_issue, ').replace('station: tickets', 'station: refinar'), 'm.md', 'projeto', d)!;
   checkMachineFitsStation(m, station, d);
-  assert.deepEqual(d.errors.map((e) => e.code), ['maquina-de-outra-estacao', 'permissao-fora-da-estacao']);
+  assert.deepEqual(d.errors.map((e) => e.code), ['machine-of-other-station', 'permission-outside-station']);
   assert.match(d.errors[1]!.message, /create_issue/);
 });

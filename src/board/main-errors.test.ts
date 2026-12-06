@@ -32,17 +32,17 @@ async function run(command: string, input: string, base: { root: string; env: No
   return { code, json: JSON.parse(output[0]!) as { ok: boolean; error?: string; results?: { ok: boolean; message: string }[] } };
 }
 
-test('entrada que não é objeto, ou id de item inválido: entrada-invalida, saída 0', async (t) => {
+test('entrada que não é objeto, ou id de item inválido: invalid-input, saída 0', async (t) => {
   const p = await project(t);
   const list = await run('command', '[]', p);
   assert.deepEqual([list.code, list.json.ok], [0, false]);
-  assert.match(list.json.error!, /^entrada-invalida: a entrada não é um objeto JSON/);
+  assert.match(list.json.error!, /^invalid-input: a entrada não é um objeto JSON/);
   const empty = await run('render', '', p);
-  assert.match(empty.json.error!, /^entrada-invalida: a entrada não é JSON/);
+  assert.match(empty.json.error!, /^invalid-input: a entrada não é JSON/);
   for (const item of ['', 'a/b']) {
     const reserve = await run('reserve', JSON.stringify({ item, target: 'jira', write: 0, hashes: [] }), p);
     assert.deepEqual([reserve.code, reserve.json.ok], [0, false], item);
-    assert.match(reserve.json.error!, /^entrada-invalida: id de item inválido/);
+    assert.match(reserve.json.error!, /^invalid-input: id de item inválido/);
   }
 });
 

@@ -21,7 +21,7 @@ export async function runPresetCheck(opts: CommandOptions, deps: CommandDeps): P
   const examples = await checkCompatConfigs(preset, label, diag);
   let against = '';
   if (opts.previous && !parsePresetSource(opts.previous)) {
-    diag.error('--previous', '', 'origem-invalida', `a origem ${opts.previous} não é um pacote do feed (@escopo/nome@1.2.3), um git (git+https://…#tag) nem uma pasta relativa (./caminho)`);
+    diag.error('--previous', '', 'invalid-source', `a origem ${opts.previous} não é um pacote do feed (@escopo/nome@1.2.3), um git (git+https://…#tag) nem uma pasta relativa (./caminho)`);
     return { diag };
   }
   if (opts.previous) {
@@ -41,6 +41,6 @@ async function checkPackageVersion(dir: string, label: string, version: string, 
   if (text === undefined) return;
   const pkg = JSON.parse(text) as { version?: string };
   if (pkg.version !== version) {
-    diag.error(`${label}/package.json`, 'version', 'versao-divergente', `o package.json diz ${pkg.version ?? '(sem versão)'} e o preset.yaml diz ${version}; suba as duas juntas`);
+    diag.error(`${label}/package.json`, 'version', 'version-mismatch', `o package.json diz ${pkg.version ?? '(sem versão)'} e o preset.yaml diz ${version}; suba as duas juntas`);
   }
 }

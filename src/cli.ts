@@ -1,6 +1,6 @@
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { type Diagnostics, UNKNOWN_SCHEMA } from './config/diagnostics.js';
+import { Diagnostics, UNKNOWN_SCHEMA } from './config/diagnostics.js';
 import { type CommandDeps, type CommandOptions, defaultCacheDir, realGit } from './commands/context.js';
 import { runDoctor } from './commands/doctor.js';
 import { runBench } from './commands/bench.js';
@@ -139,8 +139,11 @@ export async function run(argv: string[], deps: CommandDeps = defaultDeps(), cwd
     return report(name, opts, await COMMANDS[name]!.run(opts, deps), deps);
   } catch (e) {
     if (!(e instanceof ExternalError)) throw e;
-    if (opts.json) deps.out(`${JSON.stringify({ formatVersion: 1, ok: false, errors: [{ file: '', field: '', code: 'dependencia-externa', message: e.message }], warnings: [] })}\n`);
-    else deps.err(`${e.message}\n`);
+    if (opts.json) {
+      const diag = new Diagnostics();
+      diag.error('', '', 'external-dependency', e.message);
+      deps.out(`${JSON.stringify(diag.toJson())}\n`);
+    } else deps.err(`${e.message}\n`);
     return EXIT.external;
   }
 }

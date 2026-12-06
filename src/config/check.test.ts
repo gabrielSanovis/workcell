@@ -39,7 +39,7 @@ test('nomes, endereços, versões e textos comuns não são segredo', () => {
 test('rejectSecrets aponta o caminho do campo', () => {
   const d = new Diagnostics();
   rejectSecrets(d, 'f.yaml', { a: { b: ['ok', FAKE_GITHUB_TOKEN] }, n: 1 });
-  assert.deepEqual(d.errors.map((e) => [e.field, e.code]), [['a.b[1]', 'segredo']]);
+  assert.deepEqual(d.errors.map((e) => [e.field, e.code]), [['a.b[1]', 'secret']]);
 });
 
 test('Reader registra tipos inválidos e obrigatórios sem lançar', () => {
@@ -64,20 +64,20 @@ test('Reader registra tipos inválidos e obrigatórios sem lançar', () => {
   assert.equal(r.envName('MINHA CHAVE', 'm'), undefined);
   assert.equal(r.envName('MINHA_CHAVE', 'n'), 'MINHA_CHAVE');
   assert.deepEqual(d.errors.map((e) => `${e.field}:${e.code}`), [
-    'a:campo-obrigatorio',
-    'b:tipo-invalido',
-    'e:tipo-invalido',
-    'g:tipo-invalido',
-    'i:valor-invalido',
-    'k:tipo-invalido',
-    'm:nome-de-variavel',
+    'a:required-field',
+    'b:invalid-type',
+    'e:invalid-type',
+    'g:invalid-type',
+    'i:invalid-value',
+    'k:invalid-type',
+    'm:expected-variable-name',
   ]);
 });
 
 test('onlyKeys separa invariante de campo desconhecido', () => {
   const d = new Diagnostics();
   new Reader(d, 'f.yaml').onlyKeys({ name: 1, approval: false, extra: 1 }, 'x', ['name']);
-  assert.deepEqual(d.errors.map((e) => `${e.field}:${e.code}`), ['x.approval:invariante', 'x.extra:campo-desconhecido']);
+  assert.deepEqual(d.errors.map((e) => `${e.field}:${e.code}`), ['x.approval:invariant', 'x.extra:unknown-field']);
 });
 
 test('versões e faixas', () => {
