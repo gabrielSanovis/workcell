@@ -6,4 +6,4 @@ export function getProvider(): ProviderAdapter {
   return claudeCode;
 }
 
-export type { FactoryHookEvent, HookCommand, ProviderAdapter } from './adapter.js';
+export type { HookProbe, HookResult, ProviderAdapter } from './adapter.js';

@@ -2,29 +2,70 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { FACTORY_PATH_MARK } from '../generate/hooks.js';
 import { SETTINGS } from '../generate/managed.js';
-import type { FactoryHookEvent, ProviderAdapter } from './adapter.js';
+import type { HookProbe, ProviderAdapter } from './adapter.js';
 
-const EVENTS: Record<FactoryHookEvent, string> = { 'antes-da-ferramenta': 'PreToolUse' };
+interface Hook {
+  type?: unknown;
+  command?: unknown;
+  args?: unknown;
+}
 
 interface HookEntry {
-  hooks?: { type?: string; command?: unknown; args?: unknown }[];
+  matcher?: unknown;
+  hooks?: unknown;
+}
+
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/** Matcher do Claude Code: vazio ou `*` pega tudo; senão, expressão regular sobre o nome inteiro. */
+function covers(matcher: unknown, tool: string): boolean {
+  if (matcher === undefined || matcher === '' || matcher === '*') return true;
+  if (typeof matcher !== 'string') return false;
+  try {
+    return new RegExp(`^(?:${matcher})$`).test(tool);
+  } catch {
+    return false;
+  }
+}
+
+function readSettings(dir: string): Record<string, unknown> | null {
+  try {
+    const settings: unknown = JSON.parse(readFileSync(join(dir, SETTINGS), 'utf8'));
+    return isObject(settings) ? settings : null;
+  } catch {
+    return null;
+  }
 }
 
 /** O Claude Code: hooks no `.claude/settings.json`, na forma exec (`command` e `args`). */
 export const claudeCode: ProviderAdapter = {
-  hookCommand(dir, event) {
-    let settings: { hooks?: Record<string, HookEntry[]> };
-    try {
-      settings = JSON.parse(readFileSync(join(dir, SETTINGS), 'utf8')) as typeof settings;
-    } catch {
-      return null;
-    }
-    const entries = settings.hooks?.[EVENTS[event]];
+  toolHookProbe(dir, tool, session): HookProbe | null {
+    const hooks = readSettings(dir)?.hooks;
+    const entries = isObject(hooks) ? hooks.PreToolUse : undefined;
     if (!Array.isArray(entries)) return null;
-    const hook = entries.filter((e) => JSON.stringify(e).includes(FACTORY_PATH_MARK)).flatMap((e) => e.hooks ?? [])[0];
-    if (!hook || typeof hook.command !== 'string' || !Array.isArray(hook.args)) return null;
-    const args = hook.args.map((a) => String(a).replaceAll('${CLAUDE_PROJECT_DIR}', dir));
-    return { command: hook.command, args };
+    const factory = (entries as unknown[])
+      .filter((e): e is HookEntry => isObject(e) && covers(e.matcher, tool))
+      .flatMap((e) => (Array.isArray(e.hooks) ? (e.hooks as unknown[]) : []))
+      .filter((h): h is Hook => isObject(h) && JSON.stringify(h).includes(FACTORY_PATH_MARK))[0];
+    if (!factory || typeof factory.command !== 'string' || !Array.isArray(factory.args)) return null;
+    const args = (factory.args as unknown[]).map((a) => String(a).replaceAll('${CLAUDE_PROJECT_DIR}', dir));
+    const input = JSON.stringify({ session_id: session, hook_event_name: 'PreToolUse', cwd: dir, tool_name: tool, tool_input: {} });
+    return { command: factory.command, args, input };
+  },
+
+  /**
+   * Recusa é a saída 0 com `permissionDecision: deny` ou a saída 2 (erro que bloqueia). Qualquer
+   * outra saída (1, por exemplo) é erro que não bloqueia: a ferramenta roda, diga o JSON o que disser.
+   */
+  refused({ status, stdout }) {
+    if (status === 2) return true;
+    if (status !== 0) return false;
+    try {
+      const out: unknown = JSON.parse(stdout);
+      return isObject(out) && isObject(out.hookSpecificOutput) && out.hookSpecificOutput.permissionDecision === 'deny';
+    } catch {
+      return false;
+    }
   },
 
   platformGap(platform) {

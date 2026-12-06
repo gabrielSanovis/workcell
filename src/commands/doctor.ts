@@ -41,6 +41,8 @@ export async function runDoctor(opts: CommandOptions, deps: CommandDeps): Promis
   const shell = powershell();
   if (!shell) throw new ExternalError('o workcell doctor precisa do PowerShell (powershell.exe no Windows ou pwsh)');
   const env = { ...(deps.env ?? process.env), CLAUDE_PROJECT_DIR: opts.dir };
+  // TODO(provedor): a entrada do início de sessão e o CLAUDE_PROJECT_DIR ainda são do Claude Code,
+  // e o script roda pelo PowerShell detectado, não pelo comando do settings.json (issue #48).
   const result = runScript(shell, join(opts.dir, SCRIPT), { session_id: 'doctor', hook_event_name: 'SessionStart', cwd: opts.dir, source: 'startup' }, { ...env, FACTORY_DOCTOR: '1' });
   for (const c of readChecks(result.stdout, result.stderr)) (c.level === 'error' ? diag.error : diag.warn).call(diag, c.where, '', c.code, c.message);
   checkWriteHookBlocks(opts.dir, env, diag);
@@ -51,36 +53,34 @@ export async function runDoctor(opts: CommandOptions, deps: CommandDeps): Promis
 }
 
 function runScript(shell: string, script: string, input: unknown, env: NodeJS.ProcessEnv): { stdout: string; stderr: string } {
-  return runCommand(shell, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script], input, env);
+  return runCommand(shell, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script], JSON.stringify(input), env);
 }
 
-function runCommand(command: string, args: string[], input: unknown, env: NodeJS.ProcessEnv, cwd?: string): { stdout: string; stderr: string } {
-  const r = spawnSync(command, args, { input: JSON.stringify(input), encoding: 'utf8', env, ...(cwd ? { cwd } : {}) });
-  const failed = r.error ? `${command} não rodou: ${r.error.message}` : '';
-  return { stdout: r.stdout ?? '', stderr: failed || (r.stderr ?? '') };
+/** Roda um programa com a entrada pelo stdin; um programa que nem abre volta sem status e com o motivo no stderr. */
+function runCommand(command: string, args: string[], input: string, env: NodeJS.ProcessEnv, cwd?: string): { status: number | null; stdout: string; stderr: string } {
+  const r = spawnSync(command, args, { input, encoding: 'utf8', env, ...(cwd ? { cwd } : {}) });
+  if (r.error) return { status: null, stdout: '', stderr: `${command} não rodou: ${r.error.message}` };
+  return { status: r.status, stdout: r.stdout ?? '', stderr: r.stderr ?? '' };
 }
 
 /**
- * Uma escrita no tracker sem estação ativa tem de voltar `deny`; qualquer outra coisa é o hook não
- * protegendo. Roda pelo comando registrado no `settings.json`, como o Claude Code vai rodar.
+ * Uma escrita no tracker sem estação ativa tem de ser recusada; qualquer outra coisa é o hook não
+ * protegendo. Roda o hook da fábrica que o provedor chamaria para essa ferramenta (o do
+ * `settings.json`, cujo matcher a cobre), e quem diz se o resultado recusa é o adaptador.
  */
 function checkWriteHookBlocks(dir: string, env: NodeJS.ProcessEnv, diag: Diagnostics): void {
-  const hook = getProvider().hookCommand(dir, 'antes-da-ferramenta');
-  if (!hook) {
-    diag.error(WRITE_HOOK, '', 'hook-nao-bloqueia', 'a configuração do agente (.claude/settings.json) não registra o hook de escrita da fábrica: as escritas no tracker passariam sem estação, inspeção nem carimbo. Rode workcell apply e commite o resultado.');
-    return;
-  }
+  const provider = getProvider();
   const manifest = JSON.parse(readFileSync(join(dir, MANIFEST), 'utf8')) as { targets: Record<string, { writeTools: Record<string, unknown> }> };
   const tool = Object.values(manifest.targets).flatMap((t) => Object.keys(t.writeTools)).sort()[0]!;
-  const r = runCommand(hook.command, hook.args, { session_id: 'doctor-sem-estacao', hook_event_name: 'PreToolUse', cwd: dir, tool_name: tool, tool_input: {} }, env, dir);
-  let decision = '';
-  try {
-    decision = (JSON.parse(r.stdout) as { hookSpecificOutput?: { permissionDecision?: string } }).hookSpecificOutput?.permissionDecision ?? '';
-  } catch {
-    decision = '';
+  const hook = provider.toolHookProbe(dir, tool, 'doctor-sem-estacao');
+  if (!hook) {
+    diag.error(WRITE_HOOK, '', 'hook-nao-bloqueia', `a configuração do agente (.claude/settings.json) não registra o hook de escrita da fábrica para ${tool}: as escritas no tracker passariam sem estação, inspeção nem carimbo. Rode workcell apply e commite o resultado.`);
+    return;
   }
-  if (decision !== 'deny') {
-    const detail = r.stderr.trim().split('\n')[0] || r.stdout.trim().split('\n')[0] || 'sem saída';
+  const r = runCommand(hook.command, hook.args, hook.input, env, dir);
+  if (!provider.refused(r)) {
+    const exit = r.status === null ? '' : `saída ${r.status}`;
+    const detail = [exit, r.stderr.trim().split('\n')[0] || r.stdout.trim().split('\n')[0]].filter(Boolean).join(': ') || 'sem saída';
     diag.error(WRITE_HOOK, '', 'hook-nao-bloqueia', `o hook de escrita não recusou uma escrita sem estação neste computador (${detail}): as escritas no tracker passariam sem estação, inspeção nem carimbo. Confira se o ${hook.command} existe e roda scripts aqui (política de execução, modo de linguagem restrito) e fale com quem configura a fábrica.`);
   }
 }

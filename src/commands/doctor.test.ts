@@ -92,6 +92,29 @@ test('doctor: hook de escrita que não bloqueia neste computador é erro', { ski
   assert.match(error.message, /as escritas no tracker passariam sem estação, inspeção nem carimbo/);
 });
 
+test('doctor: deny com saída 1 não protege (no Claude Code, saída 1 é erro que não bloqueia)', { skip }, async (t) => {
+  const root = await installed(t, 'person: Ana\n');
+  const deny = '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny"}}';
+  await writeTree(root, { '.claude/factory/hooks/pre-tool-use.ps1': `Write-Output '${deny}'\nexit 1\n` });
+  const { io, d } = deps({ ...withKey, LOCALAPPDATA: await tempDir(t) });
+  assert.equal(await run(['doctor', '--dir', root, '--json'], d), EXIT.failed);
+  const out = JSON.parse(io.out) as { errors: { code: string; message: string }[] };
+  // O script trocado também é `gerado-diferente` no início de sessão; aqui importa o hook.
+  assert.match(out.errors.find((e) => e.code === 'hook-nao-bloqueia')!.message, /\(saída 1: /);
+});
+
+test('doctor: hook da fábrica cujo matcher não cobre a escrita no tracker é erro', { skip }, async (t) => {
+  const root = await installed(t, 'person: Ana\n');
+  const settings = JSON.parse(await readFile(join(root, SETTINGS), 'utf8')) as { hooks: { PreToolUse: { matcher: string }[] } };
+  for (const entry of settings.hooks.PreToolUse) entry.matcher = 'Skill';
+  await writeTree(root, { [SETTINGS]: JSON.stringify(settings) });
+  const { io, d } = deps({ ...withKey, LOCALAPPDATA: await tempDir(t) });
+  assert.equal(await run(['doctor', '--dir', root, '--json'], d), EXIT.failed);
+  const out = JSON.parse(io.out) as { errors: { code: string; message: string }[] };
+  assert.deepEqual(out.errors.map((e) => e.code), ['hook-nao-bloqueia']);
+  assert.match(out.errors[0]!.message, /não registra o hook de escrita da fábrica para mcp__/);
+});
+
 test('doctor: roda o hook de escrita com o comando do settings.json, não com o PowerShell que achou', { skip }, async (t) => {
   const root = await installed(t, 'person: Ana\n');
   await hookCommand(root, 'programa-que-nao-existe');

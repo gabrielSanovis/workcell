@@ -1,10 +1,14 @@
-/** Eventos da fábrica que o provedor de agente traduz para os dele (hoje só o que o doctor usa). */
-export type FactoryHookEvent = 'antes-da-ferramenta';
-
-/** O programa e os argumentos com que o provedor chama um hook da fábrica. */
-export interface HookCommand {
+/** Uma chamada pronta a um hook da fábrica: o programa, os argumentos e a entrada pelo stdin. */
+export interface HookProbe {
   command: string;
   args: string[];
+  input: string;
+}
+
+/** O que o hook devolveu ao ser chamado. */
+export interface HookResult {
+  status: number | null;
+  stdout: string;
 }
 
 /**
@@ -14,11 +18,13 @@ export interface HookCommand {
  */
 export interface ProviderAdapter {
   /**
-   * Como o provedor vai chamar o hook da fábrica para o evento, lido da configuração gerada no
-   * projeto, com a pasta do projeto no lugar da variável do provedor; `null` quando a configuração
-   * não registra o hook.
+   * A chamada que o provedor faria ao hook da fábrica antes da ferramenta `tool`, lida da
+   * configuração gerada no projeto, com a entrada de uma chamada na sessão `session`; `null` quando
+   * a configuração não registra um hook da fábrica que cubra essa ferramenta.
    */
-  hookCommand(dir: string, event: FactoryHookEvent): HookCommand | null;
+  toolHookProbe(dir: string, tool: string, session: string): HookProbe | null;
+  /** Se o provedor deixaria de rodar a ferramenta com esse resultado do hook. */
+  refused(result: HookResult): boolean;
   /** Por que os hooks gerados não rodam nesta plataforma; `null` quando rodam. */
   platformGap(platform: NodeJS.Platform): string | null;
 }
