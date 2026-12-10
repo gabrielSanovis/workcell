@@ -4,6 +4,9 @@ import { test } from 'node:test';
 import { parseHtml } from '../lote/html.js';
 import { jiraMarkdown, jiraPlainWiki } from './jira-markdown.js';
 import { jira } from './jira.js';
+import { setLocale } from '../i18n/locale.js';
+
+setLocale('pt-BR');
 
 /** Casos de ouro: cada `<caso>.html` com o Markdown esperado em `<caso>.md` (contracts/lote.md). */
 const DIR = new URL('../../src/tracker/testdata/jira/', import.meta.url);

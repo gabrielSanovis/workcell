@@ -3,7 +3,7 @@ import { type BuiltCall, type CallContext, type CallFields, mcpToolName, type Tr
 import { ACCEPTED_TAGS } from '../lote/html.js';
 import { jiraMarkdown, jiraPlainWiki } from './jira-markdown.js';
 import { generatedMd } from '../generate/types.js';
-import { t } from '../i18n/index.js';
+import { tGenerated } from '../i18n/generated.js';
 
 /** Tipos de link que as estações usam: bloqueio entre decisões e subtarefas, e decisão ligada ao épico. */
 export const LINK_TYPES = ['Blocks', 'Relates'];
@@ -114,7 +114,7 @@ export const jira: TrackerAdapter = {
   // No mcp-atlassian, as leituras se chamam jira_get_* e jira_search*; as escritas, outros nomes.
   readToolPattern: '^jira_(get_|search)',
   getIssueTool: 'jira_get_issue',
-  listSubtasks: { tool: 'jira_search', how: (locale) => t('generated.jira.subtasksHow', {}, locale) },
+  listSubtasks: { tool: 'jira_search', how: (locale) => tGenerated('generated.jira.subtasksHow', {}, locale) },
   getTransitionsTool: 'jira_get_transitions',
   textFormat: 'HTML restrito do lote, que a fábrica converte para o Jira',
   formatStamp: (stamp) => `\n\n----\n_${stamp}_`,
@@ -145,5 +145,5 @@ function issueTrackerDoc(ctx: TrackerDocContext): string {
     addComment: tool('jira_add_comment'),
     transitionIssue: tool('jira_transition_issue'),
   };
-  return t('generated.jira.issueTrackerDoc', params, ctx.locale);
+  return tGenerated('generated.jira.issueTrackerDoc', params, ctx.locale);
 }

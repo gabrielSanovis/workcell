@@ -7,12 +7,6 @@ import { AREAS, CATALOGS, format, getLocale, LOCALES, setLocale, t } from './ind
 
 const SRC = fileURLToPath(new URL('../../src/', import.meta.url));
 
-/**
- * O que ainda não passou pelo catálogo: o board (fatia d da issue #52). Quando ela chegar, as pastas
- * saem daqui e o teste passa a cobri-las. Os hooks (b) já passaram: os .ps1 não entram nesta
- * varredura, e o teste de baixo confere as chaves deles.
- */
-const PENDING = ['board/', 'lote/'];
 /** Fora da varredura: o catálogo e o que só roda em teste. */
 const SKIP = ['i18n/', 'testing/'];
 
@@ -117,7 +111,7 @@ test('nenhum throw nem diagnóstico com texto escrito fora do catálogo', () => 
   const found: string[] = [];
   for (const file of files(SRC)) {
     const rel = relative(SRC, file).replace(/\\/g, '/');
-    if ([...PENDING, ...SKIP].some((p) => rel.startsWith(p))) continue;
+    if (SKIP.some((p) => rel.startsWith(p))) continue;
     const src = withoutComments(readFileSync(file, 'utf8'));
     for (const m of src.matchAll(/throw new \w*Error\(|\bdiag\.(?:error|warn)\(/g)) {
       const prose = callArgs(src, m.index + m[0].length - 1).filter(isProse);

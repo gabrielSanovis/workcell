@@ -1,11 +1,12 @@
-import { type Locale, t } from '../i18n/index.js';
+import { tGenerated } from '../i18n/generated.js';
+import type { Locale } from '../i18n/locale.js';
 
 /**
  * Cabeçalho dos arquivos inteiros gerados (contracts/gerados.md), no idioma da fábrica. O texto fixo
  * fica para o cabeçalho dos scripts dos hooks, que é gerado sem o modelo da fábrica.
  */
 export const GENERATED_NOTE = 'gerado pelo workcell apply a partir de factory/factory.yaml; não edite';
-export const generatedNote = (locale: Locale): string => t('generated.note', {}, locale);
+export const generatedNote = (locale: Locale): string => tGenerated('generated.note', {}, locale);
 export const generatedMd = (locale: Locale): string => `<!-- ${generatedNote(locale)} -->`;
 
 /** Arquivo inteiro do motor: texto gerado ou cópia de skill (conteúdo conhecido ou só o hash). */

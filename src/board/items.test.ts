@@ -3,6 +3,9 @@ import { test } from 'node:test';
 import { tempDir } from '../testing/fixtures.js';
 import { applySourceRead, type Item, type ItemWrite, moveTarget, recordSourceRead, type TargetWrite, TransitionError } from './items.js';
 import { BoardStore } from './store.js';
+import { setLocale } from '../i18n/locale.js';
+
+setLocale('pt-BR');
 
 const target = (status: TargetWrite['status'], extra: Partial<TargetWrite> = {}): TargetWrite => ({ status, fields: { description: 'x' }, hashes: { description: 'h' }, ...extra });
 

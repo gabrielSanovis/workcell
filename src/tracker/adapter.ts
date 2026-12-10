@@ -1,4 +1,4 @@
-import type { Locale } from '../i18n/index.js';
+import type { Locale } from '../i18n/locale.js';
 import type { Write } from '../preset/model.js';
 import type { TargetFormat } from './format.js';
 

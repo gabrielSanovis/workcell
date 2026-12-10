@@ -5,6 +5,9 @@ import { parseBoardConfig } from './config.js';
 import type { Item } from './items.js';
 import { boardData, copyText, MAX_ITEMS, pendingWrites, summaryText, toCard, type BoardConfig } from './view.js';
 import { approveLine, byColumn, copyBlock, detailRequest, formatDate, isHtml, openTargetNames, openTargets, rereadRequest, revokeLine, safeHref, syncedLine, uploadRequest, visibleCards } from './ui/model.js';
+import { setLocale } from '../i18n/locale.js';
+
+setLocale('pt-BR');
 
 const CONFIG: BoardConfig = { factory: 'exemplo', columns: [{ state: 'refined', name: 'Refinada' }], targets: [{ name: 'jira', type: 'jira', displayName: 'Jira' }] };
 

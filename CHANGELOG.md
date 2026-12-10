@@ -33,7 +33,18 @@ estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração m
   então uma fábrica em português continua passando no `workcell plan --check`, e o próximo
   `workcell apply` só acrescenta o campo. Depois de trocar o `locale`, rode `workcell apply` e
   commite: até lá, o `plan --check` falha.
-- Ainda em português, na próxima parte da issue: o board.
+- Board e lote no idioma da fábrica (issue #52, parte d): as descrições das ferramentas do board,
+  os resultados, os erros (inclusive os do lote recusado, que voltam ao agente) e a tela saem no
+  `locale` da fábrica. O `apply` grava `locale` no `.claude/factory/manifest.json`; o board o lê
+  dali, e o `locale` do `factory/local.yaml` vale sobre ele. A tela recebe o idioma no resultado de
+  `open_board` e leva só os textos dela, não o catálogo do CLI.
+- Manifest sem `locale` (gerado antes desta versão): o board continua em português até o próximo
+  `workcell apply`. Não mudam com o idioma os nomes das ferramentas, os códigos (`APPROVED`,
+  `board-ocupado`...), as situações (`a-subir`...), o carimbo e as linhas de aval da tela ("Aprovo
+  subir…"), que o hook reconhece pelo texto.
+- Com as quatro partes da issue #52, tudo o que a fábrica diz sai no `locale`: o CLI, os hooks, os
+  arquivos gerados e o board. Ficam fixos, em qualquer idioma, os códigos, os nomes das ferramentas,
+  o carimbo e os textos que um hook reconhece (as linhas de aval e o "Lote gravado no board").
 
 ## 0.4.0
 

@@ -1,3 +1,5 @@
+import { translator } from './locale.js';
+
 /**
  * O conteúdo dos arquivos que o `apply` e o `installer` geram: skills de entrada, inspetores, a skill
  * `/factory`, o bloco do CLAUDE.md, a documentação do tracker para os agentes e o instalador. Sai no
@@ -853,3 +855,6 @@ motivo. O carimbo da fábrica fecha cada texto gravado; ele é acrescentado na c
   3. Peça, por exemplo: /factory-__FIRST_STATION__ __PROJECT__-123
 A cada sessão, a fábrica confere se está atualizada e baixa a versão nova da main sozinha.`,
 };
+
+/** O `t` dos gerados, só desta área: o adaptador do Jira vai no bundle do board, que não leva o catálogo do CLI. */
+export const tGenerated = /* @__PURE__ */ translator(en, ptBR);

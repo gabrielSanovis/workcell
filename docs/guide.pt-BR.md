@@ -155,8 +155,15 @@ porque lê só o armazenamento local.
 - **Apagar a pasta** perde o histórico das escritas, o mapa de chaves entre o board e o Jira, as
   escritas que ainda não subiram e os avais dados pelo board. O que já está no Jira continua lá; o
   board volta a se preencher com as próximas leituras e estações.
-- **Situação em cada destino:** "a subir" (aprovada pela inspeção, ainda não foi), "enviado",
-  "pendente" (o destino falhou, com o motivo) e "sincronizado à mão".
+- **Situação em cada destino:** `a-subir` (aprovada pela inspeção, ainda não foi), `enviado`,
+  `pendente` (o destino falhou, com o motivo) e `sincronizado-a-mao` (na tela, "sincronizado à
+  mão"). Esses valores são contrato (filtros, resultados); a tela os mostra no idioma da fábrica.
+- **Idioma:** o board fala no `locale` da fábrica (descrições das ferramentas, resultados, erros e a
+  tela, que recebe o idioma no resultado de `open_board`). O `apply` o copia para o
+  `.claude/factory/manifest.json`, e o `locale` do `factory/local.yaml` continua valendo para uma
+  pessoa. Um manifest gerado antes deste campo não tem `locale`, e o board fica em português até o
+  próximo `workcell apply`. Os nomes das ferramentas, os códigos, o carimbo e as linhas de aval
+  abaixo não mudam com o idioma.
 - **Itens:** cada issue lida na origem vira item, e cada lote gravado fica no histórico dele. Uma
   tarefa colada sem chave vira um item `local-<n>`, que sobe para o Jira depois, como issue nova.
 - **Releitura:** o board não consulta o Jira sozinho. O botão "Reler na origem" pede ao Claude que
@@ -165,8 +172,10 @@ porque lê só o armazenamento local.
 ### Aval pelo board
 
 No detalhe de um item, para cada destino, a tela mostra o texto já convertido e os botões
-"Aprovar", "Retirar aval" e "Subir". Cada botão escreve uma linha na sua caixa de entrada, e nada
-acontece até você enviar. A linha de aval leva o hash do texto que a tela mostrou: a fábrica grava o
+"Aprovar para <destino>", "Retirar aval" e "Subir para <destino>". Cada botão escreve uma linha na
+sua caixa de entrada, e nada acontece até você enviar. As linhas de aval ("Aprovo subir…", "Retiro
+o aval de…", "Sincronizei à mão…") ficam em português em qualquer idioma: o hook da fábrica as
+reconhece por esse texto. A linha de aval leva o hash do texto que a tela mostrou: a fábrica grava o
 aval sem passar pelo modelo e só se o texto ainda for aquele. Com o aval, a subida para aquele
 destino não pergunta de novo, e o carimbo diz `(board)`; se o texto mudar, a pergunta volta. O aval
 vale até a escrita chegar ao destino.
@@ -175,8 +184,8 @@ vale até a escrita chegar ao destino.
 
 A estação grava no board e para no Jira; o que não subiu fica "pendente", com o motivo. Depois:
 
-- **Subir:** peça "Suba <item> para jira" (ou o botão "Subir"). A fábrica usa o texto guardado no
-  board, sem refazer a estação.
+- **Subir:** peça "Suba <item> para jira." (ou o botão "Subir para Jira"). A fábrica usa o texto
+  guardado no board, sem refazer a estação.
 - **À mão:** "Copiar texto" copia o texto convertido com o carimbo; cole no Jira e informe a chave
   em "Informar chave" (ou diga ao Claude). O board confere o formato da chave e marca "sincronizado à
   mão".
