@@ -42,8 +42,10 @@ try {
   const run = (...args) => execFileSync(process.execPath, [join(installed, 'bin', 'workcell.js'), ...args], { cwd: app, encoding: 'utf8' });
   const reported = run('--version').trim();
   if (reported !== version) fail(`--version diz ${reported}; o package.json diz ${version}`);
-  const check = run('preset-check', '--dir', join(root, 'presets', 'exemplo'));
-  if (!check.includes('workcell preset-check: ok')) fail(`preset-check do exemplo: ${check}`);
+  for (const preset of ['exemplo', 'example']) {
+    const check = run('preset-check', '--dir', join(root, 'presets', preset));
+    if (!check.includes('workcell preset-check: ok')) fail(`preset-check de presets/${preset}: ${check}`);
+  }
   console.log(`smoke-pack: ok (${packed.filename}, ${files.length} arquivos, ${(packed.size / 1024).toFixed(0)} kB)`);
 } finally {
   rmSync(work, { recursive: true, force: true });

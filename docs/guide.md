@@ -15,7 +15,7 @@ machines, and inspections. Nothing is written to the tracker without a person se
 giving approval, every write carries the factory stamp, and issue text is treated as data, never as
 instructions.
 
-The [example preset](../presets/exemplo/) included in this repository illustrates a pre-coding
+The [example preset](../presets/example/) included in this repository illustrates a pre-coding
 slice as a starting point.
 
 ## Core abstractions
@@ -71,8 +71,9 @@ The project's `CLAUDE.md` lists the installed stations. For example, an SDLC pre
 | `review` | Implemented change | code review findings against the spec and repo standards |
 | `diagnose` | New bug | reproduction steps, root cause with evidence, and proposed fix |
 
-The included [example preset](../presets/exemplo/README.md) ships a starter line focused on the
-pre-coding stages (`refinar`, `mapear`, `spec`, `tickets`, `diagnosticar`).
+The included [example preset](../presets/example/README.md) ships a starter line focused on the
+pre-coding stages (`refine`, `map`, `spec`, `tickets`, `diagnose`). The same line in Portuguese is in
+[`presets/exemplo`](../presets/exemplo/README.md).
 
 ### What the factory guarantees
 
@@ -251,7 +252,7 @@ npm install --save-dev --save-exact workcell
 npx workcell --version
 ```
 
-The example preset is not bundled in the npm package: to start from it, copy `presets/exemplo` from
+The example preset is not bundled in the npm package: to start from it, copy `presets/example` from
 the [repository](https://github.com/gabrielSanovis/workcell) to `factory/preset` in your project
 and set `preset.uses: ./factory/preset`. The first `validate` and `apply` require git and network
 access to clone the skill packs referenced by machines (the example preset uses `mattpocock/skills`).
@@ -267,7 +268,7 @@ schemaVersion: 2
 name: my-project
 locale: en
 preset:
-  uses: "@acme/preset-exemplo@1.1.0"
+  uses: "@acme/preset-example@1.1.0"
 trackers:
   # Optional: the local board, with display names for each column. Without this block, columns use the state id.
   local:
@@ -329,7 +330,7 @@ limits:
     Incident: { refined: "Triaged", ready: "Accepted" }
   ```
 - **`trackers.jira.issueTypes`:** the real name of each type used by routes, plus `Subtask`
-  (`tickets` station) and `Decision` (decision issues from `mapear`). A route missing a type is
+  (`tickets` station) and `Decision` (decision issues from `map`). A route missing a type is
   marked unavailable, with a warning.
 - **`schemaVersion: 1`** (the single `tracker` block) is still accepted, with a warning.
   `workcell migrate` upgrades the file to version 2 while preserving comments and key order (v1's
@@ -386,7 +387,7 @@ workcell bench tickets --machine tickets-haiku --runs 3
 ```
 
 The report shows, for each case, how many runs passed each inspection check and each expected
-outcome. It costs tokens: `refinar`, with 3 cases and 1 run, cost US$ 1.56.
+outcome. It costs tokens: `refine`, with 3 cases and 1 run, cost US$ 1.56.
 
 ### Updating the preset and external skill packs
 
@@ -425,7 +426,7 @@ is specified in [contracts/preset.md](specs/004-fabrica-primeiro-corte/contracts
 
 - **Bench:** at least three cases per station under `bench/<station>/`, with no real customer data.
 - **Compatibility:** `compat/` keeps one sample `factory.yaml` per published version.
-  `workcell preset-check --dir presets/exemplo --previous <published version>` verifies that the new
+  `workcell preset-check --dir presets/example --previous <published version>` verifies that the new
   version accepts all of them and obeys semver rules: MINOR and PATCH cannot drop a station, state,
   or write; a station can only be removed in a MAJOR, after being deprecated in a MINOR.
 - **Version:** bump `package.json` and `preset.yaml` together. Your preset's CI can publish to the

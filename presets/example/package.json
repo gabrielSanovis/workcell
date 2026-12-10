@@ -1,0 +1,8 @@
+{
+  "name": "@acme/preset-example",
+  "version": "1.1.0",
+  "private": true,
+  "description": "workcell example preset: stations, routes, inspections, bench and machine catalog. Data only; copy it and adapt it for your team.",
+  "license": "MIT",
+  "files": ["preset.yaml", "stations", "machines", "bench", "compat", "README.md"]
+}

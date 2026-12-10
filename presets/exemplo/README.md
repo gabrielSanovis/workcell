@@ -4,6 +4,8 @@ O blueprint de uma linha completa para o primeiro corte da fábrica: estados, ro
 máquinas, inspeções e bancada. Só dados; o `workcell` lê esta pasta. Copie para o seu projeto
 (`preset.uses: ./factory/preset`) ou publique a sua versão num feed ou num repositório git.
 
+A mesma linha em inglês está em [`presets/example`](../example/README.md).
+
 | Pasta ou arquivo | O que tem |
 |---|---|
 | `preset.yaml` | nome, versão, faixa do motor, estados, roteiros, pacotes de skills externas e preços por modelo |

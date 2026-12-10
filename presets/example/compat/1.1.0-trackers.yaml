@@ -1,0 +1,16 @@
+# The smallest valid configuration for preset 1.1.0 in schemaVersion 2 (one block per target, spec 005).
+# Every later MINOR or PATCH version must accept it unchanged (FR-002g).
+schemaVersion: 2
+name: example-minimal
+preset:
+  uses: "@acme/preset-example@1.1.0"
+trackers:
+  jira:
+    mcpServer: mcp-atlassian
+    project: EXAMPLE
+    approval: ask
+    states:
+      refined: "Refined"
+      mapped: "Mapped"
+      specified: "Specified"
+      ready: "Ready for dev"

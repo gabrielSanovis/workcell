@@ -77,6 +77,10 @@ Rodar o `workcell apply` sem o `migrate` gera os arquivos em inglês.
 - O `workcell doctor` aceita o código antigo vindo do `session-start.ps1` de um projeto que ainda
   não rodou `workcell apply` nesta versão. Rode `workcell apply` para gerar os hooks com os códigos
   novos.
+- Preset de exemplo em inglês em [`presets/example`](presets/example/README.md) (issue #53): a
+  mesma linha de `presets/exemplo`, com as estações `refine`, `map`, `spec`, `tickets` e
+  `diagnose`, textos, bancada e `compat/` em inglês. O `presets/exemplo` continua em português; um
+  teste confere que os dois seguem iguais.
 
 ## 0.4.0
 
