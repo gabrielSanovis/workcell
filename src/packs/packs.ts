@@ -5,6 +5,7 @@ import { FileFormatError, parseFrontmatter } from '../config/files.js';
 import type { PackSource } from '../preset/model.js';
 import { ExternalError } from '../preset/resolve.js';
 import { listFiles } from '../util/hash.js';
+import { t } from '../i18n/index.js';
 
 /** Roda o git e devolve a saída; falha com erro comum (o chamador transforma em ExternalError). */
 export type GitRunner = (args: string[], cwd?: string) => Promise<string>;
@@ -43,7 +44,7 @@ export async function fetchPack(name: string, pack: PackSource, deps: PackDeps):
     const commit = (await deps.git(['rev-parse', 'HEAD'], dir)).trim();
     return { name, source: pack.source, ref: pack.ref, commit, dir };
   } catch (e) {
-    throw new ExternalError(`não foi possível obter o pacote de skills ${name} (${pack.source} ${pack.ref}): ${(e as Error).message}`);
+    throw new ExternalError(t('packs.fetchFailed', { pack: name, source: pack.source, ref: pack.ref, detail: (e as Error).message }));
   }
 }
 
@@ -60,8 +61,8 @@ export async function indexSkills(packDir: string): Promise<Map<string, string>>
     if (!rel.endsWith('/SKILL.md')) continue;
     const skillDir = rel.slice(0, -'/SKILL.md'.length);
     const name = skillName(await readFile(join(packDir, rel), 'utf8'), rel) ?? skillDir.split('/').pop()!;
-    if (!SKILL_NAME.test(name) || name.includes('..')) throw new ExternalError(`o pacote tem uma skill com nome inválido em ${rel}: ${JSON.stringify(name)} (use letras, números, ponto, hífen e _)`);
-    if (index.has(name)) throw new ExternalError(`o pacote tem duas skills chamadas ${name}: ${index.get(name)} e ${skillDir}`);
+    if (!SKILL_NAME.test(name) || name.includes('..')) throw new ExternalError(t('packs.invalidSkillName', { file: rel, name: JSON.stringify(name) }));
+    if (index.has(name)) throw new ExternalError(t('packs.duplicateSkill', { name, first: index.get(name) ?? '', second: skillDir }));
     index.set(name, skillDir);
   }
   return index;

@@ -91,6 +91,7 @@ Traduz cada escrita abstrata para a ferramenta do MCP (ex.: `transition_issue` �
 |---|---|
 | `lockVersion` | versão do formato |
 | `motor` | versão do CLI que gerou |
+| `locale` | idioma em que os gerados saíram (`en` ou `pt-BR`, o `locale` do `factory.yaml`); ausente num lockfile de antes do campo, vale `pt-BR` |
 | `preset` | `{ uses, resolved, version, sha256 }` |
 | `packs.<nome>` | `{ source, ref, commit, files: { caminho: sha256 } }`, com as dependências das skills |
 | `generated` | `{ caminho: sha256 }` de cada arquivo gerado, e as chaves gerenciadas dos arquivos compartilhados (`settings.json`, `.mcp.json`, `CLAUDE.md`) |

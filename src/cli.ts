@@ -1,6 +1,7 @@
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { Diagnostics, UNKNOWN_SCHEMA } from './config/diagnostics.js';
+import { checkLocalLocale, detectLocale } from './config/locale.js';
 import { type CommandDeps, type CommandOptions, defaultCacheDir, realGit } from './commands/context.js';
 import { runDoctor } from './commands/doctor.js';
 import { runBench } from './commands/bench.js';
@@ -10,30 +11,11 @@ import { runPresetCheck } from './commands/preset-check.js';
 import { runUpdate } from './commands/update.js';
 import { formatChanges, type Outcome, runApply, runPlan, runValidate } from './commands/run.js';
 import type { Change } from './generate/plan.js';
+import { setLocale, t } from './i18n/index.js';
 import { ExternalError } from './preset/resolve.js';
 import { VERSION } from './version.js';
 
 export const EXIT = { ok: 0, failed: 1, usage: 2, external: 3, schema: 4 } as const;
-
-const USAGE = `Uso: workcell <comando> [--dir <pasta>] [--json]
-
-  validate          valida a configuração, o preset, as máquinas e as skills pedidas
-  plan [--check]    mostra o que o apply mudaria; com --check, falha se os gerados não batem (pipeline)
-  apply             gera os arquivos do agente e atualiza o lockfile
-  doctor            o mesmo diagnóstico do início de sessão: fábrica atualizada, chave, lockfile
-  installer [--out <arquivo>]
-                    gera o instalador de primeiro acesso para produto e QA
-  update <pacote|preset> [--to <versão>]
-                    sobe a versão de um pacote de skills ou do preset e mostra a diferença
-  bench <estação> [--machine <nome>] [--runs <1-10>]
-                    roda a bancada da estação com o claude -p, sem gravar no tracker
-  preset-check [--previous <origem>]
-                    no repositório do preset (--dir): valida compat/ e as regras de versão
-  migrate [--check] passa o factory/factory.yaml da schemaVersion 1 para a 2, sem mexer no resto
-  --version         versão do CLI
-
-Códigos de saída: 0 ok, 1 validação ou diferença, 2 uso, 3 dependência externa, 4 schemaVersion desconhecida.
-`;
 
 export function defaultDeps(): CommandDeps {
   return {
@@ -92,17 +74,17 @@ function parse(argv: string[], deps: CommandDeps, cwd: string): Parsed {
   try {
     parsed = parseArgs({ args: argv, allowPositionals: true, options: OPTIONS });
   } catch (e) {
-    deps.err(`${(e as Error).message}\n\n${USAGE}`);
+    deps.err(`${(e as Error).message}\n\n${t('cli.usage')}`);
     return { kind: 'exit', code: EXIT.usage };
   }
   const { values, positionals } = parsed;
   if (values.version || values.help) {
-    deps.out(values.version ? `${VERSION}\n` : USAGE);
+    deps.out(values.version ? `${VERSION}\n` : t('cli.usage'));
     return { kind: 'exit', code: EXIT.ok };
   }
   const [name = '', ...rest] = positionals;
   if (!isValidCall(name, rest, values)) {
-    deps.err(USAGE);
+    deps.err(t('cli.usage'));
     return { kind: 'exit', code: EXIT.usage };
   }
   return { kind: 'run', name, opts: toOptions(values, rest[0], cwd) };
@@ -132,9 +114,14 @@ function toOptions(values: Values, target: string | undefined, cwd: string): Com
 }
 
 export async function run(argv: string[], deps: CommandDeps = defaultDeps(), cwd = process.cwd()): Promise<number> {
+  // O uso sai no idioma da fábrica da pasta atual; o comando, no da fábrica do --dir.
+  setLocale(await detectLocale(cwd));
   const parsed = parse(argv, deps, cwd);
   if (parsed.kind === 'exit') return parsed.code;
   const { name, opts } = parsed;
+  setLocale(await detectLocale(opts.dir));
+  const localLocale = await checkLocalLocale(opts.dir);
+  if (!localLocale.ok) return report(name, opts, { diag: localLocale }, deps);
   try {
     return report(name, opts, await COMMANDS[name]!.run(opts, deps), deps);
   } catch (e) {
@@ -174,15 +161,11 @@ function jsonReport({ diag, plan, file, extra }: Outcome, changes: Change[], cod
 
 function summary(name: string, opts: CommandOptions, { model, file, summary: ready }: Outcome, changes: Change[]): string {
   if (ready) return ready;
-  if (name === 'doctor') return 'workcell doctor: tudo certo\n';
-  if (name === 'installer') return `workcell installer: ${file}\nCompartilhe o arquivo com produto e QA; ele não tem segredo.\n`;
-  const what = model ? `fábrica ${model.config.name}, preset ${model.preset.name}@${model.preset.version}, ${model.setups.length} estações` : '';
-  if (name === 'validate') return `workcell validate: ok (${what})\n`;
-  if (opts.check) {
-    return changes.length
-      ? `workcell plan --check: os arquivos gerados não batem com a configuração\n${formatChanges(changes, false)}Rode workcell apply e commite o resultado.\n`
-      : `workcell plan --check: ok (${what})\n`;
-  }
-  if (changes.length === 0) return `workcell ${name}: nada a mudar\n`;
+  if (name === 'doctor') return t('cli.doctorOk');
+  if (name === 'installer') return t('cli.installerDone', { file: file ?? '' });
+  const what = model ? t('cli.factorySummary', { name: model.config.name, preset: model.preset.name, version: model.preset.version, stations: model.setups.length }) : '';
+  if (name === 'validate') return t('cli.validateOk', { what });
+  if (opts.check) return changes.length ? t('cli.checkDiffers', { changes: formatChanges(changes, false) }) : t('cli.checkOk', { what });
+  if (changes.length === 0) return t('cli.nothingToChange', { command: name });
   return `workcell ${name}: ${formatChanges(changes, name === 'plan')}`;
 }

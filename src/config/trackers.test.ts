@@ -8,6 +8,10 @@ import { listFiles } from '../util/hash.js';
 import { Diagnostics } from './diagnostics.js';
 import { parseFactoryConfig } from './factory-config.js';
 import { localStateName } from './trackers.js';
+import { setLocale } from '../i18n/index.js';
+
+// Estes testes conferem o texto em português (o das fábricas que já existiam).
+setLocale('pt-BR');
 
 function parse(text: string) {
   const diag = new Diagnostics();

@@ -4,7 +4,62 @@ As versões seguem o [versionamento semântico](https://semver.org/lang/pt-BR/).
 estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração muda só com uma
 `schemaVersion` nova e o `workcell migrate`.
 
-## 0.5.0
+## 0.41.0
+
+Idioma da fábrica (issue #52) e códigos de diagnóstico em inglês (issue #53). Mudança de comportamento: uma fábrica sem `locale` passa a falar
+inglês. Para uma fábrica que já existe continuar em português, siga os passos abaixo antes de
+qualquer `workcell apply`.
+
+### Para atualizar uma fábrica que já existe
+
+1. `workcell migrate`: grava `locale: pt-BR` no `factory/factory.yaml`, na linha depois do `name`
+   (e passa para a `schemaVersion` 2, se for o caso). O `workcell migrate --check` aponta o
+   `locale` que falta.
+2. `workcell apply`: regenera os hooks, o `.claude/factory/manifest.json` (que ganha `locale` e os
+   textos dos hooks) e o `board.mjs`. As skills, os inspetores, o `CLAUDE.md`, os docs do tracker e o
+   `.gitignore` em português saem iguais, byte a byte.
+3. Commite os dois juntos. Até o `apply`, o `workcell plan --check` falha.
+
+Rodar o `workcell apply` sem o `migrate` gera os arquivos em inglês.
+
+### O que muda
+
+- `locale: en | pt-BR` no `factory/factory.yaml`; sem ele, vale `en`. Outro valor é o erro
+  `invalid-locale`, que não repete um valor com cara de segredo.
+- Saem no `locale` da fábrica: as mensagens do CLI (erros, avisos, resumos e o uso); os hooks (as
+  recusas, os avisos do início de sessão, a linha de status e o fim da estação); os arquivos
+  gerados (as skills das estações, os inspetores, o `/factory`, o bloco do `CLAUDE.md`, o
+  `docs/agents/issue-tracker.md`, o cabeçalho do `.gitignore` e o instalador); e o board (as
+  descrições das ferramentas, os resultados, os erros, inclusive os do lote recusado, e a tela).
+- Uma pessoa pode trocar o idioma só para si com `locale` no `factory/local.yaml`. Isso vale para o
+  CLI e para o board, mas não para os hooks nem para os arquivos gerados, que são versionados e os
+  mesmos para todos. Por isso o `workcell doctor` mostra as checagens do início de sessão no idioma
+  da fábrica e o resto no da pessoa.
+- O lockfile registra o idioma dos gerados (`locale`). Um lockfile sem o campo vale como `pt-BR`.
+  Depois de trocar o `locale`, rode `workcell apply` e commite.
+- Numa fábrica `en`, o instalador padrão passa a se chamar `install-<fábrica>.ps1`.
+- O valor em dinheiro segue o idioma: `$1.25` em `en`, `US$ 1.25` em `pt-BR`.
+- As mensagens ficam num catálogo por chave em `src/i18n/`, com `en` como base e `pt-BR` completo.
+  Um teste confere que toda chave existe nos dois idiomas e que nenhum erro ou diagnóstico tem
+  texto escrito fora do catálogo.
+
+### O que não muda com o idioma
+
+- Os códigos de diagnóstico e das checagens (`hook-not-blocking`, `node-missing`...), os nomes das
+  ferramentas, os códigos do board (`APPROVED`, `board-busy`...) e as situações (`a-subir`...).
+  Os códigos são sempre em inglês (veja abaixo).
+- Os textos que um hook reconhece: o carimbo gravado no tracker, as linhas de aval da tela
+  ("Aprovo subir…") e o "Lote gravado no board".
+- O conteúdo do preset (estações, máquinas e bancada), que é de quem mantém o preset, e os prompts
+  do `workcell bench`.
+
+### Antes do `workcell apply`
+
+- Com um manifest antigo, o hook mostra a chave da mensagem no lugar do texto, sem falhar. Com o
+  manifest ilegível (um merge ruim, por exemplo), a recusa sai num texto de reserva fixo, em inglês
+  e português, que manda rodar o `workcell doctor`.
+- Um manifest sem `locale` mantém o board em português.
+### Códigos de diagnóstico em inglês (issue #53)
 
 - Glossário em inglês ([docs/glossary.md](docs/glossary.md)), fixado antes de qualquer renome
   (issue #53): estação → station, máquina → machine, roteiro → route, inspeção → inspection,
@@ -14,9 +69,10 @@ estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração m
   (`fabrica-nao-instalada` → `factory-not-installed`, `hook-nao-bloqueia` → `hook-not-blocking`,
   `node-ausente` → `node-missing`...). A tabela completa está no glossário. Os códigos de erro do
   `board.mjs` e dos hooks que a pessoa vê (`board-busy`, `invalid-input`, `markup-rejected`,
-  `missing-batch`, `node-missing`...) também.
+  `missing-batch`, `node-missing`...) também, assim como o `locale-invalido` da issue #52
+  (`invalid-locale`).
 - **Obsoleto**: o código antigo, em português, segue aceito como alias nesta versão e sai ao lado do
-  novo, como `legacyCode`, no `--json`. Sai na 0.6.0: quem automatiza sobre o `code` deve trocar
+  novo, como `legacyCode`, no `--json`. Sai na 0.42.0: quem automatiza sobre o `code` deve trocar
   para o novo nesta versão. O `formatVersion` continua 1 (o formato só cresceu).
 - O `workcell doctor` aceita o código antigo vindo do `session-start.ps1` de um projeto que ainda
   não rodou `workcell apply` nesta versão. Rode `workcell apply` para gerar os hooks com os códigos

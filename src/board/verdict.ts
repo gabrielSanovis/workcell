@@ -1,3 +1,5 @@
+import { tBoard } from '../i18n/board.js';
+
 /**
  * O veredito do inspetor (issue #37): o inspetor passa um código, e o começo do texto sai daqui, num
  * `switch`; o modelo nunca escreve a primeira palavra. O hook lê o `code` da chamada, não o texto
@@ -18,15 +20,15 @@ export function verdictText(code: VerdictCode, reasons: readonly string[]): stri
   let head: string;
   switch (code) {
     case 'APPROVED':
-      head = 'APPROVED: o lote passou nas checagens da inspeção.';
+      head = tBoard('board.verdict.approvedHead');
       break;
     case 'REJECTED':
-      if (lines.length === 0) throw new VerdictError('REJECTED precisa de ao menos um motivo em reasons, um por checagem que falhou');
-      head = 'REJECTED: o lote não passou nas checagens da inspeção.';
+      if (lines.length === 0) throw new VerdictError(tBoard('board.verdict.needsReason'));
+      head = tBoard('board.verdict.rejectedHead');
       break;
     default: {
       const never: never = code;
-      throw new VerdictError(`código de veredito desconhecido: ${String(never)}`);
+      throw new VerdictError(tBoard('board.verdict.unknownCode', { code: String(never) }));
     }
   }
   return [head, ...lines.map((r) => `- ${r.replace(/\s*\n\s*/g, ' ')}`)].join('\n');

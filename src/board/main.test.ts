@@ -4,6 +4,9 @@ import { generateManifest } from '../generate/manifest.js';
 import { loadModel, PROJECT_CONFIG, projectFixture, tempDir, writeTree } from '../testing/fixtures.js';
 import { MANIFEST_FILE } from './config.js';
 import { BOARD_COMMANDS, main, type MainDeps } from './main.js';
+import { setLocale } from '../i18n/locale.js';
+
+setLocale('pt-BR');
 
 function deps(over: Partial<MainDeps> = {}): MainDeps & { output: string[] } {
   const output: string[] = [];

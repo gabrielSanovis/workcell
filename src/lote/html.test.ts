@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { LoteError, parseHtml } from './html.js';
 import { toHtml } from './serialize.js';
+import { setLocale } from '../i18n/locale.js';
+
+setLocale('pt-BR');
 
 function rejects(source: string, markup: string | RegExp, line?: number) {
   assert.throws(

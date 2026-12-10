@@ -7,6 +7,9 @@ import { recordBatch } from './batch.js';
 import type { Item } from './items.js';
 import { BoardBusyError, BoardStore } from './store.js';
 import { testManifest } from './test-manifest.js';
+import { setLocale } from '../i18n/locale.js';
+
+setLocale('pt-BR');
 
 /** Lote gravado pela metade e nova tentativa; a trava de outra sessão. */
 

@@ -1,5 +1,6 @@
 import { stat } from 'node:fs/promises';
 import { relative, resolve } from 'node:path';
+import { t } from '../i18n/index.js';
 import { hashDir } from '../util/hash.js';
 
 export type PresetSource =
@@ -46,7 +47,7 @@ export interface RemoteFetcher {
 
 export async function resolvePreset(uses: string, projectRoot: string, remote: RemoteFetcher = {}): Promise<ResolvedPreset> {
   const source = parsePresetSource(uses);
-  if (!source) throw new Error(`preset.uses inválido: ${uses}`);
+  if (!source) throw new Error(t('preset.usesInvalid', { uses }));
   const dir = await fetchSource(source, projectRoot, remote);
   const label = source.kind === 'local' ? relative(projectRoot, dir).replaceAll('\\', '/') || '.' : uses;
   const resolved = source.kind === 'local' ? `file:${label}` : uses;
@@ -61,16 +62,16 @@ async function fetchSource(source: PresetSource, projectRoot: string, remote: Re
     return dir;
   }
   if (source.kind === 'feed') {
-    if (!remote.feed) throw new ExternalError(`não há como baixar o preset do feed (${source.name}@${source.version}) aqui`);
+    if (!remote.feed) throw new ExternalError(t('preset.noFeedFetcher', { package: `${source.name}@${source.version}` }));
     return remote.feed(source.name, source.version);
   }
-  if (!remote.git) throw new ExternalError(`não há como baixar o preset em git (${source.url}#${source.ref}) aqui`);
+  if (!remote.git) throw new ExternalError(t('preset.noGitFetcher', { source: `${source.url}#${source.ref}` }));
   return remote.git(source.url, source.ref);
 }
 
 export class LocalPresetMissing extends Error {
   constructor(readonly path: string) {
-    super(`a pasta do preset ${path} não existe`);
+    super(t('preset.localMissing', { path }));
     this.name = 'LocalPresetMissing';
   }
 }

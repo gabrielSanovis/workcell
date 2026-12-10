@@ -7,6 +7,8 @@ Só o que muda em relação a [004/contracts/configuracao.md](../../004-fabrica-
 ```yaml
 schemaVersion: 2
 name: meu-projeto
+# Idioma das mensagens: en (padrão, quando falta) ou pt-BR. O factory/local.yaml pode sobrepor (issue #52).
+locale: pt-BR
 
 preset:
   uses: ./presets/exemplo
@@ -66,6 +68,7 @@ Campos e regras de cada bloco em [data-model.md](../data-model.md#destino-tracke
 | `statesByType` de um tipo sem um estado que o roteiro dele produz | passa com aviso (`status-geral-no-tipo`): usa o status geral | `trackers.<nome>.statesByType.<tipo>.<estado>` |
 | nenhum destino externo habilitado, mais de um, ou o habilitado com `source: false` | erro: nesta versão a fábrica precisa de exatamente um destino externo habilitado, que também é a origem das issues (as estações leem a issue nele) | `trackers` |
 | dois blocos com o mesmo `mcpServer` | erro | `trackers.<nome>.mcpServer` |
+| `locale` fora de `en` e `pt-BR` (no `factory.yaml` ou no `factory/local.yaml`) | erro (`locale-invalido`) com os idiomas aceitos | `locale` |
 | destino `jira` sem `issueTypes` de um tipo que um roteiro usa | igual à spec 004, por destino | `trackers.<nome>.issueTypes` |
 
 ## Migração (`workcell migrate`)
@@ -76,6 +79,8 @@ Campos e regras de cada bloco em [data-model.md](../data-model.md#destino-tracke
 - Comentários, ordem das chaves e o resto do arquivo ficam como estavam (edição no documento YAML,
   não reescrita).
 - O bloco `local` não é escrito: o padrão vale até alguém querer traduzir os estados.
-- Rodar de novo num arquivo já na 2 não muda nada e sai com `0`.
+- Sem `locale` (na 1 ou na 2), grava `locale: pt-BR` na linha depois do `name`: a fábrica que já
+  existia continua em português, e só quem pedir passa para o inglês (issue #52).
+- Rodar de novo num arquivo já na 2 e com `locale` não muda nada e sai com `0`.
 - O motor aceita a `schemaVersion` 1 até a próxima versão MAJOR (Princípio VIII); a geração dá o
   mesmo resultado para a 1 e para a 2 migrada.

@@ -55,7 +55,7 @@ test('workcell migrate grava, lembra do apply, e rodar de novo não muda nada', 
   const migrated = await readFile(join(p.root, 'factory/factory.yaml'), 'utf8');
   assert.match(migrated, /^schemaVersion: 2/m);
   assert.equal(await p.call(), EXIT.ok);
-  assert.match(p.out.join(''), /já está na schemaVersion 2/);
+  assert.match(p.out.join(''), /já está atualizado/);
   assert.equal(await readFile(join(p.root, 'factory/factory.yaml'), 'utf8'), migrated);
   assert.equal(await run(['validate', '--dir', p.root], p.deps, p.root), EXIT.ok);
   assert.doesNotMatch(p.out.join('') + p.err.join(''), /old-schema|existe a schemaVersion 2/);
@@ -87,4 +87,38 @@ test('a geração dá o mesmo resultado antes e depois do migrate', async (t) =>
   assert.equal(await run(['apply', '--dir', p.root], p.deps, p.root), EXIT.ok);
   assert.equal(await p.call(), EXIT.ok);
   assert.equal(await run(['plan', '--check', '--dir', p.root], p.deps, p.root), EXIT.ok, p.out.join('') + p.err.join(''));
+});
+
+const withoutLocale = (config: string): string => config.replace('locale: pt-BR\n', '');
+
+test('fábrica na schemaVersion 2 sem locale ganha locale: pt-BR depois do name e continua em português', async (t) => {
+  const before = withoutLocale(PROJECT_CONFIG_V2);
+  assert.equal(migrateText(before), PROJECT_CONFIG_V2);
+  assert.equal(migrateText(crlf(before)), crlf(PROJECT_CONFIG_V2));
+  assert.equal(migrateText(PROJECT_CONFIG_V2), undefined);
+  const p = await cli(t, before);
+  assert.equal(p.code, EXIT.ok, p.err.join(''));
+  assert.match(p.out.join(''), /^workcell migrate: factory\.yaml with locale: pt-BR, so messages stay in Portuguese\./);
+  assert.equal(await readFile(join(p.root, 'factory/factory.yaml'), 'utf8'), PROJECT_CONFIG_V2);
+  assert.equal(await p.call(), EXIT.ok);
+  assert.match(p.out.join(''), /já está atualizado/);
+});
+
+test('schemaVersion 1 sem locale: as duas mudanças juntas', async (t) => {
+  const p = await cli(t, withoutLocale(PROJECT_CONFIG));
+  assert.equal(p.code, EXIT.ok, p.err.join(''));
+  assert.match(p.out.join(''), /schemaVersion 2 and with locale: pt-BR/);
+  const migrated = await readFile(join(p.root, 'factory/factory.yaml'), 'utf8');
+  assert.match(migrated, /^schemaVersion: 2\nname: exemplo\nlocale: pt-BR\npreset:/);
+});
+
+test('--check: locale ausente é migração pendente no campo locale, sem gravar', async (t) => {
+  const before = withoutLocale(PROJECT_CONFIG_V2);
+  const pending = await cli(t, before, '--check', '--json');
+  assert.equal(pending.code, EXIT.failed);
+  assert.deepEqual(JSON.parse(pending.out.join('')).errors.map((e: { field: string; code: string }) => `${e.field}|${e.code}`), ['locale|pending-migration']);
+  assert.equal(await readFile(join(pending.root, 'factory/factory.yaml'), 'utf8'), before);
+  const both = await cli(t, withoutLocale(PROJECT_CONFIG), '--check', '--json');
+  assert.equal(both.code, EXIT.failed);
+  assert.deepEqual(JSON.parse(both.out.join('')).errors.map((e: { field: string; code: string }) => `${e.field}|${e.code}`), ['schemaVersion|pending-migration', 'locale|pending-migration']);
 });

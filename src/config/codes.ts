@@ -3,8 +3,8 @@
  * `doctor` and the other commands carries them, and people automate on them (issue #53). They are in
  * English, following docs/glossary.md.
  *
- * Up to 0.4 the codes were in Portuguese. For one minor version (0.5.x) the old code is still accepted
- * as an alias and goes out next to the new one, as `legacyCode` in the `--json`; it is removed in 0.6.0
+ * Up to 0.4 the codes were in Portuguese. For one minor version (0.41.x) the old code is still accepted
+ * as an alias and goes out next to the new one, as `legacyCode` in the `--json`; it is removed in 0.42.0
  * (CHANGELOG). "Accepted" matters for the doctor: it runs the `session-start.ps1` the project already
  * has, which keeps emitting the old codes until the next `workcell apply`.
  *
@@ -61,6 +61,7 @@ export const LEGACY_CODES: Readonly<Record<string, string>> = {
   'inspecao-vazia': 'empty-inspection',
   'limites-desligados': 'limits-disabled',
   'local-obrigatorio': 'local-board-required',
+  'locale-invalido': 'invalid-locale',
   'lote-ausente': 'missing-batch',
   'lockfile-ausente': 'missing-lockfile',
   'lockfile-desatualizado': 'outdated-lockfile',
@@ -135,7 +136,7 @@ export function canonicalCode(code: string): string {
   return TO_CODE.get(code) ?? code;
 }
 
-/** The old code still sent as an alias in 0.5.x, or undefined for a code that never had one. */
+/** The old code still sent as an alias in 0.41.x, or undefined for a code that never had one. */
 export function legacyCode(code: string): string | undefined {
   return TO_LEGACY.get(canonicalCode(code));
 }

@@ -7,6 +7,7 @@ import { boardMcpServer, boardSettings } from './board.js';
 import { FACTORY_PATH_MARK, hookSettings } from './hooks.js';
 import { mcpToolName } from '../tracker/registry.js';
 import type { ManagedJsonItem, ManagedOutput } from './types.js';
+import { LOCALES, t } from '../i18n/index.js';
 
 export const SETTINGS = '.claude/settings.json';
 export const MCP_JSON = '.mcp.json';
@@ -46,7 +47,7 @@ export function managedOutput(model: FactoryModel): ManagedOutput {
   return {
     json,
     block: { file: CLAUDE_MD, content: claudeBlock(model) },
-    lines: { file: GITIGNORE, lines: IGNORED },
+    lines: { file: GITIGNORE, lines: IGNORED, header: t('generated.gitignoreHeader', {}, config.locale) },
   };
 }
 
@@ -71,9 +72,9 @@ export function applyJson(file: string, text: string | undefined, items: Managed
     try {
       original = JSON.parse(text);
     } catch (e) {
-      throw new SharedFileError(file, `${file} não é um JSON válido (${(e as Error).message}); corrija à mão e rode de novo`);
+      throw new SharedFileError(file, t('generate.sharedJsonInvalid', { file, detail: (e as Error).message }));
     }
-    if (!isRecord(original)) throw new SharedFileError(file, `${file} deveria ser um objeto JSON`);
+    if (!isRecord(original)) throw new SharedFileError(file, t('generate.sharedJsonNotObject', { file }));
   }
   const obj = structuredClone(original) as Record<string, unknown>;
   for (const key of stale) removeKey(obj, key);
@@ -167,18 +168,31 @@ export function applyBlock(text: string | undefined, content: string): string {
   const end = text.indexOf(BLOCK_END);
   if (begins === 0 && ends === 0) return `${text.replace(/(\r?\n)*$/, '')}${eol}${eol}${block}${eol}`;
   if (begins !== 1 || ends !== 1 || end < start) {
-    throw new SharedFileError(CLAUDE_MD, `os marcadores ${BLOCK_BEGIN} e ${BLOCK_END} do bloco da fábrica estão desbalanceados (${begins} de abertura, ${ends} de fechamento); corrija à mão: deixe um par só, na ordem, ou apague os dois`);
+    throw new SharedFileError(CLAUDE_MD, t('generate.markersUnbalanced', { begin: BLOCK_BEGIN, end: BLOCK_END, begins, ends }));
   }
   const next = text.slice(0, start) + block + text.slice(end + BLOCK_END.length);
   return next.replace(/\r\n/g, '\n') === text.replace(/\r\n/g, '\n') ? text : next;
 }
 
-/** Garante as linhas no arquivo, acrescentando as que faltam no fim. */
-export function applyLines(text: string | undefined, lines: string[]): string {
-  const current = text ?? '';
+/**
+ * Garante as linhas no arquivo, acrescentando as que faltam no fim, depois do comentário `header`.
+ * O comentário que a fábrica escreveu em outro idioma vira o atual, mesmo sem linha faltando: trocar
+ * o `locale` muda o `.gitignore` também. O resto do arquivo fica como está.
+ */
+export function applyLines(text: string | undefined, lines: string[], header: string): string {
+  const current = retitle(text ?? '', header);
   const present = new Set(current.split(/\r?\n/).map((l) => l.trim()));
   const missing = lines.filter((l) => !present.has(l));
   if (missing.length === 0) return current;
   const head = current === '' ? '' : `${current.replace(/\n*$/, '')}\n\n`;
-  return `${head}# fábrica de software (workcell apply)\n${missing.join('\n')}\n`;
+  return `${head}${header}\n${missing.join('\n')}\n`;
+}
+
+/** Troca, linha a linha, o comentário da fábrica em outro idioma do catálogo pelo `header`. */
+function retitle(text: string, header: string): string {
+  const others = LOCALES.map((locale) => t('generated.gitignoreHeader', {}, locale)).filter((h) => h !== header);
+  return text
+    .split(/(\r?\n)/)
+    .map((part) => (others.includes(part.trim()) ? header : part))
+    .join('');
 }
