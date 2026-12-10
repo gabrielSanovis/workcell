@@ -93,6 +93,7 @@ export function fakeGit(pack: Record<string, string> = packFixture(), commit = '
 /** `factory.yaml` de exemplo para o preset pequeno; cada teste acrescenta o que precisa. */
 export const PROJECT_CONFIG = `schemaVersion: 1
 name: exemplo
+locale: pt-BR
 preset:
   uses: ./factory/preset
 tracker:
@@ -110,6 +111,7 @@ access:
 /** O `PROJECT_CONFIG` (schemaVersion 1) escrito na schemaVersion 2. */
 export const PROJECT_CONFIG_V2 = `schemaVersion: 2
 name: exemplo
+locale: pt-BR
 preset:
   uses: ./factory/preset
 trackers:

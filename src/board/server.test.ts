@@ -11,6 +11,9 @@ import type { Item } from './items.js';
 import { BOARD_UI_URI, createBoardServer } from './server.js';
 import { boardDir, BoardStore } from './store.js';
 import type { BoardData } from './view.js';
+import { setLocale } from '../i18n/locale.js';
+
+setLocale('pt-BR');
 
 const COLUMNS = [
   { state: 'refined', name: 'Refinada' },
@@ -232,7 +235,7 @@ test('pending filtra pela situação e traz o texto para colar à mão, com o ca
   assert.equal(entry!.status, 'pending');
   assert.equal(entry!.copy, 'description:\nTexto **aprovado**\n\n----\n_[fábrica exemplo · refinar] · aval de Ana Souza (à mão)_');
   assert.equal(textOf(await call(client, 'pending', { status: 'to-push' })), 'Nada a subir nem pendente no board.');
-  // O nome do formato 1 (fábrica antes da schemaVersion 3) vale como alias durante a 0.5.x.
+  // O nome do formato 1 (fábrica antes da schemaVersion 3) vale como alias durante a 0.41.x.
   assert.equal(textOf(await call(client, 'pending', { status: 'pendente' })), out);
   assert.equal(textOf(await call(client, 'pending', { status: 'a-subir' })), 'Nada a subir nem pendente no board.');
   const byKey = textOf(await call(client, 'pending', { item: 'DEMO-1' }));

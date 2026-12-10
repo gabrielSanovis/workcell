@@ -10,6 +10,9 @@ import { runApply } from '../commands/run.js';
 import { fakeGit, miniPreset, PROJECT_CONFIG_V3, tempDir, writeTree } from '../testing/fixtures.js';
 import { Diagnostics } from './diagnostics.js';
 import { parseFactoryConfig, statusName } from './factory-config.js';
+import { setLocale } from '../i18n/locale.js';
+
+setLocale('pt-BR');
 
 /** `statesByType`: status próprios para um tipo cujo workflow no tracker tem outros status. */
 

@@ -25,6 +25,7 @@ cada tipo; em JSON, no campo `"$generated"` quando o formato aceita, senão só 
 {
   "lockVersion": 1,
   "motor": "0.1.0",
+  "locale": "pt-BR",
   "preset": { "uses": "@acme/preset-exemplo@1.0.0", "version": "1.0.0", "sha256": "…" },
   "packs": {
     "mattpocock": {

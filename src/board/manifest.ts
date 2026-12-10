@@ -1,3 +1,5 @@
+import type { Locale } from '../i18n/locale.js';
+
 /**
  * O `manifest.json` na versão 2 (docs/specs/005-board-local/data-model.md#manifest-manifestversion-2): o
  * que os hooks em PowerShell e o servidor do board leem da fábrica, sem ler YAML nem o preset. O
@@ -67,6 +69,11 @@ export interface ManifestBoard {
 export interface Manifest {
   manifestVersion: number;
   factory: string;
+  /**
+   * Idioma da fábrica (`locale` do `factory.yaml`): o board fala nele. Manifest gerado antes da issue
+   * #52 não o tem, e o board fica em português (`LEGACY_LOCALE`).
+   */
+  locale?: Locale;
   board: ManifestBoard;
   targets: Record<string, ManifestTarget>;
   stations: Record<string, ManifestStation>;

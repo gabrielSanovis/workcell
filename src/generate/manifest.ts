@@ -1,6 +1,7 @@
 import { MANIFEST_VERSION, type Manifest, type ManifestTarget, type ManifestWriteTool } from '../board/manifest.js';
 import { issueTypeName, SUBTASK_TYPE } from '../config/factory-config.js';
 import type { FactoryModel } from '../factory.js';
+import { hookMessages } from '../i18n/index.js';
 import { WRITES } from '../preset/model.js';
 import { inspectorName } from '../config/names.js';
 import { allowedWriteTools } from '../templates/station.js';
@@ -8,7 +9,7 @@ import { mcpToolName } from '../tracker/registry.js';
 import { boardManifest } from './board.js';
 import type { TextFile } from './skills.js';
 import { stableJson } from './text.js';
-import { GENERATED_NOTE } from './types.js';
+import { generatedNote } from './types.js';
 
 export const MANIFEST = '.claude/factory/manifest.json';
 
@@ -69,9 +70,10 @@ export function generateManifest(model: FactoryModel): TextFile[] {
   );
   const { stations: stationLimits = {}, enforce = { default: true }, ...limits } = config.limits ?? {};
   const manifest: Manifest & Record<string, unknown> = {
-    $generated: GENERATED_NOTE,
+    $generated: generatedNote(config.locale),
     manifestVersion: MANIFEST_VERSION,
     factory: config.name,
+    locale: config.locale,
     preset: { name: preset.name, version: preset.version },
     board: boardManifest(model),
     targets: { [config.tracker.name]: targetManifest(model) },
@@ -83,6 +85,9 @@ export function generateManifest(model: FactoryModel): TextFile[] {
     deprecated: model.setups
       .filter((s) => s.station.deprecated)
       .map((s) => ({ station: s.station.id, ...s.station.deprecated })),
+    // Os textos dos hooks no idioma da fábrica (issue #52): o manifest é commitado e vale para todos,
+    // então o locale do factory/local.yaml de cada pessoa não entra aqui.
+    messages: hookMessages(config.locale),
   };
   return [{ path: MANIFEST, content: stableJson(manifest) }];
 }

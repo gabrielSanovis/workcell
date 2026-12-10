@@ -5,11 +5,14 @@ import { generatedNames, inspectorName, installerFile, legacyPath } from './name
 
 test('schemaVersion 3 generates the English names; 1 and 2 keep the Portuguese ones', () => {
   assert.equal(inspectorName(3, 'refinar'), 'factory-inspector-refinar');
-  assert.equal(installerFile(3, 'fab'), 'install-fab.ps1');
+  assert.equal(installerFile(3, 'fab', 'pt-BR'), 'install-fab.ps1');
+  assert.equal(installerFile(3, 'fab', 'en'), 'install-fab.ps1');
   assert.equal(generatedNames(3).boardFormat, BOARD_FORMAT);
   for (const v of [1, 2]) {
     assert.equal(inspectorName(v, 'refinar'), 'factory-inspetor-refinar');
-    assert.equal(installerFile(v, 'fab'), 'instalar-fab.ps1');
+    assert.equal(installerFile(v, 'fab', 'pt-BR'), 'instalar-fab.ps1');
+    // Before 3, a factory in English already had the English installer name (issue #52).
+    assert.equal(installerFile(v, 'fab', 'en'), 'install-fab.ps1');
     assert.equal(generatedNames(v).boardFormat, 1);
   }
 });

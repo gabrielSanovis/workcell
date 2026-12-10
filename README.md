@@ -75,6 +75,7 @@ A minimal `factory/factory.yaml`, using the example preset copied into the proje
 ```yaml
 schemaVersion: 3
 name: my-project
+locale: en
 preset:
   uses: ./factory/preset
 trackers:
@@ -97,7 +98,7 @@ The full guide is in [docs/guide.md](docs/guide.md), and the design specs are in
 | `workcell plan [--check] [--json]` | Shows what `apply` would change, with a diff. With `--check`, offline, fails if any generated file does not match config and lockfile (CI). |
 | `workcell apply` | Generates the files and updates `factory/factory.lock.json`. |
 | `workcell doctor [--json]` | Runs the session-start diagnostics in the terminal plus local board checks. |
-| `workcell migrate [--check] [--json]` | Upgrades `factory.yaml` from `schemaVersion` 1 to 2, preserving comments and key order. |
+| `workcell migrate [--check] [--json]` | Brings `factory.yaml` up to date (`schemaVersion` 1 to 2, and `locale: pt-BR` when it has no `locale`), preserving comments and key order. |
 | `workcell installer [--out <file>]` | Generates the first-time setup script for people who don't use git (product and QA). |
 | `workcell update <pack\|preset> [--to <version>]` | Bumps the version of a skill pack or preset and shows the diff per skill. |
 | `workcell bench <station> [--machine <name>] [--runs <1-10>]` | Runs the station's bench with `claude -p`, with no MCP server. |

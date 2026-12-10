@@ -1,3 +1,4 @@
+import { tBoard } from '../i18n/board.js';
 import type { BoardStore } from './store.js';
 
 /**
@@ -139,10 +140,10 @@ export class TransitionError extends Error {}
 
 /** Muda a situação de uma escrita num destino, conferindo a transição do data-model. */
 export function moveTarget(current: TargetWrite, next: TargetStatus, extra: Partial<Pick<TargetWrite, 'reason' | 'key' | 'sentAt'>> = {}): TargetWrite {
-  if (!NEXT[current.status].includes(next)) throw new TransitionError(`a escrita está ${current.status} e não pode ir para ${next}`);
+  if (!NEXT[current.status].includes(next)) throw new TransitionError(tBoard('board.items.badTransition', { from: current.status, to: next }));
   const rest = { ...current };
   delete rest.reason;
-  return { ...rest, ...extra, status: next, ...(next === 'pending' ? { reason: extra.reason ?? current.reason ?? 'sem motivo informado' } : {}) };
+  return { ...rest, ...extra, status: next, ...(next === 'pending' ? { reason: extra.reason ?? current.reason ?? tBoard('board.items.noReason') } : {}) };
 }
 
 /** Grava no board a leitura de uma issue na origem e liga a chave ao item. */
@@ -193,7 +194,7 @@ const FORMAT_1_STATUS: Record<TargetStatus, string> = {
 };
 const FROM_FORMAT_1: Record<string, TargetStatus> = Object.fromEntries(Object.entries(FORMAT_1_STATUS).map(([now, before]) => [before, now as TargetStatus]));
 
-/** The statuses of format 1, accepted as aliases in the board tools during 0.5.x (removed in 0.6.0). */
+/** The statuses of format 1, accepted as aliases in the board tools during 0.41.x (removed in 0.42.0). */
 export const FORMAT_1_STATUSES = ['a-subir', 'enviado', 'pendente', 'sincronizado-a-mao'] as const;
 
 /** A status as the board tools receive it: a format-1 name reads as the current one. */

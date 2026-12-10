@@ -2,16 +2,22 @@ import { readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { isMap, isScalar, parseDocument, type Pair, type YAMLMap } from 'yaml';
 import { Diagnostics } from '../config/diagnostics.js';
-import { CONFIG_FILE, LATEST_SCHEMA, parseFactoryConfig } from '../config/factory-config.js';
+import { CONFIG_FILE, type FactoryConfig, LATEST_SCHEMA, parseFactoryConfig } from '../config/factory-config.js';
 import { installerFile } from '../config/names.js';
+import { t } from '../i18n/index.js';
 import type { CommandOptions } from './context.js';
 import type { Outcome } from './run.js';
 
 /**
  * `workcell migrate` (docs/specs/005-board-local/contracts/configuracao.md#migração-factory-migrate): o
- * `factory.yaml` da `schemaVersion` 1 ou 2 para a 3. É uma edição no texto, nas posições que a biblioteca
+ * `factory.yaml` da `schemaVersion` 1 ou 2 para a 3 (da 2 muda só o número: os nomes em inglês, de
+ * src/config/names.ts, vêm do `workcell apply` que segue) e, sem `locale`, com `locale: pt-BR`, para a fábrica que
+ * já existia continuar em português (issue #52). É uma edição no texto, nas posições que a biblioteca
  * `yaml` informa: comentários, ordem das chaves e o resto do arquivo ficam como estavam.
  */
+
+/** O idioma que o migrate grava: o das fábricas de antes do `locale`. */
+export const MIGRATED_LOCALE = 'pt-BR';
 
 export class MigrateError extends Error {}
 
@@ -22,7 +28,7 @@ interface Range {
 
 function rangeOf(node: unknown): Range {
   const r = (node as { range?: [number, number, number] }).range;
-  if (!r) throw new MigrateError('o YAML não informou a posição do nó');
+  if (!r) throw new MigrateError(t('migrate.nodeRange'));
   return { start: r[0], end: r[1] };
 }
 
@@ -43,7 +49,7 @@ function rootPair(doc: ReturnType<typeof parseDocument>, key: string): Pair | un
  */
 function migrateTracker(text: string, pair: Pair, keyEnv: string | undefined): string {
   const map = pair.value;
-  if (!isMap(map) || map.flow) throw new MigrateError('o bloco tracker precisa estar no estilo de bloco (uma chave por linha) para a migração automática');
+  if (!isMap(map) || map.flow) throw new MigrateError(t('migrate.trackerFlow'));
   const typePair = map.items.find((p) => isScalar(p.key) && p.key.value === 'type');
   const type = typePair && isScalar(typePair.value) ? String(typePair.value.value) : 'jira';
   const body = rangeOf(map);
@@ -68,35 +74,69 @@ function migrateTracker(text: string, pair: Pair, keyEnv: string | undefined): s
   return text.slice(0, key.start) + keyLine + header + indented + text.slice(blockEnd);
 }
 
-/**
- * O texto migrado, ou `undefined` quando o arquivo já está na última `schemaVersion`. Da 2 para a 3
- * muda só o número: o formato é o mesmo, e os nomes em inglês (src/config/names.ts) vêm do
- * `workcell apply` que segue.
- */
-export function migrateText(text: string): string | undefined {
+interface Edit {
+  at: number;
+  apply: (text: string) => string;
+}
+
+/** O que falta no arquivo: a última `schemaVersion`, o `locale`, os dois ou nada. */
+export interface Pending {
+  schema: boolean;
+  locale: boolean;
+  /** A `schemaVersion` de antes da migração. */
+  from: number;
+}
+
+export function pendingOf(text: string): Pending {
   const doc = parseDocument(text);
   const version = rootPair(doc, 'schemaVersion');
-  if (!version || !isScalar(version.value)) throw new MigrateError('o factory.yaml não tem schemaVersion');
-  if (version.value.value === LATEST_SCHEMA) return undefined;
+  if (!version || !isScalar(version.value)) throw new MigrateError(t('migrate.noSchema'));
+  const from = Number(version.value.value);
+  return { schema: from !== LATEST_SCHEMA, locale: !rootPair(doc, 'locale'), from };
+}
+
+/** O texto migrado, ou `undefined` quando o arquivo já está na última `schemaVersion` e tem `locale`. */
+export function migrateText(text: string): string | undefined {
+  const pending = pendingOf(text);
+  const doc = parseDocument(text);
+  const edits = [...(pending.schema ? schemaEdits(doc) : []), ...(pending.locale ? [localeEdit(text, doc)] : [])];
+  if (edits.length === 0) return undefined;
+  // Primeiro o que vem depois no arquivo, para as posições do que vem antes continuarem valendo.
+  return edits.sort((a, b) => b.at - a.at).reduce((acc, e) => e.apply(acc), text);
+}
+
+function schemaEdits(doc: ReturnType<typeof parseDocument>): Edit[] {
+  const version = rootPair(doc, 'schemaVersion')!;
   const latest = String(LATEST_SCHEMA);
-  if (version.value.value === 2) return replaceRange(text, rangeOf(version.value), latest);
+  const number = { at: rangeOf(version.value).start, apply: (text: string) => replaceRange(text, rangeOf(version.value), latest) };
+  if (isScalar(version.value) && version.value.value === 2) return [number];
   const tracker = rootPair(doc, 'tracker');
-  if (!tracker) throw new MigrateError('o factory.yaml na schemaVersion 1 não tem o bloco tracker');
+  if (!tracker) throw new MigrateError(t('migrate.noTracker'));
   const access = rootPair(doc, 'access');
   const keyEnv = access ? accessKeyEnv(access) : undefined;
-  // Primeiro o que vem depois no arquivo, para as posições do que vem antes continuarem valendo.
-  const edits = [
-    { at: rangeOf(version.value).start, apply: (t: string) => replaceRange(t, rangeOf(version.value), latest) },
-    { at: rangeOf(tracker.key).start, apply: (t: string) => migrateTracker(t, tracker, keyEnv) },
-    ...(access ? [{ at: rangeOf(access.key).start, apply: (t: string) => removeBlock(t, access) }] : []),
-  ].sort((a, b) => b.at - a.at);
-  return edits.reduce((t, e) => e.apply(t), text);
+  return [
+    number,
+    { at: rangeOf(tracker.key).start, apply: (text) => migrateTracker(text, tracker, keyEnv) },
+    ...(access ? [{ at: rangeOf(access.key).start, apply: (text: string) => removeBlock(text, access) }] : []),
+  ];
+}
+
+/**
+ * `locale: pt-BR` na linha depois do `name` (ou da `schemaVersion`). Numa posição que outra edição
+ * também usa, ela vai por último: o que vem antes dela no arquivo não muda.
+ */
+function localeEdit(text: string, doc: ReturnType<typeof parseDocument>): Edit {
+  const after = rootPair(doc, 'name') ?? rootPair(doc, 'schemaVersion')!;
+  const at = lineEnd(text, rangeOf(after.value).end - 1);
+  const eol = text.includes('\r\n') ? '\r\n' : '\n';
+  const line = `locale: ${MIGRATED_LOCALE}${eol}`;
+  return { at: at - 0.5, apply: (t2) => t2.slice(0, at) + (at > 0 && t2[at - 1] !== '\n' ? eol : '') + line + t2.slice(at) };
 }
 
 /** Na schemaVersion 1, o `access` só tem `apimKeyEnv`; ele vira `trackers.<tipo>.keyEnv`. */
 function accessKeyEnv(access: Pair): string | undefined {
   const map = access.value;
-  if (!isMap(map)) throw new MigrateError('o bloco access precisa estar no estilo de bloco para a migração automática');
+  if (!isMap(map)) throw new MigrateError(t('migrate.accessFlow'));
   const key = map.items.find((p) => isScalar(p.key) && p.key.value === 'apimKeyEnv');
   return key && isScalar(key.value) ? String(key.value.value) : undefined;
 }
@@ -115,76 +155,77 @@ function replaceRange(text: string, range: Range, value: string): string {
   return text.slice(0, range.start) + value + text.slice(range.end);
 }
 
-/**
- * O instalador gerado antes da schemaVersion 3 (`instalar-<fábrica>.ps1`), na raiz do projeto, passa a
- * `install-<fábrica>.ps1`, com o nome novo também na linha de uso. Com os dois lá (alguém já rodou o
- * `workcell installer` na 3), o antigo fica e o resumo pede para apagá-lo. Devolve a frase do resumo.
- */
-async function renameInstaller(dir: string, factory: string, from: number): Promise<string> {
-  const before = installerFile(from, factory);
-  const after = installerFile(LATEST_SCHEMA, factory);
-  if (before === after) return '';
-  const text = await readFile(join(dir, before), 'utf8').catch(() => undefined);
-  if (text === undefined) return '';
-  if (await readFile(join(dir, after)).then(() => true, () => false)) {
-    return ` O ${before} ficou ao lado do ${after}: apague o antigo (e um gerado com --out, se houver).`;
-  }
-  await writeFile(join(dir, before), text.replaceAll(before, after));
-  await rename(join(dir, before), join(dir, after));
-  return ` Instalador renomeado: ${before} → ${after}.`;
-}
-
 export async function runMigrate(opts: CommandOptions): Promise<Outcome> {
   const diag = new Diagnostics();
   const file = join(opts.dir, CONFIG_FILE);
   const text = await readFile(file, 'utf8').catch(() => undefined);
   if (text === undefined) {
-    diag.error(CONFIG_FILE, '', 'missing-config', 'o projeto não tem fábrica; crie o factory/factory.yaml (https://github.com/gabrielSanovis/workcell/blob/main/docs/guide.pt-BR.md)');
+    diag.error(CONFIG_FILE, '', 'missing-config', t('migrate.noFactory'));
     return { diag };
   }
   const before = new Diagnostics();
-  const config = parseFactoryConfig(text, before);
-  if (!config || !before.ok) return { diag: before };
-  let migrated: string | undefined;
+  if (!parseFactoryConfig(text, before) || !before.ok) return { diag: before };
+  let migrated: { text: string; pending: Pending } | undefined;
   try {
-    migrated = migrateText(text);
+    const result = migrateText(text);
+    migrated = result === undefined ? undefined : { text: result, pending: pendingOf(text) };
   } catch (e) {
     if (!(e instanceof MigrateError)) throw e;
-    diag.error(CONFIG_FILE, 'tracker', 'manual-migration', `${e.message}; migre à mão seguindo https://github.com/gabrielSanovis/workcell/blob/main/docs/guide.pt-BR.md`);
+    diag.error(CONFIG_FILE, 'tracker', 'manual-migration', t('migrate.manual', { reason: e.message }));
     return { diag };
   }
-  if (migrated === undefined) return { diag, summary: `workcell migrate: o factory.yaml já está na schemaVersion ${LATEST_SCHEMA}
-` };
+  if (migrated === undefined) return { diag, summary: t('migrate.upToDate') };
+  return finish(opts, file, migrated, diag);
+}
+
+const DONE = { both: 'migrate.doneBoth', schema: 'migrate.doneSchema', locale: 'migrate.doneLocale' } as const;
+
+/** Confere o texto migrado e grava (ou, com --check, só aponta o que falta). */
+async function finish(opts: CommandOptions, file: string, { text, pending }: { text: string; pending: Pending }, diag: Diagnostics): Promise<Outcome> {
   const after = new Diagnostics();
-  if (!parseFactoryConfig(migrated, after) || !after.ok) {
-    diag.error(CONFIG_FILE, '', 'invalid-migration', `a migração gerou uma configuração inválida (${after.errors.map((e) => e.message).join('; ')}); migre à mão`);
+  const config = parseFactoryConfig(text, after);
+  if (!config || !after.ok) {
+    diag.error(CONFIG_FILE, '', 'invalid-migration', t('migrate.invalid', { errors: after.errors.map((e) => e.message).join('; ') }));
     return { diag };
   }
+  const kind = pending.schema && pending.locale ? 'both' : pending.schema ? 'schema' : 'locale';
   if (opts.check) {
-    pendingMigration(diag, config.schemaVersion);
+    pendingMigration(diag, pending);
     return { diag };
   }
-  await writeFile(file, migrated);
-  return { diag, file, summary: await finish(opts.dir, config.name, config.schemaVersion) };
+  await writeFile(file, text);
+  const names = pending.schema ? await namesSummary(opts.dir, config, pending.from) : '';
+  return { diag, file, summary: t(DONE[kind], { locale: MIGRATED_LOCALE }) + names };
 }
 
 /**
  * O `--check` com migração pendente. A 1 é erro (o formato muda); a 2 segue aceita e só os nomes
  * gerados mudam na 3, então é aviso: o CI de quem atualizou só o motor não quebra.
  */
-function pendingMigration(diag: Diagnostics, from: number): void {
-  if (from >= 2) {
-    diag.warn(CONFIG_FILE, 'schemaVersion', 'pending-migration', `o factory.yaml está na schemaVersion ${from}; a ${LATEST_SCHEMA} gera os nomes em inglês: rode workcell migrate e workcell apply quando quiser e commite os dois juntos`);
-    return;
-  }
-  diag.error(CONFIG_FILE, 'schemaVersion', 'pending-migration', `o factory.yaml está na schemaVersion ${from}; rode workcell migrate e workcell apply e commite os dois juntos`);
+function pendingMigration(diag: Diagnostics, pending: Pending): void {
+  if (pending.schema && pending.from >= 2) diag.warn(CONFIG_FILE, 'schemaVersion', 'pending-migration', t('migrate.pendingNames', { from: pending.from }));
+  else if (pending.schema) diag.error(CONFIG_FILE, 'schemaVersion', 'pending-migration', t('migrate.pendingSchema'));
+  if (pending.locale) diag.error(CONFIG_FILE, 'locale', 'pending-migration', t('migrate.pendingLocale', { locale: MIGRATED_LOCALE }));
 }
 
-/** Depois de gravar o factory.yaml: o instalador e o resumo. */
-async function finish(dir: string, factory: string, from: number): Promise<string> {
-  const installer = await renameInstaller(dir, factory, from);
-  return (
-    `workcell migrate: factory.yaml na schemaVersion ${LATEST_SCHEMA}.${installer} Rode workcell apply (o plano mostra os inspetores factory-inspetor-* renomeados para factory-inspector-*) e commite tudo junto.\n` +
-    'O board local deste computador passa para o formato 2 na primeira vez que a fábrica migrada o abrir; numa branch com um workcell anterior ao 0.5.0 ele abre só para leitura até a migração chegar nela.\n'
-  );
+/** Depois de chegar à 3: o instalador renomeado e o que o apply e o board fazem com os nomes novos. */
+async function namesSummary(dir: string, config: FactoryConfig, from: number): Promise<string> {
+  return (await renameInstaller(dir, config, from)) + t('migrate.namesNext');
+}
+
+/**
+ * O instalador gerado antes da schemaVersion 3, na raiz do projeto (`instalar-<fábrica>.ps1` numa
+ * fábrica em pt-BR), passa a `install-<fábrica>.ps1`, com o nome novo também na linha de uso. Com os
+ * dois lá (alguém já rodou o `workcell installer` na 3), o antigo fica e o resumo pede para apagá-lo.
+ */
+async function renameInstaller(dir: string, config: FactoryConfig, from: number): Promise<string> {
+  const before = installerFile(from, config.name, config.locale);
+  const after = installerFile(LATEST_SCHEMA, config.name, config.locale);
+  if (before === after) return '';
+  const text = await readFile(join(dir, before), 'utf8').catch(() => undefined);
+  if (text === undefined) return '';
+  if (await readFile(join(dir, after)).then(() => true, () => false)) return t('migrate.installerBoth', { before, after });
+  await writeFile(join(dir, before), text.replaceAll(before, after));
+  await rename(join(dir, before), join(dir, after));
+  return t('migrate.installerRenamed', { before, after });
 }

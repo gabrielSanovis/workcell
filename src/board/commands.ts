@@ -1,3 +1,4 @@
+import { tBoard } from '../i18n/board.js';
 import { getFormat } from '../tracker/registry.js';
 import { lineHashes, moveTarget, type Item, type TargetWrite } from './items.js';
 import type { Manifest } from './manifest.js';
@@ -42,10 +43,10 @@ function openWrites(item: Item, target: string): { index: number; tw: TargetWrit
 }
 
 async function load(ctx: CommandContext, id: string, target: string): Promise<Item> {
-  if (!ctx.manifest.targets[target]) throw new Refused(`o destino ${target} não existe nesta fábrica; os destinos são ${Object.keys(ctx.manifest.targets).join(', ')}`);
+  if (!ctx.manifest.targets[target]) throw new Refused(tBoard('board.cmd.noTarget', { target, targets: Object.keys(ctx.manifest.targets).join(', ') }));
   const item = /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(id) ? await ctx.store.readItem<Item>(id) : undefined;
-  if (!item) throw new Refused(`o board não tem o item ${id}`);
-  if (openWrites(item, target).length === 0) throw new Refused(`o item ${id} não tem nada a subir para ${target}`);
+  if (!item) throw new Refused(tBoard('board.cmd.noItem', { id }));
+  if (openWrites(item, target).length === 0) throw new Refused(tBoard('board.cmd.nothingOpen', { id, target }));
   return item;
 }
 
@@ -62,14 +63,14 @@ function setTarget(item: Item, target: string, change: (tw: TargetWrite) => Targ
  * também para a escrita sem texto. Uma escrita que a tela não mostrou não está na linha e a recusa.
  * Roda de novo dentro da trava, sobre o item relido: o que outra sessão gravou no meio também conta.
  */
-function checkHashes(item: Item, target: string, list: string, what: string): void {
+function checkHashes(item: Item, target: string, list: string, what: 'approve' | 'inform'): void {
   const hashes = new Set(list.split(',').map((h) => h.trim()).filter(Boolean));
   const open = openWrites(item, target);
-  if (open.length === 0) throw new Refused(`o item ${item.id} não tem nada a subir para ${target}`);
+  if (open.length === 0) throw new Refused(tBoard('board.cmd.nothingOpen', { id: item.id, target }));
   // Escrita gravada antes da identidade e sem texto: nada na linha a prende a ela; só a conversa aprova.
-  if (open.some(({ line }) => line.length === 0)) throw new Refused(`o item ${item.id} tem uma escrita sem texto e sem identidade para ${target}: aprove-a na conversa`);
+  if (open.some(({ line }) => line.length === 0)) throw new Refused(tBoard('board.cmd.noIdentity', { id: item.id, target }));
   const stale = open.filter(({ line }) => !line.every((h) => hashes.has(h)));
-  if (stale.length) throw new Refused(`o texto de ${item.id} para ${target} não é o que a linha ${what} (hash diferente): abra o board de novo e use a linha do texto atual`);
+  if (stale.length) throw new Refused(tBoard(what === 'approve' ? 'board.cmd.staleApprove' : 'board.cmd.staleInform', { id: item.id, target }));
 }
 
 /**
@@ -78,18 +79,18 @@ function checkHashes(item: Item, target: string, list: string, what: string): vo
  */
 async function approve(ctx: CommandContext, id: string, target: string, list: string): Promise<string> {
   const item = await load(ctx, id, target);
-  checkHashes(item, target, list, 'aprovou');
+  checkHashes(item, target, list, 'approve');
   await ctx.store.updateItem<Item>(id, (current) => {
     const base = current ?? item;
-    checkHashes(base, target, list, 'aprovou');
+    checkHashes(base, target, list, 'approve');
     return setTarget(base, target, (tw) => ({ ...tw, approval: { by: ctx.person, at: ctx.at, hashes: Object.values(tw.hashes), used: false } }));
   });
-  return `aval gravado: ${id} pode subir para ${target} sem nova pergunta enquanto o texto não mudar`;
+  return tBoard('board.cmd.approved', { id, target });
 }
 
 async function revoke(ctx: CommandContext, id: string, target: string): Promise<string> {
   const item = await load(ctx, id, target);
-  if (!openWrites(item, target).some(({ tw }) => tw.approval)) throw new Refused(`o item ${id} não tem aval do board para ${target}`);
+  if (!openWrites(item, target).some(({ tw }) => tw.approval)) throw new Refused(tBoard('board.cmd.noApproval', { id, target }));
   await ctx.store.updateItem<Item>(id, (current) =>
     setTarget(current ?? item, target, (tw) => {
       const rest = { ...tw };
@@ -97,7 +98,7 @@ async function revoke(ctx: CommandContext, id: string, target: string): Promise<
       return rest;
     }),
   );
-  return `aval retirado: ${id} volta a pedir aval na conversa para subir para ${target}`;
+  return tBoard('board.cmd.revoked', { id, target });
 }
 
 /**
@@ -106,16 +107,16 @@ async function revoke(ctx: CommandContext, id: string, target: string): Promise<
  */
 async function markSynced(ctx: CommandContext, id: string, target: string, key: string, list?: string): Promise<string> {
   const item = await load(ctx, id, target);
-  if (list !== undefined) checkHashes(item, target, list, 'informou');
+  if (list !== undefined) checkHashes(item, target, list, 'inform');
   const format = getFormat(ctx.manifest.targets[target]!.type);
-  if (format && !new RegExp(format.keyPattern).test(key)) throw new Refused(`a chave ${key} não tem o formato do ${format.displayName}`);
+  if (format && !new RegExp(format.keyPattern).test(key)) throw new Refused(tBoard('board.cmd.badKey', { key, target: format.displayName }));
   await ctx.store.updateItem<Item>(id, (current) => {
-    if (list !== undefined) checkHashes(current ?? item, target, list, 'informou');
+    if (list !== undefined) checkHashes(current ?? item, target, list, 'inform');
     const base = setTarget(current ?? item, target, (tw) => moveTarget(tw, 'synced-manually', { key, sentAt: ctx.at }));
     return { ...base, keys: { ...base.keys, [target]: key } };
   });
   await ctx.store.addKeys({ [`${target}:${key}`]: id });
-  return `${id} marcado como sincronizado à mão no ${target}, com a chave ${key}`;
+  return tBoard('board.cmd.synced', { id, target, key });
 }
 
 async function runLine(ctx: CommandContext, line: string): Promise<string> {
@@ -125,7 +126,7 @@ async function runLine(ctx: CommandContext, line: string): Promise<string> {
   if (r) return revoke(ctx, r[1]!, r[2]!);
   const s = SYNCED.exec(line);
   if (s) return markSynced(ctx, s[1]!, s[2]!, s[3]!, s[4]!);
-  throw new Refused('a linha não está no formato do board; use o botão da tela ou copie a linha sem mudar');
+  throw new Refused(tBoard('board.cmd.badLine'));
 }
 
 /**
@@ -168,7 +169,7 @@ export async function reserveApproval(store: BoardStore, input: ReserveInput, at
     return same ? tw : undefined;
   };
   const item = await store.readItem<Item>(input.item);
-  if (!valid(item)) return { reserved: false, why: `o item ${input.item} não tem aval do board por usar para ${input.target}` };
+  if (!valid(item)) return { reserved: false, why: tBoard('board.cmd.noApprovalToUse', { item: input.item, target: input.target }) };
   let reserved = false;
   await store.updateItem<Item>(input.item, (current) => {
     const base = current ?? item!;
@@ -180,7 +181,7 @@ export async function reserveApproval(store: BoardStore, input: ReserveInput, at
     });
     return { ...base, writes };
   });
-  return reserved ? { reserved } : { reserved, why: 'o aval foi usado por outra chamada' };
+  return reserved ? { reserved } : { reserved, why: tBoard('board.cmd.approvalUsed') };
 }
 
 /** Cada linha de comando da mensagem: gravada, ou recusada com o motivo. */
@@ -188,7 +189,7 @@ export async function runCommands(ctx: CommandContext, lines: string[]): Promise
   const results: CommandResult[] = [];
   for (const line of lines.filter((l) => COMMAND_LINE.test(l))) {
     if (!ctx.person) {
-      results.push({ line, ok: false, message: 'falta o seu nome em factory/local.yaml (person: "Seu Nome"): o aval do board leva quem aprovou' });
+      results.push({ line, ok: false, message: tBoard('board.cmd.noPerson') });
       continue;
     }
     results.push({ line, ...(await settled(() => runLine(ctx, line))) });

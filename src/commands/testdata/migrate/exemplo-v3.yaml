@@ -2,6 +2,7 @@
 # Depois de mudar este arquivo: npx workcell apply, e commite o resultado.
 schemaVersion: 3
 name: meu-projeto
+locale: pt-BR
 
 preset:
   # Pasta local: testa o preset sem publicar no feed.

@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { Diagnostics } from '../config/diagnostics.js';
+import { t } from '../i18n/index.js';
 import { checkAgainstPrevious, checkCompatConfigs } from '../preset/compat.js';
 import { loadPreset } from '../preset/preset.js';
 import { parsePresetSource, resolvePreset } from '../preset/resolve.js';
@@ -19,9 +20,9 @@ export async function runPresetCheck(opts: CommandOptions, deps: CommandDeps): P
   if (!preset) return { diag };
   await checkPackageVersion(opts.dir, label, preset.version, diag);
   const examples = await checkCompatConfigs(preset, label, diag);
-  let against = '';
+  let against: string | undefined;
   if (opts.previous && !parsePresetSource(opts.previous)) {
-    diag.error('--previous', '', 'invalid-source', `a origem ${opts.previous} não é um pacote do feed (@escopo/nome@1.2.3), um git (git+https://…#tag) nem uma pasta relativa (./caminho)`);
+    diag.error('--previous', '', 'invalid-source', t('commands.presetCheck.badSource', { source: opts.previous }));
     return { diag };
   }
   if (opts.previous) {
@@ -29,10 +30,12 @@ export async function runPresetCheck(opts: CommandOptions, deps: CommandDeps): P
     const previous = await loadPreset(ref.dir, opts.previous, deps.motorVersion, diag);
     if (previous) {
       checkAgainstPrevious(preset, previous, label, diag);
-      against = `, compatível com a ${previous.version}`;
+      against = previous.version;
     }
   }
-  return { diag, summary: `workcell preset-check: ok (${preset.name}@${preset.version}, ${examples} configuração(ões) de exemplo válidas${against})\n` };
+  const params = { name: preset.name, version: preset.version, examples };
+  const summary = against === undefined ? t('commands.presetCheck.ok', params) : t('commands.presetCheck.okCompatible', { ...params, previous: against });
+  return { diag, summary };
 }
 
 /** O pacote do feed e o preset.yaml dizem a mesma versão: é ela que vai para o lockfile dos projetos. */
@@ -41,6 +44,6 @@ async function checkPackageVersion(dir: string, label: string, version: string, 
   if (text === undefined) return;
   const pkg = JSON.parse(text) as { version?: string };
   if (pkg.version !== version) {
-    diag.error(`${label}/package.json`, 'version', 'version-mismatch', `o package.json diz ${pkg.version ?? '(sem versão)'} e o preset.yaml diz ${version}; suba as duas juntas`);
+    diag.error(`${label}/package.json`, 'version', 'version-mismatch', t('commands.presetCheck.versionMismatch', { pkg: pkg.version ?? t('commands.presetCheck.noVersion'), version }));
   }
 }

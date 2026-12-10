@@ -1,3 +1,4 @@
+import { t } from '../i18n/index.js';
 import { canonicalCode, legacyCode } from './codes.js';
 
 export interface Diagnostic {
@@ -38,13 +39,13 @@ export class Diagnostics {
   }
 
   toText(): string {
-    return [...this.errors.map((d) => line(d, '')), ...this.warnings.map((d) => line(d, 'aviso: '))].join('');
+    return [...this.errors.map((d) => line(d, '')), ...this.warnings.map((d) => line(d, t('diag.warning')))].join('');
   }
 }
 
 /**
- * Um diagnóstico no `--json`. Na 0.5.x, o código antigo (em português) segue ao lado como `legacyCode`,
- * para quem automatiza ter uma versão para trocar (issue #53); sai na 0.6.0.
+ * Um diagnóstico no `--json`. Na 0.41.x, o código antigo (em português) segue ao lado como `legacyCode`,
+ * para quem automatiza ter uma versão para trocar (issue #53); sai na 0.42.0.
  */
 export function toJson(d: Diagnostic): Diagnostic & { legacyCode?: string } {
   const legacy = legacyCode(d.code);

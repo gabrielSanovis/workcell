@@ -4,6 +4,7 @@ import { isRecord } from '../config/check.js';
 import { FACTORY_PATH_MARK } from '../generate/hooks.js';
 import { SETTINGS } from '../generate/managed.js';
 import type { HookProbe, ProviderAdapter } from './adapter.js';
+import { t } from '../i18n/index.js';
 
 interface Hook {
   type?: unknown;
@@ -74,6 +75,6 @@ export const claudeCode: ProviderAdapter = {
 
   platformGap(platform) {
     if (platform === 'win32') return null;
-    return 'os hooks e a linha de status gerados chamam o powershell.exe (Windows PowerShell), que só existe no Windows: neste sistema o Claude Code não os roda, as escritas no tracker passam sem estação, inspeção nem carimbo e o limite de US$ não vale. Por enquanto a fábrica só roda no Windows (fora dele: issue #48).';
+    return t('provider.claudeCode.windowsOnly');
   },
 };

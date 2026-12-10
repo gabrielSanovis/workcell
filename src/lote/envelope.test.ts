@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { parseLote } from './envelope.js';
 import { LoteError } from './html.js';
+import { setLocale } from '../i18n/locale.js';
+
+setLocale('pt-BR');
 
 const LOTE = `Texto da estação antes do lote.
 <<<LOTE

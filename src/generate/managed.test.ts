@@ -84,9 +84,13 @@ test('bloco do CLAUDE.md: troca entre marcadores, acrescenta ou cria, sem tocar 
 });
 
 test('linhas do .gitignore: só as que faltam, no fim', () => {
-  assert.equal(applyLines(undefined, ['a', 'b']), '# fábrica de software (workcell apply)\na\nb\n');
-  assert.equal(applyLines('node_modules/\na\n', ['a', 'b']), 'node_modules/\na\n\n# fábrica de software (workcell apply)\nb\n');
-  assert.equal(applyLines('a\r\nb\r\n', ['a', 'b']), 'a\r\nb\r\n');
+  assert.equal(applyLines(undefined, ['a', 'b'], '# fábrica de software (workcell apply)'), '# fábrica de software (workcell apply)\na\nb\n');
+  assert.equal(applyLines('node_modules/\na\n', ['a', 'b'], '# fábrica de software (workcell apply)'), 'node_modules/\na\n\n# fábrica de software (workcell apply)\nb\n');
+  assert.equal(applyLines('a\r\nb\r\n', ['a', 'b'], '# x'), 'a\r\nb\r\n');
+  // O comentário da fábrica em outro idioma vira o atual, mesmo sem linha faltando; o resto fica.
+  const en = '# software factory (workcell apply)';
+  assert.equal(applyLines('x/\r\n\r\n# fábrica de software (workcell apply)\r\na\r\nb\r\n', ['a', 'b'], en), `x/\r\n\r\n${en}\r\na\r\nb\r\n`);
+  assert.equal(applyLines('# fábrica de software (workcell apply)\na\n', ['a', 'b'], en), `${en}\na\n\n${en}\nb\n`);
 });
 
 test('bloco do CLAUDE.md da fábrica lista os roteiros e as estações', async (t) => {

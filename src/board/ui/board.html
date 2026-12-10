@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Board da fábrica</title>
+<title data-t="boardUi.title">Board da fábrica</title>
 <style>
   :root {
     color-scheme: light dark;
@@ -77,12 +77,12 @@
 </head>
 <body>
 <header>
-  <h1 id="title">Board da fábrica</h1>
-  <span class="meta" id="meta">aguardando os dados do board…</span>
-  <button type="button" id="reread" hidden>Reler na origem</button>
+  <h1 id="title" data-t="boardUi.title">Board da fábrica</h1>
+  <span class="meta" id="meta" data-t="boardUi.waiting">aguardando os dados do board…</span>
+  <button type="button" id="reread" data-t="boardUi.reread" hidden>Reler na origem</button>
   <div class="filters" id="filters" hidden>
-    <label>Destino <select id="target"></select></label>
-    <label>Situação <select id="status"></select></label>
+    <label><span data-t="boardUi.target">Destino</span> <select id="target"></select></label>
+    <label><span data-t="boardUi.status">Situação</span> <select id="status"></select></label>
   </div>
 </header>
 <p id="note" role="status"></p>

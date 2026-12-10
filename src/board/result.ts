@@ -1,3 +1,4 @@
+import { tBoard } from '../i18n/board.js';
 import { normalizeText } from '../lote/normalize.js';
 import { moveTarget, recordSourceRead, type Item, type SourceRead, type TargetWrite } from './items.js';
 import type { Manifest, ManifestTarget } from './manifest.js';
@@ -208,7 +209,7 @@ async function recordWrite(store: BoardStore, name: string, target: ManifestTarg
     if (index === -1) continue;
     const failed = payload.hook_event_name === 'PostToolUseFailure';
     const key = !failed && item.writes[index]!.op.startsWith('create_') ? createdKey(target, payload) : undefined;
-    const reason = failed ? String(payload.error ?? 'a ferramenta falhou') : '';
+    const reason = failed ? String(payload.error ?? tBoard('board.result.toolFailed')) : '';
     await store.updateItem<Item>(item.id, (current) => {
       const base = current ?? item;
       const writes = base.writes.map((w, i) => (i !== index ? w : { ...w, targets: { ...w.targets, [name]: settle(w.targets[name]!, failed, reason, at, key) } }));
@@ -217,21 +218,21 @@ async function recordWrite(store: BoardStore, name: string, target: ManifestTarg
     if (key) await store.addKeys({ [`${name}:${key}`]: item.id });
     return failed ? { action: 'pending', item: item.id, target: name, reason } : { action: 'pushed', item: item.id, target: name, ...(key ? { key } : {}) };
   }
-  return { action: 'ignored', why: `nenhuma escrita a subir no board corresponde a esta chamada de ${tool}` };
+  return { action: 'ignored', why: tBoard('board.result.noMatch', { tool }) };
 }
 
 /** Registra no board o resultado de uma ferramenta de destino externo. */
 export async function recordResult(store: BoardStore, manifest: Manifest, payload: HookPayload, at = new Date().toISOString()): Promise<ResultOutcome> {
   const tool = String(payload.tool_name ?? '');
   const found = targetOf(manifest, tool);
-  if (!found) return { action: 'ignored', why: `${tool} não é de um destino da fábrica` };
+  if (!found) return { action: 'ignored', why: tBoard('board.result.notFactoryTarget', { tool }) };
   const [name, target] = found;
   if (tool === target.getIssueTool) {
-    if (!target.source) return { action: 'ignored', why: `${name} não é origem` };
+    if (!target.source) return { action: 'ignored', why: tBoard('board.result.notSource', { name }) };
     const read = sourceRead(name, target, payload, at);
-    if (!read) return { action: 'ignored', why: 'a resposta da leitura não trouxe a issue' };
+    if (!read) return { action: 'ignored', why: tBoard('board.result.noIssue') };
     return { action: 'read', item: (await recordSourceRead(store, read)).id };
   }
-  if (!target.writeTools[tool]) return { action: 'ignored', why: `${tool} não é escrita da fábrica` };
+  if (!target.writeTools[tool]) return { action: 'ignored', why: tBoard('board.result.notWrite', { tool }) };
   return recordWrite(store, name, target, payload, at);
 }

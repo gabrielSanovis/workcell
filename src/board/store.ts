@@ -1,3 +1,4 @@
+import { tBoard } from '../i18n/board.js';
 import { randomUUID } from 'node:crypto';
 import { link, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -144,7 +145,7 @@ export class BoardStore {
   }
 
   private itemFile(id: string): string {
-    if (!ID.test(id)) throw new InvalidItemIdError(`id de item inválido: ${id}`);
+    if (!ID.test(id)) throw new InvalidItemIdError(tBoard('board.store.badId', { id }));
     return join(this.dir, 'items', `${id}.json`);
   }
 
@@ -183,7 +184,7 @@ export class BoardStore {
   }
 
   private async update<T>(file: string, change: (current: T | undefined) => T): Promise<T> {
-    if (this.readOnly) throw new BoardReadOnlyError(`o board deste computador está no formato ${this.format}, de um workcell mais novo que o desta fábrica (que conhece até o ${BOARD_FORMAT}): traga para esta branch a versão nova da fábrica (merge ou git pull); até lá ele abre só para leitura`);
+    if (this.readOnly) throw new BoardReadOnlyError(tBoard('board.store.readOnly', { format: this.format, known: BOARD_FORMAT }));
     const release = await this.lock(file);
     try {
       const next = change(await readJson<T>(file));
@@ -212,7 +213,7 @@ export class BoardStore {
         if (!isCode(e, 'EEXIST', 'EPERM')) throw e;
       }
       if (await this.breakStale(lockFile)) continue;
-      if (this.opts.now() > deadline) throw new BoardBusyError(`o board está ocupado por outra sessão (${lockFile}); tente de novo`);
+      if (this.opts.now() > deadline) throw new BoardBusyError(tBoard('board.store.busy', { lock: lockFile }));
       await sleep(15);
     }
   }

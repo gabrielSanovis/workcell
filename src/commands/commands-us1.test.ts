@@ -134,7 +134,7 @@ test('plan --json lista as mudanças sem a diferença; projeto sem fábrica', as
   const deps: CommandDeps = { out: () => {}, err: (s) => out.push(s), git: fakeGit().git, cacheDir: empty, motorVersion: '0.1.0' };
   out.length = 0;
   assert.equal(await run(['validate', '--dir', empty], deps), EXIT.failed);
-  assert.match(out.join(''), /o projeto não tem fábrica/);
+  assert.match(out.join(''), /the project has no factory/);
 });
 
 test('avisos não reprovam e aparecem na saída', async (t) => {

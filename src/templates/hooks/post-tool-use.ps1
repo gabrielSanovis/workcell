@@ -31,7 +31,7 @@ function Save-State($values) {
 # O lote aprovado convertido para cada destino, por código (board.mjs render). Sem Node ou com
 # marcação recusada, nenhuma escrita é liberada (contracts/hooks.md).
 function Get-Rendered([string]$batch) {
-  if ($batch.Trim() -eq '') { return @{ renderError = 'missing-batch: o prompt do inspetor não trouxe o lote entre <<<LOTE e LOTE>>>' } }
+  if ($batch.Trim() -eq '') { return @{ renderError = "missing-batch: $(Get-Message 'hooks.noBatchInPrompt')" } }
   $json = ([ordered]@{ lote = $batch } | ConvertTo-Json -Compress)
   $r = Invoke-Board $project 'render' $json
   if ($r.ok) { return @{ rendered = $r.rendered; notCovered = $r.notCovered } }
@@ -75,7 +75,7 @@ if ($null -ne $target) {
   $isRead = $tool -eq [string]$target.Target.getIssueTool -and $target.Target.source
   if (-not $isRead -and $null -eq $target.Target.writeTools.$tool) { exit 0 }
   $r = Invoke-Board $project 'result' $HookRaw
-  if (-not $r.ok) { Write-HookError "fábrica, post-tool-use: o board não registrou $($payload.tool_name): $($r.error)" }
+  if (-not $r.ok) { Write-HookError (Get-Message 'hooks.log' @{ hook = 'post-tool-use'; message = (Get-Message 'hooks.log.boardNotRecorded' @{ tool = $payload.tool_name; error = $r.error }) }) }
   exit 0
 }
 if ($payload.hook_event_name -eq 'PostToolUseFailure') { exit 0 }
@@ -87,7 +87,7 @@ function Enter-StateLock([string]$statePath) {
   $name = 'workcell-state-' + [IO.Path]::GetFileNameWithoutExtension($statePath)
   $lock = New-Object System.Threading.Mutex($false, $name)
   try {
-    if (-not $lock.WaitOne(10000)) { Write-HookError 'fábrica, post-tool-use: a trava do estado da sessão não liberou em 10 s; segue sem ela' }
+    if (-not $lock.WaitOne(10000)) { Write-HookError (Get-Message 'hooks.log' @{ hook = 'post-tool-use'; message = (Get-Message 'hooks.log.lockTimeout') }) }
   } catch [System.Threading.AbandonedMutexException] {
     # O processo anterior terminou com a trava: ela passa para este.
   }
@@ -132,7 +132,7 @@ function Complete-Inspection([string]$verdict, [string]$batch, [string]$agentId)
     inspection = $inspection
   }
   if ($halted) {
-    $message = "Fábrica: a inspeção da estação $id reprovou $rejections vezes. A estação para sem gravar; entregue a decisão à pessoa, com os motivos."
+    $message = Get-Message 'hooks.inspection.halted' @{ station = $id; rejections = $rejections }
     Write-HookOutput (([ordered]@{ systemMessage = $message }) | ConvertTo-Json -Compress)
   }
 }
@@ -181,8 +181,8 @@ $batch = Get-Batch ([string]$payload.tool_input.prompt)
 # vem pela ferramenta, chamada por ele. Até lá, nada é gravado.
 if ([string]$payload.tool_response.status -eq 'async_launched') {
   $agentId = Get-AgentId $payload.tool_response.agentId
-  $why = 'o Agent em segundo plano não devolveu o id do subagente (agentId)'
-  if ($agentId -eq '') { Complete-Inspection 'NO_VERDICT' $batch ''; Write-HookError "fábrica, post-tool-use: $why"; exit 0 }
+  $why = Get-Message 'hooks.log' @{ hook = 'post-tool-use'; message = (Get-Message 'hooks.log.noAgentId') }
+  if ($agentId -eq '') { Complete-Inspection 'NO_VERDICT' $batch ''; Write-HookError $why; exit 0 }
   # O veredito deste subagente chegou antes deste hook: conclui na hora.
   $given = Get-GivenVerdict $state $agentId
   if ($null -ne $given) { Complete-Inspection ([string]$given.code) $batch $agentId; exit 0 }

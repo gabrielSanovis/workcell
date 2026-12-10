@@ -1,5 +1,7 @@
+import { tBoard } from '../i18n/board.js';
+import { setLocale } from '../i18n/locale.js';
 import { reserveApproval, runCommands } from './commands.js';
-import { BoardConfigError, projectRoot, readBoardConfig } from './config.js';
+import { BoardConfigError, projectRoot, readBoardConfig, readBoardLocale } from './config.js';
 import { renderForHook } from './render.js';
 import { recordResult, type HookPayload } from './result.js';
 import { serve } from './server.js';
@@ -43,9 +45,9 @@ function parseInput(text: string): Record<string, unknown> {
   try {
     value = JSON.parse(text.replace(/^﻿/, ''));
   } catch (e) {
-    throw new InputError(`a entrada não é JSON (${(e as Error).message})`);
+    throw new InputError(tBoard('board.main.notJson', { error: (e as Error).message }));
   }
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new InputError('a entrada não é um objeto JSON');
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new InputError(tBoard('board.main.notObject'));
   return value as Record<string, unknown>;
 }
 
@@ -96,7 +98,7 @@ function errorCode(e: unknown): string | undefined {
 async function runHookCommand(command: HookCommand, deps: MainDeps): Promise<number> {
   const handler = HOOK_COMMANDS[command];
   if (Number(process.versions.node.split('.')[0]) < 24) {
-    deps.out(JSON.stringify({ ok: false, error: `node-outdated: o board precisa do Node 24 ou mais novo (este é ${process.version})` }));
+    deps.out(JSON.stringify({ ok: false, error: `node-outdated: ${tBoard('board.main.oldNode', { version: process.version })}` }));
     return 0;
   }
   try {
@@ -113,8 +115,10 @@ async function runHookCommand(command: HookCommand, deps: MainDeps): Promise<num
 
 export async function main(argv: string[], deps: MainDeps = DEFAULT_DEPS): Promise<number> {
   const [command] = argv;
+  // As mensagens saem no idioma do projeto (o do factory/local.yaml ou o do manifest), como no servidor.
+  setLocale(readBoardLocale(deps.root));
   if (!BOARD_COMMANDS.includes(command as BoardCommand)) {
-    process.stderr.write(`board: comando desconhecido ${command ?? '(nenhum)'}; os comandos são ${BOARD_COMMANDS.join(', ')}\n`);
+    process.stderr.write(tBoard('board.main.unknownCommand', { command: command ?? tBoard('board.main.noCommand'), commands: BOARD_COMMANDS.join(', ') }));
     return 2;
   }
   if (command === 'serve') {

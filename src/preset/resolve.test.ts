@@ -4,6 +4,10 @@ import { join } from 'node:path';
 import { miniPreset, tempDir, writeTree } from '../testing/fixtures.js';
 import { hashDir, listFiles, sha256Text } from '../util/hash.js';
 import { ExternalError, LocalPresetMissing, parsePresetSource, resolvePreset } from './resolve.js';
+import { setLocale } from '../i18n/index.js';
+
+// Estes testes conferem o texto em português (o das fábricas que já existiam).
+setLocale('pt-BR');
 
 test('as três formas de preset.uses', () => {
   assert.deepEqual(parsePresetSource('./factory/preset'), { kind: 'local', path: './factory/preset' });

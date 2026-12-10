@@ -1,3 +1,5 @@
+import type { Locale } from '../i18n/locale.js';
+
 /**
  * The names the factory generates that people see or automate on (issue #53, docs/glossary.md). From
  * `schemaVersion` 3 on they are in English; a project on 1 or 2 keeps the Portuguese ones until it runs
@@ -25,7 +27,14 @@ export function generatedNames(schemaVersion: number): GeneratedNames {
 
 export const inspectorName = (schemaVersion: number, stationId: string): string => `${generatedNames(schemaVersion).inspectorPrefix}${stationId}`;
 
-export const installerFile = (schemaVersion: number, factory: string): string => `${generatedNames(schemaVersion).installerPrefix}${factory}.ps1`;
+/**
+ * The installer's default file name. From `schemaVersion` 3 on it is always `install-<factory>.ps1`;
+ * before, it followed the factory's language (`instalar-` in pt-BR, `install-` in en).
+ */
+export function installerFile(schemaVersion: number, factory: string, locale: Locale): string {
+  const prefix = schemaVersion < ENGLISH_NAMES_SCHEMA && locale === 'en' ? CURRENT.installerPrefix : generatedNames(schemaVersion).installerPrefix;
+  return `${prefix}${factory}.ps1`;
+}
 
 /**
  * The path a generated file had before the English names, when it was renamed (only the inspectors

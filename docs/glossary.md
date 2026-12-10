@@ -62,8 +62,8 @@ ones and is read too):
 ## Diagnostic codes
 
 The `code` of each error and warning in the `--json` of the commands. Up to 0.4 the codes were in
-Portuguese; in 0.5.x the old code is still accepted and goes out next to the new one as
-`legacyCode`. It is removed in 0.6.0. Keep this table in step with `src/config/codes.ts` (a test
+Portuguese; in 0.41.x the old code is still accepted and goes out next to the new one as
+`legacyCode`. It is removed in 0.42.0. Keep this table in step with `src/config/codes.ts` (a test
 checks it).
 
 | Code | Legacy code (0.4) |
@@ -103,6 +103,7 @@ checks it).
 | `internal-error` | `erro-interno` |
 | `invalid-id` | `id-invalido` |
 | `invalid-input` | `entrada-invalida` |
+| `invalid-locale` | `locale-invalido` |
 | `invalid-lockfile` | `lockfile-invalido` |
 | `invalid-migration` | `migracao-invalida` |
 | `invalid-name` | `nome-invalido` |

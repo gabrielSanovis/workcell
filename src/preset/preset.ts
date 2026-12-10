@@ -5,6 +5,7 @@ import { Diagnostics, UNKNOWN_SCHEMA } from '../config/diagnostics.js';
 import { FileFormatError, parseYamlText } from '../config/files.js';
 import { checkMachineFitsStation, parseMachine, readVersion, readWrites } from '../config/machine.js';
 import { isValidRange, satisfies } from '../config/semver.js';
+import { t } from '../i18n/index.js';
 import type { Deprecation, Machine, PackSource, Param, ParamType, Preset, Station } from './model.js';
 
 const PRESET_KEYS = ['presetSchema', 'name', 'version', 'motor', 'states', 'routes', 'packs', 'prices'];
@@ -23,7 +24,7 @@ export async function loadPreset(dir: string, label: string, motorVersion: strin
     raw = parseYamlText(await readFile(join(dir, 'preset.yaml'), 'utf8'), file);
   } catch (e) {
     if (e instanceof FileFormatError) diag.error(file, '', 'syntax-error', e.message);
-    else diag.error(file, '', 'missing-preset', `não foi possível ler o preset: ${(e as Error).message}`);
+    else diag.error(file, '', 'missing-preset', t('preset.unreadable', { detail: (e as Error).message }));
     return undefined;
   }
   const before = diag.errors.length;
@@ -44,7 +45,7 @@ function readHead(r: Reader, raw: unknown, motorVersion: string): Head | undefin
   const root = r.record(raw, '');
   if (!root) return undefined;
   if (root.presetSchema !== 1) {
-    r.diag.error(r.file, 'presetSchema', UNKNOWN_SCHEMA, `este CLI conhece só presetSchema 1 (o preset declara ${String(root.presetSchema)}); atualize o workcell`);
+    r.diag.error(r.file, 'presetSchema', UNKNOWN_SCHEMA, t('preset.unknownSchema', { schema: String(root.presetSchema) }));
     return undefined;
   }
   r.onlyKeys(root, '', PRESET_KEYS);
@@ -64,9 +65,9 @@ function readHead(r: Reader, raw: unknown, motorVersion: string): Head | undefin
 function readMotor(r: Reader, value: unknown, motorVersion: string): string | undefined {
   const motor = r.string(value, 'motor');
   if (motor === undefined) return undefined;
-  if (!isValidRange(motor)) r.diag.error(r.file, 'motor', 'invalid-range', 'use comparadores separados por espaço (ex.: ">=0.1.0 <1.0.0")');
+  if (!isValidRange(motor)) r.diag.error(r.file, 'motor', 'invalid-range', t('preset.motorRange'));
   else if (!satisfies(motorVersion, motor)) {
-    r.diag.error(r.file, 'motor', 'incompatible-engine', `o preset pede o motor ${motor} e este CLI é ${motorVersion}; atualize o workcell ou use outra versão do preset`);
+    r.diag.error(r.file, 'motor', 'incompatible-engine', t('preset.motorIncompatible', { motor, version: motorVersion }));
   }
   return motor;
 }
@@ -77,7 +78,7 @@ function readRoutes(r: Reader, value: unknown): Record<string, string[]> | undef
   const out: Record<string, string[]> = {};
   for (const [type, list] of Object.entries(routes)) {
     const ids = r.stringList(list, `routes.${type}`);
-    if (ids && ids.length === 0) r.diag.error(r.file, `routes.${type}`, 'empty-route', 'o roteiro precisa de ao menos uma estação');
+    if (ids && ids.length === 0) r.diag.error(r.file, `routes.${type}`, 'empty-route', t('preset.routeEmpty'));
     else if (ids) out[type] = ids;
   }
   return out;
@@ -169,7 +170,7 @@ export function parseStation(fileId: string, text: string, file: string, diag: D
 function readStationId(r: Reader, value: unknown, fileId: string): string | undefined {
   const id = r.string(value, 'id');
   if (id !== undefined && (id !== fileId || !STATION_ID.test(id))) {
-    r.diag.error(r.file, 'id', 'invalid-id', 'o id usa letras minúsculas, números e hífen e é igual ao nome do arquivo');
+    r.diag.error(r.file, 'id', 'invalid-id', t('preset.stationIdInvalid'));
   }
   return id;
 }
@@ -185,11 +186,11 @@ function readParams(r: Reader, value: unknown): Record<string, Param> | undefine
     r.onlyKeys(param, field, ['type', 'default', 'description']);
     const type = param.type as ParamType;
     if (!PARAM_TYPES.includes(type)) {
-      r.diag.error(r.file, `${field}.type`, 'invalid-value', `deveria ser um destes: ${PARAM_TYPES.join(', ')}`);
+      r.diag.error(r.file, `${field}.type`, 'invalid-value', t('preset.paramTypeInvalid', { types: PARAM_TYPES.join(', ') }));
       continue;
     }
     if (typeof param.default !== type) {
-      r.diag.error(r.file, `${field}.default`, 'parameter-without-default', `todo parâmetro tem valor padrão do tipo ${type}`);
+      r.diag.error(r.file, `${field}.default`, 'parameter-without-default', t('preset.paramNoDefault', { type }));
       continue;
     }
     const description = r.string(param.description, `${field}.description`, false);
@@ -204,9 +205,9 @@ function readInspection(r: Reader, value: unknown): Station['inspection'] | unde
   r.onlyKeys(inspection, 'inspection', ['maxReturns', 'checks']);
   const maxReturns = r.positive(inspection.maxReturns, 'inspection.maxReturns');
   const checks = r.stringList(inspection.checks, 'inspection.checks');
-  if (checks?.length === 0) r.diag.error(r.file, 'inspection.checks', 'empty-inspection', 'a inspeção precisa de ao menos uma checagem');
+  if (checks?.length === 0) r.diag.error(r.file, 'inspection.checks', 'empty-inspection', t('preset.inspectionEmpty'));
   if (maxReturns !== undefined && !Number.isInteger(maxReturns)) {
-    r.diag.error(r.file, 'inspection.maxReturns', 'invalid-value', 'deveria ser um número inteiro');
+    r.diag.error(r.file, 'inspection.maxReturns', 'invalid-value', t('preset.integer'));
     return undefined;
   }
   return maxReturns !== undefined && checks?.length ? { maxReturns, checks } : undefined;
@@ -230,31 +231,31 @@ function checkPreset(preset: Preset, file: string, diag: Diagnostics): void {
   const machines = new Map(preset.machines.map((m) => [m.name, m]));
   for (const s of preset.stations) checkStation(s, preset, byId, machines, diag);
   for (const m of preset.machines) {
-    if (!byId.has(m.station)) diag.error(m.file, 'station', 'unknown-station', `a estação ${m.station} não existe no preset`);
+    if (!byId.has(m.station)) diag.error(m.file, 'station', 'unknown-station', t('preset.stationUnknown', { station: m.station }));
     checkTooling(m, preset, diag);
   }
   for (const [type, ids] of Object.entries(preset.routes)) checkRoute(type, ids, byId, file, diag);
   const routed = new Set(Object.values(preset.routes).flat());
   for (const s of preset.stations) {
-    if (!routed.has(s.id)) diag.warn(s.file, '', 'station-outside-route', `a estação ${s.id} não está em nenhum roteiro`);
+    if (!routed.has(s.id)) diag.warn(s.file, '', 'station-outside-route', t('preset.stationUnrouted', { station: s.id }));
   }
 }
 
 function checkStation(s: Station, preset: Preset, byId: Map<string, Station>, machines: Map<string, Machine>, diag: Diagnostics): void {
   for (const state of [...s.accepts, s.produces]) {
-    if (!preset.states.includes(state)) diag.error(s.file, 'accepts/produces', 'unknown-state', `o estado ${state} não está em states do preset`);
+    if (!preset.states.includes(state)) diag.error(s.file, 'accepts/produces', 'unknown-state', t('preset.stateUnknown', { state }));
   }
   const machine = machines.get(s.defaultMachine);
-  if (!machine) diag.error(s.file, 'defaultMachine', 'unknown-machine', `a máquina ${s.defaultMachine} não está no catálogo do preset`);
+  if (!machine) diag.error(s.file, 'defaultMachine', 'unknown-machine', t('preset.machineUnknown', { machine: s.defaultMachine }));
   else checkMachineFitsStation(machine, s, diag);
   if (s.deprecated?.replacedBy && !byId.has(s.deprecated.replacedBy)) {
-    diag.error(s.file, 'deprecated.replacedBy', 'unknown-station', `a estação ${s.deprecated.replacedBy} não existe no preset`);
+    diag.error(s.file, 'deprecated.replacedBy', 'unknown-station', t('preset.stationUnknown', { station: s.deprecated.replacedBy }));
   }
 }
 
 export function checkTooling(m: Machine, preset: Pick<Preset, 'packs'>, diag: Diagnostics): void {
   if ('pack' in m.tooling && !preset.packs[m.tooling.pack]) {
-    diag.error(m.file, 'tooling.pack', 'unknown-pack', `o pacote ${m.tooling.pack} não está em packs do preset`);
+    diag.error(m.file, 'tooling.pack', 'unknown-pack', t('preset.packUnknown', { pack: m.tooling.pack }));
   }
 }
 
@@ -263,13 +264,14 @@ function checkRoute(type: string, ids: string[], byId: Map<string, Station>, fil
   const stations = ids.map((id) => byId.get(id));
   ids.forEach((id, i) => {
     const s = stations[i];
-    if (!s) diag.error(file, field, 'unknown-station', `a estação ${id} não existe em stations/`);
-    else if (!s.issueTypes.includes(type)) diag.error(file, field, 'type-not-accepted', `a estação ${id} não aceita issues do tipo ${type}`);
+    if (!s) diag.error(file, field, 'unknown-station', t('preset.routeStationMissing', { station: id }));
+    else if (!s.issueTypes.includes(type)) diag.error(file, field, 'type-not-accepted', t('preset.routeTypeRejected', { station: id, type }));
   });
   for (let i = 0; i + 1 < stations.length; i++) {
     const [a, b] = [stations[i], stations[i + 1]];
     if (a && b && !b.accepts.includes(a.produces)) {
-      diag.error(file, field, 'broken-route', `${a.id} entrega ${a.produces}, mas ${b.id} só aceita ${b.accepts.join(', ') || 'issue nova'}`);
+      const params = { from: a.id, produces: a.produces, to: b.id, accepts: b.accepts.join(', ') };
+      diag.error(file, field, 'broken-route', b.accepts.length ? t('preset.routeBroken', params) : t('preset.routeBrokenNew', params));
     }
   }
 }
