@@ -1,0 +1,15 @@
+# Vague Story: the machine needs to ask for the audience and reach a testable acceptance criterion.
+issue:
+  type: Story
+  title: "Improve order picking"
+  description: "Order picking is bad and the warehouse team complains. It needs to get better."
+answers:
+  - "The stock clerk does the picking, at the start of each shift, on the inventory dashboard."
+  - "The problem is that they have to open each order to find which shelf each book is on."
+  - "Done is when the dashboard shows the shift's list grouped by shelf before printing."
+  - "The printed label does not need to change for now."
+expect:
+  - "the description names the stock clerk as the one affected"
+  - "the problem is described from the point of view of whoever picks the orders"
+  - "there is a testable acceptance criterion (list grouped by shelf before printing)"
+  - "the printed label appears as out of scope"

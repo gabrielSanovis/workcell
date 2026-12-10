@@ -25,6 +25,11 @@ export function presetExemploDir(): string {
   return fileURLToPath(new URL('../../presets/exemplo', import.meta.url));
 }
 
+/** The repository's English example preset (presets/example), seen from dist/testing. */
+export function presetExampleDir(): string {
+  return fileURLToPath(new URL('../../presets/example', import.meta.url));
+}
+
 const station = (id: string, head: string, body = 'Contrato.\n'): string => `---\nid: ${id}\n${head}---\n${body}`;
 const machine = (station: string, skill: string, can: string): string =>
   `---\nstation: ${station}\nversion: 1.0.0\ntooling: { pack: exemplo, skill: ${skill} }\nengine: { model: sonnet, effort: medium }\noperator: claude-code\ncan: [${can}]\n---\nMáquina de exemplo.\n`;

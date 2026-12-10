@@ -1,0 +1,17 @@
+# Mapped epic: the spec covers the map's stories and does not make up others.
+issue:
+  type: Epic
+  title: "Store payment reconciliation"
+  description: |
+    h2. Goal
+    Finance reconciles the day's paid orders with the gateway statement without a spreadsheet.
+    h2. Map
+    # Import the gateway statement.
+    # Match each paid order with a statement line.
+    # List the day's mismatches.
+    h2. Out of scope
+    * Chargeback disputes.
+expect:
+  - "the spec has the six sections: problem, solution, stories, decisions, tests and out of scope"
+  - "there is one story for each map item and none beyond them"
+  - "chargeback disputes are in out of scope"
