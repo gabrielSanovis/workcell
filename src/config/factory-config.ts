@@ -38,8 +38,8 @@ export interface FactoryConfig {
 
 const ROOT_KEYS = ['schemaVersion', 'name', 'locale', 'preset', 'stations', 'defaults', 'limits'];
 /**
- * A chave dos destinos muda na schemaVersion 2: `tracker` (um sÃ³) vira `trackers` (um bloco por destino).
- * A 3 tem o mesmo formato da 2; muda sÃ³ o que a fÃ¡brica gera, com os nomes em inglÃªs (src/config/names.ts).
+ * A chave dos destinos muda na schemaVersion 2: `tracker` (um só) vira `trackers` (um bloco por destino).
+ * A 3 tem o mesmo formato da 2; muda só o que a fábrica gera, com os nomes em inglês (src/config/names.ts).
  */
 const TARGETS_KEY: Record<number, string> = { 1: 'tracker', 2: 'trackers', 3: 'trackers' };
 /** Campos de estrutura: são do preset (blueprint), nunca do projeto (FR-002, FR-002a). */

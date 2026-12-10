@@ -156,10 +156,11 @@ storage.
 - **Deleting the folder** erases the write history, the key mapping between the board and Jira,
   writes that have not been pushed yet, and approvals granted from the board. Anything already in
   Jira stays there; the board repopulates from subsequent reads and station runs.
-- **Status per target:** `a-subir` (to push: approved by inspection, not sent yet), `enviado`
-  (sent), `pendente` (pending: target failed, with the reason), and `sincronizado-a-mao` (synced by
-  hand). These values are the contract (filters, results); the screen shows them in the factory's
-  language.
+- **Status per target:** `to-push` (approved by inspection, not sent yet), `pushed` (sent),
+  `pending` (target failed, with the reason), and `synced-manually` (synced by hand). These values
+  are the contract (filters, results); the screen shows them in the factory's language. A board
+  written before 0.41.0 (format 1) had `a-subir`, `enviado`, `pendente` and `sincronizado-a-mao`: the
+  board still reads them, and the tools accept them as aliases until 0.42.0.
 - **Language:** the board speaks the factory's `locale` (tool descriptions, results, errors, and the
   screen, which gets the language in the `open_board` result). `apply` copies it into
   `.claude/factory/manifest.json`, and `locale` in `factory/local.yaml` still wins for one person. A

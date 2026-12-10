@@ -70,10 +70,10 @@ async function guarded(locale: Locale, run: () => Promise<CallToolResult>): Prom
   }
 }
 
-/** O nome do formato 1 que a fÃ¡brica antes da schemaVersion 3 manda, lido como o atual (issue #53). */
+/** O nome do formato 1 que a fábrica antes da schemaVersion 3 manda, lido como o atual (issue #53). */
 const toCurrent = (status: string): TargetStatus => currentStatus(status)!;
 
-/** FunÃ§Ã£o, e nÃ£o constante: as descriÃ§Ãµes saem no idioma do servidor, que sÃ³ se sabe ao criÃ¡-lo. */
+/** Função, e não constante: as descrições saem no idioma do servidor, que só se sabe ao criá-lo. */
 const filterSchema = () => ({
   filter: z
     .object({

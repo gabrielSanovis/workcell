@@ -155,9 +155,11 @@ porque lê só o armazenamento local.
 - **Apagar a pasta** perde o histórico das escritas, o mapa de chaves entre o board e o Jira, as
   escritas que ainda não subiram e os avais dados pelo board. O que já está no Jira continua lá; o
   board volta a se preencher com as próximas leituras e estações.
-- **Situação em cada destino:** `a-subir` (aprovada pela inspeção, ainda não foi), `enviado`,
-  `pendente` (o destino falhou, com o motivo) e `sincronizado-a-mao` (na tela, "sincronizado à
-  mão"). Esses valores são contrato (filtros, resultados); a tela os mostra no idioma da fábrica.
+- **Situação em cada destino:** `to-push` (aprovada pela inspeção, ainda não foi), `pushed`
+  (enviada), `pending` (o destino falhou, com o motivo) e `synced-manually` (na tela, "sincronizado
+  à mão"). Esses valores são contrato (filtros, resultados); a tela os mostra no idioma da fábrica.
+  Um board gravado antes da 0.41.0 (formato 1) tinha `a-subir`, `enviado`, `pendente` e
+  `sincronizado-a-mao`: o board ainda os lê, e as ferramentas os aceitam como alias até a 0.42.0.
 - **Idioma:** o board fala no `locale` da fábrica (descrições das ferramentas, resultados, erros e a
   tela, que recebe o idioma no resultado de `open_board`). O `apply` o copia para o
   `.claude/factory/manifest.json`, e o `locale` do `factory/local.yaml` continua valendo para uma
@@ -217,7 +219,7 @@ Quem configura gera o instalador do projeto e o manda para quem não usa git:
 workcell installer
 ```
 
-O `install-<fÃ¡brica>.ps1` gerado (`instalar-<fÃ¡brica>.ps1` numa fÃ¡brica `pt-BR` antes da `schemaVersion` 3) tem o endereÃ§o do repositÃ³rio e nenhum segredo. Rodado uma vez
+O `install-<fábrica>.ps1` gerado (`instalar-<fábrica>.ps1` numa fábrica `pt-BR` antes da `schemaVersion` 3) tem o endereço do repositório e nenhum segredo. Rodado uma vez
 por computador, ele:
 
 1. instala o Git for Windows com `winget`, ou abre a página oficial se o `winget` falhar;
