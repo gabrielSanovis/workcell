@@ -4,7 +4,7 @@ import { readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { EXIT, run } from '../cli.js';
 import { looksLikeSecret } from '../config/check.js';
-import { fakeGit, PROJECT_CONFIG_V2 as PROJECT_CONFIG, projectFixture, tempDir, writeTree } from '../testing/fixtures.js';
+import { fakeGit, PROJECT_CONFIG_V3 as PROJECT_CONFIG, projectFixture, tempDir, writeTree } from '../testing/fixtures.js';
 import { listFiles } from '../util/hash.js';
 import { VERSION } from '../version.js';
 import type { CommandDeps } from './context.js';
@@ -101,7 +101,7 @@ test('códigos de saída: validação, schemaVersion desconhecida, uso e depend�
   assert.equal(json.ok, false);
   assert.equal(json.errors[0].code, 'unknown-station');
 
-  const schema = await setup(t, PROJECT_CONFIG.replace('schemaVersion: 2', 'schemaVersion: 99'));
+  const schema = await setup(t, PROJECT_CONFIG.replace('schemaVersion: 3', 'schemaVersion: 99'));
   assert.equal(await schema.cli('plan'), EXIT.schema);
 
   const ok = await setup(t);

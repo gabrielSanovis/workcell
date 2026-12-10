@@ -106,9 +106,11 @@ function scanSecrets(plan: Plan, diag: Diagnostics): void {
 export function formatChanges(changes: Change[], withDiff: boolean): string {
   const count = (k: Change['kind']) => changes.filter((c) => c.kind === k).length;
   const head = t('cli.changesHead', { create: count('criar'), change: count('alterar'), adopt: count('adotar'), remove: count('remover') });
+  // A linha só ganha a contagem de renomeados quando há algum: a saída de quem não renomeia não muda.
+  const full = count('renomear') ? head.replace(/\n$/, t('cli.changesRenames', { rename: count('renomear') })) : head;
   const lines = changes.map((c) => {
     const detail = c.detail ? ` (${c.detail})` : '';
     return `  ${t(`cli.change.${c.kind}`).padEnd(8)} ${c.path}${detail}\n${withDiff && c.diff ? c.diff : ''}`;
   });
-  return head + lines.join('');
+  return full + lines.join('');
 }

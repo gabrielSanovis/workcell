@@ -49,7 +49,7 @@ export function formatDate(iso: string): string {
   return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-const OPEN: ReadonlySet<TargetStatus> = new Set(['a-subir', 'pendente']);
+const OPEN: ReadonlySet<TargetStatus> = new Set(['to-push', 'pending']);
 
 /** As escritas daquele destino que ainda não chegaram lá. */
 export function openTargets(card: Card, target: string): NonNullable<Card['writes'][number]['targets'][string]>[] {

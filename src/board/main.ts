@@ -57,21 +57,21 @@ const HOOK_COMMANDS: Record<HookCommand, (input: Record<string, unknown>, deps: 
   render: async (input, deps) => renderForHook(String(input.lote ?? ''), (await readBoardConfig(deps.root)).manifest),
   result: async (input, deps) => {
     const { factory, manifest } = await readBoardConfig(deps.root);
-    const store = await BoardStore.open(boardDir(factory, deps.env), factory);
+    const store = await BoardStore.open(boardDir(factory, deps.env), factory, { format: manifest.board.format });
     return { ok: true, ...(await recordResult(store, manifest, input as HookPayload)) };
   },
   // A mensagem que a pessoa enviou: só as linhas de comando do board contam (R10).
   command: async (input, deps) => {
     const { factory, manifest } = await readBoardConfig(deps.root);
-    const store = await BoardStore.open(boardDir(factory, deps.env), factory);
+    const store = await BoardStore.open(boardDir(factory, deps.env), factory, { format: manifest.board.format });
     const lines = String(input.prompt ?? '').split(/\r?\n/);
     const results = await runCommands({ store, manifest, person: String(input.person ?? ''), at: new Date().toISOString() }, lines);
     return { ok: true, results };
   },
   // O hook gasta o aval do board antes de liberar a chamada; board ocupado ou só leitura: não gasta.
   reserve: async (input, deps) => {
-    const { factory } = await readBoardConfig(deps.root);
-    const store = await BoardStore.open(boardDir(factory, deps.env), factory);
+    const { factory, manifest } = await readBoardConfig(deps.root);
+    const store = await BoardStore.open(boardDir(factory, deps.env), factory, { format: manifest.board.format });
     const request = { item: String(input.item ?? ''), target: String(input.target ?? ''), write: Number(input.write), hashes: [input.hashes ?? []].flat().map(String) };
     try {
       return { ok: true, ...(await reserveApproval(store, request, new Date().toISOString())) };

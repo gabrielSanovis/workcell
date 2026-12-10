@@ -4,17 +4,18 @@ import { resolve } from 'node:path';
 import { looksLikeSecret } from '../config/check.js';
 import { isRouteAvailable } from '../config/factory-config.js';
 import { Diagnostics } from '../config/diagnostics.js';
+import { installerFile } from '../config/names.js';
 import { normalizeEol } from '../config/files.js';
 import { type FactoryModel, loadFactory } from '../factory.js';
 import { CATALOGS, type MessageKey, t } from '../i18n/index.js';
 import { type CommandDeps, type CommandOptions, loadDeps } from './context.js';
 import type { Outcome } from './run.js';
 
-/** No pacote publicado, o esbuild troca isto pelo texto do instalar.ps1 (scripts/bundle.mjs). */
+/** No pacote publicado, o esbuild troca isto pelo texto do install.ps1 (scripts/bundle.mjs). */
 declare const FACTORY_INSTALLER_SOURCE: string | undefined;
 
 function template(): string {
-  const text = typeof FACTORY_INSTALLER_SOURCE === 'string' ? FACTORY_INSTALLER_SOURCE : readFileSync(new URL('../../src/templates/instalar.ps1', import.meta.url), 'utf8');
+  const text = typeof FACTORY_INSTALLER_SOURCE === 'string' ? FACTORY_INSTALLER_SOURCE : readFileSync(new URL('../../src/templates/install.ps1', import.meta.url), 'utf8');
   return normalizeEol(text).replace(/^﻿/, '');
 }
 
@@ -56,6 +57,7 @@ export function installerScript(model: FactoryModel, url: string): string {
     __KEY_ENV__: psQuote(model.config.tracker.keyEnv ?? ''),
     __FIRST_STATION__: firstStation(model),
     __PROJECT__: model.config.tracker.project,
+    __INSTALLER_FILE__: installerFileName(model),
   };
   const locale = model.config.locale;
   // Primeiro os textos no idioma da fábrica (alguns citam a fábrica e a estação), depois os valores.
@@ -72,12 +74,12 @@ function isInstallerText(name: string): name is InstallerText {
   return `generated.installer.${name}` in CATALOGS.en;
 }
 
-/** O nome padrão do arquivo, no idioma da fábrica: o comentário do começo do instalador cita o mesmo. */
+/** O nome padrão do arquivo (src/config/names.ts): o comentário do começo do instalador cita o mesmo. */
 export function installerFileName(model: FactoryModel): string {
-  return t('generated.installer.fileName', { factory: model.config.name }, model.config.locale);
+  return installerFile(model.config.schemaVersion, model.config.name, model.config.locale);
 }
 
-/** installer: gera o instalar-<fábrica>.ps1 de primeiro acesso, com o endereço do repositório fixo (FR-024, R10). */
+/** installer: gera o install-<fábrica>.ps1 (`instalar-` antes da schemaVersion 3) de primeiro acesso, com o endereço do repositório fixo (FR-024, R10). */
 export async function runInstaller(opts: CommandOptions, deps: CommandDeps): Promise<Outcome> {
   const diag = new Diagnostics();
   const model = await loadFactory(opts.dir, loadDeps(opts, deps), diag);

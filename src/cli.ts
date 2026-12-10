@@ -155,7 +155,7 @@ function report(name: string, opts: CommandOptions, outcome: Outcome, deps: Comm
 
 /** Formato do `--json` (contracts/cli.md): só cresce. */
 function jsonReport({ diag, plan, file, extra }: Outcome, changes: Change[], code: number): Record<string, unknown> {
-  const listed = plan ? { changes: changes.map((c): Omit<Change, 'diff'> => ({ kind: c.kind, path: c.path, ...(c.detail ? { detail: c.detail } : {}) })) } : {};
+  const listed = plan ? { changes: changes.map((c): Omit<Change, 'diff'> => ({ kind: c.kind, path: c.path, ...(c.from ? { from: c.from } : {}), ...(c.detail ? { detail: c.detail } : {}) })) } : {};
   return { ...diag.toJson(listed), ...(file ? { file } : {}), ...extra, ok: code === EXIT.ok };
 }
 

@@ -6,15 +6,15 @@ import type { BoardStore } from './store.js';
  * item, mais as gravações no `BoardStore`.
  */
 
-export const TARGET_STATUSES = ['a-subir', 'enviado', 'pendente', 'sincronizado-a-mao'] as const;
+export const TARGET_STATUSES = ['to-push', 'pushed', 'pending', 'synced-manually'] as const;
 export type TargetStatus = (typeof TARGET_STATUSES)[number];
 
-/** Situação por destino: para onde cada uma pode ir. `enviado` e `sincronizado-a-mao` são finais. */
+/** Situação por destino: para onde cada uma pode ir. `pushed` e `synced-manually` são finais. */
 const NEXT: Record<TargetStatus, readonly TargetStatus[]> = {
-  'a-subir': ['enviado', 'pendente', 'sincronizado-a-mao'],
-  pendente: ['enviado', 'pendente', 'sincronizado-a-mao'],
-  enviado: [],
-  'sincronizado-a-mao': [],
+  'to-push': ['pushed', 'pending', 'synced-manually'],
+  pending: ['pushed', 'pending', 'synced-manually'],
+  pushed: [],
+  'synced-manually': [],
 };
 
 export interface Approval {
@@ -143,7 +143,7 @@ export function moveTarget(current: TargetWrite, next: TargetStatus, extra: Part
   if (!NEXT[current.status].includes(next)) throw new TransitionError(tBoard('board.items.badTransition', { from: current.status, to: next }));
   const rest = { ...current };
   delete rest.reason;
-  return { ...rest, ...extra, status: next, ...(next === 'pendente' ? { reason: extra.reason ?? current.reason ?? tBoard('board.items.noReason') } : {}) };
+  return { ...rest, ...extra, status: next, ...(next === 'pending' ? { reason: extra.reason ?? current.reason ?? tBoard('board.items.noReason') } : {}) };
 }
 
 /** Grava no board a leitura de uma issue na origem e liga a chave ao item. */
@@ -183,4 +183,52 @@ export async function createLocalItem(store: BoardStore, input: LocalItemInput):
   await store.updateItem<Item>(key, () => item);
   await store.addKeys({ [`${LOCAL_SOURCE}:${key}`]: key });
   return item;
+}
+
+/** The target statuses of board format 1 (factories before `schemaVersion` 3), by the current name. */
+const FORMAT_1_STATUS: Record<TargetStatus, string> = {
+  'to-push': 'a-subir',
+  pushed: 'enviado',
+  pending: 'pendente',
+  'synced-manually': 'sincronizado-a-mao',
+};
+const FROM_FORMAT_1: Record<string, TargetStatus> = Object.fromEntries(Object.entries(FORMAT_1_STATUS).map(([now, before]) => [before, now as TargetStatus]));
+
+/** The statuses of format 1, accepted as aliases in the board tools during 0.41.x (removed in 0.42.0). */
+export const FORMAT_1_STATUSES = ['a-subir', 'enviado', 'pendente', 'sincronizado-a-mao'] as const;
+
+/** A status as the board tools receive it: a format-1 name reads as the current one. */
+export function currentStatus(status: string): TargetStatus | undefined {
+  if (Object.hasOwn(FROM_FORMAT_1, status)) return FROM_FORMAT_1[status];
+  return (TARGET_STATUSES as readonly string[]).includes(status) ? (status as TargetStatus) : undefined;
+}
+
+/** Every status of an item as read from disk, changed by `rename`; anything else is kept as it is. */
+function mapStatuses<T>(raw: T, rename: (status: string) => string | undefined): T {
+  const item = raw as { writes?: unknown };
+  if (typeof raw !== 'object' || raw === null || !Array.isArray(item.writes)) return raw;
+  const writes = (item.writes as unknown[]).map((w) => {
+    const targets = (w as { targets?: unknown } | null)?.targets;
+    if (typeof targets !== 'object' || targets === null) return w;
+    const mapped = Object.fromEntries(
+      Object.entries(targets).map(([name, tw]) => {
+        const status = (tw as { status?: unknown } | null)?.status;
+        const next = typeof status === 'string' ? rename(status) : undefined;
+        return [name, next === undefined ? tw : { ...(tw as object), status: next }];
+      }),
+    );
+    return { ...(w as object), targets: mapped };
+  });
+  return { ...raw, writes };
+}
+
+/** An item as the board handles it: the statuses of format 1 read as the current ones (issue #53). */
+export function itemFromDisk<T>(raw: T): T {
+  return mapStatuses(raw, (s) => (Object.hasOwn(FROM_FORMAT_1, s) ? FROM_FORMAT_1[s] : undefined));
+}
+
+/** An item as the board writes it in the given storage format. */
+export function itemToDisk<T>(item: T, format: number): T {
+  if (format >= 2) return item;
+  return mapStatuses(item, (s) => (Object.hasOwn(FORMAT_1_STATUS, s) ? FORMAT_1_STATUS[s as TargetStatus] : undefined));
 }

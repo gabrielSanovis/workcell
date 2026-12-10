@@ -3,7 +3,7 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { Diagnostics } from '../config/diagnostics.js';
-import { loadModel, PROJECT_CONFIG_V2, projectFixture, tempDir, writeTree } from '../testing/fixtures.js';
+import { loadModel, PROJECT_CONFIG_V3, projectFixture, tempDir, writeTree } from '../testing/fixtures.js';
 import { sha256Text } from '../util/hash.js';
 import { readLock } from './lock.js';
 import { applyBlock, BLOCK_BEGIN, BLOCK_END, SharedFileError } from './managed.js';
@@ -20,7 +20,7 @@ const NO_PACKS: Vendored = { files: [], packs: {}, roots: [] };
 
 async function project(t: Parameters<typeof tempDir>[0]): Promise<string> {
   const root = await tempDir(t);
-  await writeTree(root, projectFixture(PROJECT_CONFIG_V2));
+  await writeTree(root, projectFixture(PROJECT_CONFIG_V3));
   return root;
 }
 

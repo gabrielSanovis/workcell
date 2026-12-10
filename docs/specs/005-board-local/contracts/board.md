@@ -108,7 +108,7 @@ são pedidos ao Claude.
 |---|---|---|
 | Aprovar para `<destino>` | `Aprovo subir <item> para <destino> (sha256 <h1>,<h2>...)` | comando: grava o aval do board se os hashes baterem com os campos atuais da escrita (FR-028) |
 | Retirar aval | `Retiro o aval de <item> para <destino>` | comando |
-| Informar chave | `Sincronizei à mão <item> no <destino> com a chave <chave> (sha256 <h1>,<h2>...)` | comando: confere os hashes, como no aval, e o `keyPattern`, e marca `sincronizado-a-mao` (FR-033) |
+| Informar chave | `Sincronizei à mão <item> no <destino> com a chave <chave> (sha256 <h1>,<h2>...)` | comando: confere os hashes, como no aval, e o `keyPattern`, e marca `synced-manually` (FR-033) |
 | Subir | `Suba <item> para <destino>.` | Claude: `pending`, depois a escrita no destino com o hook do R5 |
 | Reler | `Releia na origem: <chave>, <chave>...` | Claude: ferramenta de leitura da origem |
 | Ver o texto das escritas | `Abra no board o item <item>.` | Claude: `open_board` com `filter.item`, que traz o texto de cada escrita e o da origem |

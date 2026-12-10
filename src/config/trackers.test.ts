@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { runApply } from '../commands/run.js';
-import { fakeGit, PROJECT_CONFIG, PROJECT_CONFIG_V2, projectFixture, tempDir, writeTree } from '../testing/fixtures.js';
+import { fakeGit, PROJECT_CONFIG, PROJECT_CONFIG_V2, PROJECT_CONFIG_V3, projectFixture, tempDir, writeTree } from '../testing/fixtures.js';
 import { listFiles } from '../util/hash.js';
 import { Diagnostics } from './diagnostics.js';
 import { parseFactoryConfig } from './factory-config.js';
@@ -19,13 +19,13 @@ function parse(text: string) {
   return { config, diag, codes: diag.errors.map((e) => `${e.field}|${e.code}`).sort() };
 }
 
-const v2 = (trackers: string) => `schemaVersion: 2\nname: exemplo\npreset: {uses: ./p}\ntrackers:\n${trackers}`;
+const v2 = (trackers: string) => `schemaVersion: 3\nname: exemplo\npreset: {uses: ./p}\ntrackers:\n${trackers}`;
 const JIRA = '  jira:\n    mcpServer: mcp-atlassian\n    project: DEMO\n    states: {refined: R, ready: P}\n';
 
 test('schemaVersion 2: um bloco por destino; type é o nome do bloco; local padrão', () => {
-  const { config, diag } = parse(PROJECT_CONFIG_V2);
+  const { config, diag } = parse(PROJECT_CONFIG_V3);
   assert.deepEqual(diag.errors, []);
-  assert.equal(config?.schemaVersion, 2);
+  assert.equal(config?.schemaVersion, 3);
   assert.deepEqual(config?.local, { states: {} });
   assert.deepEqual(config?.tracker, {
     name: 'jira',
@@ -52,7 +52,7 @@ test('bloco local traduz as colunas; sem tradução, a coluna tem o nome do esta
 
 test('schemaVersion 1 vira o mesmo modelo da 2', () => {
   const one = parse(PROJECT_CONFIG).config!;
-  const two = parse(PROJECT_CONFIG_V2).config!;
+  const two = parse(PROJECT_CONFIG_V3).config!;
   const strip = (config: typeof one) => {
     const { tracker, trackers, ...rest } = config;
     return {
@@ -108,11 +108,14 @@ test('local é reservado ao board; a schemaVersion 1 passa com o aviso de migra�
   assert.deepEqual(old.diag.warnings.map((w) => `${w.field}|${w.code}`), ['schemaVersion|old-schema']);
   assert.match(old.diag.warnings[0]!.message, /rode workcell migrate/);
   assert.deepEqual(parse(v2(JIRA)).diag.warnings, []);
+  const two = parse(v2(JIRA).replace('schemaVersion: 3', 'schemaVersion: 2'));
+  assert.deepEqual(two.diag.warnings.map((w) => `${w.field}|${w.code}`), ['schemaVersion|old-schema']);
+  assert.match(two.diag.warnings[0]!.message, /factory-inspector-/);
 });
 
 test('contra o preset: cada destino habilitado traduz todo estado produzido; o local só estados do preset', async (t) => {
   const root = await tempDir(t);
-  const config = PROJECT_CONFIG_V2.replace('      ready: "Pronto para dev"\n', '').replace('trackers:\n', 'trackers:\n  local:\n    states: {inventado: X}\n');
+  const config = PROJECT_CONFIG_V3.replace('      ready: "Pronto para dev"\n', '').replace('trackers:\n', 'trackers:\n  local:\n    states: {inventado: X}\n');
   await writeTree(root, projectFixture(config));
   const out: string[] = [];
   const { diag } = await runApply({ dir: root, json: false, check: false }, { out: (s) => out.push(s), err: () => {}, git: fakeGit().git, cacheDir: await tempDir(t), motorVersion: '0.1.0' });

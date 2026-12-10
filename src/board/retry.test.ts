@@ -86,7 +86,7 @@ test('o mesmo lote gravado de novo depois de enviado: não sai de novo, e a esta
   const manifest = testManifest();
   const lote = '<write op="transition_issue" issue="DEMO-1" state="refined" />';
   const first = await recordBatch(store, manifest, { station: 'refinar', issue: 'DEMO-1', lote, at: AT });
-  await store.updateItem<Item>(first.calls[0]!.item, (current) => ({ ...current!, writes: current!.writes.map((w) => ({ ...w, targets: { jira: { ...w.targets.jira!, status: 'enviado', sentAt: '2026-11-27T12:10:00.000Z' } } })) }));
+  await store.updateItem<Item>(first.calls[0]!.item, (current) => ({ ...current!, writes: current!.writes.map((w) => ({ ...w, targets: { jira: { ...w.targets.jira!, status: 'pushed', sentAt: '2026-11-27T12:10:00.000Z' } } })) }));
   const again = await recordBatch(store, manifest, { station: 'refinar', issue: 'DEMO-1', lote, at: '2026-11-28T09:00:00.000Z' });
   assert.deepEqual(again.calls, []);
   assert.match(again.warnings.join('\n'), /já foi enviada para jira em 2026-11-27T12:10:00\.000Z; o mesmo lote não sai de novo/);

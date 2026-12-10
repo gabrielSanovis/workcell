@@ -19,10 +19,10 @@ export interface HookPayload {
 }
 
 export type ResultOutcome =
-  | { action: 'ignorado'; why: string }
-  | { action: 'lido'; item: string }
-  | { action: 'enviado'; item: string; target: string; key?: string }
-  | { action: 'pendente'; item: string; target: string; reason: string };
+  | { action: 'ignored'; why: string }
+  | { action: 'read'; item: string }
+  | { action: 'pushed'; item: string; target: string; key?: string }
+  | { action: 'pending'; item: string; target: string; reason: string };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -130,7 +130,7 @@ function sumChecked(values: Checked[]): Checked {
  * comparação por trecho de texto casava `DEMO-1` com `DEMO-12` e "Nova" com "Nova tela".
  */
 function matchesCall(tw: TargetWrite, tool: string, input: unknown, keyOf: (marker: string) => string | undefined): boolean {
-  if (!tw.call || tw.call.tool !== tool || (tw.status !== 'a-subir' && tw.status !== 'pendente')) return false;
+  if (!tw.call || tw.call.tool !== tool || (tw.status !== 'to-push' && tw.status !== 'pending')) return false;
   const checked = compareArg(tw.call.args, input, keyOf);
   return checked !== undefined && checked > 0;
 }
@@ -188,8 +188,8 @@ function createdKey(target: ManifestTarget, payload: HookPayload): string | unde
  * fica usado também quando a pessoa confirmou na conversa, para não liberar outra chamada (FR-028).
  */
 function settle(tw: TargetWrite, failed: boolean, reason: string, at: string, key: string | undefined): TargetWrite {
-  if (failed) return moveTarget(tw, 'pendente', { reason });
-  const sent = moveTarget(tw, 'enviado', { sentAt: at, ...(key ? { key } : {}) });
+  if (failed) return moveTarget(tw, 'pending', { reason });
+  const sent = moveTarget(tw, 'pushed', { sentAt: at, ...(key ? { key } : {}) });
   return sent.approval ? { ...sent, approval: { ...sent.approval, used: true } } : sent;
 }
 
@@ -216,23 +216,23 @@ async function recordWrite(store: BoardStore, name: string, target: ManifestTarg
       return { ...base, writes, keys: key ? { ...base.keys, [name]: key } : base.keys };
     });
     if (key) await store.addKeys({ [`${name}:${key}`]: item.id });
-    return failed ? { action: 'pendente', item: item.id, target: name, reason } : { action: 'enviado', item: item.id, target: name, ...(key ? { key } : {}) };
+    return failed ? { action: 'pending', item: item.id, target: name, reason } : { action: 'pushed', item: item.id, target: name, ...(key ? { key } : {}) };
   }
-  return { action: 'ignorado', why: tBoard('board.result.noMatch', { tool }) };
+  return { action: 'ignored', why: tBoard('board.result.noMatch', { tool }) };
 }
 
 /** Registra no board o resultado de uma ferramenta de destino externo. */
 export async function recordResult(store: BoardStore, manifest: Manifest, payload: HookPayload, at = new Date().toISOString()): Promise<ResultOutcome> {
   const tool = String(payload.tool_name ?? '');
   const found = targetOf(manifest, tool);
-  if (!found) return { action: 'ignorado', why: tBoard('board.result.notFactoryTarget', { tool }) };
+  if (!found) return { action: 'ignored', why: tBoard('board.result.notFactoryTarget', { tool }) };
   const [name, target] = found;
   if (tool === target.getIssueTool) {
-    if (!target.source) return { action: 'ignorado', why: tBoard('board.result.notSource', { name }) };
+    if (!target.source) return { action: 'ignored', why: tBoard('board.result.notSource', { name }) };
     const read = sourceRead(name, target, payload, at);
-    if (!read) return { action: 'ignorado', why: tBoard('board.result.noIssue') };
-    return { action: 'lido', item: (await recordSourceRead(store, read)).id };
+    if (!read) return { action: 'ignored', why: tBoard('board.result.noIssue') };
+    return { action: 'read', item: (await recordSourceRead(store, read)).id };
   }
-  if (!target.writeTools[tool]) return { action: 'ignorado', why: tBoard('board.result.notWrite', { tool }) };
+  if (!target.writeTools[tool]) return { action: 'ignored', why: tBoard('board.result.notWrite', { tool }) };
   return recordWrite(store, name, target, payload, at);
 }

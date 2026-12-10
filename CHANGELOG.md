@@ -82,6 +82,38 @@ Rodar o `workcell apply` sem o `migrate` gera os arquivos em inglês.
   `diagnose`, textos, bancada e `compat/` em inglês. O `presets/exemplo` continua em português; um
   teste confere que os dois seguem iguais.
 
+### Nomes gerados em inglês: `schemaVersion` 3 (issue #53)
+
+- `schemaVersion` 3: os nomes gerados passam para o inglês. Os inspetores
+  `factory-inspetor-<estação>` viram `factory-inspector-<estação>` (arquivo em `.claude/agents/`,
+  `inspector` no manifest e o matcher do `SubagentStop`), e o instalador passa a ser sempre
+  `install-<fábrica>.ps1`, também numa fábrica `pt-BR`. O formato do arquivo é o mesmo da 2; as 1 e
+  2 seguem aceitas, com o aviso `old-schema`, e continuam gerando os nomes de antes
+  (`instalar-<fábrica>.ps1` numa fábrica `pt-BR`, `install-<fábrica>.ps1` numa `en`).
+- O `workcell migrate` leva da 1 ou da 2 para a 3 (da 2 muda só o número), junto com o `locale` da
+  issue #52 quando ele falta, e renomeia o `instalar-<fábrica>.ps1` da raiz do projeto, se houver
+  (com os dois lá, pede para apagar o antigo). O `migrate --check` numa fábrica na 2 só avisa
+  (`pending-migration`, saída 0): o CI de quem atualiza só o motor não quebra. Na 1 continua erro,
+  assim como a falta do `locale`. O `workcell plan` mostra cada inspetor como `renomear`, com o
+  caminho antigo em `from` no `--json`; o `apply` apaga o antigo, grava o novo e tira o antigo do
+  lockfile.
+- Board local no formato 2: as situações de cada escrita em inglês (`a-subir` → `to-push`,
+  `enviado` → `pushed`, `pendente` → `pending`, `sincronizado-a-mao` → `synced-manually`), também
+  no filtro `status` das ferramentas `pending` e `open_board` do board. O resultado do
+  `board.mjs result` usa as mesmas palavras (`ignored`, `read`, `pushed`, `pending`). **Isso vale em
+  qualquer `schemaVersion`**: é o motor que fala, não os nomes gerados. O nome que a pessoa vê na
+  tela segue o idioma da fábrica. Os nomes em português (`a-subir`, `pendente`...) seguem aceitos
+  como alias no `status` das ferramentas `pending` e `open_board` na 0.41.x e saem na 0.42.0; as
+  ações do `result` não têm alias.
+- Uma fábrica na 3 converte o board deste computador para o formato 2 na primeira vez que o abre;
+  numa fábrica na 1 ou na 2 um board novo nasce no formato 1. A pasta do board é uma por fábrica no
+  computador, não uma por branch: um board já convertido continua no formato 2 numa branch ainda na
+  2 com o motor 0.41.0, e só abre só para leitura (`board-outdated`) numa branch com um motor
+  anterior, até a migração chegar nela. Na conversão, um arquivo que não é item (nome fora do
+  padrão, JSON quebrado) fica como está, sem derrubar o board.
+- Para migrar: `workcell migrate`, `workcell apply` e um commit só. Uma inspeção em andamento durante
+  a troca precisa passar o lote pelo inspetor de novo, com o nome novo.
+
 ## 0.4.0
 
 - Veredito determinístico do inspetor (issue #37): o inspetor deixa de escrever `APROVADA` ou

@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import { isRecord } from '../config/check.js';
+import { generatedNames } from '../config/names.js';
 import { DEFAULT_KEY_HEADER } from '../config/trackers.js';
 import type { FactoryModel } from '../factory.js';
 import { claudeBlock } from '../templates/station.js';
@@ -29,7 +30,7 @@ export function managedOutput(model: FactoryModel): ManagedOutput {
   const reads = adapter.readTools.map((t) => mcpToolName(server, t)).sort();
   const settings = [
     ...reads.map((t) => arrayItem(['permissions', 'allow'], t)),
-    ...hookSettings(server),
+    ...hookSettings(server, generatedNames(config.schemaVersion).inspectorPrefix),
     ...boardSettings(),
   ];
   const servers: ManagedJsonItem[] = [boardMcpServer()];

@@ -3,7 +3,7 @@ import { translator } from './locale.js';
 /**
  * Mensagens do servidor do board (`board.mjs`): as descrições das ferramentas, os resultados e os
  * erros que voltam ao modelo e aos hooks. Os nomes das ferramentas, os códigos (`APPROVED`,
- * `board-busy`...) e as situações (`a-subir`...) são contrato e não passam por aqui. O carimbo e as
+ * `board-busy`...) e as situações (`to-push`...) são contrato e não passam por aqui. O carimbo e as
  * linhas que a pessoa envia da tela ("Aprovo subir…") também ficam como estão: o hook os confere.
  */
 export const en = {
@@ -12,11 +12,11 @@ export const en = {
   'board.notOpened': 'The board did not open: {reason}.',
   'board.filter.state': 'Factory state (refined, specified...); "" for items only read at the source',
   'board.filter.target': 'Target name, as in factory.yaml (e.g. jira)',
-  'board.filter.status': 'Status in a target',
+  'board.filter.status': 'Status in a target (the format-1 Portuguese names still work until 0.42.0)',
   'board.filter.item': 'Item id on the board or its key in a target; shows the detail with the text of each write',
   'board.pending.target': 'Only the writes for this target',
   'board.pending.item': 'Only the writes for this item (id on the board or key in a target)',
-  'board.pending.status': 'Only the writes in this status',
+  'board.pending.status': 'Only the writes in this status (a-subir and pendente, from format 1, still work until 0.42.0)',
   'board.openBoard.title': 'Open the factory board',
   'board.openBoard.description':
     'Opens the factory\'s local board in the chat: items by state, the key and status in each target, and the history of writes. Call it whenever the person asks to see the board, in any wording (e.g. "show me how the board looks"), with or without /factory. It reads only the local storage; it does not query Jira. Use filter for a state, target, status or item.',
@@ -86,7 +86,7 @@ export const en = {
   'board.main.unknownCommand': 'board: unknown command {command}; the commands are {commands}\n',
   'board.main.noCommand': '(none)',
   'board.store.badId': 'invalid item id: {id}',
-  'board.store.readOnly': 'the board was written by a newer version of the factory: update the engine; until then it opens read-only',
+  'board.store.readOnly': "the board on this computer is in format {format}, from a workcell newer than this factory's (which knows up to {known}): bring the new version of the factory to this branch (merge or git pull); until then it opens read-only",
   'board.store.busy': 'the board is busy with another session ({lock}); try again',
   'board.batch.noStatusByType': '{target} has no status for the state {state} in {type}; check states and statesByType in factory/factory.yaml',
   'board.batch.statusDependsOnType': 'the status for {state} depends on the type of the issue{issue}, which the board does not know: read the issue with {tool} and record the batch again',
@@ -157,11 +157,11 @@ export const ptBR: Record<keyof typeof en, string> = {
   'board.notOpened': 'O board não abriu: {reason}.',
   'board.filter.state': 'Estado da fábrica (refined, specified...); "" para os itens só lidos na origem',
   'board.filter.target': 'Nome do destino, como no factory.yaml (ex.: jira)',
-  'board.filter.status': 'Situação num destino',
+  'board.filter.status': 'Situação num destino (os nomes em português do formato 1 valem até a 0.42.0)',
   'board.filter.item': 'Id do item no board ou a chave dele num destino; mostra o detalhe com o texto de cada escrita',
   'board.pending.target': 'Só as escritas deste destino',
   'board.pending.item': 'Só as escritas deste item (id no board ou chave num destino)',
-  'board.pending.status': 'Só as escritas nesta situação',
+  'board.pending.status': 'Só as escritas nesta situação (a-subir e pendente, do formato 1, valem até a 0.42.0)',
   'board.openBoard.title': 'Abrir o board da fábrica',
   'board.openBoard.description':
     'Abre o board local da fábrica na conversa: os itens por estado, a chave e a situação em cada destino e o histórico das escritas. Chame sempre que a pessoa pedir para ver o board, em qualquer palavra (ex.: "me mostre como está o board"), com ou sem /factory. Lê só o armazenamento local; não consulta o Jira. Use filter para um estado, destino, situação ou item.',
@@ -231,7 +231,7 @@ export const ptBR: Record<keyof typeof en, string> = {
   'board.main.unknownCommand': 'board: comando desconhecido {command}; os comandos são {commands}\n',
   'board.main.noCommand': '(nenhum)',
   'board.store.badId': 'id de item inválido: {id}',
-  'board.store.readOnly': 'o board foi gravado por uma versão mais nova da fábrica: atualize o motor; até lá ele abre só para leitura',
+  'board.store.readOnly': 'o board deste computador está no formato {format}, de um workcell mais novo que o desta fábrica (que conhece até o {known}): traga para esta branch a versão nova da fábrica (merge ou git pull); até lá ele abre só para leitura',
   'board.store.busy': 'o board está ocupado por outra sessão ({lock}); tente de novo',
   'board.batch.noStatusByType': 'o {target} não tem status para o estado {state} em {type}; confira states e statesByType no factory/factory.yaml',
   'board.batch.statusDependsOnType': 'o status de {state} depende do tipo da issue{issue}, que o board não conhece: leia a issue com {tool} e grave o lote de novo',

@@ -3,13 +3,13 @@ import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { EXIT, run } from '../cli.js';
-import { FAKE_GITHUB_TOKEN, fakeGit, PROJECT_CONFIG_V2, projectFixture, tempDir, writeTree } from '../testing/fixtures.js';
+import { FAKE_GITHUB_TOKEN, fakeGit, PROJECT_CONFIG_V3, projectFixture, tempDir, writeTree } from '../testing/fixtures.js';
 import { Diagnostics } from './diagnostics.js';
 import { parseFactoryConfig } from './factory-config.js';
 import { parseLocalConfig } from './local-config.js';
 import { detectLocale } from './locale.js';
 
-const ENGLISH = PROJECT_CONFIG_V2.replace('locale: pt-BR\n', '');
+const ENGLISH = PROJECT_CONFIG_V3.replace('locale: pt-BR\n', '');
 
 async function project(t: Parameters<typeof tempDir>[0], files: Record<string, string>) {
   const root = await tempDir(t);
@@ -24,15 +24,15 @@ test('locale no factory.yaml: en ou pt-BR; sem ele, en; outro idioma é erro', (
     const diag = new Diagnostics();
     return { config: parseFactoryConfig(text, diag), diag };
   };
-  assert.equal(parse(PROJECT_CONFIG_V2).config?.locale, 'pt-BR');
+  assert.equal(parse(PROJECT_CONFIG_V3).config?.locale, 'pt-BR');
   assert.equal(parse(ENGLISH).config?.locale, 'en');
   assert.equal(parse(ENGLISH.replace('name: exemplo\n', 'name: exemplo\nlocale: en\n')).config?.locale, 'en');
-  const bad = parse(PROJECT_CONFIG_V2.replace('locale: pt-BR', 'locale: es'));
+  const bad = parse(PROJECT_CONFIG_V3.replace('locale: pt-BR', 'locale: es'));
   assert.equal(bad.config, undefined);
   assert.deepEqual(bad.diag.errors.map((e) => `${e.field}|${e.code}`), ['locale|invalid-locale']);
   assert.match(bad.diag.errors[0]!.message, /en, pt-BR.*"es"/);
   for (const value of [`"${FAKE_GITHUB_TOKEN}"`, `[${FAKE_GITHUB_TOKEN}]`, `{ chave: ${FAKE_GITHUB_TOKEN} }`, '"um texto comprido demais para ser um idioma"']) {
-    const hidden = parse(PROJECT_CONFIG_V2.replace('locale: pt-BR', `locale: ${value}`));
+    const hidden = parse(PROJECT_CONFIG_V3.replace('locale: pt-BR', `locale: ${value}`));
     const messages = hidden.diag.errors.filter((e) => e.code === 'invalid-locale').map((e) => e.message);
     assert.deepEqual(messages, ['the factory knows the languages en, pt-BR; this file declares another value'], value);
     assert.doesNotMatch(JSON.stringify(hidden.diag.toJson()), /abcdefghij|comprido/, value);
@@ -51,9 +51,9 @@ test('locale no local.yaml: a pessoa pode sobrepor o idioma; valor inválido é 
 test('detectLocale: local.yaml vale sobre o factory.yaml; sem fábrica, arquivo quebrado ou idioma desconhecido, en', async (t) => {
   const empty = await project(t, {});
   assert.equal(await detectLocale(empty.root), 'en');
-  const pt = await project(t, { 'factory/factory.yaml': PROJECT_CONFIG_V2 });
+  const pt = await project(t, { 'factory/factory.yaml': PROJECT_CONFIG_V3 });
   assert.equal(await detectLocale(pt.root), 'pt-BR');
-  const mine = await project(t, { 'factory/factory.yaml': PROJECT_CONFIG_V2, 'factory/local.yaml': 'locale: en\n' });
+  const mine = await project(t, { 'factory/factory.yaml': PROJECT_CONFIG_V3, 'factory/local.yaml': 'locale: en\n' });
   assert.equal(await detectLocale(mine.root), 'en');
   const broken = await project(t, { 'factory/factory.yaml': 'name: [', 'factory/local.yaml': 'locale: xx\n' });
   assert.equal(await detectLocale(broken.root), 'en');
@@ -63,13 +63,13 @@ test('o CLI fala o idioma da fábrica: en sem locale, pt-BR com ele, e o da pess
   const en = await project(t, projectFixture(ENGLISH));
   assert.equal(await run(['validate', '--dir', en.root], en.deps), EXIT.ok, en.io.err);
   assert.match(en.io.out, /^workcell validate: ok \(factory exemplo, preset preset-exemplo@1\.2\.0, 2 stations\)/);
-  const pt = await project(t, projectFixture(PROJECT_CONFIG_V2));
+  const pt = await project(t, projectFixture(PROJECT_CONFIG_V3));
   assert.equal(await run(['validate', '--dir', pt.root], pt.deps), EXIT.ok, pt.io.err);
   assert.match(pt.io.out, /^workcell validate: ok \(fábrica exemplo/);
-  const mine = await project(t, projectFixture(PROJECT_CONFIG_V2, { 'factory/local.yaml': 'locale: en\n' }));
+  const mine = await project(t, projectFixture(PROJECT_CONFIG_V3, { 'factory/local.yaml': 'locale: en\n' }));
   assert.equal(await run(['validate', '--dir', mine.root], mine.deps), EXIT.ok, mine.io.err);
   assert.match(mine.io.out, /^workcell validate: ok \(factory exemplo/);
-  const wrong = await project(t, projectFixture(PROJECT_CONFIG_V2, { 'factory/local.yaml': 'person: Ana\nlocale: fr\n' }));
+  const wrong = await project(t, projectFixture(PROJECT_CONFIG_V3, { 'factory/local.yaml': 'person: Ana\nlocale: fr\n' }));
   for (const command of ['validate', 'apply']) {
     assert.equal(await run([command, '--dir', wrong.root, '--json'], wrong.deps), EXIT.failed, command);
     assert.deepEqual(JSON.parse(wrong.io.out).errors.map((e: { file: string; field: string; code: string }) => `${e.file}|${e.field}|${e.code}`), ['factory/local.yaml|locale|invalid-locale']);

@@ -1,0 +1,40 @@
+# Fábrica de software de um projeto de exemplo. Guia: docs/guia.md.
+# Depois de mudar este arquivo: npx workcell apply, e commite o resultado.
+schemaVersion: 3
+name: meu-projeto
+locale: pt-BR
+
+preset:
+  # Pasta local: testa o preset sem publicar no feed.
+  uses: ./presets/exemplo
+
+trackers:
+  jira:
+    approval: ask
+    keyEnv: TRACKER_MCP_KEY
+    mcpServer: mcp-atlassian
+    mcpUrl: "https://mcp.example.com/jira-mcp/mcp"
+    project: DEMO
+    # O DEMO não tem tipo Bug: o roteiro de bug fica indisponível até haver um tipo para ele.
+    issueTypes:
+      Story: "História"
+      Epic: "Épico"
+      # Issues de decisão que a estação mapear cria; o DEMO não tem tipo próprio para decisão.
+      Decision: "Tarefa"
+    # Workflow do DEMO: Backlog → Analysis → To Dev → In Dev → ... → Done.
+    # A issue fica em Analysis enquanto passa por refinar, mapear e spec, e vai para To Dev no fim.
+    states:
+      refined: "Analysis"
+      mapped: "Analysis"
+      specified: "Analysis"
+      ready: "To Dev"
+
+limits:
+  usdPerRun: 5
+  minutesPerRun: 45
+  stations:
+    refinar: { minutesPerRun: 60 }
+    mapear: { minutesPerRun: 60 }
+  enforce:
+    env: FACTORY_ENFORCE_LIMITS
+    default: true

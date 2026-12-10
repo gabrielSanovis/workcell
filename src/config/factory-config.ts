@@ -8,9 +8,11 @@ import { checkMachineFitsStation, readEngine } from './machine.js';
 import { type ExternalTarget, type LocalTarget, readTrackersV1, readTrackersV2, type Targets } from './trackers.js';
 
 export const CONFIG_FILE = 'factory/factory.yaml';
-/** Aviso da `schemaVersion` 1: ela continua aceita até a próxima MAJOR, mas existe a 2 (`workcell migrate`). */
+/** Aviso das `schemaVersion` antigas: continuam aceitas até a próxima MAJOR, mas existe a 3 (`workcell migrate`). */
 export const SCHEMA_OLD = 'old-schema';
-export const SCHEMA_VERSIONS: readonly number[] = [1, 2];
+export const SCHEMA_VERSIONS: readonly number[] = [1, 2, 3];
+export type SchemaVersion = 1 | 2 | 3;
+export const LATEST_SCHEMA: SchemaVersion = 3;
 
 export interface Limits {
   usdPerRun?: number;
@@ -18,7 +20,7 @@ export interface Limits {
 }
 
 export interface FactoryConfig {
-  schemaVersion: 1 | 2;
+  schemaVersion: SchemaVersion;
   name: string;
   /** Idioma das mensagens e dos gerados (`en` quando o arquivo não declara; issue #52). */
   locale: Locale;
@@ -35,8 +37,11 @@ export interface FactoryConfig {
 }
 
 const ROOT_KEYS = ['schemaVersion', 'name', 'locale', 'preset', 'stations', 'defaults', 'limits'];
-/** A chave dos destinos muda na schemaVersion 2: `tracker` (um só) vira `trackers` (um bloco por destino). */
-const TARGETS_KEY: Record<number, string> = { 1: 'tracker', 2: 'trackers' };
+/**
+ * A chave dos destinos muda na schemaVersion 2: `tracker` (um só) vira `trackers` (um bloco por destino).
+ * A 3 tem o mesmo formato da 2; muda só o que a fábrica gera, com os nomes em inglês (src/config/names.ts).
+ */
+const TARGETS_KEY: Record<number, string> = { 1: 'tracker', 2: 'trackers', 3: 'trackers' };
 /** Campos de estrutura: são do preset (blueprint), nunca do projeto (FR-002, FR-002a). */
 const STRUCTURE_KEYS = new Set(['routes', 'inspection', 'accepts', 'produces', 'writes', 'issueTypes', 'states', 'params']);
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
@@ -58,16 +63,16 @@ function readRoot(text: string, diag: Diagnostics): { value: unknown } | undefin
 }
 
 /** Chaves da raiz: a dos destinos depende da versão; `tracker` na 2 ganha uma mensagem própria. */
-function checkRootKeys(r: Reader, root: Record<string, unknown>, schemaVersion: 1 | 2): void {
-  if (schemaVersion === 1) r.diag.warn(CONFIG_FILE, 'schemaVersion', SCHEMA_OLD, t('config.schemaOld'));
+function checkRootKeys(r: Reader, root: Record<string, unknown>, schemaVersion: SchemaVersion): void {
+  if (schemaVersion < LATEST_SCHEMA) r.diag.warn(CONFIG_FILE, 'schemaVersion', SCHEMA_OLD, t(schemaVersion === 1 ? 'config.schemaOld' : 'config.schemaOldNames'));
   rejectStructure(r, root, '');
-  if (schemaVersion === 2 && root.tracker !== undefined) {
-    r.diag.error(CONFIG_FILE, 'tracker', 'use-trackers', t('config.useTrackers'));
+  if (schemaVersion >= 2 && root.tracker !== undefined) {
+    r.diag.error(CONFIG_FILE, 'tracker', 'use-trackers', t('config.useTrackers', { version: schemaVersion }));
   }
-  if (schemaVersion === 2 && root.access !== undefined) {
-    r.diag.error(CONFIG_FILE, 'access', 'field-moved', t('config.accessMoved'));
+  if (schemaVersion >= 2 && root.access !== undefined) {
+    r.diag.error(CONFIG_FILE, 'access', 'field-moved', t('config.accessMoved', { version: schemaVersion }));
   }
-  const extra = schemaVersion === 2 ? ['tracker', 'access'] : ['access'];
+  const extra = schemaVersion >= 2 ? ['tracker', 'access'] : ['access'];
   r.onlyKeys(withoutStructure(root), '', [...ROOT_KEYS, TARGETS_KEY[schemaVersion]!, ...extra]);
   rejectSecrets(r.diag, CONFIG_FILE, root);
 }
@@ -78,7 +83,7 @@ export function parseFactoryConfig(text: string, diag: Diagnostics): FactoryConf
   const r = new Reader(diag, CONFIG_FILE);
   const root = r.record(raw.value, '');
   if (!root || !readSchema(r, root.schemaVersion)) return undefined;
-  const schemaVersion = root.schemaVersion as 1 | 2;
+  const schemaVersion = root.schemaVersion as SchemaVersion;
   const before = diag.errors.length;
   checkRootKeys(r, root, schemaVersion);
   const name = readName(r, root.name);

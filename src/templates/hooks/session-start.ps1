@@ -177,11 +177,13 @@ function Test-Node {
   }
 }
 
-# Board gravado por uma versão mais nova da fábrica: este motor abre só para leitura.
+# Board num formato mais novo do que o bundle desta fábrica conhece: ele abre só para leitura. O
+# maxFormat é o formato mais novo que o bundle lê e grava; um manifest anterior a ele só tem o format.
 function Test-Board {
   $info = $null
   try { $info = Read-JsonFile (Join-Path (Get-BoardDir) 'board.json') } catch { $info = $null }
-  if ($null -ne $info -and [int]$info.format -gt [int]$manifest.board.format) {
+  $known = if ($null -ne $manifest.board.maxFormat) { [int]$manifest.board.maxFormat } else { [int]$manifest.board.format }
+  if ($null -ne $info -and [int]$info.format -gt $known) {
     Add-Issue 'warn' 'board-outdated' (Get-Message 'hooks.where.board') (Get-Message 'hooks.session.boardNewer' @{ format = $info.format })
   }
 }

@@ -41,6 +41,8 @@ function readSettings(dir: string): Record<string, unknown> | null {
 export const claudeCode: ProviderAdapter = {
   settingsFile: SETTINGS,
 
+  agentFile: (name) => `.claude/agents/${name}.md`,
+
   toolHookProbe(dir, tool, session): HookProbe | null {
     const hooks = readSettings(dir)?.hooks;
     const entries = isRecord(hooks) ? hooks.PreToolUse : undefined;

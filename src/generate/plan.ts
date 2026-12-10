@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Diagnostics } from '../config/diagnostics.js';
+import { legacyPath } from '../config/names.js';
 import type { FactoryModel } from '../factory.js';
 import { sha256Text } from '../util/hash.js';
 import { insideRoot } from '../util/paths.js';
@@ -17,11 +18,13 @@ import { LOCK_FILE, type Lock, type ManagedOutput, type OwnedFile } from './type
 import { SKILLS_DIR, type Vendored } from './vendor.js';
 import { t } from '../i18n/index.js';
 
-export type ChangeKind = 'criar' | 'alterar' | 'adotar' | 'remover';
+export type ChangeKind = 'criar' | 'alterar' | 'adotar' | 'remover' | 'renomear';
 
 export interface Change {
   kind: ChangeKind;
   path: string;
+  /** In a `renomear`, the path the file had: the apply removes it and writes `path`. */
+  from?: string;
   detail?: string;
   diff?: string;
 }
@@ -58,6 +61,7 @@ export async function computePlan(input: PlanInput, diag: Diagnostics): Promise<
   const ctx: Ctx = { input, diag, before: ownedPaths(oldLock, SKILLS_DIR), changes: [], writes: [], adopted: {} };
   for (const f of owned) await planOwned(ctx, f);
   await planRemovals(ctx, new Set(owned.map((f) => f.path)));
+  joinRenames(ctx.changes);
   const managed = await planManaged(ctx, managedOutput(model));
   const keep = new Set(owned.map((f) => f.path));
   const adopted = { ...Object.fromEntries(Object.entries(oldLock?.adopted ?? {}).filter(([p]) => keep.has(p))), ...ctx.adopted };
@@ -150,6 +154,21 @@ async function planRemovals(ctx: Ctx, keep: Set<string>): Promise<void> {
     if (disk === undefined) continue;
     ctx.changes.push({ kind: 'remover', path });
     ctx.writes.push({ path, content: null });
+  }
+}
+
+/**
+ * A generated file whose name changed (the inspectors with `schemaVersion` 3, src/config/names.ts)
+ * shows as one rename instead of a creation and a removal. Only the listing changes: the writes still
+ * remove the old path and write the new one.
+ */
+function joinRenames(changes: Change[]): void {
+  for (const created of changes.filter((c) => c.kind === 'criar')) {
+    const from = legacyPath(created.path);
+    const removed = from === undefined ? -1 : changes.findIndex((c) => c.kind === 'remover' && c.path === from);
+    if (removed === -1) continue;
+    changes.splice(removed, 1);
+    Object.assign(created, { kind: 'renomear', from, detail: `era ${from}` });
   }
 }
 

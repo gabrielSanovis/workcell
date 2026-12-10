@@ -10,7 +10,7 @@ import { VERSION } from '../version.js';
 import { BatchError, batchText, recordBatch } from './batch.js';
 import { markSyncedByTool } from './commands.js';
 import { BOARD_SERVER, BoardConfigError, projectRoot, readBoardConfig, readBoardLocale, readPerson, type BoardConfig } from './config.js';
-import { createLocalItem, TARGET_STATUSES, type Item } from './items.js';
+import { createLocalItem, currentStatus, FORMAT_1_STATUSES, TARGET_STATUSES, type Item, type TargetStatus } from './items.js';
 import { boardDir, BoardStore } from './store.js';
 import { VERDICT_CODES, VERDICT_TOOL, VerdictError, verdictText } from './verdict.js';
 import { boardData, itemDetailText, pendingText, pendingWrites, summaryText, toCard, type BoardFilter, type CopyContext } from './view.js';
@@ -49,7 +49,7 @@ interface Context {
 
 async function context(deps: BoardServerDeps): Promise<Context> {
   const config = await readBoardConfig(deps.root);
-  const store = await BoardStore.open(boardDir(config.factory, deps.env ?? process.env), config.factory);
+  const store = await BoardStore.open(boardDir(config.factory, deps.env ?? process.env), config.factory, { format: config.manifest.board.format });
   const stampFormats = Object.fromEntries(Object.entries(config.manifest.targets).map(([name, t]) => [name, t.stampFormat]));
   return { config, store, copy: { stampFormats, person: await readPerson(deps.root) } };
 }
@@ -70,13 +70,16 @@ async function guarded(locale: Locale, run: () => Promise<CallToolResult>): Prom
   }
 }
 
+/** O nome do formato 1 que a fábrica antes da schemaVersion 3 manda, lido como o atual (issue #53). */
+const toCurrent = (status: string): TargetStatus => currentStatus(status)!;
+
 /** Função, e não constante: as descrições saem no idioma do servidor, que só se sabe ao criá-lo. */
 const filterSchema = () => ({
   filter: z
     .object({
       state: z.string().optional().describe(tBoard('board.filter.state')),
       target: z.string().optional().describe(tBoard('board.filter.target')),
-      status: z.enum(TARGET_STATUSES).optional().describe(tBoard('board.filter.status')),
+      status: z.enum([...TARGET_STATUSES, ...FORMAT_1_STATUSES]).transform(toCurrent).optional().describe(tBoard('board.filter.status')),
       item: z.string().optional().describe(tBoard('board.filter.item')),
     })
     .optional(),
@@ -85,7 +88,7 @@ const filterSchema = () => ({
 const pendingSchema = () => ({
   target: z.string().optional().describe(tBoard('board.pending.target')),
   item: z.string().optional().describe(tBoard('board.pending.item')),
-  status: z.enum(['a-subir', 'pendente']).optional().describe(tBoard('board.pending.status')),
+  status: z.enum(['to-push', 'pending', 'a-subir', 'pendente']).transform(toCurrent).optional().describe(tBoard('board.pending.status')),
 });
 
 /** Acha o item pelo id ou pela chave em qualquer destino (mapa de chaves). */

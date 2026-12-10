@@ -131,6 +131,9 @@ trackers:
       ready: "Pronto para dev"
 `;
 
+/** O `PROJECT_CONFIG_V2` na schemaVersion 3: o mesmo formato, com os nomes gerados em inglês. */
+export const PROJECT_CONFIG_V3 = PROJECT_CONFIG_V2.replace('schemaVersion: 2', 'schemaVersion: 3');
+
 /** Projeto de exemplo: a configuração e o preset pequeno numa pasta local. */
 export function projectFixture(config = PROJECT_CONFIG, overrides: Record<string, string> = {}): Record<string, string> {
   const preset = Object.fromEntries(Object.entries(miniPreset()).map(([k, v]) => [`factory/preset/${k}`, v]));

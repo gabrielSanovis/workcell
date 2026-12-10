@@ -58,8 +58,10 @@ export interface ManifestBoard {
   server: string;
   dir: string;
   bundle: string;
-  /** Versão do formato do armazenamento que este bundle grava: o hook avisa board mais novo. */
+  /** Versão do formato do armazenamento que esta fábrica grava: um board mais velho é convertido. */
   format: number;
+  /** O formato mais novo que este bundle lê e grava: o hook avisa board mais novo que ele. */
+  maxFormat?: number;
   /** Colunas do board, na ordem dos estados do preset, com o nome do bloco `local`. */
   columns: { state: string; name: string }[];
 }

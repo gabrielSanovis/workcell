@@ -69,7 +69,7 @@ test('record_batch grava o lote, cria os itens dos ref e devolve as chamadas pro
   const t1 = items.find((i) => i.ref === 't1')!;
   assert.deepEqual([t1.parent, t1.keys, t1.writes.map((w) => w.op)], ['jira-DEMO-1', {}, ['create_subtask', 'link_issues']]);
   assert.deepEqual(t1.writes[0]!.html, { summary: 'Fatia 1', description: '<p>Total por <strong>prateleira</strong>.</p>', labels: ['fatia', 'piloto'] });
-  assert.equal(t1.writes[0]!.targets.jira!.status, 'a-subir');
+  assert.equal(t1.writes[0]!.targets.jira!.status, 'to-push');
   assert.match(batchText(result), /^Lote gravado no board \(3 itens\)\.\nAgora chame cada ferramenta abaixo, na ordem/);
 });
 
@@ -87,7 +87,7 @@ test('marcação que o destino não cobre deixa a escrita pendente, com o motivo
   const result = await recordBatch(store, m, { station: 'refinar', issue: 'DEMO-1', lote, at: AT });
   assert.deepEqual(result.calls, []);
   assert.match(result.waiting[0]!.reason, /^o Jira não cobre esta marcação \(description: /);
-  assert.equal((await store.readItem<Item>('jira-DEMO-1'))!.writes[0]!.targets.jira!.status, 'pendente');
+  assert.equal((await store.readItem<Item>('jira-DEMO-1'))!.writes[0]!.targets.jira!.status, 'pending');
   const hook = renderForHook(lote, m);
   assert.ok(hook.ok && hook.rendered.jira === '' && hook.notCovered.jira!.length === 1);
 });
@@ -108,20 +108,20 @@ test('resultado: criação guarda a chave devolvida no item e no mapa; leitura d
   const { store, manifest: m } = await setup(t);
   const { calls } = await recordBatch(store, m, { station: 'tickets', issue: 'DEMO-1', lote: TICKETS, at: AT });
   const created = await recordResult(store, m, { hook_event_name: 'PostToolUse', tool_name: calls[0]!.tool, tool_input: calls[0]!.args, tool_response: [{ type: 'text', text: '{"message":"ok","issue":{"key":"DEMO-7","summary":"Fatia 1"}}' }] }, AT);
-  assert.deepEqual(created, { action: 'enviado', item: calls[0]!.item, target: 'jira', key: 'DEMO-7' });
+  assert.deepEqual(created, { action: 'pushed', item: calls[0]!.item, target: 'jira', key: 'DEMO-7' });
   assert.equal((await store.readKeys())['jira:DEMO-7'], calls[0]!.item);
   const linkInput = { link_type: 'Blocks', inward_issue_key: 'DEMO-7', outward_issue_key: 'DEMO-8' };
-  assert.equal((await recordResult(store, m, { hook_event_name: 'PostToolUse', tool_name: calls[2]!.tool, tool_input: linkInput, tool_response: 'ok' }, AT)).action, 'enviado');
+  assert.equal((await recordResult(store, m, { hook_event_name: 'PostToolUse', tool_name: calls[2]!.tool, tool_input: linkInput, tool_response: 'ok' }, AT)).action, 'pushed');
   const other = await recordResult(store, m, { hook_event_name: 'PostToolUse', tool_name: calls[0]!.tool, tool_input: { summary: 'outra' }, tool_response: 'ok' }, AT);
-  assert.equal(other.action, 'ignorado');
+  assert.equal(other.action, 'ignored');
   const read = await recordResult(store, m, { hook_event_name: 'PostToolUse', tool_name: 'mcp__mcp-atlassian__jira_get_issue', tool_input: { issue_key: 'DEMO-2' }, tool_response: { content: [{ type: 'text', text: '{"key":"DEMO-2","fields":{"summary":"Outra","status":{"name":"To Do"}}}' }] } }, AT);
-  assert.deepEqual(read, { action: 'lido', item: 'jira-DEMO-2' });
+  assert.deepEqual(read, { action: 'read', item: 'jira-DEMO-2' });
   assert.deepEqual([(await store.readItem<Item>('jira-DEMO-2'))!.source?.summary], ['Outra']);
   const gone = await recordResult(store, m, { hook_event_name: 'PostToolUseFailure', tool_name: 'mcp__mcp-atlassian__jira_get_issue', tool_input: { issue_key: 'DEMO-2' }, error: 'Issue Does Not Exist (404)' }, AT);
-  assert.equal(gone.action, 'lido');
+  assert.equal(gone.action, 'read');
   assert.equal((await store.readItem<Item>('jira-DEMO-2'))!.missingAtSource, true);
-  assert.equal((await recordResult(store, m, { tool_name: 'mcp__mcp-atlassian__jira_search', tool_input: {} }, AT)).action, 'ignorado');
-  assert.equal((await recordResult(store, m, { tool_name: 'mcp__outro__x' }, AT)).action, 'ignorado');
+  assert.equal((await recordResult(store, m, { tool_name: 'mcp__mcp-atlassian__jira_search', tool_input: {} }, AT)).action, 'ignored');
+  assert.equal((await recordResult(store, m, { tool_name: 'mcp__outro__x' }, AT)).action, 'ignored');
 });
 
 test('resultado: resposta embrulhada em result (mcp-atlassian 0.24.x) guarda tipo, status e chave criada', async (t) => {
@@ -129,7 +129,7 @@ test('resultado: resposta embrulhada em result (mcp-atlassian 0.24.x) guarda tip
   const wrap = (inner: unknown) => [{ type: 'text', text: JSON.stringify({ result: JSON.stringify(inner) }) }];
   const issue = { id: '1941650', key: 'DEMO-3', summary: 'Enquadramento', status: { name: 'Analysis' }, issue_type: { name: 'Bug' }, updated: '2026-12-02 18:08:59' };
   const readIssue = (response: unknown) => recordResult(store, m, { hook_event_name: 'PostToolUse', tool_name: 'mcp__mcp-atlassian__jira_get_issue', tool_input: { issue_key: 'DEMO-3' }, tool_response: response }, AT);
-  assert.deepEqual(await readIssue(wrap(issue)), { action: 'lido', item: 'jira-DEMO-3' });
+  assert.deepEqual(await readIssue(wrap(issue)), { action: 'read', item: 'jira-DEMO-3' });
   const source = (await store.readItem<Item>('jira-DEMO-3'))!.source;
   assert.deepEqual([source?.summary, source?.status, source?.type, source?.updated], ['Enquadramento', 'Analysis', 'Bug', '2026-12-02 18:08:59']);
   assert.equal((await store.readItem<Item>('jira-DEMO-3'))!.changedAtSource, false);
@@ -139,7 +139,7 @@ test('resultado: resposta embrulhada em result (mcp-atlassian 0.24.x) guarda tip
   assert.deepEqual([changed.source?.status, changed.source?.updated, changed.changedAtSource], ['To Dev', '2026-12-02 18:53:21', true]);
   const { calls } = await recordBatch(store, m, { station: 'tickets', issue: 'DEMO-1', lote: TICKETS, at: AT });
   const created = await recordResult(store, m, { hook_event_name: 'PostToolUse', tool_name: calls[0]!.tool, tool_input: calls[0]!.args, tool_response: wrap({ message: 'ok', issue: { key: 'DEMO-7', summary: 'Fatia 1' } }) }, AT);
-  assert.deepEqual(created, { action: 'enviado', item: calls[0]!.item, target: 'jira', key: 'DEMO-7' });
+  assert.deepEqual(created, { action: 'pushed', item: calls[0]!.item, target: 'jira', key: 'DEMO-7' });
 });
 
 test('nova tentativa: subtarefa que já tem chave não é criada de novo, e o link usa a chave dela', async (t) => {

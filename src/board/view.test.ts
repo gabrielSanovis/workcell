@@ -15,19 +15,19 @@ function item(id: string, over: Partial<Item> = {}): Item {
   return { id, keys: {}, writes: [], ...over };
 }
 
-function write(target: string, status: 'a-subir' | 'enviado' | 'pendente' | 'sincronizado-a-mao', at = '2026-11-20T10:00:00Z', summary?: string): Item['writes'][number] {
+function write(target: string, status: 'to-push' | 'pushed' | 'pending' | 'synced-manually', at = '2026-11-20T10:00:00Z', summary?: string): Item['writes'][number] {
   return { at, station: 'refinar', stamp: 's', op: 'create_subtask', html: summary ? { summary } : {}, targets: { [target]: { status, fields: { summary: 'x' }, hashes: {} } } };
 }
 
 test('o cartão mostra a situação que pede atenção em cada destino', () => {
-  const card = toCard(item('new-1', { writes: [write('jira', 'enviado'), write('jira', 'a-subir'), write('trello', 'sincronizado-a-mao')] }));
-  assert.deepEqual(card.targets, { jira: 'a-subir', trello: 'sincronizado-a-mao' });
-  assert.equal(toCard(item('new-2', { writes: [write('jira', 'a-subir'), write('jira', 'pendente')] })).targets.jira, 'pendente');
+  const card = toCard(item('new-1', { writes: [write('jira', 'pushed'), write('jira', 'to-push'), write('trello', 'synced-manually')] }));
+  assert.deepEqual(card.targets, { jira: 'to-push', trello: 'synced-manually' });
+  assert.equal(toCard(item('new-2', { writes: [write('jira', 'to-push'), write('jira', 'pending')] })).targets.jira, 'pending');
 });
 
 test('título: resumo da origem, depois o summary da escrita, depois o id', () => {
   assert.equal(toCard(item('a', { source: { name: 'jira', key: 'D-1', summary: 'Da origem', readAt: 't' } })).title, 'Da origem');
-  assert.equal(toCard(item('b', { writes: [write('jira', 'a-subir', 't', 'Subtarefa nova')] })).title, 'Subtarefa nova');
+  assert.equal(toCard(item('b', { writes: [write('jira', 'to-push', 't', 'Subtarefa nova')] })).title, 'Subtarefa nova');
   assert.equal(toCard(item('c')).title, 'c');
 });
 
@@ -60,19 +60,19 @@ test('filtros por estado e destino; filtro sem resultado não é o board vazio',
 
 test('pending: ordem de gravação, filtros por destino e item', () => {
   const items = [
-    item('a', { writes: [write('jira', 'pendente', '2026-11-21T00:00:00Z'), write('jira', 'enviado')] }),
-    item('b', { writes: [write('jira', 'a-subir', '2026-11-20T00:00:00Z'), write('trello', 'a-subir', '2026-11-22T00:00:00Z')] }),
+    item('a', { writes: [write('jira', 'pending', '2026-11-21T00:00:00Z'), write('jira', 'pushed')] }),
+    item('b', { writes: [write('jira', 'to-push', '2026-11-20T00:00:00Z'), write('trello', 'to-push', '2026-11-22T00:00:00Z')] }),
   ];
   assert.deepEqual(pendingWrites(items).map((p) => `${p.item}:${p.target}`), ['b:jira', 'a:jira', 'b:trello']);
   assert.deepEqual(pendingWrites(items, { target: 'trello' }).map((p) => p.item), ['b']);
-  assert.deepEqual(pendingWrites(items, { item: 'a' }).map((p) => p.status), ['pendente']);
+  assert.deepEqual(pendingWrites(items, { item: 'a' }).map((p) => p.status), ['pending']);
 });
 
 test('tela: filtro por destino e situação, agrupamento por coluna e pedido de detalhe', () => {
-  const data = boardData(CONFIG, [item('a', { state: 'refined', keys: { jira: 'D-1' }, writes: [write('jira', 'pendente')] }), item('b', { writes: [write('trello', 'a-subir')] })]);
+  const data = boardData(CONFIG, [item('a', { state: 'refined', keys: { jira: 'D-1' }, writes: [write('jira', 'pending')] }), item('b', { writes: [write('trello', 'to-push')] })]);
   assert.deepEqual(visibleCards(data, { target: 'jira', status: '' }).map((c) => c.id), ['a']);
-  assert.deepEqual(visibleCards(data, { target: '', status: 'a-subir' }).map((c) => c.id), ['b']);
-  assert.deepEqual(visibleCards(data, { target: 'jira', status: 'a-subir' }).map((c) => c.id), []);
+  assert.deepEqual(visibleCards(data, { target: '', status: 'to-push' }).map((c) => c.id), ['b']);
+  assert.deepEqual(visibleCards(data, { target: 'jira', status: 'to-push' }).map((c) => c.id), []);
   const groups = byColumn(data, data.items);
   assert.deepEqual(groups.get('refined')!.map((c) => c.id), ['a']);
   assert.deepEqual(groups.get('')!.map((c) => c.id), ['b']);
@@ -102,9 +102,9 @@ test('tela: aval com os hashes do texto mostrado; sem o detalhe não há aval; r
   const pendingItem = item('jira-D-1', {
     keys: { jira: 'D-1' },
     writes: [
-      { ...write('jira', 'a-subir'), targets: { jira: { status: 'a-subir', fields: { description: 'A' }, hashes: { description: 'h1' } } } },
-      { ...write('jira', 'pendente'), targets: { jira: { status: 'pendente', fields: { summary: 'B' }, hashes: { summary: 'h2' }, approval: { by: 'Ana', at: 't', hashes: ['h2'], used: false } } } },
-      write('jira', 'enviado'),
+      { ...write('jira', 'to-push'), targets: { jira: { status: 'to-push', fields: { description: 'A' }, hashes: { description: 'h1' } } } },
+      { ...write('jira', 'pending'), targets: { jira: { status: 'pending', fields: { summary: 'B' }, hashes: { summary: 'h2' }, approval: { by: 'Ana', at: 't', hashes: ['h2'], used: false } } } },
+      write('jira', 'pushed'),
     ],
   });
   const detail = toCard(pendingItem, true);
@@ -121,8 +121,8 @@ test('tela: aval com os hashes do texto mostrado; sem o detalhe não há aval; r
 });
 
 test('tela: texto para colar à mão, linha da chave e pedido de releitura dos itens visíveis', () => {
-  const tw = { status: 'pendente' as const, fields: { summary: 'T', labels: ['a', 'b'] }, hashes: { summary: 'h' } };
-  const w = { ...write('jira', 'pendente'), stamp: 'fábrica f · estação s', targets: { jira: tw } };
+  const tw = { status: 'pending' as const, fields: { summary: 'T', labels: ['a', 'b'] }, hashes: { summary: 'h' } };
+  const w = { ...write('jira', 'pending'), stamp: 'fábrica f · estação s', targets: { jira: tw } };
   assert.equal(copyText(w, tw, 'jira', { stampFormats: { jira: '\n\n----\n_{stamp}_' }, person: '' }), 'summary:\nT\n\nlabels:\na, b\n\n----\n_fábrica f · estação s · aval de <seu nome> (à mão)_');
   const card = toCard(item('jira-D-1', { keys: { jira: 'D-1' }, source: { name: 'jira', key: 'D-1', readAt: 't' }, writes: [w] }), true, { stampFormats: {}, person: 'Ana' });
   assert.match(copyBlock(card, 'jira')!, /^summary:\nT[\s\S]*aval de Ana \(à mão\)$/);

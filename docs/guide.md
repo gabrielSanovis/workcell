@@ -156,10 +156,11 @@ storage.
 - **Deleting the folder** erases the write history, the key mapping between the board and Jira,
   writes that have not been pushed yet, and approvals granted from the board. Anything already in
   Jira stays there; the board repopulates from subsequent reads and station runs.
-- **Status per target:** `a-subir` (to push: approved by inspection, not sent yet), `enviado`
-  (sent), `pendente` (pending: target failed, with the reason), and `sincronizado-a-mao` (synced by
-  hand). These values are the contract (filters, results); the screen shows them in the factory's
-  language.
+- **Status per target:** `to-push` (approved by inspection, not sent yet), `pushed` (sent),
+  `pending` (target failed, with the reason), and `synced-manually` (synced by hand). These values
+  are the contract (filters, results); the screen shows them in the factory's language. A board
+  written before 0.41.0 (format 1) had `a-subir`, `enviado`, `pendente` and `sincronizado-a-mao`: the
+  board still reads them, and the tools accept them as aliases until 0.42.0.
 - **Language:** the board speaks the factory's `locale` (tool descriptions, results, errors, and the
   screen, which gets the language in the `open_board` result). `apply` copies it into
   `.claude/factory/manifest.json`, and `locale` in `factory/local.yaml` still wins for one person. A
@@ -224,7 +225,7 @@ use git:
 workcell installer
 ```
 
-The generated `install-<factory>.ps1` (`instalar-<factory>.ps1` in a `pt-BR` factory) contains the repository URL and no secrets. Run once per
+The generated `install-<factory>.ps1` (`instalar-<factory>.ps1` in a `pt-BR` factory before `schemaVersion` 3) contains the repository URL and no secrets. Run once per
 computer, it:
 
 1. installs Git for Windows via `winget`, or opens the official download page if `winget` fails;
@@ -261,10 +262,15 @@ access to clone the skill packs referenced by machines (the example preset uses 
 
 Whoever configures the factory writes `factory/factory.yaml`. The full format is in
 [contracts/configuracao.md](specs/004-fabrica-primeiro-corte/contracts/configuracao.md), with the
-changes from [schemaVersion 2](specs/005-board-local/contracts/configuracao.md).
+changes from [schemaVersion 2](specs/005-board-local/contracts/configuracao.md). `schemaVersion` 3
+has the same format as 2 and generates the names in English (`factory-inspector-<station>`,
+`install-<factory>.ps1`); `workcell migrate` takes a project from 1 or 2 to 3.
+The local board lives in one folder per factory on each computer, not per branch: once a migrated
+branch converts it to format 2, a branch with a workcell older than 0.41.0 opens it read-only until
+the migration reaches it.
 
 ```yaml
-schemaVersion: 2
+schemaVersion: 3
 name: my-project
 locale: en
 preset:

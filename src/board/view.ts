@@ -75,13 +75,13 @@ export interface BoardData {
 }
 
 /** Ordem de atenção: o que ainda precisa de alguém vem antes do que já terminou. */
-const ATTENTION: TargetStatus[] = ['pendente', 'a-subir', 'sincronizado-a-mao', 'enviado'];
+const ATTENTION: TargetStatus[] = ['pending', 'to-push', 'synced-manually', 'pushed'];
 
-/** O nome da situação para a pessoa; o valor (`a-subir`...) é contrato e não muda com o idioma. */
+/** O nome da situação para a pessoa; o valor (`to-push`...) é contrato e não muda com o idioma. */
 export const statusLabel = (status: TargetStatus): string => tBoardUi(`boardUi.status.${status}`);
 
 /** Escritas que ainda não chegaram ao destino. */
-const OPEN: readonly TargetStatus[] = ['a-subir', 'pendente'];
+const OPEN: readonly TargetStatus[] = ['to-push', 'pending'];
 
 function targetStatuses(item: Item): Record<string, TargetStatus> {
   const out: Record<string, TargetStatus> = {};

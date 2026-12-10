@@ -31,9 +31,9 @@ test('chave que é prefixo de outra: a transição de DEMO-12 não é registrada
   const m = testManifest();
   for (const key of ['DEMO-1', 'DEMO-12']) await recordBatch(s, m, { station: 'refinar', issue: key, lote: `<write op="transition_issue" issue="${key}" state="refined" />`, at: AT });
   const outcome = await recordResult(s, m, { hook_event_name: 'PostToolUse', tool_name: TRANSITION, tool_input: { issue_key: 'DEMO-12', transition_id: '31' }, tool_response: 'ok' }, AT);
-  assert.deepEqual(outcome, { action: 'enviado', item: 'jira-DEMO-12', target: 'jira' });
-  assert.equal(await status(s, 'jira-DEMO-1'), 'a-subir');
-  assert.equal(await status(s, 'jira-DEMO-12'), 'enviado');
+  assert.deepEqual(outcome, { action: 'pushed', item: 'jira-DEMO-12', target: 'jira' });
+  assert.equal(await status(s, 'jira-DEMO-1'), 'to-push');
+  assert.equal(await status(s, 'jira-DEMO-12'), 'pushed');
 });
 
 test('escrita só com marcadores ainda sem chave não casa com qualquer transição', async (t) => {
@@ -44,13 +44,13 @@ test('escrita só com marcadores ainda sem chave não casa com qualquer transiç
   const transition = batch.calls.find((c) => c.tool === TRANSITION)!;
   assert.match(String(transition.args.issue_key), /^<chave de t1/);
   const other = await recordResult(s, m, { hook_event_name: 'PostToolUse', tool_name: TRANSITION, tool_input: { issue_key: 'OUTRO-5', transition_id: '31' }, tool_response: 'ok' }, AT);
-  assert.equal(other.action, 'ignorado');
+  assert.equal(other.action, 'ignored');
   // Com a subtarefa criada, a chave dela confere a transição.
   await recordResult(s, m, { hook_event_name: 'PostToolUse', tool_name: CREATE, tool_input: batch.calls[0]!.args, tool_response: '{"key":"DEMO-40"}' }, AT);
   const wrong = await recordResult(s, m, { hook_event_name: 'PostToolUse', tool_name: TRANSITION, tool_input: { issue_key: 'DEMO-41', transition_id: '31' }, tool_response: 'ok' }, AT);
-  assert.equal(wrong.action, 'ignorado');
+  assert.equal(wrong.action, 'ignored');
   const right = await recordResult(s, m, { hook_event_name: 'PostToolUse', tool_name: TRANSITION, tool_input: { issue_key: 'DEMO-40', transition_id: '31' }, tool_response: 'ok' }, AT);
-  assert.deepEqual(right, { action: 'enviado', item: transition.item, target: 'jira' });
+  assert.deepEqual(right, { action: 'pushed', item: transition.item, target: 'jira' });
 });
 
 test('título que é começo de outro: a chave criada para "Nova tela" não vai para "Nova"', async (t) => {
@@ -60,7 +60,7 @@ test('título que é começo de outro: a chave criada para "Nova tela" não vai 
   const batch = await recordBatch(s, m, { station: 'tickets', issue: 'DEMO-1', lote, at: AT });
   const [nova, novaTela] = batch.calls;
   const outcome = await recordResult(s, m, { hook_event_name: 'PostToolUse', tool_name: CREATE, tool_input: novaTela!.args, tool_response: '{"key":"DEMO-9"}' }, AT);
-  assert.deepEqual(outcome, { action: 'enviado', item: novaTela!.item, target: 'jira', key: 'DEMO-9' });
+  assert.deepEqual(outcome, { action: 'pushed', item: novaTela!.item, target: 'jira', key: 'DEMO-9' });
   assert.deepEqual((await s.readItem<Item>(nova!.item))!.keys, {});
 });
 
@@ -71,7 +71,7 @@ test('o carimbo que o hook acrescenta no fim do texto não impede o registro', a
   const batch = await recordBatch(s, m, { station: 'refinar', issue: 'DEMO-3', lote, at: AT });
   const args = { ...batch.calls[0]!.args, comment: `${String(batch.calls[0]!.args.comment)}\n\n----\n_fábrica exemplo · estação refinar_` };
   const outcome = await recordResult(s, m, { hook_event_name: 'PostToolUse', tool_name: 'mcp__mcp-atlassian__jira_add_comment', tool_input: args, tool_response: 'ok' }, AT);
-  assert.equal(outcome.action, 'enviado');
+  assert.equal(outcome.action, 'pushed');
 });
 
 test('transição sem comentário: o comment que o hook acrescenta só com o carimbo não impede o registro', async (t) => {
@@ -79,11 +79,11 @@ test('transição sem comentário: o comment que o hook acrescenta só com o car
   const m = testManifest();
   await recordBatch(s, m, { station: 'refinar', issue: 'DEMO-5', lote: '<write op="transition_issue" issue="DEMO-5" state="refined" />', at: AT });
   const stamped = { issue_key: 'DEMO-5', transition_id: '31', comment: '----\n_fábrica exemplo · estação refinar_' };
-  assert.deepEqual(await recordResult(s, m, { hook_event_name: 'PostToolUse', tool_name: TRANSITION, tool_input: stamped, tool_response: 'ok' }, AT), { action: 'enviado', item: 'jira-DEMO-5', target: 'jira' });
+  assert.deepEqual(await recordResult(s, m, { hook_event_name: 'PostToolUse', tool_name: TRANSITION, tool_input: stamped, tool_response: 'ok' }, AT), { action: 'pushed', item: 'jira-DEMO-5', target: 'jira' });
   // Um comment com outro texto não é o carimbo: não casa.
   await recordBatch(s, m, { station: 'refinar', issue: 'DEMO-6', lote: '<write op="transition_issue" issue="DEMO-6" state="refined" />', at: AT });
   const other = await recordResult(s, m, { hook_event_name: 'PostToolUse', tool_name: TRANSITION, tool_input: { issue_key: 'DEMO-6', transition_id: '31', comment: 'outro texto' }, tool_response: 'ok' }, AT);
-  assert.equal(other.action, 'ignorado');
+  assert.equal(other.action, 'ignored');
 });
 
 test('link para uma issue que o lote não toca: a chamada sai com a chave dela, esteja ela no board ou não', async (t) => {

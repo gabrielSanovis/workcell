@@ -17,6 +17,8 @@ export interface HookResult {
  * código já usa.
  */
 export interface ProviderAdapter {
+  /** The file of a subagent the factory generates (e.g. an inspector), relative to the project root. */
+  agentFile(name: string): string;
   /** O arquivo de configuração do agente em que ficam os hooks, relativo à raiz do projeto. */
   readonly settingsFile: string;
   /**

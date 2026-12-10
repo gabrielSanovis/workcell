@@ -7,10 +7,10 @@ import { translator } from './locale.js';
  * idioma; as linhas de aval ("Aprovo subir…") não passam por aqui: o hook e o board as conferem.
  */
 export const en = {
-  'boardUi.status.a-subir': 'to push',
-  'boardUi.status.pendente': 'pending',
-  'boardUi.status.enviado': 'sent',
-  'boardUi.status.sincronizado-a-mao': 'synced by hand',
+  'boardUi.status.to-push': 'to push',
+  'boardUi.status.pending': 'pending',
+  'boardUi.status.pushed': 'sent',
+  'boardUi.status.synced-manually': 'synced by hand',
   'boardUi.empty':
     'The board of the factory {factory} is empty. An item reaches the board when a station reads an issue at the source (for example, /factory-refinar with the issue key) and when it records a batch approved by inspection. The board is local: it does not query Jira.',
   'boardUi.title': 'Factory board',
@@ -69,10 +69,10 @@ export const en = {
 } as const satisfies Record<string, string>;
 
 export const ptBR: Record<keyof typeof en, string> = {
-  'boardUi.status.a-subir': 'a subir',
-  'boardUi.status.pendente': 'pendente',
-  'boardUi.status.enviado': 'enviado',
-  'boardUi.status.sincronizado-a-mao': 'sincronizado à mão',
+  'boardUi.status.to-push': 'a subir',
+  'boardUi.status.pending': 'pendente',
+  'boardUi.status.pushed': 'enviado',
+  'boardUi.status.synced-manually': 'sincronizado à mão',
   'boardUi.empty':
     'O board da fábrica {factory} está vazio. Um item chega ao board quando uma estação lê uma issue na origem (por exemplo, /factory-refinar com a chave da issue) e quando grava um lote aprovado pela inspeção. O board é local: ele não consulta o Jira.',
   'boardUi.title': 'Board da fábrica',

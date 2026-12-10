@@ -80,7 +80,7 @@ export async function bundle(outfile = fileURLToPath(new URL('bin/workcell.js', 
     define: {
       FACTORY_VERSION: JSON.stringify(version),
       FACTORY_HOOK_SOURCES: JSON.stringify(hookSources()),
-      FACTORY_INSTALLER_SOURCE: JSON.stringify(readFileSync(new URL('src/templates/instalar.ps1', root), 'utf8')),
+      FACTORY_INSTALLER_SOURCE: JSON.stringify(readFileSync(new URL('src/templates/install.ps1', root), 'utf8')),
       FACTORY_BOARD_SOURCE: JSON.stringify(board),
     },
     logLevel: 'warning',

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { EXIT, run } from '../cli.js';
 import type { Runner } from '../preset/remote.js';
-import { miniPreset, packFixture, PROJECT_CONFIG_V2 as PROJECT_CONFIG, projectFixture, skill, tempDir, writeTree } from '../testing/fixtures.js';
+import { miniPreset, packFixture, PROJECT_CONFIG_V3 as PROJECT_CONFIG, projectFixture, skill, tempDir, writeTree } from '../testing/fixtures.js';
 import type { CommandDeps } from './context.js';
 import { latest } from './update.js';
 

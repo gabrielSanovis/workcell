@@ -4,6 +4,7 @@ import { isRouteAvailable, issueTypeName, statusText, type StationSetup } from '
 import type { FactoryModel } from '../factory.js';
 import type { Write } from '../preset/model.js';
 import { toolingSkill } from '../factory.js';
+import { inspectorName } from '../config/names.js';
 import { fillParams } from '../generate/text.js';
 import { generatedMd } from '../generate/types.js';
 import { SKILLS_DIR } from '../generate/vendor.js';
@@ -11,7 +12,6 @@ import { type Locale, type MessageKey, t } from '../i18n/index.js';
 import { mcpToolName } from '../tracker/registry.js';
 
 export const entrySkillName = (stationId: string): string => `factory-${stationId}`;
-export const inspectorName = (stationId: string): string => `factory-inspetor-${stationId}`;
 
 /** As ferramentas de escrita do MCP que a máquina desta estação pode usar (do `can`). */
 export function allowedWriteTools(model: FactoryModel, setup: StationSetup): string[] {
@@ -156,7 +156,7 @@ function steps(model: FactoryModel, setup: StationSetup): string[] {
     t(
       'generated.step.inspect',
       {
-        inspector: inspectorName(station.id),
+        inspector: inspectorName(model.config.schemaVersion, station.id),
         verdict: mcpToolName(BOARD_SERVER, VERDICT_TOOL),
         maxReturns,
         times: t(maxReturns === 1 ? 'generated.times.one' : 'generated.times.other', {}, locale),
@@ -218,7 +218,7 @@ export function inspectorAgent(model: FactoryModel, setup: StationSetup): string
   return t(
     'generated.inspector',
     {
-      name: inspectorName(station.id),
+      name: inspectorName(model.config.schemaVersion, station.id),
       station: station.id,
       factory: config.name,
       skill: entrySkillName(station.id),

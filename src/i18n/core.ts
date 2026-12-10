@@ -14,7 +14,7 @@ export const en = {
                     runs the station's bench with claude -p, without writing to the tracker
   preset-check [--previous <source>]
                     in the preset repository (--dir): validates compat/ and the versioning rules
-  migrate [--check] brings factory/factory.yaml up to date (schemaVersion 2, locale), without touching the rest
+  migrate [--check] brings factory/factory.yaml up to date (schemaVersion 3 with the generated names in English, locale), without touching the rest
   --version         CLI version
 
 Exit codes: 0 ok, 1 validation or difference, 2 usage, 3 external dependency, 4 unknown schemaVersion.
@@ -31,6 +31,8 @@ Exit codes: 0 ok, 1 validation or difference, 2 usage, 3 external dependency, 4 
   'cli.change.alterar': 'change',
   'cli.change.adotar': 'adopt',
   'cli.change.remover': 'remove',
+  'cli.change.renomear': 'rename',
+  'cli.changesRenames': ', {rename} to rename\n',
   'diag.warning': 'warning: ',
   'check.map': 'should be a map (key: value)',
   'check.text': 'should be a non-empty text',
@@ -63,7 +65,7 @@ export const ptBR: Record<keyof typeof en, string> = {
                     roda a bancada da estação com o claude -p, sem gravar no tracker
   preset-check [--previous <origem>]
                     no repositório do preset (--dir): valida compat/ e as regras de versão
-  migrate [--check] atualiza o factory/factory.yaml (schemaVersion 2, locale), sem mexer no resto
+  migrate [--check] atualiza o factory/factory.yaml (schemaVersion 3, com os nomes gerados em inglês, e locale), sem mexer no resto
   --version         versão do CLI
 
 Códigos de saída: 0 ok, 1 validação ou diferença, 2 uso, 3 dependência externa, 4 schemaVersion desconhecida.
@@ -80,6 +82,8 @@ Códigos de saída: 0 ok, 1 validação ou diferença, 2 uso, 3 dependência ext
   'cli.change.alterar': 'alterar',
   'cli.change.adotar': 'adotar',
   'cli.change.remover': 'remover',
+  'cli.change.renomear': 'renomear',
+  'cli.changesRenames': ', {rename} a renomear\n',
   'diag.warning': 'aviso: ',
   'check.map': 'deveria ser um mapa (chave: valor)',
   'check.text': 'deveria ser um texto não vazio',

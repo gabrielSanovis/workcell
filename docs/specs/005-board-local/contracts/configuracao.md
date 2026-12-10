@@ -73,6 +73,11 @@ Campos e regras de cada bloco em [data-model.md](../data-model.md#destino-tracke
 
 ## Migração (`workcell migrate`)
 
+Desde a 0.41.0 o `migrate` vai até a `schemaVersion` 3, que tem o formato da 2 e gera os nomes em
+inglês (issue #53, `docs/glossary.md`): da 2 muda só o número; da 1, faz o que está abaixo e grava
+3. Ele também renomeia o `instalar-<fábrica>.ps1` da raiz do projeto para `install-<fábrica>.ps1`.
+O `workcell apply` que segue troca os inspetores, que o `plan` mostra como `renomear`.
+
 - Entrada: um `factory.yaml` na `schemaVersion` 1. Saída: o mesmo arquivo na 2, com
   `tracker:` renomeado para `trackers.<tipo>:` (sem o campo `type`), `approval: ask` acrescentado e
   `schemaVersion: 2`.

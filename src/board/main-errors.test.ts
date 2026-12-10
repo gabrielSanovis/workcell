@@ -54,7 +54,7 @@ test('board gravado por versão mais nova: cada linha do command sai recusada, e
   const dir = boardDir('exemplo', p.env);
   await mkdir(join(dir, 'items'), { recursive: true });
   await writeFile(join(dir, 'board.json'), JSON.stringify({ format: 99, factory: 'exemplo', createdAt: 'x' }));
-  await writeFile(join(dir, 'items', 'jira-DEMO-1.json'), JSON.stringify({ id: 'jira-DEMO-1', keys: { jira: 'DEMO-1' }, writes: [{ at: 'x', station: 's', stamp: 's', op: 'add_comment', html: {}, targets: { jira: { status: 'a-subir', fields: {}, hashes: {} } } }] }));
+  await writeFile(join(dir, 'items', 'jira-DEMO-1.json'), JSON.stringify({ id: 'jira-DEMO-1', keys: { jira: 'DEMO-1' }, writes: [{ at: 'x', station: 's', stamp: 's', op: 'add_comment', html: {}, targets: { jira: { status: 'to-push', fields: {}, hashes: {} } } }] }));
   const out = await run('command', JSON.stringify({ person: 'Ana', prompt: 'Retiro o aval de jira-DEMO-1 para jira' }), p);
   assert.equal(out.code, 0);
   assert.equal(out.json.ok, true);
