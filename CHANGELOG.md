@@ -6,45 +6,58 @@ estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração m
 
 ## Próxima versão
 
-- Idioma da fábrica (issue #52, primeira parte): `locale: en | pt-BR` no `factory/factory.yaml`, e
-  o `factory/local.yaml` pode trocar só para uma pessoa. As mensagens do CLI (erros, avisos, resumos
-  e o uso) saem de um catálogo por chave em `src/i18n/`, com `en` como base e `pt-BR` completo.
-  Os códigos de diagnóstico não mudam.
-- Sem `locale`, as mensagens saem em inglês. Para uma fábrica que já existe continuar em português,
-  rode `workcell migrate`: ele grava `locale: pt-BR` (e passa para a `schemaVersion` 2, se for o
-  caso), e o `workcell migrate --check` aponta o `locale` que falta.
-- Hooks no idioma da fábrica (issue #52, parte b): as recusas, os avisos do início de sessão, a
-  linha de status e o fim da estação saem do catálogo. O `workcell apply` grava os textos do
-  `locale` do `factory/factory.yaml` em `messages` no `.claude/factory/manifest.json`, e o hook só
-  troca cada `{nome}` pelo valor. O `locale` do `factory/local.yaml` não vale para os hooks, porque o
-  manifest é commitado e o mesmo para todos. Os códigos das checagens (`node-ausente`,
-  `hook-nao-bloqueia` e os outros) não mudam; o carimbo gravado no tracker continua como está. Rode
-  `workcell apply` para o manifest ganhar os textos: com um manifest antigo, o hook mostra a chave da
-  mensagem, sem falhar. Com o manifest ilegível, a recusa sai num texto de reserva fixo, em inglês e
-  português, que manda rodar o `workcell doctor`. O valor em dinheiro segue o idioma (`$1.25` em
-  `en`, `US$ 1.25` em `pt-BR`). No `workcell doctor`, as checagens do início de sessão saem no
-  idioma da fábrica, e o resto da saída no da pessoa.
-- Arquivos gerados no idioma da fábrica (issue #52, parte c): as skills das estações, os
-  inspetores, o `/factory`, o bloco do `CLAUDE.md`, o `docs/agents/issue-tracker.md`, o cabeçalho
-  do `.gitignore` e o instalador saem no `locale` do `factory/factory.yaml` (nunca no do
-  `factory/local.yaml`, porque vão versionados). Numa fábrica `en`, o instalador padrão passa a se
-  chamar `install-<fábrica>.ps1`. O conteúdo do preset não é traduzido.
-- O lockfile registra o idioma dos gerados (`locale`); um lockfile sem o campo vale como `pt-BR`,
-  então uma fábrica em português continua passando no `workcell plan --check`, e o próximo
-  `workcell apply` só acrescenta o campo. Depois de trocar o `locale`, rode `workcell apply` e
-  commite: até lá, o `plan --check` falha.
-- Board e lote no idioma da fábrica (issue #52, parte d): as descrições das ferramentas do board,
-  os resultados, os erros (inclusive os do lote recusado, que voltam ao agente) e a tela saem no
-  `locale` da fábrica. O `apply` grava `locale` no `.claude/factory/manifest.json`; o board o lê
-  dali, e o `locale` do `factory/local.yaml` vale sobre ele. A tela recebe o idioma no resultado de
-  `open_board` e leva só os textos dela, não o catálogo do CLI.
-- Manifest sem `locale` (gerado antes desta versão): o board continua em português até o próximo
-  `workcell apply`. Não mudam com o idioma os nomes das ferramentas, os códigos (`APPROVED`,
-  `board-ocupado`...), as situações (`a-subir`...), o carimbo e as linhas de aval da tela ("Aprovo
-  subir…"), que o hook reconhece pelo texto.
-- Com as quatro partes da issue #52, tudo o que a fábrica diz sai no `locale`: o CLI, os hooks, os
-  arquivos gerados e o board. Ficam fixos, em qualquer idioma, os códigos, os nomes das ferramentas,
-  o carimbo e os textos que um hook reconhece (as linhas de aval e o "Lote gravado no board").
+Idioma da fábrica (issue #52). Mudança de comportamento: uma fábrica sem `locale` passa a falar
+inglês. Para uma fábrica que já existe continuar em português, siga os passos abaixo antes de
+qualquer `workcell apply`.
+
+### Para atualizar uma fábrica que já existe
+
+1. `workcell migrate`: grava `locale: pt-BR` no `factory/factory.yaml`, na linha depois do `name`
+   (e passa para a `schemaVersion` 2, se for o caso). O `workcell migrate --check` aponta o
+   `locale` que falta.
+2. `workcell apply`: regenera os hooks, o `.claude/factory/manifest.json` (que ganha `locale` e os
+   textos dos hooks) e o `board.mjs`. As skills, os inspetores, o `CLAUDE.md`, os docs do tracker e o
+   `.gitignore` em português saem iguais, byte a byte.
+3. Commite os dois juntos. Até o `apply`, o `workcell plan --check` falha.
+
+Rodar o `workcell apply` sem o `migrate` gera os arquivos em inglês.
+
+### O que muda
+
+- `locale: en | pt-BR` no `factory/factory.yaml`; sem ele, vale `en`. Outro valor é o erro
+  `locale-invalido`, que não repete um valor com cara de segredo.
+- Saem no `locale` da fábrica: as mensagens do CLI (erros, avisos, resumos e o uso); os hooks (as
+  recusas, os avisos do início de sessão, a linha de status e o fim da estação); os arquivos
+  gerados (as skills das estações, os inspetores, o `/factory`, o bloco do `CLAUDE.md`, o
+  `docs/agents/issue-tracker.md`, o cabeçalho do `.gitignore` e o instalador); e o board (as
+  descrições das ferramentas, os resultados, os erros, inclusive os do lote recusado, e a tela).
+- Uma pessoa pode trocar o idioma só para si com `locale` no `factory/local.yaml`. Isso vale para o
+  CLI e para o board, mas não para os hooks nem para os arquivos gerados, que são versionados e os
+  mesmos para todos. Por isso o `workcell doctor` mostra as checagens do início de sessão no idioma
+  da fábrica e o resto no da pessoa.
+- O lockfile registra o idioma dos gerados (`locale`). Um lockfile sem o campo vale como `pt-BR`.
+  Depois de trocar o `locale`, rode `workcell apply` e commite.
+- Numa fábrica `en`, o instalador padrão passa a se chamar `install-<fábrica>.ps1`.
+- O valor em dinheiro segue o idioma: `$1.25` em `en`, `US$ 1.25` em `pt-BR`.
+- As mensagens ficam num catálogo por chave em `src/i18n/`, com `en` como base e `pt-BR` completo.
+  Um teste confere que toda chave existe nos dois idiomas e que nenhum erro ou diagnóstico tem
+  texto escrito fora do catálogo.
+
+### O que não muda com o idioma
+
+- Os códigos de diagnóstico e das checagens (`hook-nao-bloqueia`, `node-ausente`...), os nomes das
+  ferramentas, os códigos do board (`APPROVED`, `board-ocupado`...) e as situações (`a-subir`...).
+- Os textos que um hook reconhece: o carimbo gravado no tracker, as linhas de aval da tela
+  ("Aprovo subir…") e o "Lote gravado no board".
+- O conteúdo do preset (estações, máquinas e bancada), que é de quem mantém o preset, e os prompts
+  do `workcell bench`.
+
+### Antes do `workcell apply`
+
+- Com um manifest antigo, o hook mostra a chave da mensagem no lugar do texto, sem falhar. Com o
+  manifest ilegível (um merge ruim, por exemplo), a recusa sai num texto de reserva fixo, em inglês
+  e português, que manda rodar o `workcell doctor`.
+- Um manifest sem `locale` mantém o board em português.
 
 ## 0.4.0
 
