@@ -217,7 +217,7 @@ Quem configura gera o instalador do projeto e o manda para quem não usa git:
 workcell installer
 ```
 
-O `instalar-<fábrica>.ps1` gerado tem o endereço do repositório e nenhum segredo. Rodado uma vez
+O `instalar-<fábrica>.ps1` gerado (`install-<fábrica>.ps1` numa fábrica `en`) tem o endereço do repositório e nenhum segredo. Rodado uma vez
 por computador, ele:
 
 1. instala o Git for Windows com `winget`, ou abre a página oficial se o `winget` falhar;
@@ -284,7 +284,20 @@ limits:
 - **`locale`:** o idioma das mensagens da fábrica: `en` (o padrão, quando falta) ou `pt-BR`. Uma
   pessoa pode trocar só para si com `locale` no `factory/local.yaml`. As fábricas criadas antes
   deste campo continuam em português: o `workcell migrate` grava `locale: pt-BR` no arquivo sem
-  `locale`.
+  `locale`. Os hooks (recusas, avisos do início de sessão, linha de status, fim da estação) falam só
+  o idioma do `factory/factory.yaml`: o `workcell apply` grava os textos deles no
+  `.claude/factory/manifest.json`, que é commitado e o mesmo para todos, então o `locale` do
+  `factory/local.yaml` de uma pessoa não os muda. O `workcell doctor` roda as checagens do início de
+  sessão, então os textos delas (e rótulos como "computador") seguem o idioma da fábrica, e o resto
+  da saída do doctor segue o seu: com a fábrica em `en` e `locale: pt-BR` para você, os dois se
+  misturam.
+  Os arquivos gerados (as skills das estações, os inspetores, o `/factory`, o bloco do
+  `CLAUDE.md`, o `docs/agents/issue-tracker.md`, o cabeçalho do `.gitignore` e o instalador) saem
+  no `locale` do `factory/factory.yaml`, nunca no do `factory/local.yaml`: eles vão versionados e
+  valem para todos. O lockfile registra esse idioma, então, depois de trocar o `locale`, o
+  `workcell plan --check` falha até você rodar o `workcell apply` e commitar o resultado. O
+  conteúdo do preset (o texto das estações e das máquinas, as checagens) é de quem escreve o preset
+  e não é traduzido.
 - **`trackers.<nome>`:** um bloco por destino, sem ordem; o nome do bloco é o tipo (`jira`), a
   menos que ele diga `type`. Nesta versão há exatamente um destino externo habilitado, que também é
   a origem das issues; `approval` só aceita `ask` (o aval pode ser dado pela conversa ou pelo

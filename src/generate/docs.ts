@@ -1,6 +1,7 @@
 import { decisionTypeName, isRouteAvailable, issueTypeName, SUBTASK_TYPE } from '../config/factory-config.js';
 import type { FactoryModel } from '../factory.js';
 import type { TextFile } from './skills.js';
+import { t } from '../i18n/index.js';
 
 export const ISSUE_TRACKER_DOC = 'docs/agents/issue-tracker.md';
 
@@ -11,9 +12,9 @@ export function generateDocs(model: FactoryModel): TextFile[] {
   const types = Object.keys(preset.routes).filter((t) => isRouteAvailable(config, t));
   const states = preset.states.flatMap((state) => {
     const general = config.tracker.states[state];
-    const own = types.flatMap((t) => {
-      const status = config.tracker.statesByType?.[t]?.[state];
-      return status === undefined || status === general ? [] : [`em ${issueTypeName(config, t)}, ${status}`];
+    const own = types.flatMap((type) => {
+      const status = config.tracker.statesByType?.[type]?.[state];
+      return status === undefined || status === general ? [] : [t('generated.doc.statusByType', { type: issueTypeName(config, type), status }, config.locale)];
     });
     if (general === undefined && own.length === 0) return [];
     return [{ state, status: [...(general === undefined ? [] : [general]), ...own].join('; ') }];
@@ -28,6 +29,7 @@ export function generateDocs(model: FactoryModel): TextFile[] {
     subtaskType: issueTypeName(config, SUBTASK_TYPE),
     decisionType: decisionTypeName(config),
     states,
+    locale: config.locale,
   });
   return [{ path: ISSUE_TRACKER_DOC, content }];
 }

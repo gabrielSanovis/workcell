@@ -223,7 +223,7 @@ use git:
 workcell installer
 ```
 
-The generated `instalar-<factory>.ps1` contains the repository URL and no secrets. Run once per
+The generated `install-<factory>.ps1` (`instalar-<factory>.ps1` in a `pt-BR` factory) contains the repository URL and no secrets. Run once per
 computer, it:
 
 1. installs Git for Windows via `winget`, or opens the official download page if `winget` fails;
@@ -289,7 +289,18 @@ limits:
 - **`locale`:** the language of the factory's messages: `en` (the default when omitted) or `pt-BR`.
   A person can override it for themselves with `locale` in `factory/local.yaml`. Factories created
   before this field existed stay in Portuguese: `workcell migrate` writes `locale: pt-BR` in a file
-  without `locale`.
+  without `locale`. The hooks (refusals, session-start warnings, status line, end of station) speak
+  the language of `factory/factory.yaml` only: `workcell apply` writes their texts into the committed
+  `.claude/factory/manifest.json`, which is the same for everyone, so the `locale` in a person's
+  `factory/local.yaml` does not change them. `workcell doctor` runs the session-start checks, so
+  their texts (and labels such as "computer") follow the factory's language, while the rest of the
+  doctor output follows yours: with a factory in `en` and `locale: pt-BR` for you, the two mix.
+  The generated files (the station skills, the inspectors, `/factory`, the `CLAUDE.md` block,
+  `docs/agents/issue-tracker.md`, the `.gitignore` header and the installer) come out in the
+  factory's `locale` from `factory/factory.yaml`, never in the one from `factory/local.yaml`: they
+  are committed and shared. The lockfile records that language, so after changing `locale`,
+  `workcell plan --check` fails until you run `workcell apply` and commit the result. The preset
+  content (station and machine text, checks) is the preset author's and is not translated.
 - **`trackers.<name>`:** one block per target, in any order; the block name is the type (`jira`)
   unless it specifies `type`. In this version there is exactly one enabled external target, which
   is also the source of issues; `approval` only accepts `ask` (approval can be given in chat or from

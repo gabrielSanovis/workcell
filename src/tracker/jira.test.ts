@@ -54,6 +54,7 @@ test('docs/agents/issue-tracker.md: projeto, tipos, estados traduzidos, formato 
     subtaskType: 'Subtarefa',
     decisionType: 'Tarefa',
     states: [{ state: 'ready', status: 'Pronto para dev' }],
+    locale: 'pt-BR',
   });
   assert.match(doc, /^<!-- gerado pelo workcell apply/);
   assert.match(doc, /projeto \*\*DEMO\*\*/);

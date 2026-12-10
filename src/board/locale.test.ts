@@ -6,7 +6,8 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import type { CallToolResult, ReadResourceResult } from '@modelcontextprotocol/sdk/types.js';
 import { generateManifest } from '../generate/manifest.js';
-import { getLocale, setLocale } from '../i18n/locale.js';
+import { CATALOGS } from '../i18n/index.js';
+import { getLocale, LOCALES, setLocale } from '../i18n/locale.js';
 import { parseLote } from '../lote/envelope.js';
 import { LoteError } from '../lote/html.js';
 import { loadModel, PROJECT_CONFIG, projectFixture, tempDir, writeTree } from '../testing/fixtures.js';
@@ -153,5 +154,19 @@ test('os pedidos da tela são as frases que a skill /factory ensina, em cada idi
   for (const locale of ['en', 'pt-BR'] as const) {
     setLocale(locale);
     assert.deepEqual([detailRequest(card), uploadRequest(card, 'jira'), rereadRequest([card])], expected[locale], locale);
+  }
+});
+
+test('a skill /factory gerada ensina cada pedido da tela, nos dois idiomas', () => {
+  // Lido dos dois catálogos, não de cópias: se a tela ou a skill mudar a frase, este teste acusa.
+  const keys = ['boardUi.detailRequest', 'boardUi.uploadRequest', 'boardUi.rereadRequest'] as const;
+  const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  for (const locale of LOCALES) {
+    const skill = CATALOGS[locale]['generated.board.skill'];
+    for (const key of keys) {
+      // Cada {param} da tela vira o marcador da skill (<item>, <destino>, "<key>, <key>...").
+      const pattern = CATALOGS[locale][key].split(/\{\w+\}/).map(escape).join('<[^>]+>(?:, <[^>]+>)*(?:\\.\\.\\.)?');
+      assert.match(skill, new RegExp(`"${pattern}"`), `${locale}: ${key}`);
+    }
   }
 });

@@ -7,12 +7,6 @@ import { AREAS, CATALOGS, format, getLocale, LOCALES, setLocale, t } from './ind
 
 const SRC = fileURLToPath(new URL('../../src/', import.meta.url));
 
-/**
- * O que ainda não passou pelo catálogo, uma pasta por fatia da issue #52: os hooks (b), os textos
- * gerados (c); o board e o lote (d) já passaram. Quando a fatia chegar, a pasta sai daqui e o teste
- * passa a cobri-la.
- */
-const PENDING = ['templates/'];
 /** Fora da varredura: o catálogo e o que só roda em teste. */
 const SKIP = ['i18n/', 'testing/'];
 
@@ -117,7 +111,7 @@ test('nenhum throw nem diagnóstico com texto escrito fora do catálogo', () => 
   const found: string[] = [];
   for (const file of files(SRC)) {
     const rel = relative(SRC, file).replace(/\\/g, '/');
-    if ([...PENDING, ...SKIP].some((p) => rel.startsWith(p))) continue;
+    if (SKIP.some((p) => rel.startsWith(p))) continue;
     const src = withoutComments(readFileSync(file, 'utf8'));
     for (const m of src.matchAll(/throw new \w*Error\(|\bdiag\.(?:error|warn)\(/g)) {
       const prose = callArgs(src, m.index + m[0].length - 1).filter(isProse);
@@ -125,4 +119,15 @@ test('nenhum throw nem diagnóstico com texto escrito fora do catálogo', () => 
     }
   }
   assert.deepEqual(found, []);
+});
+
+test('os hooks em PowerShell usam só chaves hooks.* do catálogo, e toda chave hooks.* é usada', () => {
+  const dir = join(SRC, 'templates/hooks');
+  const used = new Set<string>();
+  for (const name of readdirSync(dir).filter((n) => n.endsWith('.ps1'))) {
+    for (const m of readFileSync(join(dir, name), 'utf8').matchAll(/Get-Message '([^']+)'/g)) used.add(m[1]!);
+  }
+  const known = Object.keys(AREAS.hooks.en);
+  assert.deepEqual([...used].filter((k) => !known.includes(k)), [], 'chave usada num hook e ausente do catálogo');
+  assert.deepEqual(known.filter((k) => !used.has(k)), [], 'chave do catálogo que nenhum hook usa');
 });
