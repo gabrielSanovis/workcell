@@ -87,7 +87,8 @@ trackers:
 ```
 
 The full guide is in [docs/guide.md](docs/guide.md), and the design specs are in
-[docs/specs](docs/specs/).
+[docs/specs](docs/specs/). The terms and diagnostic codes are in the
+[glossary](docs/glossary.md).
 
 ## Commands
 

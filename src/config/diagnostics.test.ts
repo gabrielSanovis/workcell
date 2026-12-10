@@ -8,14 +8,14 @@ setLocale('pt-BR');
 
 test('um erro carrega arquivo, campo, código e mensagem; avisos ficam à parte', () => {
   const d = new Diagnostics();
-  d.error('factory/factory.yaml', 'stations.revisao-ux', 'estacao-desconhecida', 'a estação não existe');
-  d.warn('factory/factory.yaml', 'stations.tickets', 'estacao-depreciada', 'será removida na 2.0.0');
+  d.error('factory/factory.yaml', 'stations.revisao-ux', 'unknown-station', 'a estação não existe');
+  d.warn('factory/factory.yaml', 'stations.tickets', 'deprecated-station', 'será removida na 2.0.0');
   assert.equal(d.ok, false);
   assert.deepEqual(d.errors, [
-    { file: 'factory/factory.yaml', field: 'stations.revisao-ux', code: 'estacao-desconhecida', message: 'a estação não existe' },
+    { file: 'factory/factory.yaml', field: 'stations.revisao-ux', code: 'unknown-station', message: 'a estação não existe' },
   ]);
   assert.equal(d.warnings.length, 1);
-  assert.equal(d.has('estacao-desconhecida'), true);
+  assert.equal(d.has('unknown-station'), true);
   assert.equal(d.has('outro'), false);
 });
 

@@ -84,28 +84,28 @@ const HOOK_COMMANDS: Record<HookCommand, (input: Record<string, unknown>, deps: 
 
 /** O código que o hook mostra para cada erro conhecido; o resto é defeito do board. */
 function errorCode(e: unknown): string | undefined {
-  if (e instanceof BoardConfigError) return 'board-indisponivel';
-  if (e instanceof BoardBusyError) return 'board-ocupado';
-  if (e instanceof BoardReadOnlyError) return 'board-so-leitura';
-  if (e instanceof InputError || e instanceof InvalidItemIdError) return 'entrada-invalida';
+  if (e instanceof BoardConfigError) return 'board-unavailable';
+  if (e instanceof BoardBusyError) return 'board-busy';
+  if (e instanceof BoardReadOnlyError) return 'board-read-only';
+  if (e instanceof InputError || e instanceof InvalidItemIdError) return 'invalid-input';
   return undefined;
 }
 
 /**
  * Os hooks leem a saída como JSON: todo erro sai como JSON, com o código. Erro conhecido sai com 0;
- * defeito do board sai como `erro-interno`, com o detalhe no stderr e saída 1.
+ * defeito do board sai como `internal-error`, com o detalhe no stderr e saída 1.
  */
 async function runHookCommand(command: HookCommand, deps: MainDeps): Promise<number> {
   const handler = HOOK_COMMANDS[command];
   if (Number(process.versions.node.split('.')[0]) < 24) {
-    deps.out(JSON.stringify({ ok: false, error: `node-antigo: ${tBoard('board.main.oldNode', { version: process.version })}` }));
+    deps.out(JSON.stringify({ ok: false, error: `node-outdated: ${tBoard('board.main.oldNode', { version: process.version })}` }));
     return 0;
   }
   try {
     deps.out(JSON.stringify(await handler(parseInput(await deps.stdin()), deps)));
   } catch (e) {
     const code = errorCode(e);
-    deps.out(JSON.stringify({ ok: false, error: `${code ?? 'erro-interno'}: ${(e as Error).message}` }));
+    deps.out(JSON.stringify({ ok: false, error: `${code ?? 'internal-error'}: ${(e as Error).message}` }));
     if (code) return 0;
     process.stderr.write(`${(e as Error).stack ?? String(e)}\n`);
     return 1;

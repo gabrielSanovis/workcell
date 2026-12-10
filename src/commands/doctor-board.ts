@@ -79,7 +79,7 @@ function conversionMatches(dir: string, env: NodeJS.ProcessEnv, expected: unknow
 
 export async function checkBoard(dir: string, env: NodeJS.ProcessEnv, diag: Diagnostics): Promise<void> {
   if (!existsSync(join(dir, BOARD_BUNDLE))) {
-    diag.error(BOARD_BUNDLE, '', 'board-nao-abre', t('commands.board.noBundle'));
+    diag.error(BOARD_BUNDLE, '', 'board-not-starting', t('commands.board.noBundle'));
     return;
   }
   let config;
@@ -87,14 +87,14 @@ export async function checkBoard(dir: string, env: NodeJS.ProcessEnv, diag: Diag
     config = await readBoardConfig(dir);
   } catch (e) {
     if (!(e instanceof BoardConfigError)) throw e;
-    diag.error(BOARD_BUNDLE, '', 'board-nao-abre', e.message);
+    diag.error(BOARD_BUNDLE, '', 'board-not-starting', e.message);
     return;
   }
   const childEnv = { ...env, CLAUDE_PROJECT_DIR: dir };
   const server = await serverAnswers(dir, childEnv);
-  if (server) diag.error(BOARD_BUNDLE, '', 'board-nao-abre', t('commands.board.serverFailed', { detail: server }));
+  if (server) diag.error(BOARD_BUNDLE, '', 'board-not-starting', t('commands.board.serverFailed', { detail: server }));
   const folder = await folderWritable(config.factory, env);
-  if (folder) diag.error(t('commands.board.where'), '', 'board-pasta', t('commands.board.folderFailed', { detail: folder }));
+  if (folder) diag.error(t('commands.board.where'), '', 'board-folder-not-writable', t('commands.board.folderFailed', { detail: folder }));
   const conversion = conversionMatches(dir, childEnv, renderForHook(SAMPLE_LOTE, config.manifest));
-  if (conversion) diag.error(BOARD_BUNDLE, '', 'conversao-falha', t('commands.board.conversionFailed', { detail: conversion }));
+  if (conversion) diag.error(BOARD_BUNDLE, '', 'conversion-mismatch', t('commands.board.conversionFailed', { detail: conversion }));
 }

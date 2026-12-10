@@ -3,7 +3,7 @@ import { translator } from './locale.js';
 /**
  * Mensagens do servidor do board (`board.mjs`): as descrições das ferramentas, os resultados e os
  * erros que voltam ao modelo e aos hooks. Os nomes das ferramentas, os códigos (`APPROVED`,
- * `board-ocupado`...) e as situações (`a-subir`...) são contrato e não passam por aqui. O carimbo e as
+ * `board-busy`...) e as situações (`a-subir`...) são contrato e não passam por aqui. O carimbo e as
  * linhas que a pessoa envia da tela ("Aprovo subir…") também ficam como estão: o hook os confere.
  */
 export const en = {

@@ -27,7 +27,7 @@ async function project(t: Parameters<typeof tempDir>[0], remote = REMOTE) {
 
 test('endereço público: só https, sem usuário nem senha', () => {
   assert.equal(publicRepoUrl(`${REMOTE}\n`), 'https://github.com/acme/projeto');
-  // Montado em tempo de execução para o secretlint não ver uma credencial no fonte.
+  // Montado em tempo de execução para o segredolint não ver uma credencial no fonte.
   const withPassword = ['https://user', 'senha@github.com/a/c'].join(':');
   assert.equal(publicRepoUrl(withPassword), 'https://github.com/a/c');
   assert.equal(publicRepoUrl('git@github.com:acme/projeto.git'), undefined);

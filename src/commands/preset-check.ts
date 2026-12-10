@@ -22,7 +22,7 @@ export async function runPresetCheck(opts: CommandOptions, deps: CommandDeps): P
   const examples = await checkCompatConfigs(preset, label, diag);
   let against: string | undefined;
   if (opts.previous && !parsePresetSource(opts.previous)) {
-    diag.error('--previous', '', 'origem-invalida', t('commands.presetCheck.badSource', { source: opts.previous }));
+    diag.error('--previous', '', 'invalid-source', t('commands.presetCheck.badSource', { source: opts.previous }));
     return { diag };
   }
   if (opts.previous) {
@@ -44,6 +44,6 @@ async function checkPackageVersion(dir: string, label: string, version: string, 
   if (text === undefined) return;
   const pkg = JSON.parse(text) as { version?: string };
   if (pkg.version !== version) {
-    diag.error(`${label}/package.json`, 'version', 'versao-divergente', t('commands.presetCheck.versionMismatch', { pkg: pkg.version ?? t('commands.presetCheck.noVersion'), version }));
+    diag.error(`${label}/package.json`, 'version', 'version-mismatch', t('commands.presetCheck.versionMismatch', { pkg: pkg.version ?? t('commands.presetCheck.noVersion'), version }));
   }
 }

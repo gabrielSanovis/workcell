@@ -35,7 +35,7 @@ export async function runDoctor(opts: CommandOptions, deps: CommandDeps): Promis
   const diag = new Diagnostics();
   warnPlatformGap(diag, deps);
   if (!existsSync(join(opts.dir, SCRIPT))) {
-    diag.error(SCRIPT, '', 'fabrica-nao-instalada', t('commands.doctor.notInstalled'));
+    diag.error(SCRIPT, '', 'factory-not-installed', t('commands.doctor.notInstalled'));
     return { diag };
   }
   // TODO(provedor): o CLAUDE_PROJECT_DIR e a entrada do início de sessão ainda são do Claude Code,
@@ -53,7 +53,7 @@ export async function runDoctor(opts: CommandOptions, deps: CommandDeps): Promis
   for (const c of readChecks(result.stdout, result.stderr)) (c.level === 'error' ? diag.error : diag.warn).call(diag, c.where, '', c.code, c.message);
   checkWriteHookBlocks(opts.dir, env, diag);
   // Sem Node (ou com um antigo), o início de sessão já avisou; o board nem iniciaria.
-  const noNode = diag.warnings.some((w) => w.code === 'node-ausente' || w.code === 'node-antigo');
+  const noNode = diag.warnings.some((w) => w.code === 'node-missing' || w.code === 'node-outdated');
   if (!noNode) await checkBoard(opts.dir, env, diag);
   return { diag };
 }
@@ -80,14 +80,14 @@ function checkWriteHookBlocks(dir: string, env: NodeJS.ProcessEnv, diag: Diagnos
   const tool = Object.values(manifest.targets).flatMap((t) => Object.keys(t.writeTools)).sort()[0]!;
   const hook = provider.toolHookProbe(dir, tool, 'doctor-sem-estacao');
   if (!hook) {
-    diag.error(WRITE_HOOK, '', 'hook-nao-bloqueia', t('commands.doctor.hookNotRegistered', { settings: provider.settingsFile, tool }));
+    diag.error(WRITE_HOOK, '', 'hook-not-blocking', t('commands.doctor.hookNotRegistered', { settings: provider.settingsFile, tool }));
     return;
   }
   const r = runCommand(hook.command, hook.args, hook.input, env, dir);
   if (!provider.refused(r)) {
     const exit = r.status === null ? '' : t('commands.doctor.exitStatus', { status: r.status });
     const detail = [exit, r.stderr.trim().split('\n')[0] || r.stdout.trim().split('\n')[0]].filter(Boolean).join(': ') || t('commands.doctor.noOutput');
-    diag.error(WRITE_HOOK, '', 'hook-nao-bloqueia', t('commands.doctor.hookDoesNotBlock', { detail, command: hook.command }));
+    diag.error(WRITE_HOOK, '', 'hook-not-blocking', t('commands.doctor.hookDoesNotBlock', { detail, command: hook.command }));
   }
 }
 

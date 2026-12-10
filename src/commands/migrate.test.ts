@@ -58,7 +58,7 @@ test('workcell migrate grava, lembra do apply, e rodar de novo não muda nada', 
   assert.match(p.out.join(''), /já está atualizado/);
   assert.equal(await readFile(join(p.root, 'factory/factory.yaml'), 'utf8'), migrated);
   assert.equal(await run(['validate', '--dir', p.root], p.deps, p.root), EXIT.ok);
-  assert.doesNotMatch(p.out.join('') + p.err.join(''), /schema-antiga|existe a schemaVersion 2/);
+  assert.doesNotMatch(p.out.join('') + p.err.join(''), /old-schema|existe a schemaVersion 2/);
 });
 
 test('--check: 1 com migração pendente, sem gravar; 0 na schemaVersion 2', async (t) => {
@@ -66,7 +66,7 @@ test('--check: 1 com migração pendente, sem gravar; 0 na schemaVersion 2', asy
   assert.equal(pending.code, EXIT.failed);
   const report = JSON.parse(pending.out.join(''));
   assert.equal(report.ok, false);
-  assert.deepEqual(report.errors.map((e: { code: string }) => e.code), ['migracao-pendente']);
+  assert.deepEqual(report.errors.map((e: { code: string }) => e.code), ['pending-migration']);
   assert.match(await readFile(join(pending.root, 'factory/factory.yaml'), 'utf8'), /^schemaVersion: 1/m);
   assert.equal((await cli(t, PROJECT_CONFIG_V2, '--check')).code, EXIT.ok);
 });
@@ -74,11 +74,11 @@ test('--check: 1 com migração pendente, sem gravar; 0 na schemaVersion 2', asy
 test('configuração inválida: as mensagens do validate e nada muda; tracker em estilo de fluxo pede a migração à mão', async (t) => {
   const bad = await cli(t, PROJECT_CONFIG.replace('  project: DEMO\n', ''), '--json');
   assert.equal(bad.code, EXIT.failed);
-  assert.deepEqual(JSON.parse(bad.out.join('')).errors.map((e: { field: string; code: string }) => `${e.field}|${e.code}`), ['tracker.project|campo-obrigatorio']);
+  assert.deepEqual(JSON.parse(bad.out.join('')).errors.map((e: { field: string; code: string }) => `${e.field}|${e.code}`), ['tracker.project|required-field']);
   const flow = PROJECT_CONFIG.replace(/tracker:\n(?: {2}.*\n)+/, 'tracker: {type: jira, mcpServer: mcp-atlassian, project: DEMO, states: {refined: R, ready: P}}\n');
   const manual = await cli(t, flow);
   assert.equal(manual.code, EXIT.failed);
-  assert.match(manual.err.join(''), /migracao-manual|estilo de bloco/);
+  assert.match(manual.err.join(''), /manual-migration|estilo de bloco/);
   assert.equal(await readFile(join(manual.root, 'factory/factory.yaml'), 'utf8'), flow);
 });
 
@@ -116,9 +116,9 @@ test('--check: locale ausente é migração pendente no campo locale, sem gravar
   const before = withoutLocale(PROJECT_CONFIG_V2);
   const pending = await cli(t, before, '--check', '--json');
   assert.equal(pending.code, EXIT.failed);
-  assert.deepEqual(JSON.parse(pending.out.join('')).errors.map((e: { field: string; code: string }) => `${e.field}|${e.code}`), ['locale|migracao-pendente']);
+  assert.deepEqual(JSON.parse(pending.out.join('')).errors.map((e: { field: string; code: string }) => `${e.field}|${e.code}`), ['locale|pending-migration']);
   assert.equal(await readFile(join(pending.root, 'factory/factory.yaml'), 'utf8'), before);
   const both = await cli(t, withoutLocale(PROJECT_CONFIG), '--check', '--json');
   assert.equal(both.code, EXIT.failed);
-  assert.deepEqual(JSON.parse(both.out.join('')).errors.map((e: { field: string; code: string }) => `${e.field}|${e.code}`), ['schemaVersion|migracao-pendente', 'locale|migracao-pendente']);
+  assert.deepEqual(JSON.parse(both.out.join('')).errors.map((e: { field: string; code: string }) => `${e.field}|${e.code}`), ['schemaVersion|pending-migration', 'locale|pending-migration']);
 });

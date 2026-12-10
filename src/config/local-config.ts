@@ -36,14 +36,14 @@ function readRoot(text: string, diag: Diagnostics): unknown {
     return parseYamlText(text, LOCAL_FILE);
   } catch (e) {
     if (!(e instanceof FileFormatError)) throw e;
-    diag.error(LOCAL_FILE, '', 'sintaxe', e.message);
+    diag.error(LOCAL_FILE, '', 'syntax-error', e.message);
     return undefined;
   }
 }
 
 function readRole(r: Reader, value: unknown): LocalConfig['role'] {
   if (value === undefined || value === 'reader') return value;
-  r.diag.error(LOCAL_FILE, 'role', 'valor-invalido', t('config.local.roleInvalid'));
+  r.diag.error(LOCAL_FILE, 'role', 'invalid-value', t('config.local.roleInvalid'));
   return undefined;
 }
 

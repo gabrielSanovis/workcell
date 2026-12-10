@@ -37,6 +37,6 @@ export async function checkLocalLocale(root: string): Promise<Diagnostics> {
   const all = new Diagnostics();
   parseLocalConfig(text, all);
   const diag = new Diagnostics();
-  for (const e of all.errors) if (e.code === 'locale-invalido') diag.error(e.file, e.field, e.code, e.message);
+  for (const e of all.errors) if (e.code === 'invalid-locale') diag.error(e.file, e.field, e.code, e.message);
   return diag;
 }

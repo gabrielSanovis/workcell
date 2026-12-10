@@ -26,10 +26,10 @@ test('recusa papel desconhecido, enforce que não é booleano, campo a mais e se
   const d = new Diagnostics();
   parseLocalConfig(`role: admin\nlimits: { enforce: "no" }\ntoken: ${FAKE_GITHUB_TOKEN}\n`, d);
   assert.deepEqual(d.errors.map((e) => `${e.field}:${e.code}`).sort(), [
-    'limits.enforce:tipo-invalido',
-    'role:valor-invalido',
-    'token:campo-desconhecido',
-    'token:segredo',
+    'limits.enforce:invalid-type',
+    'role:invalid-value',
+    'token:secret',
+    'token:unknown-field',
   ]);
 });
 
@@ -37,5 +37,5 @@ test('sintaxe inválida e raiz que não é mapa', () => {
   const d = new Diagnostics();
   assert.deepEqual(parseLocalConfig('a: [x\n', d), {});
   assert.deepEqual(parseLocalConfig('- x\n', d), {});
-  assert.deepEqual(d.errors.map((e) => e.code), ['sintaxe', 'tipo-invalido']);
+  assert.deepEqual(d.errors.map((e) => e.code), ['syntax-error', 'invalid-type']);
 });

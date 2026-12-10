@@ -64,7 +64,7 @@ test('arquivo gerado editado à mão vira alterar; arquivo manual no lugar de um
   assert.deepEqual(kinds((await plan(root)).plan), [`alterar ${generated}`]);
   const fresh = await project(t);
   await writeTree(fresh, { [generated]: 'escrito à mão\n' });
-  assert.deepEqual((await plan(fresh)).diag.errors.map((e) => `${e.file}|${e.code}`), [`${generated}|conflito-com-arquivo-manual`]);
+  assert.deepEqual((await plan(fresh)).diag.errors.map((e) => `${e.file}|${e.code}`), [`${generated}|conflicts-with-manual-file`]);
 });
 
 test('skill citada que já existia é adotada; o pacote que sai leva as cópias junto', async (t) => {
@@ -88,7 +88,7 @@ test('lockfile adulterado com caminho fora das pastas da fábrica é recusado, s
     await writeFile(join(root, LOCK_FILE), JSON.stringify({ ...lock, generated: { ...lock.generated, [bad]: 'x' } }));
     const diag = new Diagnostics();
     assert.equal(await readLock(root, diag), undefined, bad);
-    assert.deepEqual(diag.errors.map((e) => e.code), ['lockfile-invalido'], bad);
+    assert.deepEqual(diag.errors.map((e) => e.code), ['invalid-lockfile'], bad);
   }
   await writeFile(join(root, LOCK_FILE), JSON.stringify({ ...lock, packs: { x: { source: 's', ref: 'r', commit: 'c', files: { '../../x': 'h' } } } }));
   assert.equal(await readLock(root, new Diagnostics()), undefined);
@@ -101,11 +101,11 @@ test('mesmo caminho de duas origens com conteúdo diferente, ou skill com nome d
   const root = await project(t);
   const file = (path: string, body: string): OwnedFile => ({ path, content: Buffer.from(body), sha256: sha256Text(body), origin: 'pacote' });
   const twice: Vendored = { files: [file('.claude/skills/perguntas/SKILL.md', 'A'), file('.claude/skills/perguntas/SKILL.md', 'B')], packs: {}, roots: [] };
-  assert.deepEqual((await plan(root, twice)).diag.errors.map((e) => e.code), ['arquivo-repetido']);
+  assert.deepEqual((await plan(root, twice)).diag.errors.map((e) => e.code), ['duplicate-file']);
   const same: Vendored = { files: [file('.claude/skills/perguntas/SKILL.md', 'A'), file('.claude/skills/perguntas/SKILL.md', 'A')], packs: {}, roots: [] };
   assert.deepEqual((await plan(root, same)).diag.errors, []);
   const reserved: Vendored = { files: [file('.claude/skills/factory-refinar/SKILL.md', 'x'), file('.claude/skills/factory/SKILL.md', 'x')], packs: {}, roots: [] };
-  assert.deepEqual((await plan(root, reserved)).diag.errors.map((e) => e.code), ['nome-reservado', 'nome-reservado']);
+  assert.deepEqual((await plan(root, reserved)).diag.errors.map((e) => e.code), ['reserved-name', 'reserved-name']);
 });
 
 test('bloco do CLAUDE.md: CRLF fica CRLF e igual não muda; marcadores desbalanceados são recusados', () => {

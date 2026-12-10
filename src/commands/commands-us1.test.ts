@@ -99,7 +99,7 @@ test('códigos de saída: validação, schemaVersion desconhecida, uso e depend�
   const json = JSON.parse(bad.out.join(''));
   assert.equal(json.formatVersion, 1);
   assert.equal(json.ok, false);
-  assert.equal(json.errors[0].code, 'estacao-desconhecida');
+  assert.equal(json.errors[0].code, 'unknown-station');
 
   const schema = await setup(t, PROJECT_CONFIG.replace('schemaVersion: 2', 'schemaVersion: 99'));
   assert.equal(await schema.cli('plan'), EXIT.schema);
@@ -121,7 +121,7 @@ test('códigos de saída: validação, schemaVersion desconhecida, uso e depend�
   assert.equal(await ok.cli('apply'), EXIT.external);
   assert.match(ok.err.join(''), /sem rede/);
   assert.equal(await ok.cli('plan', '--json'), EXIT.external);
-  assert.equal(JSON.parse(ok.out.join('')).errors[0].code, 'dependencia-externa');
+  assert.equal(JSON.parse(ok.out.join('')).errors[0].code, 'external-dependency');
 });
 
 test('plan --json lista as mudanças sem a diferença; projeto sem fábrica', async (t) => {

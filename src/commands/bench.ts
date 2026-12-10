@@ -86,7 +86,7 @@ export async function runBench(opts: CommandOptions, deps: CommandDeps): Promise
 async function benchSetup(model: FactoryModel, id: string, diag: Diagnostics): Promise<StationSetup | undefined> {
   const setup = model.setups.find((s) => s.station.id === id);
   if (!setup) {
-    diag.error(CONFIG_FILE, 'stations', 'estacao-desconhecida', t('commands.bench.unknownStation', { id, stations: model.setups.map((s) => s.station.id).join(', ') }));
+    diag.error(CONFIG_FILE, 'stations', 'unknown-station', t('commands.bench.unknownStation', { id, stations: model.setups.map((s) => s.station.id).join(', ') }));
     return undefined;
   }
   const skill = toolingSkill(setup.machine);
@@ -94,7 +94,7 @@ async function benchSetup(model: FactoryModel, id: string, diag: Diagnostics): P
     diag.error(
       setup.machine.file,
       'tooling',
-      'skill-nao-instalada',
+      'skill-not-installed',
       t('commands.bench.skillMissing', { skill, machine: setup.machine.name, dir: SKILLS_DIR }),
     );
   }
@@ -103,7 +103,7 @@ async function benchSetup(model: FactoryModel, id: string, diag: Diagnostics): P
 
 async function readCases(dir: string, diag: Diagnostics): Promise<BenchCase[]> {
   const names = (await readdir(dir).catch(() => [])).filter((f) => f.endsWith('.yaml')).sort();
-  if (names.length === 0) diag.error(dir, '', 'bancada-vazia', t('commands.bench.noCases'));
+  if (names.length === 0) diag.error(dir, '', 'empty-bench', t('commands.bench.noCases'));
   const cases: BenchCase[] = [];
   for (const file of names) {
     const data = parseYamlText(await readFile(join(dir, file), 'utf8'), file) as Omit<BenchCase, 'name'>;

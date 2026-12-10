@@ -121,7 +121,7 @@ test('os comandos dos hooks respondem no idioma do manifest', async (t) => {
   const out: string[] = [];
   const deps: MainDeps = { serve: async () => {}, stdin: async () => 'não é json', out: (text) => out.push(text), root, env: {} };
   assert.equal(await main(['render'], deps), 0);
-  assert.match(JSON.parse(out[0]!).error, /^entrada-invalida: the input is not JSON \(/);
+  assert.match(JSON.parse(out[0]!).error, /^invalid-input: the input is not JSON \(/);
 });
 
 test('em en, a resposta do record_batch ainda traz o marcador que o post-tool-use procura', async (t) => {

@@ -15,7 +15,7 @@ export class Reader {
       return undefined;
     }
     if (!isRecord(value)) {
-      this.diag.error(this.file, field, 'tipo-invalido', t('check.map'));
+      this.diag.error(this.file, field, 'invalid-type', t('check.map'));
       return undefined;
     }
     return value;
@@ -27,7 +27,7 @@ export class Reader {
       return undefined;
     }
     if (typeof value !== 'string' || value.trim() === '') {
-      this.diag.error(this.file, field, 'tipo-invalido', t('check.text'));
+      this.diag.error(this.file, field, 'invalid-type', t('check.text'));
       return undefined;
     }
     return value;
@@ -39,7 +39,7 @@ export class Reader {
       return undefined;
     }
     if (!Array.isArray(value) || !value.every((v) => typeof v === 'string' && v.trim() !== '')) {
-      this.diag.error(this.file, field, 'tipo-invalido', t('check.textList'));
+      this.diag.error(this.file, field, 'invalid-type', t('check.textList'));
       return undefined;
     }
     return value as string[];
@@ -51,7 +51,7 @@ export class Reader {
       return undefined;
     }
     if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
-      this.diag.error(this.file, field, 'valor-invalido', t('check.positive'));
+      this.diag.error(this.file, field, 'invalid-value', t('check.positive'));
       return undefined;
     }
     return value;
@@ -63,7 +63,7 @@ export class Reader {
       return undefined;
     }
     if (typeof value !== 'boolean') {
-      this.diag.error(this.file, field, 'tipo-invalido', t('check.boolean'));
+      this.diag.error(this.file, field, 'invalid-type', t('check.boolean'));
       return undefined;
     }
     return value;
@@ -75,7 +75,7 @@ export class Reader {
       this.diag.error(
         this.file,
         field,
-        'nome-de-variavel',
+        'expected-variable-name',
         t('check.envName'),
       );
       return undefined;
@@ -92,17 +92,17 @@ export class Reader {
         this.diag.error(
           this.file,
           field,
-          'invariante',
+          'invariant',
           t('check.invariant'),
         );
       } else {
-        this.diag.error(this.file, field, 'campo-desconhecido', t('check.unknownField', { allowed: allowed.join(', ') }));
+        this.diag.error(this.file, field, 'unknown-field', t('check.unknownField', { allowed: allowed.join(', ') }));
       }
     }
   }
 
   missing(field: string): void {
-    this.diag.error(this.file, field, 'campo-obrigatorio', t('check.required'));
+    this.diag.error(this.file, field, 'required-field', t('check.required'));
   }
 }
 
@@ -113,7 +113,7 @@ export function readLocale(r: Reader, value: unknown): Locale | undefined {
   const locales = LOCALES.join(', ');
   // Só um texto curto, sem cara de segredo, volta na mensagem: um token colado ali não vaza no terminal nem no --json.
   const shown = typeof value === 'string' && value.length <= SHOWN_LOCALE_MAX && !looksLikeSecret(value);
-  r.diag.error(r.file, 'locale', 'locale-invalido', shown ? t('config.localeInvalid', { value: JSON.stringify(value), locales }) : t('config.localeInvalidHidden', { locales }));
+  r.diag.error(r.file, 'locale', 'invalid-locale', shown ? t('config.localeInvalid', { value: JSON.stringify(value), locales }) : t('config.localeInvalidHidden', { locales }));
   return undefined;
 }
 
@@ -182,7 +182,7 @@ export function rejectSecrets(diag: Diagnostics, file: string, value: unknown, p
       diag.error(
         file,
         path,
-        'segredo',
+        'secret',
         t('check.secret'),
       );
     }
@@ -204,7 +204,7 @@ export function readMarkdownHead(text: string, r: Reader): { head: Record<string
     parsed = parseFrontmatter(text, r.file);
   } catch (e) {
     if (!(e instanceof FileFormatError)) throw e;
-    r.diag.error(r.file, '', 'sintaxe', e.message);
+    r.diag.error(r.file, '', 'syntax-error', e.message);
     return undefined;
   }
   const head = r.record(parsed.data, '');

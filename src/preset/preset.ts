@@ -23,8 +23,8 @@ export async function loadPreset(dir: string, label: string, motorVersion: strin
   try {
     raw = parseYamlText(await readFile(join(dir, 'preset.yaml'), 'utf8'), file);
   } catch (e) {
-    if (e instanceof FileFormatError) diag.error(file, '', 'sintaxe', e.message);
-    else diag.error(file, '', 'preset-ausente', t('preset.unreadable', { detail: (e as Error).message }));
+    if (e instanceof FileFormatError) diag.error(file, '', 'syntax-error', e.message);
+    else diag.error(file, '', 'missing-preset', t('preset.unreadable', { detail: (e as Error).message }));
     return undefined;
   }
   const before = diag.errors.length;
@@ -65,9 +65,9 @@ function readHead(r: Reader, raw: unknown, motorVersion: string): Head | undefin
 function readMotor(r: Reader, value: unknown, motorVersion: string): string | undefined {
   const motor = r.string(value, 'motor');
   if (motor === undefined) return undefined;
-  if (!isValidRange(motor)) r.diag.error(r.file, 'motor', 'faixa-invalida', t('preset.motorRange'));
+  if (!isValidRange(motor)) r.diag.error(r.file, 'motor', 'invalid-range', t('preset.motorRange'));
   else if (!satisfies(motorVersion, motor)) {
-    r.diag.error(r.file, 'motor', 'motor-incompativel', t('preset.motorIncompatible', { motor, version: motorVersion }));
+    r.diag.error(r.file, 'motor', 'incompatible-engine', t('preset.motorIncompatible', { motor, version: motorVersion }));
   }
   return motor;
 }
@@ -78,7 +78,7 @@ function readRoutes(r: Reader, value: unknown): Record<string, string[]> | undef
   const out: Record<string, string[]> = {};
   for (const [type, list] of Object.entries(routes)) {
     const ids = r.stringList(list, `routes.${type}`);
-    if (ids && ids.length === 0) r.diag.error(r.file, `routes.${type}`, 'roteiro-vazio', t('preset.routeEmpty'));
+    if (ids && ids.length === 0) r.diag.error(r.file, `routes.${type}`, 'empty-route', t('preset.routeEmpty'));
     else if (ids) out[type] = ids;
   }
   return out;
@@ -170,7 +170,7 @@ export function parseStation(fileId: string, text: string, file: string, diag: D
 function readStationId(r: Reader, value: unknown, fileId: string): string | undefined {
   const id = r.string(value, 'id');
   if (id !== undefined && (id !== fileId || !STATION_ID.test(id))) {
-    r.diag.error(r.file, 'id', 'id-invalido', t('preset.stationIdInvalid'));
+    r.diag.error(r.file, 'id', 'invalid-id', t('preset.stationIdInvalid'));
   }
   return id;
 }
@@ -186,11 +186,11 @@ function readParams(r: Reader, value: unknown): Record<string, Param> | undefine
     r.onlyKeys(param, field, ['type', 'default', 'description']);
     const type = param.type as ParamType;
     if (!PARAM_TYPES.includes(type)) {
-      r.diag.error(r.file, `${field}.type`, 'valor-invalido', t('preset.paramTypeInvalid', { types: PARAM_TYPES.join(', ') }));
+      r.diag.error(r.file, `${field}.type`, 'invalid-value', t('preset.paramTypeInvalid', { types: PARAM_TYPES.join(', ') }));
       continue;
     }
     if (typeof param.default !== type) {
-      r.diag.error(r.file, `${field}.default`, 'parametro-sem-padrao', t('preset.paramNoDefault', { type }));
+      r.diag.error(r.file, `${field}.default`, 'parameter-without-default', t('preset.paramNoDefault', { type }));
       continue;
     }
     const description = r.string(param.description, `${field}.description`, false);
@@ -205,9 +205,9 @@ function readInspection(r: Reader, value: unknown): Station['inspection'] | unde
   r.onlyKeys(inspection, 'inspection', ['maxReturns', 'checks']);
   const maxReturns = r.positive(inspection.maxReturns, 'inspection.maxReturns');
   const checks = r.stringList(inspection.checks, 'inspection.checks');
-  if (checks?.length === 0) r.diag.error(r.file, 'inspection.checks', 'inspecao-vazia', t('preset.inspectionEmpty'));
+  if (checks?.length === 0) r.diag.error(r.file, 'inspection.checks', 'empty-inspection', t('preset.inspectionEmpty'));
   if (maxReturns !== undefined && !Number.isInteger(maxReturns)) {
-    r.diag.error(r.file, 'inspection.maxReturns', 'valor-invalido', t('preset.integer'));
+    r.diag.error(r.file, 'inspection.maxReturns', 'invalid-value', t('preset.integer'));
     return undefined;
   }
   return maxReturns !== undefined && checks?.length ? { maxReturns, checks } : undefined;
@@ -231,31 +231,31 @@ function checkPreset(preset: Preset, file: string, diag: Diagnostics): void {
   const machines = new Map(preset.machines.map((m) => [m.name, m]));
   for (const s of preset.stations) checkStation(s, preset, byId, machines, diag);
   for (const m of preset.machines) {
-    if (!byId.has(m.station)) diag.error(m.file, 'station', 'estacao-desconhecida', t('preset.stationUnknown', { station: m.station }));
+    if (!byId.has(m.station)) diag.error(m.file, 'station', 'unknown-station', t('preset.stationUnknown', { station: m.station }));
     checkTooling(m, preset, diag);
   }
   for (const [type, ids] of Object.entries(preset.routes)) checkRoute(type, ids, byId, file, diag);
   const routed = new Set(Object.values(preset.routes).flat());
   for (const s of preset.stations) {
-    if (!routed.has(s.id)) diag.warn(s.file, '', 'estacao-fora-de-roteiro', t('preset.stationUnrouted', { station: s.id }));
+    if (!routed.has(s.id)) diag.warn(s.file, '', 'station-outside-route', t('preset.stationUnrouted', { station: s.id }));
   }
 }
 
 function checkStation(s: Station, preset: Preset, byId: Map<string, Station>, machines: Map<string, Machine>, diag: Diagnostics): void {
   for (const state of [...s.accepts, s.produces]) {
-    if (!preset.states.includes(state)) diag.error(s.file, 'accepts/produces', 'estado-desconhecido', t('preset.stateUnknown', { state }));
+    if (!preset.states.includes(state)) diag.error(s.file, 'accepts/produces', 'unknown-state', t('preset.stateUnknown', { state }));
   }
   const machine = machines.get(s.defaultMachine);
-  if (!machine) diag.error(s.file, 'defaultMachine', 'maquina-desconhecida', t('preset.machineUnknown', { machine: s.defaultMachine }));
+  if (!machine) diag.error(s.file, 'defaultMachine', 'unknown-machine', t('preset.machineUnknown', { machine: s.defaultMachine }));
   else checkMachineFitsStation(machine, s, diag);
   if (s.deprecated?.replacedBy && !byId.has(s.deprecated.replacedBy)) {
-    diag.error(s.file, 'deprecated.replacedBy', 'estacao-desconhecida', t('preset.stationUnknown', { station: s.deprecated.replacedBy }));
+    diag.error(s.file, 'deprecated.replacedBy', 'unknown-station', t('preset.stationUnknown', { station: s.deprecated.replacedBy }));
   }
 }
 
 export function checkTooling(m: Machine, preset: Pick<Preset, 'packs'>, diag: Diagnostics): void {
   if ('pack' in m.tooling && !preset.packs[m.tooling.pack]) {
-    diag.error(m.file, 'tooling.pack', 'pacote-desconhecido', t('preset.packUnknown', { pack: m.tooling.pack }));
+    diag.error(m.file, 'tooling.pack', 'unknown-pack', t('preset.packUnknown', { pack: m.tooling.pack }));
   }
 }
 
@@ -264,14 +264,14 @@ function checkRoute(type: string, ids: string[], byId: Map<string, Station>, fil
   const stations = ids.map((id) => byId.get(id));
   ids.forEach((id, i) => {
     const s = stations[i];
-    if (!s) diag.error(file, field, 'estacao-desconhecida', t('preset.routeStationMissing', { station: id }));
-    else if (!s.issueTypes.includes(type)) diag.error(file, field, 'tipo-nao-aceito', t('preset.routeTypeRejected', { station: id, type }));
+    if (!s) diag.error(file, field, 'unknown-station', t('preset.routeStationMissing', { station: id }));
+    else if (!s.issueTypes.includes(type)) diag.error(file, field, 'type-not-accepted', t('preset.routeTypeRejected', { station: id, type }));
   });
   for (let i = 0; i + 1 < stations.length; i++) {
     const [a, b] = [stations[i], stations[i + 1]];
     if (a && b && !b.accepts.includes(a.produces)) {
       const params = { from: a.id, produces: a.produces, to: b.id, accepts: b.accepts.join(', ') };
-      diag.error(file, field, 'roteiro-quebrado', b.accepts.length ? t('preset.routeBroken', params) : t('preset.routeBrokenNew', params));
+      diag.error(file, field, 'broken-route', b.accepts.length ? t('preset.routeBroken', params) : t('preset.routeBrokenNew', params));
     }
   }
 }

@@ -52,11 +52,11 @@ function Test-UpToDate {
   if (-not (Test-GitOk $fetch)) {
     $relogin = Get-Message 'hooks.session.relogin'
     if ($null -eq $fetch) {
-      Add-Issue 'warn' 'sem-rede' 'git' (Get-Message 'hooks.session.gitTimeout' @{ seconds = $FetchTimeoutSeconds; relogin = $relogin })
+      Add-Issue 'warn' 'offline' 'git' (Get-Message 'hooks.session.gitTimeout' @{ seconds = $FetchTimeoutSeconds; relogin = $relogin })
     } elseif ($fetch.Err -match 'Cannot prompt|could not read (Username|Password)|Authentication failed|terminal prompts disabled') {
-      Add-Issue 'warn' 'sem-login' 'git' (Get-Message 'hooks.session.noLogin' @{ branch = $MainBranch; relogin = $relogin })
+      Add-Issue 'warn' 'git-not-logged-in' 'git' (Get-Message 'hooks.session.noLogin' @{ branch = $MainBranch; relogin = $relogin })
     } else {
-      Add-Issue 'warn' 'sem-rede' 'git' (Get-Message 'hooks.session.noNetwork' @{ branch = $MainBranch })
+      Add-Issue 'warn' 'offline' 'git' (Get-Message 'hooks.session.noNetwork' @{ branch = $MainBranch })
     }
     return
   }
@@ -64,23 +64,23 @@ function Test-UpToDate {
   if (-not (Test-GitOk $behind) -or [int]$behind.Out -eq 0) { return }
   $count = [int]$behind.Out
   if ($localConfig['role'] -ne 'reader') {
-    Add-Issue 'error' 'fabrica-desatualizada' 'git' (Get-Message 'hooks.session.behind' @{ count = $count; branch = $MainBranch })
+    Add-Issue 'error' 'factory-outdated' 'git' (Get-Message 'hooks.session.behind' @{ count = $count; branch = $MainBranch })
     return
   }
   $dirty = Invoke-Git 'status --porcelain'
   $branch = Invoke-Git 'rev-parse --abbrev-ref HEAD'
   if (-not (Test-GitOk $dirty) -or $dirty.Out -ne '' -or $branch.Out -ne $MainBranch) {
-    Add-Issue 'error' 'mudanca-local' 'git' (Get-Message 'hooks.session.localChanges' @{ count = $count; branch = $MainBranch })
+    Add-Issue 'error' 'local-changes' 'git' (Get-Message 'hooks.session.localChanges' @{ count = $count; branch = $MainBranch })
     return
   }
   if ($Doctor) {
-    Add-Issue 'error' 'fabrica-desatualizada' 'git' (Get-Message 'hooks.session.behindDoctor' @{ count = $count; branch = $MainBranch })
+    Add-Issue 'error' 'factory-outdated' 'git' (Get-Message 'hooks.session.behindDoctor' @{ count = $count; branch = $MainBranch })
     return
   }
   if (Test-GitOk (Invoke-Git "pull --ff-only --quiet origin $MainBranch" 30000)) {
     [void]$Notes.Add((Get-Message 'hooks.session.updated' @{ branch = $MainBranch; count = $count }))
   } else {
-    Add-Issue 'error' 'atualizacao-falhou' 'git' (Get-Message 'hooks.session.updateFailed' @{ count = $count; branch = $MainBranch })
+    Add-Issue 'error' 'update-failed' 'git' (Get-Message 'hooks.session.updateFailed' @{ count = $count; branch = $MainBranch })
   }
 }
 
@@ -94,7 +94,7 @@ function Get-TextHash([string]$path) {
 function Test-Lockfile {
   $lock = Read-JsonFile (Join-Path $project 'factory/factory.lock.json')
   if ($null -eq $lock) {
-    Add-Issue 'error' 'lockfile-ausente' 'factory/factory.lock.json' (Get-Message 'hooks.session.lockMissing')
+    Add-Issue 'error' 'missing-lockfile' 'factory/factory.lock.json' (Get-Message 'hooks.session.lockMissing')
     return
   }
   $expected = [ordered]@{}
@@ -110,7 +110,7 @@ function Test-Lockfile {
   if ($differ.Count -eq 0) { return }
   $shown = ($differ | Select-Object -First 3) -join ', '
   if ($differ.Count -gt 3) { $shown = Get-Message 'hooks.session.andMore' @{ shown = $shown; count = ($differ.Count - 3) } }
-  Add-Issue 'error' 'gerado-diferente' 'factory/factory.lock.json' (Get-Message 'hooks.session.generatedDiffers' @{ files = $shown })
+  Add-Issue 'error' 'generated-mismatch' 'factory/factory.lock.json' (Get-Message 'hooks.session.generatedDiffers' @{ files = $shown })
 }
 
 # Só a linha de status da fábrica grava o custo da sessão. Se o projeto tem outra, o limite de US$
@@ -121,7 +121,7 @@ function Test-CostMeasured {
   try { $settings = Read-JsonFile (Join-Path $project '.claude/settings.json') } catch { }
   $command = [string]$settings.statusLine.command
   if ($command -notmatch [regex]::Escape('.claude/factory/statusline.ps1')) {
-    Add-Issue 'warn' 'custo-sem-medida' '.claude/settings.json' (Get-Message 'hooks.session.costNotMeasured')
+    Add-Issue 'warn' 'cost-not-measured' '.claude/settings.json' (Get-Message 'hooks.session.costNotMeasured')
   }
 }
 
@@ -144,7 +144,7 @@ function Test-OtherServers($target) {
       if ($null -eq $group) { continue }
       foreach ($s in $group.PSObject.Properties) {
         if ($s.Name -ne [string]$target.mcpServer -and [string]$s.Value.url -eq $url) {
-          Add-Issue 'warn' 'outro-servidor-do-tracker' $source.where (Get-Message 'hooks.session.otherServer' @{ server = $s.Name; where = $source.where; target = $target.mcpServer })
+          Add-Issue 'warn' 'other-tracker-server' $source.where (Get-Message 'hooks.session.otherServer' @{ server = $s.Name; where = $source.where; target = $target.mcpServer })
         }
       }
     }
@@ -157,7 +157,7 @@ function Test-Node {
   $howTo = Get-Message 'hooks.session.nodeHowTo'
   $node = Get-Command node -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
   if ($null -eq $node) {
-    Add-Issue 'warn' 'node-ausente' (Get-Message 'hooks.where.computer') (Get-Message 'hooks.session.nodeMissing' @{ howTo = $howTo })
+    Add-Issue 'warn' 'node-missing' (Get-Message 'hooks.where.computer') (Get-Message 'hooks.session.nodeMissing' @{ howTo = $howTo })
     return
   }
   $info = New-Object System.Diagnostics.ProcessStartInfo
@@ -173,7 +173,7 @@ function Test-Node {
     $process.WaitForExit(5000) | Out-Null
   } catch { $version = '' }
   if ($version -match '^v(\d+)\.' -and [int]$Matches[1] -lt 24) {
-    Add-Issue 'warn' 'node-antigo' (Get-Message 'hooks.where.computer') (Get-Message 'hooks.session.nodeOld' @{ version = $version; howTo = $howTo })
+    Add-Issue 'warn' 'node-outdated' (Get-Message 'hooks.where.computer') (Get-Message 'hooks.session.nodeOld' @{ version = $version; howTo = $howTo })
   }
 }
 
@@ -182,7 +182,7 @@ function Test-Board {
   $info = $null
   try { $info = Read-JsonFile (Join-Path (Get-BoardDir) 'board.json') } catch { $info = $null }
   if ($null -ne $info -and [int]$info.format -gt [int]$manifest.board.format) {
-    Add-Issue 'warn' 'board-desatualizado' (Get-Message 'hooks.where.board') (Get-Message 'hooks.session.boardNewer' @{ format = $info.format })
+    Add-Issue 'warn' 'board-outdated' (Get-Message 'hooks.where.board') (Get-Message 'hooks.session.boardNewer' @{ format = $info.format })
   }
 }
 
@@ -199,7 +199,7 @@ function Test-TargetServers {
   foreach ($t in @($manifest.targets.PSObject.Properties)) {
     $server = [string]$t.Value.mcpServer
     if (-not $known.ContainsKey($server)) {
-      Add-Issue 'warn' 'destino-sem-servidor' '.mcp.json' (Get-Message 'hooks.session.targetNoServer' @{ target = $t.Name; server = $server })
+      Add-Issue 'warn' 'target-without-server' '.mcp.json' (Get-Message 'hooks.session.targetNoServer' @{ target = $t.Name; server = $server })
     }
   }
 }
@@ -207,16 +207,16 @@ function Test-TargetServers {
 function Test-Environment {
   $keyEnv = [string]$manifest.keyEnv
   if ($keyEnv -ne '' -and [string]::IsNullOrEmpty([Environment]::GetEnvironmentVariable($keyEnv))) {
-    Add-Issue 'error' 'chave-ausente' (Get-Message 'hooks.where.env') (Get-Message 'hooks.session.keyMissing' @{ env = $keyEnv })
+    Add-Issue 'error' 'key-env-unset' (Get-Message 'hooks.where.env') (Get-Message 'hooks.session.keyMissing' @{ env = $keyEnv })
   }
   Test-Node
   Test-Board
   Test-TargetServers
   if ([string]$localConfig['person'] -eq '') {
-    Add-Issue 'error' 'sem-nome' 'factory/local.yaml' (Get-Message 'hooks.session.noPerson')
+    Add-Issue 'error' 'missing-name' 'factory/local.yaml' (Get-Message 'hooks.session.noPerson')
   }
   if (-not (Test-Enforced $manifest $localConfig)) {
-    Add-Issue 'warn' 'limites-desligados' 'factory/local.yaml' (Get-Message 'hooks.session.limitsOff')
+    Add-Issue 'warn' 'limits-disabled' 'factory/local.yaml' (Get-Message 'hooks.session.limitsOff')
   }
   Test-CostMeasured
   Test-OtherTrackerServers
@@ -224,7 +224,7 @@ function Test-Environment {
     if ($null -eq $d) { continue }
     $replaced = ''
     if ($d.replacedBy) { $replaced = Get-Message 'hooks.session.replacedBy' @{ station = $d.replacedBy } }
-    Add-Issue 'warn' 'estacao-depreciada' '.claude/factory/manifest.json' (Get-Message 'hooks.session.deprecated' @{ station = $d.station; since = $d.since; removedIn = $d.removedIn; replaced = $replaced; reason = $d.reason })
+    Add-Issue 'warn' 'deprecated-station' '.claude/factory/manifest.json' (Get-Message 'hooks.session.deprecated' @{ station = $d.station; since = $d.since; removedIn = $d.removedIn; replaced = $replaced; reason = $d.reason })
   }
 }
 
@@ -253,7 +253,7 @@ if ($Issues.Count -eq 0) {
 } else {
   $summary = (Get-Message 'hooks.session.warnings' @{ head = $head; count = $Issues.Count }) + "`n" + ($lines -join "`n")
   $context = $summary
-  if (@($Issues | Where-Object { $_.code -eq 'sem-nome' }).Count -gt 0) {
+  if (@($Issues | Where-Object { $_.code -eq 'missing-name' }).Count -gt 0) {
     $context += "`n" + (Get-Message 'hooks.session.askName')
   }
 }

@@ -63,7 +63,7 @@ test('MINOR com estação nova e outra depreciada: a configuração antiga passa
   checkAgainstPrevious(current, previous, 'p', diag);
   assert.equal(await checkCompatConfigs(current, 'p', diag), 1);
   assert.deepEqual(diag.errors, []);
-  const warning = diag.warnings.find((w) => w.code === 'estacao-depreciada')!;
+  const warning = diag.warnings.find((w) => w.code === 'deprecated-station')!;
   assert.match(warning.message, /refinar/);
   assert.match(warning.message, /2\.0\.0/);
   assert.match(warning.message, /revisar/);
@@ -74,13 +74,13 @@ test('MINOR que tira estação é recusada; MAJOR só tira estação depreciada 
   const v13 = await version(t, '1.3.0', minor13);
   const removedInMinor = new Diagnostics();
   checkAgainstPrevious(await version(t, '1.4.0', major20), v13, 'p', removedInMinor);
-  assert.deepEqual(codes(removedInMinor), ['estacao-removida', 'maquina-removida', 'roteiro-perdeu-estacao']);
+  assert.deepEqual(codes(removedInMinor), ['station-removed', 'machine-removed', 'route-lost-station']);
   assert.match(removedInMinor.errors[0]!.message, /remover ou renomear estação só numa MAJOR, depois de depreciá-la numa MINOR/);
 
   const v20 = await version(t, '2.0.0', major20);
   const withoutDeprecation = new Diagnostics();
   checkAgainstPrevious(v20, v12, 'p', withoutDeprecation);
-  assert.deepEqual(codes(withoutDeprecation), ['remocao-sem-depreciacao']);
+  assert.deepEqual(codes(withoutDeprecation), ['removal-without-deprecation']);
   const afterDeprecation = new Diagnostics();
   checkAgainstPrevious(v20, v13, 'p', afterDeprecation);
   assert.deepEqual(afterDeprecation.errors, []);
@@ -95,12 +95,12 @@ test('MINOR que muda o contrato de forma incompatível ou tira estado; versão q
     f['stations/refinar.md'] = f['stations/refinar.md']!.replace('params:\n  perguntas: { type: number, default: 3 }\n', '').replace('{perguntas}', '3');
   });
   checkAgainstPrevious(changed, v12, 'p', diag);
-  assert.deepEqual(codes(diag), ['contrato-incompativel', 'contrato-incompativel']);
+  assert.deepEqual(codes(diag), ['incompatible-contract', 'incompatible-contract']);
   assert.match(diag.errors[0]!.message, /a estação refinar perdeu os parâmetros perguntas numa versão PATCH/);
   assert.match(diag.errors[1]!.message, /a estação tickets perdeu as escritas link_issues/);
   const same = new Diagnostics();
   checkAgainstPrevious(v12, v12, 'p', same);
-  assert.deepEqual(codes(same), ['versao-nao-subiu']);
+  assert.deepEqual(codes(same), ['version-not-bumped']);
 });
 
 test('configuração de compat/ que deixou de valer é erro apontando o arquivo de exemplo', async (t) => {
@@ -110,10 +110,10 @@ test('configuração de compat/ que deixou de valer é erro apontando o arquivo 
   const diag = new Diagnostics();
   await checkCompatConfigs(broken, 'p', diag);
   assert.equal(diag.errors[0]!.file, 'p/compat/1.2.0-antiga.yaml');
-  assert.equal(diag.errors[0]!.code, 'estacao-desconhecida');
+  assert.equal(diag.errors[0]!.code, 'unknown-station');
   const empty = new Diagnostics();
   assert.equal(await checkCompatConfigs(await version(t, '1.2.0'), 'p', empty), 0);
-  assert.deepEqual(codes(empty), ['compat-vazio']);
+  assert.deepEqual(codes(empty), ['empty-compat']);
 });
 
 test('MINOR que muda o tipo de um parâmetro, tira máquina do catálogo ou a muda de estação é recusada', async (t) => {
@@ -123,7 +123,7 @@ test('MINOR que muda o tipo de um parâmetro, tira máquina do catálogo ou a mu
   });
   const diag = new Diagnostics();
   checkAgainstPrevious(retyped, v12, 'p', diag);
-  assert.deepEqual(codes(diag), ['contrato-incompativel']);
+  assert.deepEqual(codes(diag), ['incompatible-contract']);
   assert.match(diag.errors[0]!.message, /mudou o tipo dos parâmetros perguntas \(number → string\)/);
   const moved = await version(t, '1.3.0', (f) => {
     f['machines/revisor.md'] = REVISOR;
@@ -134,5 +134,5 @@ test('MINOR que muda o tipo de um parâmetro, tira máquina do catálogo ou a mu
   checkAgainstPrevious(moved, await version(t, '1.2.0', (f) => {
     f['machines/revisor.md'] = REVISOR.replace('station: revisar', 'station: refinar').replace('can: [update_issue]', 'can: [update_issue]');
   }), 'p', lost);
-  assert.deepEqual(codes(lost), ['maquina-mudou-de-estacao']);
+  assert.deepEqual(codes(lost), ['machine-changed-station']);
 });

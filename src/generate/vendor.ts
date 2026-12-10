@@ -49,7 +49,7 @@ export async function vendorOnline(model: FactoryModel, deps: PackDeps, diag: Di
     const index = await indexSkills(pack.dir);
     const closure = await resolveClosure(pack.dir, index, roots.map((r) => r.skill), source.exclude);
     for (const r of roots.filter((r) => closure.missing.includes(r.skill))) {
-      diag.error(r.machine.file, 'tooling.skill', 'skill-ausente-no-pacote', t('generate.skillMissingInPack', { pack: name, ref: source.ref, skill: r.skill }));
+      diag.error(r.machine.file, 'tooling.skill', 'skill-missing-from-pack', t('generate.skillMissingInPack', { pack: name, ref: source.ref, skill: r.skill }));
     }
     const copied = await vendorFiles(pack.dir, index, closure.skills);
     packs[name] = { source: pack.source, ref: pack.ref, commit: pack.commit, files: Object.fromEntries(copied.map((f) => [f.path, sha256Text(f.content)])) };
@@ -64,12 +64,12 @@ export async function vendorOnline(model: FactoryModel, deps: PackDeps, diag: Di
 function checkPinned(name: string, now: PackLock, locked: PackLock | undefined, diag: Diagnostics): void {
   if (!locked || locked.source !== now.source || locked.ref !== now.ref) return;
   if (locked.commit !== now.commit) {
-    diag.error(LOCK_FILE, `packs.${name}.commit`, 'pacote-mudou', t('generate.packCommitMoved', { ref: now.ref, pack: name, commit: now.commit.slice(0, 12), locked: locked.commit.slice(0, 12) }));
+    diag.error(LOCK_FILE, `packs.${name}.commit`, 'pack-changed', t('generate.packCommitMoved', { ref: now.ref, pack: name, commit: now.commit.slice(0, 12), locked: locked.commit.slice(0, 12) }));
     return;
   }
   const differ = filesThatDiffer(now.files, locked.files);
   if (differ.length > 0) {
-    diag.error(LOCK_FILE, `packs.${name}.files`, 'pacote-mudou', t('generate.packFilesChanged', { files: differ.slice(0, 3).join(', '), pack: name, ref: now.ref }));
+    diag.error(LOCK_FILE, `packs.${name}.files`, 'pack-changed', t('generate.packFilesChanged', { files: differ.slice(0, 3).join(', '), pack: name, ref: now.ref }));
   }
 }
 
@@ -109,12 +109,12 @@ export async function vendorFromLock(model: FactoryModel, lock: Lock, diag: Diag
     const source = model.preset.packs[name]!;
     const locked = lock.packs[name];
     if (!locked || locked.source !== source.source || locked.ref !== source.ref) {
-      diag.error('factory/factory.lock.json', `packs.${name}`, 'lockfile-desatualizado', t('generate.lockMissingPack', { pack: name, ref: source.ref }));
+      diag.error('factory/factory.lock.json', `packs.${name}`, 'outdated-lockfile', t('generate.lockMissingPack', { pack: name, ref: source.ref }));
       continue;
     }
     const copied = new Set(Object.keys(locked.files).map((p) => p.split('/')[0]));
     for (const r of roots.filter((r) => !copied.has(r.skill))) {
-      diag.error('factory/factory.lock.json', `packs.${name}`, 'lockfile-desatualizado', t('generate.lockMissingSkill', { skill: r.skill, machine: r.machine.name }));
+      diag.error('factory/factory.lock.json', `packs.${name}`, 'outdated-lockfile', t('generate.lockMissingSkill', { skill: r.skill, machine: r.machine.name }));
     }
     for (const [path, sha256] of Object.entries(locked.files)) files.push({ path: `${SKILLS_DIR}/${path}`, sha256, origin: 'pacote' });
   }

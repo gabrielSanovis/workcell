@@ -81,13 +81,13 @@ test('lote com marcação recusada ou sem Node: nada é liberado, nem o board', 
   const p = await project(t);
   pre(p, 'Skill', { skill: 'factory-refinar' });
   approve(p, '<write op="add_comment" issue="DEMO-1"><field name="comment"><div>x</div></field></write>');
-  assert.match((await state(p)).inspection.renderError, /^marcacao-recusada: .*div/);
+  assert.match((await state(p)).inspection.renderError, /^markup-rejected: .*div/);
   const denied = decision(pre(p, RECORD, { station: 'refinar', issue: 'DEMO-1', lote: 'x' }));
   assert.equal(denied.permissionDecision, 'deny');
-  assert.match(denied.permissionDecisionReason, /A fábrica não aceitou o lote aprovado \(marcacao-recusada/);
+  assert.match(denied.permissionDecisionReason, /A fábrica não aceitou o lote aprovado \(markup-rejected/);
   const system = pathWithoutNode();
   approve(p, LOTE, { PATH: system, Path: system });
-  assert.match((await state(p)).inspection.renderError, /^node-ausente/);
+  assert.match((await state(p)).inspection.renderError, /^node-missing/);
   assert.match(decision(pre(p, UPDATE, { issue_key: 'DEMO-1', fields: '{}' })).permissionDecisionReason, /O Node não está instalado neste computador/);
 });
 
@@ -177,7 +177,7 @@ test('linhas da pessoa: o hook grava pelo board e devolve o resultado de cada um
   assert.equal((await boardItem(p, 'jira-DEMO-1')).writes[0]!.targets.jira!.approval?.by, 'Ana');
   assert.equal(prompt(p, 'Me mostre o board').stdout, '');
   const system = pathWithoutNode();
-  assert.match(context(prompt(p, line, { PATH: system, Path: system })), /nenhuma linha foi gravada: node-ausente/);
+  assert.match(context(prompt(p, line, { PATH: system, Path: system })), /nenhuma linha foi gravada: node-missing/);
 });
 
 test('subir do board fora da estação: com aval do board passa sem pergunta; sem aval pergunta; sem item, recusa', { skip }, async (t) => {

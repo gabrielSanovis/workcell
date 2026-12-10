@@ -66,19 +66,19 @@ test('schemaVersion 1 vira o mesmo modelo da 2', () => {
 });
 
 test('recusas da schemaVersion 2', () => {
-  assert.deepEqual(parse(v2(`  local:\n    enabled: false\n${JIRA}`)).codes, ['trackers.local.enabled|local-obrigatorio']);
-  assert.deepEqual(parse(v2(JIRA.replace('  jira:\n', '  jira:\n    approval: auto\n'))).codes, ['trackers.jira.approval|aval-obrigatorio']);
-  assert.deepEqual(parse(v2(JIRA.replace('  jira:\n', '  jira:\n    type: trello\n'))).codes, ['trackers.jira.type|tipo-desconhecido']);
-  assert.deepEqual(parse(v2(JIRA.replace('  jira:\n', '  Jira:\n'))).codes, ['trackers.Jira.type|tipo-desconhecido', 'trackers.Jira|nome-invalido']);
+  assert.deepEqual(parse(v2(`  local:\n    enabled: false\n${JIRA}`)).codes, ['trackers.local.enabled|local-board-required']);
+  assert.deepEqual(parse(v2(JIRA.replace('  jira:\n', '  jira:\n    approval: auto\n'))).codes, ['trackers.jira.approval|approval-required']);
+  assert.deepEqual(parse(v2(JIRA.replace('  jira:\n', '  jira:\n    type: trello\n'))).codes, ['trackers.jira.type|unknown-type']);
+  assert.deepEqual(parse(v2(JIRA.replace('  jira:\n', '  Jira:\n'))).codes, ['trackers.Jira.type|unknown-type', 'trackers.Jira|invalid-name']);
   assert.deepEqual(parse(`schemaVersion: 2\nname: e\npreset: {uses: ./p}\ntracker:\n  type: jira\ntrackers:\n${JIRA}`).codes, ['tracker|use-trackers']);
-  assert.deepEqual(parse(`schemaVersion: 1\nname: e\npreset: {uses: ./p}\ntrackers:\n${JIRA}`).codes, ['trackers|campo-desconhecido', 'tracker|campo-obrigatorio']);
+  assert.deepEqual(parse(`schemaVersion: 1\nname: e\npreset: {uses: ./p}\ntrackers:\n${JIRA}`).codes, ['trackers|unknown-field', 'tracker|required-field']);
 });
 
 test('nesta versão: exatamente um destino externo habilitado, que é a origem', () => {
-  assert.deepEqual(parse(v2(JIRA.replace('  jira:\n', '  jira:\n    enabled: false\n'))).codes, ['trackers|destino-externo']);
-  assert.deepEqual(parse(v2(JIRA.replace('  jira:\n', '  jira:\n    source: false\n'))).codes, ['trackers|destino-externo']);
+  assert.deepEqual(parse(v2(JIRA.replace('  jira:\n', '  jira:\n    enabled: false\n'))).codes, ['trackers|single-external-target']);
+  assert.deepEqual(parse(v2(JIRA.replace('  jira:\n', '  jira:\n    source: false\n'))).codes, ['trackers|single-external-target']);
   const two = `${JIRA}  jira-prod:\n    type: jira\n    mcpServer: mcp-atlassian\n    project: P\n    states: {refined: R, ready: P}\n`;
-  assert.deepEqual(parse(v2(two)).codes, ['trackers.jira-prod.mcpServer|servidor-repetido', 'trackers|destino-externo']);
+  assert.deepEqual(parse(v2(two)).codes, ['trackers.jira-prod.mcpServer|duplicate-server', 'trackers|single-external-target']);
   const disabled = two.replace('  jira-prod:\n', '  jira-prod:\n    enabled: false\n').replace('mcpServer: mcp-atlassian\n    project: P', 'mcpServer: outro\n    project: P');
   assert.deepEqual(parse(v2(disabled)).codes, []);
 });
@@ -102,10 +102,10 @@ test('a geração dá o mesmo resultado para a schemaVersion 1 e a 2', async (t)
 });
 
 test('local é reservado ao board; a schemaVersion 1 passa com o aviso de migração', () => {
-  assert.deepEqual(parse(v2(`  local:\n    type: jira\n${JIRA}`)).codes, ['trackers.local.type|tipo-invalido']);
+  assert.deepEqual(parse(v2(`  local:\n    type: jira\n${JIRA}`)).codes, ['trackers.local.type|invalid-type']);
   const old = parse('schemaVersion: 1\nname: e\npreset: {uses: ./p}\ntracker:\n  type: jira\n  mcpServer: m\n  project: P\n  states: {refined: R}\n');
   assert.deepEqual(old.codes, []);
-  assert.deepEqual(old.diag.warnings.map((w) => `${w.field}|${w.code}`), ['schemaVersion|schema-antiga']);
+  assert.deepEqual(old.diag.warnings.map((w) => `${w.field}|${w.code}`), ['schemaVersion|old-schema']);
   assert.match(old.diag.warnings[0]!.message, /rode workcell migrate/);
   assert.deepEqual(parse(v2(JIRA)).diag.warnings, []);
 });
@@ -116,5 +116,5 @@ test('contra o preset: cada destino habilitado traduz todo estado produzido; o l
   await writeTree(root, projectFixture(config));
   const out: string[] = [];
   const { diag } = await runApply({ dir: root, json: false, check: false }, { out: (s) => out.push(s), err: () => {}, git: fakeGit().git, cacheDir: await tempDir(t), motorVersion: '0.1.0' });
-  assert.deepEqual(diag.errors.map((e) => `${e.field}|${e.code}`).sort(), ['trackers.jira.states.ready|estado-sem-traducao', 'trackers.local.states.inventado|estado-desconhecido']);
+  assert.deepEqual(diag.errors.map((e) => `${e.field}|${e.code}`).sort(), ['trackers.jira.states.ready|unmapped-state', 'trackers.local.states.inventado|unknown-state']);
 });

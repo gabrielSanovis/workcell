@@ -35,6 +35,9 @@ factory/factory.yaml: stations.revisao-ux: a estação não existe no preset
 `--json`: `{ "formatVersion": 1, "ok": false, "errors": [{ "file", "field", "code", "message" }],
 "warnings": [ ... ] }`.
 
+> Desde a 0.41.0, os códigos (`code`) são em inglês; na 0.41.x o código antigo segue ao lado, como
+> `legacyCode`. A tabela está em [docs/glossary.md](../../../glossary.md#diagnostic-codes).
+
 ## Códigos de saída
 
 | Código | Sentido |

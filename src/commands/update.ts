@@ -62,7 +62,7 @@ async function applyEdit(edit: VersionEdit, opts: CommandOptions, deps: CommandD
   }
   if (outcome.diag.ok && outcome.plan) return outcome;
   await writeFile(edit.file, before);
-  outcome.diag.error(edit.label, edit.path.join('.'), 'atualizacao-desfeita', t('commands.update.undone', { to: edit.to, label: edit.label, from: edit.from }));
+  outcome.diag.error(edit.label, edit.path.join('.'), 'update-reverted', t('commands.update.undone', { to: edit.to, label: edit.label, from: edit.from }));
   return { ...outcome, plan: undefined };
 }
 
@@ -92,16 +92,16 @@ async function packEdit(model: FactoryModel, opts: CommandOptions, deps: Command
   const pack = model.preset.packs[name];
   if (!pack) {
     const packs = Object.keys(model.preset.packs).join(', ') || t('commands.update.none');
-    diag.error(model.presetRef.label, 'packs', 'pacote-desconhecido', t('commands.update.unknownPack', { name, packs }));
+    diag.error(model.presetRef.label, 'packs', 'unknown-pack', t('commands.update.unknownPack', { name, packs }));
     return undefined;
   }
   if (parsePresetSource(model.presetRef.uses)?.kind !== 'local') {
-    diag.error(CONFIG_FILE, 'preset.uses', 'pacote-do-preset', t('commands.update.packOfPreset', { name, uses: model.presetRef.uses }));
+    diag.error(CONFIG_FILE, 'preset.uses', 'preset-pack', t('commands.update.packOfPreset', { name, uses: model.presetRef.uses }));
     return undefined;
   }
   const to = opts.to ?? latest(await gitTags(deps, pack.source));
   if (!to) {
-    diag.error(model.presetRef.label, `packs.${name}.ref`, 'sem-versao', t('commands.update.noTags', { source: pack.source }));
+    diag.error(model.presetRef.label, `packs.${name}.ref`, 'missing-version', t('commands.update.noTags', { source: pack.source }));
     return undefined;
   }
   const label = `${model.presetRef.label}/preset.yaml`;
@@ -112,13 +112,13 @@ async function presetEdit(model: FactoryModel, opts: CommandOptions, deps: Comma
   const uses = model.presetRef.uses;
   const source = parsePresetSource(uses);
   if (!source || source.kind === 'local') {
-    diag.error(CONFIG_FILE, 'preset.uses', 'preset-sem-versao', t('commands.update.localPreset'));
+    diag.error(CONFIG_FILE, 'preset.uses', 'preset-without-version', t('commands.update.localPreset'));
     return undefined;
   }
   const available = source.kind === 'feed' ? await feedVersions(deps, opts.dir, source.name) : await gitTags(deps, source.url);
   const version = opts.to ?? latest(available);
   if (!version) {
-    diag.error(CONFIG_FILE, 'preset.uses', 'sem-versao', t('commands.update.noPresetVersions'));
+    diag.error(CONFIG_FILE, 'preset.uses', 'missing-version', t('commands.update.noPresetVersions'));
     return undefined;
   }
   const to = source.kind === 'feed' ? `${source.name}@${version.replace(/^v/, '')}` : `git+${source.url}#${version}`;

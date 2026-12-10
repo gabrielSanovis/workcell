@@ -20,13 +20,13 @@ export function parseMachine(
   if (!parsed) return undefined;
   const { head } = parsed;
   const before = diag.errors.length;
-  if (!MACHINE_NAME.test(name)) diag.error(file, '', 'nome-invalido', t('config.machine.nameInvalid'));
+  if (!MACHINE_NAME.test(name)) diag.error(file, '', 'invalid-name', t('config.machine.nameInvalid'));
   r.onlyKeys(head, '', MACHINE_KEYS);
   const station = r.string(head.station, 'station');
   const version = readVersion(r, head.version, 'version');
   const tooling = readTooling(r, head.tooling);
   const engine = head.engine === undefined ? undefined : readEngine(r, head.engine, 'engine');
-  if (head.operator !== 'claude-code') diag.error(file, 'operator', 'operador-invalido', t('config.machine.operatorInvalid'));
+  if (head.operator !== 'claude-code') diag.error(file, 'operator', 'invalid-operator', t('config.machine.operatorInvalid'));
   const can = readWrites(r, head.can, 'can');
   if (diag.errors.length !== before || !allDefined(station, version, tooling, can)) return undefined;
   return { name, station: station!, version: version!, tooling: tooling!, engine, operator: 'claude-code', can: can!, body: parsed.body, origin, file };
@@ -46,10 +46,10 @@ export interface MachineChoice {
 export function checkMachineFitsStation(machine: Machine, station: Station, diag: Diagnostics, where?: MachineChoice): void {
   const at = where ?? { file: machine.file, stationField: 'station', canField: 'can' };
   if (machine.station !== station.id) {
-    diag.error(at.file, at.stationField, 'maquina-de-outra-estacao', t('config.machine.otherStation', { name: machine.name, machineStation: machine.station, station: station.id }));
+    diag.error(at.file, at.stationField, 'machine-of-other-station', t('config.machine.otherStation', { name: machine.name, machineStation: machine.station, station: station.id }));
   }
   const extra = machine.can.filter((w) => !station.writes.includes(w));
-  if (extra.length > 0) diag.error(at.file, at.canField, 'permissao-fora-da-estacao', writesNotAllowed(station, extra));
+  if (extra.length > 0) diag.error(at.file, at.canField, 'permission-outside-station', writesNotAllowed(station, extra));
 }
 
 function writesNotAllowed(station: Station, extra: Write[]): string {
@@ -65,7 +65,7 @@ function readTooling(r: Reader, value: unknown): Tooling | undefined {
     r.onlyKeys(tooling, 'tooling', ['local']);
     const local = r.string(tooling.local, 'tooling.local');
     if (local !== undefined && !/^\.\.?\//.test(local)) {
-      r.diag.error(r.file, 'tooling.local', 'caminho-invalido', t('config.machine.toolingPath'));
+      r.diag.error(r.file, 'tooling.local', 'invalid-path', t('config.machine.toolingPath'));
       return undefined;
     }
     return local === undefined ? undefined : { local };
@@ -83,7 +83,7 @@ export function readEngine(r: Reader, value: unknown, field: string): Engine | u
   const model = r.string(e.model, `${field}.model`);
   const effort = r.string(e.effort, `${field}.effort`);
   if (effort !== undefined && !(EFFORTS as readonly string[]).includes(effort)) {
-    r.diag.error(r.file, `${field}.effort`, 'valor-invalido', t('config.machine.effortInvalid', { known: EFFORTS.join(', ') }));
+    r.diag.error(r.file, `${field}.effort`, 'invalid-value', t('config.machine.effortInvalid', { known: EFFORTS.join(', ') }));
     return undefined;
   }
   return model && effort ? { model, effort: effort as Effort } : undefined;
@@ -94,7 +94,7 @@ export function readWrites(r: Reader, value: unknown, field: string): Write[] | 
   if (!list) return undefined;
   const unknown = list.filter((w) => !(WRITES as readonly string[]).includes(w));
   if (unknown.length > 0) {
-    r.diag.error(r.file, field, 'escrita-desconhecida', t('config.machine.writeUnknown', { unknown: unknown.join(', '), known: WRITES.join(', ') }));
+    r.diag.error(r.file, field, 'unknown-write', t('config.machine.writeUnknown', { unknown: unknown.join(', '), known: WRITES.join(', ') }));
     return undefined;
   }
   return [...new Set(list)] as Write[];
@@ -107,7 +107,7 @@ export function readVersion(r: Reader, value: unknown, field: string): string | 
     return undefined;
   }
   if (typeof value !== 'string' || !parseVersion(value)) {
-    r.diag.error(r.file, field, 'versao-invalida', t('config.machine.versionInvalid'));
+    r.diag.error(r.file, field, 'invalid-version', t('config.machine.versionInvalid'));
     return undefined;
   }
   return value;

@@ -126,7 +126,7 @@ function Get-VerdictRefusal($state, $station) {
     return (Get-Message 'hooks.verdict.notApproved' @{ station = $id; why = $why; inspector = $inspector })
   }
   $renderError = [string]$state.inspection.renderError
-  if ($renderError -like 'node-ausente*') {
+  if ($renderError -like 'node-missing*') {
     return (Get-Message 'hooks.verdict.nodeMissing')
   }
   if ($renderError -ne '') {

@@ -78,12 +78,12 @@ function readMcpUrl(r: Reader, value: unknown, field: string): string | undefine
   if (url === undefined) return url;
   const parsed = /^https:\/\/[^\s]+$/.test(url) ? URL.parse(url) : null;
   if (!parsed) {
-    r.diag.error(r.file, field, 'url-invalida', t('config.trackers.mcpHttps'));
+    r.diag.error(r.file, field, 'invalid-url', t('config.trackers.mcpHttps'));
     return undefined;
   }
   const parts = [...parsed.searchParams.values(), ...parsed.pathname.split('/').map(safeDecode)];
   if (parsed.username || parsed.password || parts.some(looksLikeSecret)) {
-    r.diag.error(r.file, field, 'segredo', t('config.trackers.mcpSecret'));
+    r.diag.error(r.file, field, 'secret', t('config.trackers.mcpSecret'));
     return undefined;
   }
   return url;
@@ -100,7 +100,7 @@ function safeDecode(part: string): string {
 function readProject(r: Reader, value: unknown, field: string): string | undefined {
   const project = r.string(value, field);
   if (project === undefined || PROJECT_KEY.test(project)) return project;
-  r.diag.error(r.file, field, 'valor-invalido', t('config.trackers.projectInvalid'));
+  r.diag.error(r.file, field, 'invalid-value', t('config.trackers.projectInvalid'));
   return undefined;
 }
 
@@ -108,8 +108,8 @@ function readKey(r: Reader, block: Record<string, unknown>, path: string): { key
   const keyEnv = r.envName(block.keyEnv, `${path}.keyEnv`, false);
   const keyHeader = r.string(block.keyHeader, `${path}.keyHeader`, false);
   if (keyHeader === undefined) return keyEnv ? { keyEnv } : {};
-  if (!HEADER.test(keyHeader)) r.diag.error(r.file, `${path}.keyHeader`, 'valor-invalido', t('config.trackers.headerInvalid'));
-  else if (block.keyEnv === undefined) r.diag.error(r.file, `${path}.keyHeader`, 'sem-chave', t('config.trackers.headerWithoutKey'));
+  if (!HEADER.test(keyHeader)) r.diag.error(r.file, `${path}.keyHeader`, 'invalid-value', t('config.trackers.headerInvalid'));
+  else if (block.keyEnv === undefined) r.diag.error(r.file, `${path}.keyHeader`, 'key-header-without-key-env', t('config.trackers.headerWithoutKey'));
   return keyEnv && HEADER.test(keyHeader) ? { keyEnv, keyHeader } : {};
 }
 
@@ -158,8 +158,8 @@ function readLocal(r: Reader, value: unknown): LocalTarget | undefined {
   const l = r.record(value ?? {}, field);
   if (!l) return undefined;
   r.onlyKeys(l, field, ['type', 'states', 'enabled']);
-  if (l.type !== undefined && l.type !== LOCAL) r.diag.error(r.file, `${field}.type`, 'tipo-invalido', t('config.trackers.localType', { local: LOCAL }));
-  if (l.enabled === false) r.diag.error(r.file, `${field}.enabled`, 'local-obrigatorio', t('config.trackers.localRequired'));
+  if (l.type !== undefined && l.type !== LOCAL) r.diag.error(r.file, `${field}.type`, 'invalid-type', t('config.trackers.localType', { local: LOCAL }));
+  if (l.enabled === false) r.diag.error(r.file, `${field}.enabled`, 'local-board-required', t('config.trackers.localRequired'));
   const states = l.states === undefined ? {} : readTextMap(r, l.states, `${field}.states`);
   return states ? { states } : undefined;
 }
@@ -169,19 +169,19 @@ function readType(r: Reader, value: unknown, name: string, path: string): string
   if (type === undefined) return undefined;
   const known = formatTypes().filter((f) => f !== LOCAL);
   if (known.includes(type)) return type;
-  r.diag.error(r.file, `${path}.type`, 'tipo-desconhecido', t('config.trackers.typeUnknown', { type, known: known.join(', ') }));
+  r.diag.error(r.file, `${path}.type`, 'unknown-type', t('config.trackers.typeUnknown', { type, known: known.join(', ') }));
   return undefined;
 }
 
 function readApproval(r: Reader, value: unknown, path: string): 'ask' | undefined {
   if (value === undefined || value === 'ask') return 'ask';
-  r.diag.error(r.file, `${path}.approval`, 'aval-obrigatorio', t('config.trackers.approvalRequired'));
+  r.diag.error(r.file, `${path}.approval`, 'approval-required', t('config.trackers.approvalRequired'));
   return undefined;
 }
 
 function readExternal(r: Reader, name: string, value: unknown): ExternalTarget | undefined {
   const path = `trackers.${name}`;
-  if (!TARGET_NAME.test(name)) r.diag.error(r.file, path, 'nome-invalido', t('config.trackers.nameInvalid'));
+  if (!TARGET_NAME.test(name)) r.diag.error(r.file, path, 'invalid-name', t('config.trackers.nameInvalid'));
   const block = r.record(value, path);
   if (!block) return undefined;
   r.onlyKeys(block, path, V2_KEYS);
@@ -199,12 +199,12 @@ function checkTargets(r: Reader, trackers: Record<string, ExternalTarget>): Exte
   const servers = new Map<string, string>();
   for (const target of Object.values(trackers)) {
     const other = servers.get(target.mcpServer);
-    if (other) r.diag.error(r.file, `${target.path}.mcpServer`, 'servidor-repetido', t('config.trackers.serverRepeated', { server: target.mcpServer, other }));
+    if (other) r.diag.error(r.file, `${target.path}.mcpServer`, 'duplicate-server', t('config.trackers.serverRepeated', { server: target.mcpServer, other }));
     servers.set(target.mcpServer, target.name);
   }
   const enabled = Object.values(trackers).filter((target) => target.enabled);
   if (enabled.length === 1 && enabled[0]!.source) return enabled[0];
-  r.diag.error(r.file, 'trackers', 'destino-externo', notOneTarget(enabled));
+  r.diag.error(r.file, 'trackers', 'single-external-target', notOneTarget(enabled));
   return undefined;
 }
 

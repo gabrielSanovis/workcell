@@ -29,11 +29,11 @@ test('locale no factory.yaml: en ou pt-BR; sem ele, en; outro idioma é erro', (
   assert.equal(parse(ENGLISH.replace('name: exemplo\n', 'name: exemplo\nlocale: en\n')).config?.locale, 'en');
   const bad = parse(PROJECT_CONFIG_V2.replace('locale: pt-BR', 'locale: es'));
   assert.equal(bad.config, undefined);
-  assert.deepEqual(bad.diag.errors.map((e) => `${e.field}|${e.code}`), ['locale|locale-invalido']);
+  assert.deepEqual(bad.diag.errors.map((e) => `${e.field}|${e.code}`), ['locale|invalid-locale']);
   assert.match(bad.diag.errors[0]!.message, /en, pt-BR.*"es"/);
   for (const value of [`"${FAKE_GITHUB_TOKEN}"`, `[${FAKE_GITHUB_TOKEN}]`, `{ chave: ${FAKE_GITHUB_TOKEN} }`, '"um texto comprido demais para ser um idioma"']) {
     const hidden = parse(PROJECT_CONFIG_V2.replace('locale: pt-BR', `locale: ${value}`));
-    const messages = hidden.diag.errors.filter((e) => e.code === 'locale-invalido').map((e) => e.message);
+    const messages = hidden.diag.errors.filter((e) => e.code === 'invalid-locale').map((e) => e.message);
     assert.deepEqual(messages, ['the factory knows the languages en, pt-BR; this file declares another value'], value);
     assert.doesNotMatch(JSON.stringify(hidden.diag.toJson()), /abcdefghij|comprido/, value);
   }
@@ -45,7 +45,7 @@ test('locale no local.yaml: a pessoa pode sobrepor o idioma; valor inválido é 
   assert.deepEqual(diag.errors, []);
   const bad = new Diagnostics();
   parseLocalConfig('locale: fr\n', bad);
-  assert.deepEqual(bad.errors.map((e) => e.code), ['locale-invalido']);
+  assert.deepEqual(bad.errors.map((e) => e.code), ['invalid-locale']);
 });
 
 test('detectLocale: local.yaml vale sobre o factory.yaml; sem fábrica, arquivo quebrado ou idioma desconhecido, en', async (t) => {
@@ -72,7 +72,7 @@ test('o CLI fala o idioma da fábrica: en sem locale, pt-BR com ele, e o da pess
   const wrong = await project(t, projectFixture(PROJECT_CONFIG_V2, { 'factory/local.yaml': 'person: Ana\nlocale: fr\n' }));
   for (const command of ['validate', 'apply']) {
     assert.equal(await run([command, '--dir', wrong.root, '--json'], wrong.deps), EXIT.failed, command);
-    assert.deepEqual(JSON.parse(wrong.io.out).errors.map((e: { file: string; field: string; code: string }) => `${e.file}|${e.field}|${e.code}`), ['factory/local.yaml|locale|locale-invalido']);
+    assert.deepEqual(JSON.parse(wrong.io.out).errors.map((e: { file: string; field: string; code: string }) => `${e.file}|${e.field}|${e.code}`), ['factory/local.yaml|locale|invalid-locale']);
     wrong.io.out = '';
   }
   assert.equal(await stat(join(wrong.root, '.claude')).catch(() => undefined), undefined, 'o apply não grava nada com o locale inválido');

@@ -152,7 +152,7 @@ export async function runMigrate(opts: CommandOptions): Promise<Outcome> {
   const file = join(opts.dir, CONFIG_FILE);
   const text = await readFile(file, 'utf8').catch(() => undefined);
   if (text === undefined) {
-    diag.error(CONFIG_FILE, '', 'configuracao-ausente', t('migrate.noFactory'));
+    diag.error(CONFIG_FILE, '', 'missing-config', t('migrate.noFactory'));
     return { diag };
   }
   const before = new Diagnostics();
@@ -163,7 +163,7 @@ export async function runMigrate(opts: CommandOptions): Promise<Outcome> {
     migrated = result === undefined ? undefined : { text: result, pending: pendingOf(text) };
   } catch (e) {
     if (!(e instanceof MigrateError)) throw e;
-    diag.error(CONFIG_FILE, 'tracker', 'migracao-manual', t('migrate.manual', { reason: e.message }));
+    diag.error(CONFIG_FILE, 'tracker', 'manual-migration', t('migrate.manual', { reason: e.message }));
     return { diag };
   }
   if (migrated === undefined) return { diag, summary: t('migrate.upToDate') };
@@ -176,13 +176,13 @@ const DONE = { both: 'migrate.doneBoth', schema: 'migrate.doneSchema', locale: '
 async function finish(opts: CommandOptions, file: string, { text, pending }: { text: string; pending: Pending }, diag: Diagnostics): Promise<Outcome> {
   const after = new Diagnostics();
   if (!parseFactoryConfig(text, after) || !after.ok) {
-    diag.error(CONFIG_FILE, '', 'migracao-invalida', t('migrate.invalid', { errors: after.errors.map((e) => e.message).join('; ') }));
+    diag.error(CONFIG_FILE, '', 'invalid-migration', t('migrate.invalid', { errors: after.errors.map((e) => e.message).join('; ') }));
     return { diag };
   }
   const kind = pending.schema && pending.locale ? 'both' : pending.schema ? 'schema' : 'locale';
   if (opts.check) {
-    if (pending.schema) diag.error(CONFIG_FILE, 'schemaVersion', 'migracao-pendente', t('migrate.pendingSchema'));
-    if (pending.locale) diag.error(CONFIG_FILE, 'locale', 'migracao-pendente', t('migrate.pendingLocale', { locale: MIGRATED_LOCALE }));
+    if (pending.schema) diag.error(CONFIG_FILE, 'schemaVersion', 'pending-migration', t('migrate.pendingSchema'));
+    if (pending.locale) diag.error(CONFIG_FILE, 'locale', 'pending-migration', t('migrate.pendingLocale', { locale: MIGRATED_LOCALE }));
     return { diag };
   }
   await writeFile(file, text);

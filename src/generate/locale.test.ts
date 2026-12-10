@@ -107,7 +107,7 @@ for (const locale of ['fr', null]) {
     const { diag } = await check();
     assert.deepEqual(
       diag.errors.map((e) => [e.code, e.field]),
-      [['lockfile-invalido', 'locale']],
+      [['invalid-lockfile', 'locale']],
     );
   });
 }

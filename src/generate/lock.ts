@@ -22,9 +22,9 @@ export async function readLock(root: string, diag: Diagnostics): Promise<Lock | 
   try {
     const lock = JSON.parse(text) as unknown;
     if (isRecord(lock) && lock.lockVersion === 1) return checkLocale(lock, diag) ? checkPaths(lock as unknown as Lock, diag) : undefined;
-    diag.error(LOCK_FILE, 'lockVersion', 'lockfile-invalido', t('generate.lockUnknownVersion'));
+    diag.error(LOCK_FILE, 'lockVersion', 'invalid-lockfile', t('generate.lockUnknownVersion'));
   } catch (e) {
-    diag.error(LOCK_FILE, '', 'lockfile-invalido', t('generate.lockInvalidJson', { detail: (e as Error).message }));
+    diag.error(LOCK_FILE, '', 'invalid-lockfile', t('generate.lockInvalidJson', { detail: (e as Error).message }));
   }
   return undefined;
 }
@@ -37,7 +37,7 @@ function checkLocale(lock: Record<string, unknown>, diag: Diagnostics): boolean 
   // Só a ausência vale como pt-BR: `null` é um valor e cai na validação, como qualquer outro.
   if (lock.locale === undefined) lock.locale = LEGACY_LOCALE;
   if (isLocale(lock.locale)) return true;
-  diag.error(LOCK_FILE, 'locale', 'lockfile-invalido', t('generate.lockInvalidLocale', { locale: String(lock.locale), allowed: LOCALES.join(', ') }));
+  diag.error(LOCK_FILE, 'locale', 'invalid-lockfile', t('generate.lockInvalidLocale', { locale: String(lock.locale), allowed: LOCALES.join(', ') }));
   return false;
 }
 
@@ -56,7 +56,7 @@ function checkPaths(lock: Lock, diag: Diagnostics): Lock | undefined {
     ...Object.keys(lock.managed ?? {}).filter((p) => !MANAGED_FILES.includes(p)),
   ];
   if (bad.length === 0) return lock;
-  diag.error(LOCK_FILE, '', 'lockfile-invalido', t('generate.lockOutsidePaths', { paths: bad.join(', ') }));
+  diag.error(LOCK_FILE, '', 'invalid-lockfile', t('generate.lockOutsidePaths', { paths: bad.join(', ') }));
   return undefined;
 }
 

@@ -89,6 +89,6 @@ export function renderForHook(text: string, manifest: Pick<Manifest, 'targets'>)
     return { ok: true, rendered: renderedText(render), notCovered };
   } catch (e) {
     if (!(e instanceof LoteError)) throw e;
-    return { ok: false, error: `marcacao-recusada: ${e.markup ? tBoard('board.render.refusedAtMarkup', { message: e.message, line: e.line, markup: e.markup }) : tBoard('board.render.refusedAt', { message: e.message, line: e.line })}` };
+    return { ok: false, error: `markup-rejected: ${e.markup ? tBoard('board.render.refusedAtMarkup', { message: e.message, line: e.line, markup: e.markup }) : tBoard('board.render.refusedAt', { message: e.message, line: e.line })}` };
   }
 }

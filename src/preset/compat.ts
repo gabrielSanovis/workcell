@@ -14,7 +14,7 @@ export const COMPAT_DIR = 'compat';
  */
 export async function checkCompatConfigs(preset: Preset, label: string, diag: Diagnostics): Promise<number> {
   const names = (await readdir(join(preset.dir, COMPAT_DIR)).catch(() => [])).filter((f) => f.endsWith('.yaml')).sort();
-  if (names.length === 0) diag.error(`${label}/${COMPAT_DIR}`, '', 'compat-vazio', t('preset.compatEmpty'));
+  if (names.length === 0) diag.error(`${label}/${COMPAT_DIR}`, '', 'empty-compat', t('preset.compatEmpty'));
   for (const name of names) {
     const file = `${label}/${COMPAT_DIR}/${name}`;
     const own = new Diagnostics();
@@ -35,7 +35,7 @@ export function checkAgainstPrevious(current: Preset, previous: Preset, label: s
   const before = parseVersion(previous.version)!;
   const file = `${label}/preset.yaml`;
   if (compareVersions(now, before) <= 0) {
-    diag.error(file, 'version', 'versao-nao-subiu', t('preset.versionNotBumped', { version: current.version, previous: previous.version }));
+    diag.error(file, 'version', 'version-not-bumped', t('preset.versionNotBumped', { version: current.version, previous: previous.version }));
     return;
   }
   const major = now[0] > before[0];
@@ -48,11 +48,11 @@ export function checkAgainstPrevious(current: Preset, previous: Preset, label: s
   if (major) return;
   checkCatalog(current, previous, label, diag);
   for (const state of previous.states.filter((s) => !current.states.includes(s))) {
-    diag.error(file, 'states', 'estado-removido', t('preset.stateRemoved', { state, kind: kind(current.version) }));
+    diag.error(file, 'states', 'state-removed', t('preset.stateRemoved', { state, kind: kind(current.version) }));
   }
   for (const [type, ids] of Object.entries(previous.routes)) {
     const lost = ids.filter((id) => !(current.routes[type] ?? []).includes(id));
-    if (lost.length) diag.error(file, `routes.${type}`, 'roteiro-perdeu-estacao', t('preset.routeLostStation', { route: type, stations: lost.join(', '), kind: kind(current.version) }));
+    if (lost.length) diag.error(file, `routes.${type}`, 'route-lost-station', t('preset.routeLostStation', { route: type, stations: lost.join(', '), kind: kind(current.version) }));
   }
 }
 
@@ -65,8 +65,8 @@ function checkCatalog(current: Preset, previous: Preset, label: string, diag: Di
   for (const old of previous.machines) {
     const next = now.get(old.name);
     const file = `${label}/machines/${old.name}.md`;
-    if (!next) diag.error(file, '', 'maquina-removida', t('preset.machineRemoved', { machine: old.name, kind: kind(current.version) }));
-    else if (next.station !== old.station) diag.error(file, 'station', 'maquina-mudou-de-estacao', t('preset.machineMovedStation', { machine: old.name, from: old.station, to: next.station, kind: kind(current.version) }));
+    if (!next) diag.error(file, '', 'machine-removed', t('preset.machineRemoved', { machine: old.name, kind: kind(current.version) }));
+    else if (next.station !== old.station) diag.error(file, 'station', 'machine-changed-station', t('preset.machineMovedStation', { machine: old.name, from: old.station, to: next.station, kind: kind(current.version) }));
   }
 }
 
@@ -77,8 +77,8 @@ function kind(version: string): string {
 /** Estação removida: só numa MAJOR, e só se estava depreciada na versão anterior. */
 function removed(old: Station, version: string, major: boolean, label: string, diag: Diagnostics): void {
   const file = `${label}/stations/${old.id}.md`;
-  if (!major) diag.error(file, '', 'estacao-removida', t('preset.stationRemoved', { station: old.id, kind: kind(version) }));
-  else if (!old.deprecated) diag.error(file, '', 'remocao-sem-depreciacao', t('preset.removedWithoutDeprecation', { station: old.id, version }));
+  if (!major) diag.error(file, '', 'station-removed', t('preset.stationRemoved', { station: old.id, kind: kind(version) }));
+  else if (!old.deprecated) diag.error(file, '', 'removal-without-deprecation', t('preset.removedWithoutDeprecation', { station: old.id, version }));
 }
 
 type ContractKey = Extract<MessageKey, `preset.contract${string}`>;
@@ -88,7 +88,7 @@ function checkContract(old: Station, next: Station, label: string, version: stri
   const file = `${label}/stations/${next.id}.md`;
   const base = { station: next.id, kind: kind(version) };
   const breaking = (field: string, key: ContractKey, params: Record<string, string>) =>
-    diag.error(file, field, 'contrato-incompativel', t(key, { ...base, ...params }));
+    diag.error(file, field, 'incompatible-contract', t(key, { ...base, ...params }));
   if (next.produces !== old.produces) breaking('produces', 'preset.contractProduces', { produces: next.produces, previous: old.produces });
   const lostWrites = old.writes.filter((w) => !next.writes.includes(w));
   if (lostWrites.length) breaking('writes', 'preset.contractWrites', { writes: lostWrites.join(', ') });
