@@ -5,6 +5,10 @@ import { fakeGit, loadModel, packFixture, projectFixture, tempDir, writeTree } f
 import { sha256Text } from '../util/hash.js';
 import type { Lock } from './types.js';
 import { vendorFromLock, vendorOnline } from './vendor.js';
+import { setLocale } from '../i18n/index.js';
+
+// Estes testes conferem o texto em português (o das fábricas que já existiam).
+setLocale('pt-BR');
 
 async function setup(t: Parameters<typeof tempDir>[0], overrides: Record<string, string> = {}) {
   const root = await tempDir(t);

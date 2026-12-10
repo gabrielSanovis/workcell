@@ -1,3 +1,4 @@
+import { tBoard } from '../i18n/board.js';
 import type { BoardStore } from './store.js';
 
 /**
@@ -139,10 +140,10 @@ export class TransitionError extends Error {}
 
 /** Muda a situação de uma escrita num destino, conferindo a transição do data-model. */
 export function moveTarget(current: TargetWrite, next: TargetStatus, extra: Partial<Pick<TargetWrite, 'reason' | 'key' | 'sentAt'>> = {}): TargetWrite {
-  if (!NEXT[current.status].includes(next)) throw new TransitionError(`a escrita está ${current.status} e não pode ir para ${next}`);
+  if (!NEXT[current.status].includes(next)) throw new TransitionError(tBoard('board.items.badTransition', { from: current.status, to: next }));
   const rest = { ...current };
   delete rest.reason;
-  return { ...rest, ...extra, status: next, ...(next === 'pendente' ? { reason: extra.reason ?? current.reason ?? 'sem motivo informado' } : {}) };
+  return { ...rest, ...extra, status: next, ...(next === 'pendente' ? { reason: extra.reason ?? current.reason ?? tBoard('board.items.noReason') } : {}) };
 }
 
 /** Grava no board a leitura de uma issue na origem e liga a chave ao item. */

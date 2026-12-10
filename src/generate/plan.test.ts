@@ -6,6 +6,10 @@ import { runApply, runPlan } from '../commands/run.js';
 import type { CommandDeps } from '../commands/context.js';
 import { fakeGit, packFixture, PROJECT_CONFIG, projectFixture, tempDir, writeTree } from '../testing/fixtures.js';
 import { listFiles, sha256Text } from '../util/hash.js';
+import { setLocale } from '../i18n/index.js';
+
+// Estes testes conferem o texto em português (o das fábricas que já existiam).
+setLocale('pt-BR');
 
 async function project(t: Parameters<typeof tempDir>[0], extra: Record<string, string> = {}, config = PROJECT_CONFIG) {
   const root = await tempDir(t);

@@ -11,6 +11,9 @@ import type { Item } from './items.js';
 import { BOARD_UI_URI, createBoardServer } from './server.js';
 import { boardDir, BoardStore } from './store.js';
 import type { BoardData } from './view.js';
+import { setLocale } from '../i18n/locale.js';
+
+setLocale('pt-BR');
 
 const COLUMNS = [
   { state: 'refined', name: 'Refinada' },

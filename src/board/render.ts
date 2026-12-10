@@ -1,3 +1,4 @@
+import { tBoard } from '../i18n/board.js';
 import { parseLote, type Lote, type LoteField } from '../lote/envelope.js';
 import { LoteError } from '../lote/html.js';
 import { normalizeText, textHash } from '../lote/normalize.js';
@@ -37,7 +38,7 @@ function canonical(field: LoteField): FieldText {
 
 function renderWrite(type: string, op: string, fields: LoteField[]): RenderedWrite {
   const format = getFormat(type);
-  if (!format) throw new Error(`destino de tipo desconhecido: ${type}`);
+  if (!format) throw new Error(tBoard('board.render.unknownType', { type }));
   const out: RenderedWrite = { fields: {}, hashes: {} };
   const missing: string[] = [];
   for (const field of fields) {
@@ -49,7 +50,7 @@ function renderWrite(type: string, op: string, fields: LoteField[]): RenderedWri
       out.hashes[field.name] = textHash(value.text);
     }
   }
-  if (missing.length) out.notCovered = `o ${format.displayName} não cobre esta marcação (${missing.join('; ')})`;
+  if (missing.length) out.notCovered = tBoard('board.render.notCovered', { target: format.displayName, missing: missing.join('; ') });
   return out;
 }
 
@@ -84,10 +85,10 @@ export type RenderOutput = { ok: true; rendered: Record<string, string>; notCove
 export function renderForHook(text: string, manifest: Pick<Manifest, 'targets'>): RenderOutput {
   try {
     const render = renderLote(text, manifest);
-    const notCovered = Object.fromEntries(Object.entries(render.targets).map(([name, writes]) => [name, writes.flatMap((w, i) => (w.notCovered ? [`escrita ${i + 1}: ${w.notCovered}`] : []))]));
+    const notCovered = Object.fromEntries(Object.entries(render.targets).map(([name, writes]) => [name, writes.flatMap((w, i) => (w.notCovered ? [tBoard('board.render.writeNotCovered', { n: i + 1, reason: w.notCovered })] : []))]));
     return { ok: true, rendered: renderedText(render), notCovered };
   } catch (e) {
     if (!(e instanceof LoteError)) throw e;
-    return { ok: false, error: `marcacao-recusada: ${e.message} (linha ${e.line}${e.markup ? `, ${e.markup}` : ''})` };
+    return { ok: false, error: `marcacao-recusada: ${e.markup ? tBoard('board.render.refusedAtMarkup', { message: e.message, line: e.line, markup: e.markup }) : tBoard('board.render.refusedAt', { message: e.message, line: e.line })}` };
   }
 }

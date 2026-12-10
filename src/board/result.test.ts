@@ -8,6 +8,9 @@ import type { Item } from './items.js';
 import { recordResult } from './result.js';
 import { BoardStore } from './store.js';
 import { testManifest } from './test-manifest.js';
+import { setLocale } from '../i18n/locale.js';
+
+setLocale('pt-BR');
 
 /** O resultado de uma chamada vai para a escrita certa: argumento a argumento, não por trecho de texto. */
 

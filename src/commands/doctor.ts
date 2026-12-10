@@ -5,6 +5,7 @@ import { Diagnostics } from '../config/diagnostics.js';
 import { HOOK_PATHS } from '../generate/hooks.js';
 import { checkBoard } from './doctor-board.js';
 import { MANIFEST } from '../generate/manifest.js';
+import { t } from '../i18n/index.js';
 import { ExternalError } from '../preset/resolve.js';
 import { getProvider } from '../provider/registry.js';
 import { powershell } from '../util/powershell.js';
@@ -34,7 +35,7 @@ export async function runDoctor(opts: CommandOptions, deps: CommandDeps): Promis
   const diag = new Diagnostics();
   warnPlatformGap(diag, deps);
   if (!existsSync(join(opts.dir, SCRIPT))) {
-    diag.error(SCRIPT, '', 'fabrica-nao-instalada', 'o projeto não tem os hooks da fábrica: rode workcell apply e commite o resultado');
+    diag.error(SCRIPT, '', 'fabrica-nao-instalada', t('commands.doctor.notInstalled'));
     return { diag };
   }
   // TODO(provedor): o CLAUDE_PROJECT_DIR e a entrada do início de sessão ainda são do Claude Code,
@@ -45,7 +46,7 @@ export async function runDoctor(opts: CommandOptions, deps: CommandDeps): Promis
     // Sem PowerShell para o diagnóstico, o hook de escrita ainda é sondado pelo comando do provedor:
     // fora do Windows, a pessoa precisa ver que os hooks não rodam, não só que falta o pwsh.
     checkWriteHookBlocks(opts.dir, env, diag);
-    if (diag.ok) throw new ExternalError('o workcell doctor precisa do PowerShell (powershell.exe no Windows ou pwsh)');
+    if (diag.ok) throw new ExternalError(t('commands.doctor.noPowershell'));
     return { diag };
   }
   const result = runScript(shell, join(opts.dir, SCRIPT), { session_id: 'doctor', hook_event_name: 'SessionStart', cwd: opts.dir, source: 'startup' }, { ...env, FACTORY_DOCTOR: '1' });
@@ -64,7 +65,7 @@ function runScript(shell: string, script: string, input: unknown, env: NodeJS.Pr
 /** Roda um programa com a entrada pelo stdin; um programa que nem abre volta sem status e com o motivo no stderr. */
 function runCommand(command: string, args: string[], input: string, env: NodeJS.ProcessEnv, cwd?: string): { status: number | null; stdout: string; stderr: string } {
   const r = spawnSync(command, args, { input, encoding: 'utf8', env, ...(cwd ? { cwd } : {}) });
-  if (r.error) return { status: null, stdout: '', stderr: `${command} não rodou: ${r.error.message}` };
+  if (r.error) return { status: null, stdout: '', stderr: t('commands.doctor.didNotRun', { command, detail: r.error.message }) };
   return { status: r.status, stdout: r.stdout ?? '', stderr: r.stderr ?? '' };
 }
 
@@ -79,14 +80,14 @@ function checkWriteHookBlocks(dir: string, env: NodeJS.ProcessEnv, diag: Diagnos
   const tool = Object.values(manifest.targets).flatMap((t) => Object.keys(t.writeTools)).sort()[0]!;
   const hook = provider.toolHookProbe(dir, tool, 'doctor-sem-estacao');
   if (!hook) {
-    diag.error(WRITE_HOOK, '', 'hook-nao-bloqueia', `a configuração do agente (${provider.settingsFile}) não registra o hook de escrita da fábrica para ${tool}: as escritas no tracker passariam sem estação, inspeção nem carimbo. Rode workcell apply e commite o resultado.`);
+    diag.error(WRITE_HOOK, '', 'hook-nao-bloqueia', t('commands.doctor.hookNotRegistered', { settings: provider.settingsFile, tool }));
     return;
   }
   const r = runCommand(hook.command, hook.args, hook.input, env, dir);
   if (!provider.refused(r)) {
-    const exit = r.status === null ? '' : `saída ${r.status}`;
-    const detail = [exit, r.stderr.trim().split('\n')[0] || r.stdout.trim().split('\n')[0]].filter(Boolean).join(': ') || 'sem saída';
-    diag.error(WRITE_HOOK, '', 'hook-nao-bloqueia', `o hook de escrita não recusou uma escrita sem estação neste computador (${detail}): as escritas no tracker passariam sem estação, inspeção nem carimbo. Confira se o ${hook.command} existe e roda scripts aqui (política de execução, modo de linguagem restrito) e fale com quem configura a fábrica.`);
+    const exit = r.status === null ? '' : t('commands.doctor.exitStatus', { status: r.status });
+    const detail = [exit, r.stderr.trim().split('\n')[0] || r.stdout.trim().split('\n')[0]].filter(Boolean).join(': ') || t('commands.doctor.noOutput');
+    diag.error(WRITE_HOOK, '', 'hook-nao-bloqueia', t('commands.doctor.hookDoesNotBlock', { detail, command: hook.command }));
   }
 }
 
@@ -94,6 +95,6 @@ function readChecks(stdout: string, stderr: string): Check[] {
   try {
     return (JSON.parse(stdout) as { checks: Check[] }).checks;
   } catch {
-    throw new ExternalError(`o diagnóstico da fábrica não rodou: ${stderr.trim() || stdout.trim() || 'sem saída'}`);
+    throw new ExternalError(t('commands.doctor.scriptFailed', { detail: stderr.trim() || stdout.trim() || t('commands.doctor.noOutput') }));
   }
 }

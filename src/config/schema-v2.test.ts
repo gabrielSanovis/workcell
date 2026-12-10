@@ -3,6 +3,10 @@ import { test } from 'node:test';
 import { Diagnostics } from './diagnostics.js';
 import { parseFactoryConfig } from './factory-config.js';
 import { looksLikeSecret } from './check.js';
+import { setLocale } from '../i18n/index.js';
+
+// Estes testes conferem o texto em português (o das fábricas que já existiam).
+setLocale('pt-BR');
 
 /** A chave do servidor MCP por destino, o tipo da schemaVersion e os segredos dentro da URL. */
 

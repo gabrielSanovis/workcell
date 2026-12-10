@@ -1,3 +1,4 @@
+import { tBoardUi } from '../../i18n/board-ui.js';
 import type { TargetStatus } from '../items.js';
 import type { BoardData, Card } from '../view.js';
 
@@ -28,7 +29,7 @@ export function byColumn(data: BoardData, cards: Card[]): Map<string, Card[]> {
 
 /** Pedido ao Claude: abrir de novo o board só com este item, que traz o texto de cada escrita. */
 export function detailRequest(card: Card): string {
-  return `Abra no board o item ${card.id}.`;
+  return tBoardUi('boardUi.detailRequest', { id: card.id });
 }
 
 /** Os campos de texto do lote vão em HTML canônico; título e rótulos vão como texto. */
@@ -79,7 +80,7 @@ export function revokeLine(card: Card, target: string): string {
 
 /** Pedido ao Claude: subir o que está pendente deste item para o destino. */
 export function uploadRequest(card: Card, target: string): string {
-  return `Suba ${card.id} para ${target}.`;
+  return tBoardUi('boardUi.uploadRequest', { id: card.id, target });
 }
 
 /**
@@ -105,5 +106,5 @@ export function copyBlock(card: Card, target: string): string | undefined {
  */
 export function rereadRequest(cards: Card[]): string | undefined {
   const keys = [...new Set(cards.flatMap((c) => (c.source && c.source.name !== 'local' ? [c.source.key] : [])))];
-  return keys.length ? `Releia na origem: ${keys.join(', ')}` : undefined;
+  return keys.length ? tBoardUi('boardUi.rereadRequest', { keys: keys.join(', ') }) : undefined;
 }

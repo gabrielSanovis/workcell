@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { FileFormatError, normalizeEol, parseFrontmatter, parseYamlText } from './files.js';
+import { setLocale } from '../i18n/index.js';
+
+// Estes testes conferem o texto em português (o das fábricas que já existiam).
+setLocale('pt-BR');
 
 test('lê YAML', () => {
   assert.deepEqual(parseYamlText('a: 1\nb: [x, y]\n', 'f.yaml'), { a: 1, b: ['x', 'y'] });

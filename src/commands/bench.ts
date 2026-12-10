@@ -6,6 +6,7 @@ import { Diagnostics } from '../config/diagnostics.js';
 import { parseYamlText } from '../config/files.js';
 import { type FactoryModel, loadFactory, toolingSkill } from '../factory.js';
 import { fillParams } from '../generate/text.js';
+import { t } from '../i18n/index.js';
 import { SKILLS_DIR } from '../generate/vendor.js';
 import { WRITES } from '../preset/model.js';
 import type { Runner } from '../preset/remote.js';
@@ -85,7 +86,7 @@ export async function runBench(opts: CommandOptions, deps: CommandDeps): Promise
 async function benchSetup(model: FactoryModel, id: string, diag: Diagnostics): Promise<StationSetup | undefined> {
   const setup = model.setups.find((s) => s.station.id === id);
   if (!setup) {
-    diag.error(CONFIG_FILE, 'stations', 'estacao-desconhecida', `o preset não tem a estação ${id}; as estações são ${model.setups.map((s) => s.station.id).join(', ')}`);
+    diag.error(CONFIG_FILE, 'stations', 'estacao-desconhecida', t('commands.bench.unknownStation', { id, stations: model.setups.map((s) => s.station.id).join(', ') }));
     return undefined;
   }
   const skill = toolingSkill(setup.machine);
@@ -94,7 +95,7 @@ async function benchSetup(model: FactoryModel, id: string, diag: Diagnostics): P
       setup.machine.file,
       'tooling',
       'skill-nao-instalada',
-      `a skill ${skill} da máquina ${setup.machine.name} não está em ${SKILLS_DIR}: ponha a máquina na configuração e rode workcell apply antes da bancada`,
+      t('commands.bench.skillMissing', { skill, machine: setup.machine.name, dir: SKILLS_DIR }),
     );
   }
   return setup;
@@ -102,7 +103,7 @@ async function benchSetup(model: FactoryModel, id: string, diag: Diagnostics): P
 
 async function readCases(dir: string, diag: Diagnostics): Promise<BenchCase[]> {
   const names = (await readdir(dir).catch(() => [])).filter((f) => f.endsWith('.yaml')).sort();
-  if (names.length === 0) diag.error(dir, '', 'bancada-vazia', 'a estação não tem casos de bancada no preset');
+  if (names.length === 0) diag.error(dir, '', 'bancada-vazia', t('commands.bench.noCases'));
   const cases: BenchCase[] = [];
   for (const file of names) {
     const data = parseYamlText(await readFile(join(dir, file), 'utf8'), file) as Omit<BenchCase, 'name'>;
@@ -141,7 +142,7 @@ async function prepare(root: string, work: string, c: BenchCase, deps: CommandDe
 async function writeTreeSafe(root: string, files: Record<string, string>): Promise<void> {
   for (const [path, content] of Object.entries(files)) {
     const full = path.includes(':') ? undefined : insideRoot(root, path);
-    if (!full) throw new Error(`caminho fora da pasta do caso: ${path}`);
+    if (!full) throw new Error(t('commands.bench.pathOutside', { path }));
     await mkdir(dirname(full), { recursive: true });
     await writeFile(full, content);
   }
@@ -170,9 +171,9 @@ async function claude(run: Runner, cwd: string, prompt: string, args: string[], 
   try {
     const out = JSON.parse(await run('claude', args, cwd, prompt, env)) as { result?: string; total_cost_usd?: number; is_error?: boolean };
     const text = out.result ?? '';
-    return { text, costUsd: out.total_cost_usd ?? 0, ...(out.is_error ? { error: text || 'o claude -p terminou com erro' } : {}) };
+    return { text, costUsd: out.total_cost_usd ?? 0, ...(out.is_error ? { error: text || t('commands.bench.claudeError') } : {}) };
   } catch (e) {
-    return { text: '', costUsd: 0, error: `o claude -p falhou: ${(e as Error).message.split('\n')[0]}` };
+    return { text: '', costUsd: 0, error: t('commands.bench.claudeFailed', { detail: (e as Error).message.split('\n')[0] ?? '' }) };
   }
 }
 
@@ -222,26 +223,31 @@ export function readVerdict(text: string, count: number): Pick<RunResult, 'ok' |
     const itens = (JSON.parse(json ?? '') as { itens: { ok: unknown; motivo?: unknown }[] }).itens;
     return { ok: Array.from({ length: count }, (_, i) => itens[i]?.ok === true), why: Array.from({ length: count }, (_, i) => String(itens[i]?.motivo ?? '')) };
   } catch {
-    return { ok: Array(count).fill(false), why: Array(count).fill('o juiz não respondeu em JSON') };
+    return { ok: Array(count).fill(false), why: Array(count).fill(t('commands.bench.judgeNotJson')) };
   }
+}
+
+/** O tipo do item no idioma do processo; no --json e no prompt do juiz ele segue como código. */
+function kindLabel(kind: Item['kind']): string {
+  return t(kind === 'inspeção' ? 'commands.bench.kindInspection' : 'commands.bench.kindExpected');
 }
 
 export function benchSummary(setup: StationSetup, results: { name: string; items: Item[]; runs: RunResult[] }[]): string {
   const total = results.reduce((s, r) => s + r.runs.reduce((a, x) => a + x.costUsd, 0), 0);
   const runs = results[0]?.runs.length ?? 0;
-  const lines = [
-    `workcell bench ${setup.station.id}: máquina ${setup.machine.name}@${setup.machine.version} (${setup.engine.model}), ${results.length} caso(s) × ${runs} rodada(s), US$ ${total.toFixed(2)} estimados`,
-  ];
+  const { station, machine, engine } = setup;
+  const head = { station: station.id, machine: machine.name, version: machine.version, model: engine.model, cases: results.length, runs, cost: total.toFixed(2) };
+  const lines = [t('commands.bench.summaryHead', head)];
   for (const r of results) {
     const passed = r.runs.filter((x) => x.ok.every(Boolean)).length;
-    lines.push(`  ${r.name}: aprovado em ${passed}/${r.runs.length}`);
+    lines.push(`  ${t('commands.bench.casePassed', { name: r.name, passed, runs: r.runs.length })}`);
     r.items.forEach((it, i) => {
       const ok = r.runs.filter((x) => x.ok[i]).length;
-      lines.push(`    ${ok}/${r.runs.length}  ${it.kind}: ${it.text}`);
+      lines.push(`    ${ok}/${r.runs.length}  ${kindLabel(it.kind)}: ${it.text}`);
       const failed = r.runs.find((x) => !x.ok[i]);
-      if (failed && ok < r.runs.length) lines.push(`          motivo: ${failed.why[i] || 'sem motivo'}`);
+      if (failed && ok < r.runs.length) lines.push(`          ${t('commands.bench.reason', { reason: failed.why[i] || t('commands.bench.noReason') })}`);
     });
   }
-  lines.push('Nada foi gravado no tracker pela fábrica: o claude -p rodou sem servidor MCP, com as escritas bloqueadas e sem as chaves dos destinos no ambiente.');
+  lines.push(t('commands.bench.nothingWritten'));
   return `${lines.join('\n')}\n`;
 }

@@ -6,6 +6,10 @@ import { ExternalError } from '../preset/resolve.js';
 import { fakeGit, packFixture, tempDir, writeTree } from '../testing/fixtures.js';
 import { sha256Text } from '../util/hash.js';
 import { fetchPack, indexSkills, resolveClosure, vendorFiles } from './packs.js';
+import { setLocale } from '../i18n/index.js';
+
+// Estes testes conferem o texto em português (o das fábricas que já existiam).
+setLocale('pt-BR');
 
 const SOURCE = { source: 'https://example.invalid/skills', ref: 'v1.0.0', exclude: ['setup'] };
 

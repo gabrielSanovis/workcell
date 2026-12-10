@@ -15,6 +15,7 @@ import { generateSkills } from './skills.js';
 import { lineDiff } from './text.js';
 import { LOCK_FILE, type Lock, type ManagedOutput, type OwnedFile } from './types.js';
 import { SKILLS_DIR, type Vendored } from './vendor.js';
+import { t } from '../i18n/index.js';
 
 export type ChangeKind = 'criar' | 'alterar' | 'adotar' | 'remover';
 
@@ -77,11 +78,11 @@ function uniqueOwned(files: OwnedFile[], diag: Diagnostics): OwnedFile[] {
   const byPath = new Map<string, OwnedFile>();
   for (const f of files) {
     if (f.origin !== 'gerado' && RESERVED_SKILL.test(f.path)) {
-      diag.error(f.path, '', 'nome-reservado', `a skill ${f.path.split('/')[2]} tem o nome de uma skill que a fábrica gera (factory, factory-<estação>); exclua-a do pacote`);
+      diag.error(f.path, '', 'nome-reservado', t('generate.reservedName', { skill: f.path.split('/')[2] ?? '' }));
       continue;
     }
     const other = byPath.get(f.path);
-    if (other && other.sha256 !== f.sha256) diag.error(f.path, '', 'arquivo-repetido', `o caminho vem de duas origens com conteúdo diferente (${other.origin} e ${f.origin}); exclua a skill de um dos pacotes ou renomeie a máquina local`);
+    if (other && other.sha256 !== f.sha256) diag.error(f.path, '', 'arquivo-repetido', t('generate.duplicatePath', { first: other.origin, second: f.origin }));
     if (!other) byPath.set(f.path, f);
   }
   return [...byPath.values()].sort((a, b) => (a.path < b.path ? -1 : 1));
@@ -91,7 +92,7 @@ function uniqueOwned(files: OwnedFile[], diag: Diagnostics): OwnedFile[] {
 function guardWrites(ctx: Ctx): Plan['writes'] {
   return ctx.writes.filter((w) => {
     if (insideRoot(ctx.input.model.root, w.path)) return true;
-    ctx.diag.error(w.path, '', 'caminho-fora-do-projeto', 'a fábrica não grava nem apaga fora da pasta do projeto');
+    ctx.diag.error(w.path, '', 'caminho-fora-do-projeto', t('generate.outsideProject'));
     return false;
   });
 }
@@ -129,15 +130,15 @@ async function planOwned(ctx: Ctx, f: OwnedFile): Promise<void> {
       f.path,
       '',
       'conflito-com-arquivo-manual',
-      'o arquivo já existe e não foi gerado pela fábrica, e a configuração não cita a ferramenta dele. Mova ou apague o arquivo, ou cite a skill numa máquina para adotá-la.',
+      t('generate.manualConflict'),
     );
     return;
   }
   if (!ownedBefore) {
     ctx.adopted[f.path] = diskSha;
-    ctx.changes.push({ kind: 'adotar', path: f.path, detail: diskSha === f.sha256 ? 'sem mudança no conteúdo' : undefined, diff: textDiff(disk, f.content) });
+    ctx.changes.push({ kind: 'adotar', path: f.path, detail: diskSha === f.sha256 ? t('generate.detail.unchanged') : undefined, diff: textDiff(disk, f.content) });
   } else {
-    ctx.changes.push({ kind: 'alterar', path: f.path, detail: f.content ? undefined : 'difere do lockfile', diff: textDiff(disk, f.content) });
+    ctx.changes.push({ kind: 'alterar', path: f.path, detail: f.content ? undefined : t('generate.detail.differsFromLock'), diff: textDiff(disk, f.content) });
   }
   write();
 }
@@ -165,7 +166,7 @@ async function planShared(ctx: Ctx, file: string, next: (text: string | undefine
   }
   if (after === undefined || after === text) return text;
   const diff = lineDiff((text ?? '').replace(/\r\n/g, '\n'), after);
-  ctx.changes.push({ kind: text === undefined ? 'criar' : 'alterar', path: file, detail: 'chaves da fábrica', diff });
+  ctx.changes.push({ kind: text === undefined ? 'criar' : 'alterar', path: file, detail: t('generate.detail.factoryKeys'), diff });
   ctx.writes.push({ path: file, content: after });
   return after;
 }
@@ -178,7 +179,7 @@ async function planManaged(ctx: Ctx, out: ManagedOutput): Promise<Record<string,
     owned[out.block.file] = [BLOCK_KEY];
   }
   if (out.lines) {
-    await planShared(ctx, out.lines.file, (text) => applyLines(text, out.lines!.lines));
+    await planShared(ctx, out.lines.file, (text) => applyLines(text, out.lines!.lines, out.lines!.header));
     owned[out.lines.file] = [...out.lines.lines];
   }
   return owned;

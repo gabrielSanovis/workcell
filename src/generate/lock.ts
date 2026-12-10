@@ -7,6 +7,10 @@ import { stableJson } from './text.js';
 import { isSafeRelative } from '../util/paths.js';
 import { CLAUDE_MD, GITIGNORE, MCP_JSON, SETTINGS } from './managed.js';
 import { LOCK_FILE, type Lock, type PackLock } from './types.js';
+import { isLocale, type Locale, LOCALES, t } from '../i18n/index.js';
+
+/** O idioma de um lockfile sem `locale`: antes do campo, a fábrica só gerava em pt-BR. */
+const LEGACY_LOCALE: Locale = 'pt-BR';
 
 /** As pastas que o motor gera: um caminho do lockfile fora delas não é do motor. */
 export const OWNED_ROOTS = ['.claude/skills/', '.claude/agents/', '.claude/factory/', 'docs/agents/'];
@@ -17,12 +21,24 @@ export async function readLock(root: string, diag: Diagnostics): Promise<Lock | 
   if (text === undefined) return undefined;
   try {
     const lock = JSON.parse(text) as unknown;
-    if (isRecord(lock) && lock.lockVersion === 1) return checkPaths(lock as unknown as Lock, diag);
-    diag.error(LOCK_FILE, 'lockVersion', 'lockfile-invalido', 'versão de lockfile desconhecida; atualize o workcell');
+    if (isRecord(lock) && lock.lockVersion === 1) return checkLocale(lock, diag) ? checkPaths(lock as unknown as Lock, diag) : undefined;
+    diag.error(LOCK_FILE, 'lockVersion', 'lockfile-invalido', t('generate.lockUnknownVersion'));
   } catch (e) {
-    diag.error(LOCK_FILE, '', 'lockfile-invalido', `o lockfile não é um JSON válido (${(e as Error).message}); rode workcell apply`);
+    diag.error(LOCK_FILE, '', 'lockfile-invalido', t('generate.lockInvalidJson', { detail: (e as Error).message }));
   }
   return undefined;
+}
+
+/**
+ * O idioma dos gerados (issue #52). Um lockfile de antes do campo foi gerado em pt-BR, o único idioma
+ * de então: lido assim, o `plan --check` de uma fábrica em pt-BR continua sem diferença.
+ */
+function checkLocale(lock: Record<string, unknown>, diag: Diagnostics): boolean {
+  // Só a ausência vale como pt-BR: `null` é um valor e cai na validação, como qualquer outro.
+  if (lock.locale === undefined) lock.locale = LEGACY_LOCALE;
+  if (isLocale(lock.locale)) return true;
+  diag.error(LOCK_FILE, 'locale', 'lockfile-invalido', t('generate.lockInvalidLocale', { locale: String(lock.locale), allowed: LOCALES.join(', ') }));
+  return false;
 }
 
 /**
@@ -40,7 +56,7 @@ function checkPaths(lock: Lock, diag: Diagnostics): Lock | undefined {
     ...Object.keys(lock.managed ?? {}).filter((p) => !MANAGED_FILES.includes(p)),
   ];
   if (bad.length === 0) return lock;
-  diag.error(LOCK_FILE, '', 'lockfile-invalido', `o lockfile cita caminhos fora das pastas da fábrica: ${bad.join(', ')}. Confira o histórico do arquivo (alguém o editou?) e rode workcell apply a partir de um lockfile válido`);
+  diag.error(LOCK_FILE, '', 'lockfile-invalido', t('generate.lockOutsidePaths', { paths: bad.join(', ') }));
   return undefined;
 }
 
@@ -56,6 +72,7 @@ export function buildLock(model: FactoryModel, parts: LockParts): Lock {
   return {
     lockVersion: 1,
     motor: model.motorVersion,
+    locale: model.config.locale,
     preset: { uses: presetRef.uses, resolved: presetRef.resolved, version: preset.version, sha256: presetRef.sha256 },
     ...parts,
   };

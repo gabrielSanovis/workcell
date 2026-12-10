@@ -1,6 +1,7 @@
 import { mkdir, readdir, stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import type { GitRunner } from '../packs/packs.js';
+import { t } from '../i18n/index.js';
 import { ExternalError, type RemoteFetcher } from './resolve.js';
 
 /** Roda um programa e devolve a saída; falha com erro comum. */
@@ -29,7 +30,7 @@ export function remoteFetcher(deps: RemoteDeps): RemoteFetcher {
       try {
         await deps.git(['clone', '--quiet', '--depth', '1', '--branch', ref, '--', url, dir]);
       } catch (e) {
-        throw new ExternalError(`não foi possível obter o preset ${url}#${ref}: ${(e as Error).message}`);
+        throw new ExternalError(t('preset.gitFailed', { source: `${url}#${ref}`, detail: (e as Error).message }));
       }
       return dir;
     },
@@ -41,12 +42,12 @@ export function remoteFetcher(deps: RemoteDeps): RemoteFetcher {
         await mkdir(dir, { recursive: true });
         await deps.run('npm', ['pack', `${name}@${version}`, '--pack-destination', dir, '--silent'], deps.projectRoot);
         const tarball = (await readdir(dir)).find((f) => f.endsWith('.tgz'));
-        if (!tarball) throw new Error('o npm pack não gerou o pacote');
+        if (!tarball) throw new Error(t('preset.npmPackEmpty'));
         await deps.run('tar', ['-xzf', join(dir, tarball), '-C', dir]);
       } catch (e) {
-        throw new ExternalError(`não foi possível baixar o preset ${name}@${version} do feed (confira o .npmrc do projeto e o login no feed): ${(e as Error).message}`);
+        throw new ExternalError(t('preset.feedFailed', { package: `${name}@${version}`, detail: (e as Error).message }));
       }
-      if (!(await exists(join(pkg, 'preset.yaml')))) throw new ExternalError(`o pacote ${name}@${version} não tem preset.yaml`);
+      if (!(await exists(join(pkg, 'preset.yaml')))) throw new ExternalError(t('preset.packageNoPreset', { package: `${name}@${version}` }));
       return pkg;
     },
   };

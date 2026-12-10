@@ -4,6 +4,9 @@ import { WRITES } from '../preset/model.js';
 import { mcpToolName } from './adapter.js';
 import { jira } from './jira.js';
 import { adapterTypes, getAdapter } from './registry.js';
+import { setLocale } from '../i18n/locale.js';
+
+setLocale('pt-BR');
 
 test('cada escrita abstrata vira a ferramenta do mcp-atlassian', () => {
   assert.deepEqual(
@@ -51,6 +54,7 @@ test('docs/agents/issue-tracker.md: projeto, tipos, estados traduzidos, formato 
     subtaskType: 'Subtarefa',
     decisionType: 'Tarefa',
     states: [{ state: 'ready', status: 'Pronto para dev' }],
+    locale: 'pt-BR',
   });
   assert.match(doc, /^<!-- gerado pelo workcell apply/);
   assert.match(doc, /projeto \*\*DEMO\*\*/);

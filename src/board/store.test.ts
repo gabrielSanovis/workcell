@@ -6,6 +6,9 @@ import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { tempDir } from '../testing/fixtures.js';
 import { BOARD_FORMAT, BoardBusyError, BoardReadOnlyError, BoardStore, boardDir } from './store.js';
+import { setLocale } from '../i18n/locale.js';
+
+setLocale('pt-BR');
 
 interface Counter {
   id: string;

@@ -1,5 +1,8 @@
+import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { tBoard } from '../i18n/board.js';
+import { isLocale, type Locale } from '../i18n/locale.js';
 import { MANIFEST_VERSION, type Manifest } from './manifest.js';
 
 /**
@@ -44,7 +47,7 @@ function parseJson(text: string): unknown {
   try {
     return JSON.parse(text);
   } catch (e) {
-    throw new BoardConfigError(`${MANIFEST_FILE} não é um JSON válido (${(e as Error).message}); rode workcell apply`);
+    throw new BoardConfigError(tBoard('board.config.badJson', { file: MANIFEST_FILE, error: (e as Error).message }));
   }
 }
 
@@ -52,12 +55,12 @@ function parseJson(text: string): unknown {
 export function parseBoardConfig(text: string): BoardConfig {
   const manifest = parseJson(text);
   if (!isRecord(manifest) || manifest.manifestVersion !== MANIFEST_VERSION || !isRecord(manifest.board)) {
-    throw new BoardConfigError(`${MANIFEST_FILE} não tem a seção board da versão ${MANIFEST_VERSION}; rode workcell apply com a versão atual da fábrica`);
+    throw new BoardConfigError(tBoard('board.config.oldManifest', { file: MANIFEST_FILE, version: MANIFEST_VERSION }));
   }
   const columns = readColumns(manifest.board.columns);
   const targets = readTargets(manifest.targets);
   if (!isText(manifest.board.dir) || !columns || !targets || !isRecord(manifest.stations)) {
-    throw new BoardConfigError(`a seção board de ${MANIFEST_FILE} está incompleta; rode workcell apply`);
+    throw new BoardConfigError(tBoard('board.config.incomplete', { file: MANIFEST_FILE }));
   }
   return { factory: manifest.board.dir, columns, targets, manifest: manifest as unknown as Manifest };
 }
@@ -69,7 +72,7 @@ export function projectRoot(env: NodeJS.ProcessEnv = process.env, cwd = process.
 
 export async function readBoardConfig(root: string): Promise<BoardConfig> {
   const text = await readFile(join(root, MANIFEST_FILE), 'utf8').catch(() => undefined);
-  if (text === undefined) throw new BoardConfigError(`o projeto não tem ${MANIFEST_FILE}; rode workcell apply`);
+  if (text === undefined) throw new BoardConfigError(tBoard('board.config.noManifest', { file: MANIFEST_FILE }));
   return parseBoardConfig(text);
 }
 
@@ -82,4 +85,48 @@ export async function readPerson(root: string): Promise<string> {
   // [ \t]* e não \s*: com `person:` vazio, \s* atravessaria a quebra e leria a linha seguinte.
   const m = /^person:[ \t]*(?:"([^"\r\n]*)"|'([^'\r\n]*)'|([^#\r\n]*?))[ \t]*(?:#.*)?$/m.exec(text);
   return (m?.[1] ?? m?.[2] ?? m?.[3] ?? '').trim();
+}
+
+/**
+ * Idioma do manifest que não traz `locale` (gerado antes da issue #52): o português, porque as
+ * fábricas daquela época falam português e o manifest vai commitado. O próximo `apply` grava o idioma.
+ */
+export const LEGACY_LOCALE: Locale = 'pt-BR';
+
+/** O `locale` de uma linha do `factory/local.yaml`, como em `readPerson`: sem o parser de YAML. */
+export function localLocale(text: string): Locale | undefined {
+  const m = /^locale:[ \t]*(?:"([^"\r\n]*)"|'([^'\r\n]*)'|([^#\r\n]*?))[ \t]*(?:#.*)?$/m.exec(text);
+  const value = (m?.[1] ?? m?.[2] ?? m?.[3] ?? '').trim();
+  return isLocale(value) ? value : undefined;
+}
+
+/** O `locale` do manifest; sem ele (ou ilegível), o das fábricas antigas. */
+export function manifestLocale(text: string): Locale {
+  try {
+    const value: unknown = JSON.parse(text.replace(/^\uFEFF/, ''));
+    return isRecord(value) && isLocale(value.locale) ? value.locale : LEGACY_LOCALE;
+  } catch {
+    return LEGACY_LOCALE;
+  }
+}
+
+const readText = (file: string): string | undefined => {
+  try {
+    return readFileSync(file, 'utf8');
+  } catch {
+    return undefined;
+  }
+};
+
+/**
+ * O idioma das mensagens do board, como o CLI escolhe o dele: o `locale` do `factory/local.yaml` vale
+ * sobre o do manifest, que o `apply` copia do `factory.yaml`. Síncrono e sem erro: o servidor precisa
+ * dele para as descrições das ferramentas, antes de qualquer chamada, e o erro de manifest ausente ou
+ * velho sai depois, já no idioma escolhido.
+ */
+export function readBoardLocale(root: string): Locale {
+  const local = localLocale(readText(join(root, 'factory/local.yaml')) ?? '');
+  if (local) return local;
+  const manifest = readText(join(root, MANIFEST_FILE));
+  return manifest === undefined ? LEGACY_LOCALE : manifestLocale(manifest);
 }
