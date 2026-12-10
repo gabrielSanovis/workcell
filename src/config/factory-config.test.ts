@@ -5,6 +5,10 @@ import { FAKE_GITHUB_TOKEN, miniPreset, tempDir, writeTree } from '../testing/fi
 import { Diagnostics, UNKNOWN_SCHEMA } from './diagnostics.js';
 import { checkAgainstPreset, decisionTypeName, parseFactoryConfig, SCHEMA_OLD } from './factory-config.js';
 import { parseMachine } from './machine.js';
+import { setLocale } from '../i18n/index.js';
+
+// Estes testes conferem o texto em português (o das fábricas que já existiam).
+setLocale('pt-BR');
 
 const BASE = `schemaVersion: 1
 name: exemplo
@@ -57,6 +61,7 @@ test('configuração mínima válida', () => {
   assert.deepEqual(config, {
     schemaVersion: 1,
     name: 'exemplo',
+    locale: 'en',
     preset: { uses: './factory/preset' },
     tracker,
     trackers: { jira: tracker },

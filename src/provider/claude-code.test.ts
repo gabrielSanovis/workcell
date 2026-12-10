@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { tempDir, writeTree } from '../testing/fixtures.js';
+import { setLocale } from '../i18n/index.js';
 import { getProvider } from './registry.js';
 
 const provider = getProvider();
@@ -56,5 +57,11 @@ test('Claude Code: recusa é deny com saída 0, ou saída 2; deny com saída 1 n
 
 test('Claude Code: os hooks gerados só rodam no Windows', () => {
   assert.equal(provider.platformGap('win32'), null);
-  for (const platform of ['linux', 'darwin'] as const) assert.match(provider.platformGap(platform)!, /powershell\.exe .* só existe no Windows.*issue #48/);
+  for (const platform of ['linux', 'darwin'] as const) assert.match(provider.platformGap(platform)!, /powershell\.exe .* only exists on Windows.*issue #48/);
+  setLocale('pt-BR');
+  try {
+    assert.match(provider.platformGap('linux')!, /powershell\.exe .* só existe no Windows.*issue #48/);
+  } finally {
+    setLocale('en');
+  }
 });

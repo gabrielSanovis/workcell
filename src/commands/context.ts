@@ -3,6 +3,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import type { LoadDeps } from '../factory.js';
+import { t } from '../i18n/index.js';
 import type { GitRunner } from '../packs/packs.js';
 import { remoteFetcher, type Runner } from '../preset/remote.js';
 
@@ -37,7 +38,7 @@ export const realRun: Runner = (cmd, args, cwd, input, env) =>
     child.stdout.on('data', (d: Buffer) => (out += d.toString('utf8')));
     child.stderr.on('data', (d: Buffer) => (err += d.toString('utf8')));
     child.on('error', fail);
-    child.on('close', (code) => (code === 0 ? done(out) : fail(new Error(`${cmd} saiu com ${code}: ${err.trim() || out.trim()}`))));
+    child.on('close', (code) => (code === 0 ? done(out) : fail(new Error(t('commands.context.exited', { cmd, code: String(code), detail: err.trim() || out.trim() })))));
     child.stdin.end(input ?? '');
   });
 

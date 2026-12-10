@@ -1,3 +1,4 @@
+import { DEFAULT_LOCALE, isLocale, type Locale, LOCALES, t } from '../i18n/index.js';
 import type { Diagnostics } from './diagnostics.js';
 import { FileFormatError, parseFrontmatter } from './files.js';
 
@@ -14,7 +15,7 @@ export class Reader {
       return undefined;
     }
     if (!isRecord(value)) {
-      this.diag.error(this.file, field, 'invalid-type', 'deveria ser um mapa (chave: valor)');
+      this.diag.error(this.file, field, 'invalid-type', t('check.map'));
       return undefined;
     }
     return value;
@@ -26,7 +27,7 @@ export class Reader {
       return undefined;
     }
     if (typeof value !== 'string' || value.trim() === '') {
-      this.diag.error(this.file, field, 'invalid-type', 'deveria ser um texto não vazio');
+      this.diag.error(this.file, field, 'invalid-type', t('check.text'));
       return undefined;
     }
     return value;
@@ -38,7 +39,7 @@ export class Reader {
       return undefined;
     }
     if (!Array.isArray(value) || !value.every((v) => typeof v === 'string' && v.trim() !== '')) {
-      this.diag.error(this.file, field, 'invalid-type', 'deveria ser uma lista de textos');
+      this.diag.error(this.file, field, 'invalid-type', t('check.textList'));
       return undefined;
     }
     return value as string[];
@@ -50,7 +51,7 @@ export class Reader {
       return undefined;
     }
     if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
-      this.diag.error(this.file, field, 'invalid-value', 'deveria ser um número positivo');
+      this.diag.error(this.file, field, 'invalid-value', t('check.positive'));
       return undefined;
     }
     return value;
@@ -62,7 +63,7 @@ export class Reader {
       return undefined;
     }
     if (typeof value !== 'boolean') {
-      this.diag.error(this.file, field, 'invalid-type', 'deveria ser true ou false');
+      this.diag.error(this.file, field, 'invalid-type', t('check.boolean'));
       return undefined;
     }
     return value;
@@ -75,7 +76,7 @@ export class Reader {
         this.file,
         field,
         'expected-variable-name',
-        'deveria ser só o nome de uma variável de ambiente (letras, números e _), nunca o valor',
+        t('check.envName'),
       );
       return undefined;
     }
@@ -92,18 +93,32 @@ export class Reader {
           this.file,
           field,
           'invariant',
-          'o aval humano, o carimbo, a confirmação antes de gravar, o merge e os segredos são regras do motor e não se configuram (Princípios II e V).',
+          t('check.invariant'),
         );
       } else {
-        this.diag.error(this.file, field, 'unknown-field', `campo desconhecido; os aceitos aqui são: ${allowed.join(', ')}`);
+        this.diag.error(this.file, field, 'unknown-field', t('check.unknownField', { allowed: allowed.join(', ') }));
       }
     }
   }
 
   missing(field: string): void {
-    this.diag.error(this.file, field, 'required-field', 'campo obrigatório');
+    this.diag.error(this.file, field, 'required-field', t('check.required'));
   }
 }
+
+/** Sem `locale`, o padrão; com um idioma que o motor não tem, erro (a fábrica não sai num idioma pela metade). */
+export function readLocale(r: Reader, value: unknown): Locale | undefined {
+  if (value === undefined) return DEFAULT_LOCALE;
+  if (isLocale(value)) return value;
+  const locales = LOCALES.join(', ');
+  // Só um texto curto, sem cara de segredo, volta na mensagem: um token colado ali não vaza no terminal nem no --json.
+  const shown = typeof value === 'string' && value.length <= SHOWN_LOCALE_MAX && !looksLikeSecret(value);
+  r.diag.error(r.file, 'locale', 'invalid-locale', shown ? t('config.localeInvalid', { value: JSON.stringify(value), locales }) : t('config.localeInvalidHidden', { locales }));
+  return undefined;
+}
+
+/** Tamanho máximo de um `locale` desconhecido que a mensagem repete (um idioma de verdade cabe com folga). */
+const SHOWN_LOCALE_MAX = 20;
 
 /** Todos os campos lidos vieram; usado no fim de cada leitor para decidir se devolve o objeto. */
 export function allDefined(...values: unknown[]): boolean {
@@ -168,7 +183,7 @@ export function rejectSecrets(diag: Diagnostics, file: string, value: unknown, p
         file,
         path,
         'secret',
-        'o valor parece uma chave ou token. Segredo nunca vai em arquivo: use só o nome da variável de ambiente.',
+        t('check.secret'),
       );
     }
     return;

@@ -1,4 +1,5 @@
 import { formatTypes } from '../tracker/registry.js';
+import { t } from '../i18n/index.js';
 import { looksLikeSecret, type Reader } from './check.js';
 
 /**
@@ -77,12 +78,12 @@ function readMcpUrl(r: Reader, value: unknown, field: string): string | undefine
   if (url === undefined) return url;
   const parsed = /^https:\/\/[^\s]+$/.test(url) ? URL.parse(url) : null;
   if (!parsed) {
-    r.diag.error(r.file, field, 'invalid-url', 'o endereço do MCP precisa ser https');
+    r.diag.error(r.file, field, 'invalid-url', t('config.trackers.mcpHttps'));
     return undefined;
   }
   const parts = [...parsed.searchParams.values(), ...parsed.pathname.split('/').map(safeDecode)];
   if (parsed.username || parsed.password || parts.some(looksLikeSecret)) {
-    r.diag.error(r.file, field, 'secret', 'o endereço do MCP leva um usuário, uma senha ou um token. Segredo nunca vai em arquivo: use keyEnv com o nome da variável de ambiente.');
+    r.diag.error(r.file, field, 'secret', t('config.trackers.mcpSecret'));
     return undefined;
   }
   return url;
@@ -99,16 +100,16 @@ function safeDecode(part: string): string {
 function readProject(r: Reader, value: unknown, field: string): string | undefined {
   const project = r.string(value, field);
   if (project === undefined || PROJECT_KEY.test(project)) return project;
-  r.diag.error(r.file, field, 'invalid-value', 'a chave do projeto no destino tem letras, números, _ e hífen, começando por letra (ex.: DEMO)');
+  r.diag.error(r.file, field, 'invalid-value', t('config.trackers.projectInvalid'));
   return undefined;
 }
 
-function readKey(r: Reader, t: Record<string, unknown>, path: string): { keyEnv?: string; keyHeader?: string } {
-  const keyEnv = r.envName(t.keyEnv, `${path}.keyEnv`, false);
-  const keyHeader = r.string(t.keyHeader, `${path}.keyHeader`, false);
+function readKey(r: Reader, block: Record<string, unknown>, path: string): { keyEnv?: string; keyHeader?: string } {
+  const keyEnv = r.envName(block.keyEnv, `${path}.keyEnv`, false);
+  const keyHeader = r.string(block.keyHeader, `${path}.keyHeader`, false);
   if (keyHeader === undefined) return keyEnv ? { keyEnv } : {};
-  if (!HEADER.test(keyHeader)) r.diag.error(r.file, `${path}.keyHeader`, 'invalid-value', 'nome de cabeçalho HTTP: letras, números e hífen');
-  else if (t.keyEnv === undefined) r.diag.error(r.file, `${path}.keyHeader`, 'key-header-without-key-env', 'keyHeader só vale com keyEnv, a variável com a chave');
+  if (!HEADER.test(keyHeader)) r.diag.error(r.file, `${path}.keyHeader`, 'invalid-value', t('config.trackers.headerInvalid'));
+  else if (block.keyEnv === undefined) r.diag.error(r.file, `${path}.keyHeader`, 'key-header-without-key-env', t('config.trackers.headerWithoutKey'));
   return keyEnv && HEADER.test(keyHeader) ? { keyEnv, keyHeader } : {};
 }
 
@@ -126,13 +127,13 @@ function readStatesByType(r: Reader, value: unknown, field: string): Record<stri
   return out;
 }
 
-function readTargetBase(r: Reader, t: Record<string, unknown>, path: string): TargetBase | undefined {
-  const mcpServer = r.string(t.mcpServer, `${path}.mcpServer`);
-  const mcpUrl = readMcpUrl(r, t.mcpUrl, `${path}.mcpUrl`);
-  const project = readProject(r, t.project, `${path}.project`);
-  const issueTypes = t.issueTypes === undefined ? undefined : readTextMap(r, t.issueTypes, `${path}.issueTypes`);
-  const states = readTextMap(r, t.states, `${path}.states`);
-  const key = readKey(r, t, path);
+function readTargetBase(r: Reader, block: Record<string, unknown>, path: string): TargetBase | undefined {
+  const mcpServer = r.string(block.mcpServer, `${path}.mcpServer`);
+  const mcpUrl = readMcpUrl(r, block.mcpUrl, `${path}.mcpUrl`);
+  const project = readProject(r, block.project, `${path}.project`);
+  const issueTypes = block.issueTypes === undefined ? undefined : readTextMap(r, block.issueTypes, `${path}.issueTypes`);
+  const states = readTextMap(r, block.states, `${path}.states`);
+  const key = readKey(r, block, path);
   if (!mcpServer || !project || !states) return undefined;
   return { mcpServer, project, states, path, ...(mcpUrl ? { mcpUrl } : {}), ...(issueTypes ? { issueTypes } : {}), ...key };
 }
@@ -142,11 +143,11 @@ function readTargetBase(r: Reader, t: Record<string, unknown>, path: string): Ta
  * chave vinha em `access.apimKeyEnv` e vira a `keyEnv` dele.
  */
 export function readTrackersV1(r: Reader, value: unknown, keyEnv?: string): Targets | undefined {
-  const t = r.record(value, 'tracker');
-  if (!t) return undefined;
-  r.onlyKeys(t, 'tracker', V1_KEYS);
-  const type = r.string(t.type, 'tracker.type');
-  const base = readTargetBase(r, t, 'tracker');
+  const block = r.record(value, 'tracker');
+  if (!block) return undefined;
+  r.onlyKeys(block, 'tracker', V1_KEYS);
+  const type = r.string(block.type, 'tracker.type');
+  const base = readTargetBase(r, block, 'tracker');
   if (!type || !base) return undefined;
   const tracker: ExternalTarget = { name: type, type, enabled: true, source: true, approval: 'ask', ...base, ...(keyEnv ? { keyEnv } : {}) };
   return { trackers: { [type]: tracker }, local: { states: {} }, tracker };
@@ -157,8 +158,8 @@ function readLocal(r: Reader, value: unknown): LocalTarget | undefined {
   const l = r.record(value ?? {}, field);
   if (!l) return undefined;
   r.onlyKeys(l, field, ['type', 'states', 'enabled']);
-  if (l.type !== undefined && l.type !== LOCAL) r.diag.error(r.file, `${field}.type`, 'invalid-type', `o bloco ${LOCAL} é o board local; o tipo dele é ${LOCAL}`);
-  if (l.enabled === false) r.diag.error(r.file, `${field}.enabled`, 'local-board-required', 'o board local recebe toda escrita da fábrica e não pode ser desabilitado');
+  if (l.type !== undefined && l.type !== LOCAL) r.diag.error(r.file, `${field}.type`, 'invalid-type', t('config.trackers.localType', { local: LOCAL }));
+  if (l.enabled === false) r.diag.error(r.file, `${field}.enabled`, 'local-board-required', t('config.trackers.localRequired'));
   const states = l.states === undefined ? {} : readTextMap(r, l.states, `${field}.states`);
   return states ? { states } : undefined;
 }
@@ -168,44 +169,50 @@ function readType(r: Reader, value: unknown, name: string, path: string): string
   if (type === undefined) return undefined;
   const known = formatTypes().filter((f) => f !== LOCAL);
   if (known.includes(type)) return type;
-  r.diag.error(r.file, `${path}.type`, 'unknown-type', `o motor não tem destino do tipo ${type}; os tipos são ${known.join(', ')}`);
+  r.diag.error(r.file, `${path}.type`, 'unknown-type', t('config.trackers.typeUnknown', { type, known: known.join(', ') }));
   return undefined;
 }
 
 function readApproval(r: Reader, value: unknown, path: string): 'ask' | undefined {
   if (value === undefined || value === 'ask') return 'ask';
-  r.diag.error(r.file, `${path}.approval`, 'approval-required', 'nesta versão, destino externo sempre pede aval: use approval: ask');
+  r.diag.error(r.file, `${path}.approval`, 'approval-required', t('config.trackers.approvalRequired'));
   return undefined;
 }
 
 function readExternal(r: Reader, name: string, value: unknown): ExternalTarget | undefined {
   const path = `trackers.${name}`;
-  if (!TARGET_NAME.test(name)) r.diag.error(r.file, path, 'invalid-name', 'nome de destino: letras minúsculas, números e hífen, começando por letra');
-  const t = r.record(value, path);
-  if (!t) return undefined;
-  r.onlyKeys(t, path, V2_KEYS);
-  const type = readType(r, t.type, name, path);
-  const approval = readApproval(r, t.approval, path);
-  const enabled = r.boolean(t.enabled, `${path}.enabled`, false) ?? true;
-  const source = r.boolean(t.source, `${path}.source`, false) ?? true;
-  const base = readTargetBase(r, t, path);
-  const statesByType = t.statesByType === undefined ? undefined : readStatesByType(r, t.statesByType, `${path}.statesByType`);
+  if (!TARGET_NAME.test(name)) r.diag.error(r.file, path, 'invalid-name', t('config.trackers.nameInvalid'));
+  const block = r.record(value, path);
+  if (!block) return undefined;
+  r.onlyKeys(block, path, V2_KEYS);
+  const type = readType(r, block.type, name, path);
+  const approval = readApproval(r, block.approval, path);
+  const enabled = r.boolean(block.enabled, `${path}.enabled`, false) ?? true;
+  const source = r.boolean(block.source, `${path}.source`, false) ?? true;
+  const base = readTargetBase(r, block, path);
+  const statesByType = block.statesByType === undefined ? undefined : readStatesByType(r, block.statesByType, `${path}.statesByType`);
   if (!type || !approval || !base) return undefined;
   return { name, type, enabled, source, approval, ...base, ...(statesByType ? { statesByType } : {}) };
 }
 
 function checkTargets(r: Reader, trackers: Record<string, ExternalTarget>): ExternalTarget | undefined {
   const servers = new Map<string, string>();
-  for (const t of Object.values(trackers)) {
-    const other = servers.get(t.mcpServer);
-    if (other) r.diag.error(r.file, `${t.path}.mcpServer`, 'duplicate-server', `o servidor ${t.mcpServer} já é do destino ${other}`);
-    servers.set(t.mcpServer, t.name);
+  for (const target of Object.values(trackers)) {
+    const other = servers.get(target.mcpServer);
+    if (other) r.diag.error(r.file, `${target.path}.mcpServer`, 'duplicate-server', t('config.trackers.serverRepeated', { server: target.mcpServer, other }));
+    servers.set(target.mcpServer, target.name);
   }
-  const enabled = Object.values(trackers).filter((t) => t.enabled);
+  const enabled = Object.values(trackers).filter((target) => target.enabled);
   if (enabled.length === 1 && enabled[0]!.source) return enabled[0];
-  const why = enabled.length === 0 ? 'nenhum está habilitado' : enabled.length > 1 ? `estão habilitados ${enabled.map((t) => t.name).join(', ')}` : `${enabled[0]!.name} não é origem (source: false)`;
-  r.diag.error(r.file, 'trackers', 'single-external-target', `nesta versão, a fábrica precisa de exatamente um destino externo habilitado, que também é a origem das issues; ${why}`);
+  r.diag.error(r.file, 'trackers', 'single-external-target', notOneTarget(enabled));
   return undefined;
+}
+
+/** Por que não há exatamente um destino externo habilitado que é origem. */
+function notOneTarget(enabled: ExternalTarget[]): string {
+  if (enabled.length === 0) return t('config.trackers.noneEnabled');
+  if (enabled.length > 1) return t('config.trackers.manyEnabled', { names: enabled.map((target) => target.name).join(', ') });
+  return t('config.trackers.notSource', { name: enabled[0]!.name });
 }
 
 /** `schemaVersion: 2`: um bloco por destino; o `local` é o board e pode faltar. */

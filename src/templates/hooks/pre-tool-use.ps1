@@ -37,16 +37,15 @@ function Get-Limit([string]$id, [string]$key) {
 function Test-Limits($state) {
   if (-not (Test-Enforced $manifest $localConfig)) { return }
   $id = [string]$state.station
-  $howTo = 'Nada foi gravado. Para continuar, desligue os limites em factory/local.yaml (limits.enforce: false).'
   $minutes = [math]::Floor(((Get-NowSeconds) - [long]$state.startedAt) / 60)
   $maxMinutes = Get-Limit $id 'minutesPerRun'
   if ($null -ne $maxMinutes -and $minutes -gt $maxMinutes) {
-    Deny "A estação $id passou do limite de $maxMinutes min ($minutes min). $howTo"
+    Deny (Get-Message 'hooks.limits.minutes' @{ station = $id; max = $maxMinutes; minutes = $minutes; howTo = (Get-Message 'hooks.limits.howTo') })
   }
   $spent = (Get-SessionCost $paths.Cost) - [double]$state.costAtStart
   $maxUsd = Get-Limit $id 'usdPerRun'
   if ($null -ne $maxUsd -and $spent -gt $maxUsd) {
-    Deny "A estação $id passou do limite de $(Format-Usd $maxUsd) ($(Format-Usd $spent) estimados). $howTo"
+    Deny (Get-Message 'hooks.limits.usd' @{ station = $id; max = (Format-Usd $maxUsd); spent = (Format-Usd $spent); howTo = (Get-Message 'hooks.limits.howTo') })
   }
 }
 
@@ -65,8 +64,8 @@ function Test-Arg($value, $rule, [string]$name) {
     if ($rule -eq 'content' -or $rule -eq 'contentList') {
       foreach ($item in @($value)) {
         if (-not (Test-InBatch ([string]$item))) {
-          if ([string]$script:approved -eq '') { return "o lote aprovado não tem texto para este destino: o prompt do inspetor não trouxe o lote entre <<<LOTE e LOTE>>> ($name)" }
-          return "o texto de $name não está no lote que o inspetor aprovou, convertido para este destino (copie os argumentos que record_batch devolveu, sem reescrever)"
+          if ([string]$script:approved -eq '') { return (Get-Message 'hooks.arg.noBatchText' @{ name = $name }) }
+          return (Get-Message 'hooks.arg.notInBatch' @{ name = $name })
         }
       }
       return ''
@@ -74,26 +73,26 @@ function Test-Arg($value, $rule, [string]$name) {
     $project = [string]$script:targetProject
     if ($rule -eq 'issueKey') {
       if ([string]$value -cmatch "^$([regex]::Escape($project))-\d+$") { return '' }
-      return "$name ($value) não é uma issue do projeto $project"
+      return (Get-Message 'hooks.arg.notIssue' @{ name = $name; value = $value; project = $project })
     }
     if ($rule -eq 'projectKey') {
       if ([string]$value -ceq $project) { return '' }
-      return "$name ($value) não é o projeto $project"
+      return (Get-Message 'hooks.arg.notProject' @{ name = $name; value = $value; project = $project })
     }
-    return "não há regra para $name"
+    return (Get-Message 'hooks.arg.noRule' @{ name = $name })
   }
   if ($null -ne $rule.oneOf) {
     if (@($rule.oneOf) -ccontains [string]$value) { return '' }
-    return "$name ($value) tem de ser um destes: $(@($rule.oneOf) -join ', ')"
+    return (Get-Message 'hooks.arg.oneOf' @{ name = $name; value = $value; options = (@($rule.oneOf) -join ', ') })
   }
   if ($null -ne $rule.json) {
     $obj = $value
     if ($obj -is [string]) {
-      try { $obj = $obj | ConvertFrom-Json } catch { return "$name não é um JSON válido" }
+      try { $obj = $obj | ConvertFrom-Json } catch { return (Get-Message 'hooks.arg.invalidJson' @{ name = $name }) }
     }
     return (Test-Args $obj $rule.json "$name.")
   }
-  return "não há regra para $name"
+  return (Get-Message 'hooks.arg.noRule' @{ name = $name })
 }
 
 # Fechado por padrão: todo argumento da escrita precisa de uma regra no adaptador.
@@ -101,7 +100,7 @@ function Test-Args($obj, $rules, [string]$prefix) {
   foreach ($p in @($obj.PSObject.Properties)) {
     $name = "$prefix$($p.Name)"
     $rule = $rules.($p.Name)
-    if ($null -eq $rule) { return "o argumento $name não é previsto nas escritas da fábrica" }
+    if ($null -eq $rule) { return (Get-Message 'hooks.arg.unexpected' @{ name = $name }) }
     $why = Test-Arg $p.Value $rule $name
     if ($why -ne '') { return $why }
   }
@@ -114,24 +113,24 @@ function Get-VerdictRefusal($state, $station) {
   $id = [string]$state.station
   $inspector = [string]$station.inspector
   if ($state.halted) {
-    return "A inspeção da estação $id reprovou $($state.rejections) vezes: a estação para sem gravar. Entregue a decisão à pessoa e, para tentar de novo, comece a estação outra vez (/factory-$id)."
+    return (Get-Message 'hooks.verdict.halted' @{ station = $id; rejections = $state.rejections })
   }
   $verdict = [string]$state.inspection.verdict
   if ($verdict -cne 'APPROVED') {
-    $why = 'ainda não passou pela inspeção'
-    if ($verdict -eq 'REJECTED') { $why = 'foi REPROVADA na última inspeção' }
-    if ($verdict -eq 'NO_VERDICT') { $why = "não tem veredito: o inspetor terminou sem chamar $VerdictTool" }
+    $why = Get-Message 'hooks.verdict.why.pending'
+    if ($verdict -eq 'REJECTED') { $why = Get-Message 'hooks.verdict.why.rejected' }
+    if ($verdict -eq 'NO_VERDICT') { $why = Get-Message 'hooks.verdict.why.noVerdict' @{ verdictTool = $VerdictTool } }
     if ($verdict -eq 'WAITING') {
-      return "O inspetor $inspector da estação $id ainda não deu o veredito: ele roda em segundo plano. Espere o aviso de que terminou e grave depois do veredito APPROVED. Se ele terminou sem chamar $VerdictTool, chame-o de novo com o lote completo, no envelope entre <<<LOTE e LOTE>>>."
+      return (Get-Message 'hooks.verdict.waiting' @{ inspector = $inspector; station = $id; verdictTool = $VerdictTool })
     }
-    return "A saída da estação $id $why. Chame o subagente $inspector com o lote completo, no envelope entre <<<LOTE e LOTE>>>, e grave só depois do veredito APPROVED."
+    return (Get-Message 'hooks.verdict.notApproved' @{ station = $id; why = $why; inspector = $inspector })
   }
   $renderError = [string]$state.inspection.renderError
   if ($renderError -like 'node-missing*') {
-    return 'O Node não está instalado neste computador: a fábrica não converte o lote e nada é gravado. Instale o Node 24 (https://github.com/gabrielSanovis/workcell/blob/main/docs/guide.pt-BR.md), reabra o Claude Code e passe o lote pelo inspetor de novo.'
+    return (Get-Message 'hooks.verdict.nodeMissing')
   }
   if ($renderError -ne '') {
-    return "A fábrica não aceitou o lote aprovado ($renderError). Nada é gravado: corrija o lote e mande ao inspetor $inspector de novo."
+    return (Get-Message 'hooks.verdict.renderError' @{ error = $renderError; inspector = $inspector })
   }
   return ''
 }
@@ -144,23 +143,23 @@ function Test-Verdict($state, $station) {
 # A escrita é da estação ativa: a máquina pode usar a ferramenta, o lote passou pela inspeção, já está
 # no board, e o conteúdo é o aprovado (FR-013). Devolve o motivo da recusa, ou ''.
 function Get-StationRefusal($state, $toolInput, $write, [string]$targetName) {
-  if ($null -eq $state) { return 'Nenhuma estação da fábrica está ativa: toda escrita no tracker passa por uma estação (por exemplo /factory-refinar), ou sobe do board uma escrita já aprovada pela inspeção.' }
+  if ($null -eq $state) { return (Get-Message 'hooks.write.noStation') }
   $id = [string]$state.station
   $station = $manifest.stations.$id
   if ($null -eq $station -or @($station.tools) -notcontains $tool) {
     $allowed = (@($station.tools) -join ', ')
-    if ($allowed -eq '') { $allowed = 'nenhuma escrita' }
-    return "A máquina $($station.machine) da estação $id não pode usar $tool. Ela pode: $allowed."
+    if ($allowed -eq '') { $allowed = Get-Message 'hooks.write.noWrites' }
+    return (Get-Message 'hooks.write.toolNotAllowed' @{ machine = $station.machine; station = $id; tool = $tool; allowed = $allowed })
   }
   $why = Get-VerdictRefusal $state $station
   if ($why -ne '') { return $why }
   if (-not $state.inspection.recorded) {
-    return "Grave primeiro o lote aprovado no board, com ${RecordBatch}: toda escrita vai ao board antes dos destinos, e as chamadas para cada destino saem de lá."
+    return (Get-Message 'hooks.write.recordFirst' @{ recordBatch = $RecordBatch })
   }
   $script:approved = [string]$state.inspection.rendered.$targetName
   $why = Test-Args $toolInput $write.args ''
   if ($why -ne '') {
-    return "Esta escrita não confere com o que o inspetor $($station.inspector) aprovou: $why. Use os argumentos que $RecordBatch devolveu, sem mudar o texto; para mudar o conteúdo, passe o lote pelo inspetor de novo."
+    return (Get-Message 'hooks.write.mismatch' @{ inspector = $station.inspector; why = $why; recordBatch = $RecordBatch })
   }
   return ''
 }
@@ -276,7 +275,7 @@ function Request-BoardReservation($found) {
 # chamada (o id da transição, a chave de um item que ainda não voltou) também pede a confirmação.
 function Approve-BoardWrite($found, $toolInput, $write, $target) {
   $person = [string]$localConfig['person']
-  if ($person -eq '') { Deny 'Falta o seu nome em factory/local.yaml (person: "Seu Nome"). Ele vai no carimbo de toda escrita.' }
+  if ($person -eq '') { Deny (Get-Message 'hooks.write.noPerson') }
   $stationId = [string]$found.Write.station
   $st = $manifest.stations.$stationId
   $machine = ''
@@ -286,18 +285,17 @@ function Approve-BoardWrite($found, $toolInput, $write, $target) {
   if ($byBoard) { $who = "aval de $($found.Target.approval.by) (board)" }
   $stamp = "fábrica $($manifest.factory) · estação $stationId$machine · $who"
   if (-not (Add-Stamp $toolInput $write ([string]$target.stampFormat).Replace('{stamp}', $stamp))) {
-    Deny "Esta escrita não tem texto para o carimbo ($($write.textField)). Grave o texto junto ou registre a mudança num comentário."
+    Deny (Get-Message 'hooks.write.noStampField' @{ field = $write.textField })
   }
   $item = [string]$found.Item.id
-  $changed = ''
-  if ($found.Item.changedAtSource) { $changed = " Atenção: a issue mudou na origem desde a última escrita da fábrica; confira antes." }
-  $unpinned = ''
-  if (@($found.Unpinned).Count -gt 0) { $unpinned = " A fábrica não confere $(@($found.Unpinned) -join ', ') desta chamada: confira antes." }
+  $notes = ''
+  if ($found.Item.changedAtSource) { $notes += ' ' + (Get-Message 'hooks.board.changedAtSource') }
+  if (@($found.Unpinned).Count -gt 0) { $notes += ' ' + (Get-Message 'hooks.board.unpinned' @{ args = (@($found.Unpinned) -join ', ') }) }
   $decision = 'ask'
-  $reason = "Fábrica $($manifest.factory): subir $item do board.$changed$unpinned Carimbo: $stamp"
+  $reason = Get-Message 'hooks.board.ask' @{ factory = $manifest.factory; item = $item; notes = $notes; stamp = $stamp }
   if ($byBoard) {
     $decision = 'allow'
-    $reason = "Fábrica $($manifest.factory): $item sobe com o aval do board de $($found.Target.approval.by). Carimbo: $stamp"
+    $reason = Get-Message 'hooks.board.allow' @{ factory = $manifest.factory; item = $item; by = $found.Target.approval.by; stamp = $stamp }
   }
   $out = [ordered]@{ hookSpecificOutput = [ordered]@{ hookEventName = 'PreToolUse'; permissionDecision = $decision; permissionDecisionReason = $reason; updatedInput = $toolInput } }
   Write-HookOutput ($out | ConvertTo-Json -Depth 20 -Compress)
@@ -315,14 +313,14 @@ function Invoke-BoardCommands([string]$prompt) {
   $lines = @()
   if ($r.ok) {
     foreach ($res in @($r.results)) {
-      $status = 'recusada'
-      if ($res.ok) { $status = 'gravada' }
+      $status = Get-Message 'hooks.board.lineRefused'
+      if ($res.ok) { $status = Get-Message 'hooks.board.lineRecorded' }
       $lines += "- $status ($($res.line.Trim())): $($res.message)"
     }
   } else {
-    $lines += "- nenhuma linha foi gravada: $($r.error)"
+    $lines += "- $(Get-Message 'hooks.board.noLineRecorded' @{ error = $r.error })"
   }
-  $context = "Fábrica, board: as linhas de comando da mensagem da pessoa já foram tratadas pelo hook da fábrica; não as repita nem chame ferramenta para elas.`n" + ($lines -join "`n")
+  $context = (Get-Message 'hooks.board.commandsContext') + "`n" + ($lines -join "`n")
   $out = [ordered]@{ hookSpecificOutput = [ordered]@{ hookEventName = 'UserPromptSubmit'; additionalContext = $context } }
   Write-HookOutput ($out | ConvertTo-Json -Depth 5 -Compress)
 }
@@ -331,7 +329,7 @@ function Invoke-BoardCommands([string]$prompt) {
 # porque gravar no board local não sai do computador (Princípio II, FR-020).
 function Approve-BoardBatch($state) {
   if ($null -eq $state) {
-    Deny 'Nenhuma estação da fábrica está ativa: o board só recebe o lote de uma estação, depois da inspeção (por exemplo /factory-refinar).'
+    Deny (Get-Message 'hooks.batch.noStation')
   }
   $id = [string]$state.station
   $station = $manifest.stations.$id
@@ -340,14 +338,14 @@ function Approve-BoardBatch($state) {
   $body = Get-Batch $sent
   if ($body -eq '') { $body = $sent }
   if ([string]$payload.tool_input.station -ne $id) {
-    Deny "A estação ativa é $id; o lote não pode ir ao board como da estação $($payload.tool_input.station)."
+    Deny (Get-Message 'hooks.batch.wrongStation' @{ station = $id; sent = $payload.tool_input.station })
   }
   if ((Get-Normalized $body) -cne (Get-Normalized ([string]$state.inspection.lote))) {
-    Deny "O lote enviado ao board não é o que o inspetor $($station.inspector) aprovou. Mande exatamente o lote aprovado, com as linhas <<<LOTE e LOTE>>>, ou passe o novo lote pelo inspetor."
+    Deny (Get-Message 'hooks.batch.notApproved' @{ inspector = $station.inspector })
   }
   # O PostToolUse marca recorded quando o board responde que gravou: se o board recusar o lote, as
   # escritas no destino continuam bloqueadas.
-  Write-Decision 'allow' "Fábrica $($manifest.factory): o lote aprovado da estação $id vai para o board local."
+  Write-Decision 'allow' (Get-Message 'hooks.batch.allow' @{ factory = $manifest.factory; station = $id })
 }
 
 # O veredito é do inspetor da estação ativa, de dentro do subagente, com um dos códigos e uma vez por
@@ -355,25 +353,25 @@ function Approve-BoardBatch($state) {
 # abre uma inspeção nova. O PostToolUse registra o código; aqui não se grava nada.
 function Approve-Verdict($state) {
   if ($null -eq $state) {
-    Deny 'Nenhuma estação da fábrica está ativa: o veredito é do inspetor de uma estação, chamado por ela.'
+    Deny (Get-Message 'hooks.verdictTool.noStation')
   }
   $id = [string]$state.station
   $inspector = [string]$manifest.stations.$id.inspector
   if ((Get-AgentName ([string]$payload.agent_type)) -ne $inspector -or (Get-AgentId $payload.agent_id) -eq '') {
-    Deny "Só o subagente $inspector, o inspetor da estação $id, dá o veredito desta estação."
+    Deny (Get-Message 'hooks.verdictTool.notInspector' @{ inspector = $inspector; station = $id })
   }
   $code = [string]$payload.tool_input.code
   if ($FactoryVerdictCodes -cnotcontains $code) {
-    Deny "O veredito é APPROVED ou REJECTED, e veio: $code."
+    Deny (Get-Message 'hooks.verdictTool.badCode' @{ code = $code })
   }
   $reasons = @(@($payload.tool_input.reasons) | Where-Object { ([string]$_).Trim() -ne '' })
   if ($code -ceq 'REJECTED' -and $reasons.Count -eq 0) {
-    Deny 'REJECTED precisa de ao menos um motivo em reasons, um por checagem que falhou.'
+    Deny (Get-Message 'hooks.verdictTool.noReasons')
   }
   if (Test-VerdictGiven $state (Get-AgentId $payload.agent_id)) {
-    Deny 'Você já deu o veredito desta inspeção, e ele não muda. Termine a resposta com o texto que a ferramenta devolveu no primeiro veredito.'
+    Deny (Get-Message 'hooks.verdictTool.alreadyGiven')
   }
-  Write-Decision 'allow' "Fábrica $($manifest.factory): veredito do inspetor da estação $id."
+  Write-Decision 'allow' (Get-Message 'hooks.verdictTool.allow' @{ factory = $manifest.factory; station = $id })
 }
 
 # Acrescenta o carimbo ao campo de texto da ferramenta; devolve $false quando não há onde pôr.
@@ -441,11 +439,11 @@ if ($tool -eq 'Skill') {
   }
   $active = [string]$state.station
   if ($state.halted) {
-    Deny "A estação $active parou por reprovações da inspeção. Só a pessoa recomeça, digitando /factory-$active."
+    Deny (Get-Message 'hooks.skill.halted' @{ station = $active })
   }
   Test-Limits $state
   if ($active -ne $id) {
-    Deny "A estação $active está ativa. Para trocar de estação, a pessoa digita /factory-$id."
+    Deny (Get-Message 'hooks.skill.otherActive' @{ active = $active; station = $id })
   }
   exit 0
 }
@@ -463,7 +461,7 @@ if ($null -eq $write) {
   # (uma escrita que o ENABLED_TOOLS libere depois, por exemplo) não passa.
   $server = "mcp__$($found.Target.mcpServer)__"
   if ($tool.Substring($server.Length) -notmatch [string]$found.Target.readToolPattern) {
-    Deny "A ferramenta $tool do $($found.Target.displayName) não é uma leitura conhecida nem uma escrita da fábrica. Para gravar no $($found.Target.displayName), use as escritas da estação."
+    Deny (Get-Message 'hooks.write.unknownTool' @{ tool = $tool; target = $found.Target.displayName })
   }
   exit 0
 }
@@ -471,7 +469,7 @@ $targetProject = [string]$found.Target.project
 
 $person = [string]$localConfig['person']
 if ($person -eq '' -and $null -ne $state) {
-  Deny 'Falta o seu nome em factory/local.yaml (person: "Seu Nome"). Ele vai no carimbo de toda escrita.'
+  Deny (Get-Message 'hooks.write.noPerson')
 }
 
 # A escrita é da estação ativa, ou sobe do board uma escrita já aprovada pela inspeção.
@@ -488,7 +486,7 @@ $stamp = "fábrica $($manifest.factory) · estação $id · máquina $($station.
 $formatted = ([string]$found.Target.stampFormat).Replace('{stamp}', $stamp)
 $toolInput = $payload.tool_input
 if (-not (Add-Stamp $toolInput $write $formatted)) {
-  Deny "Esta escrita não tem texto para o carimbo ($($write.textField)). Grave o texto junto ou registre a mudança num comentário."
+  Deny (Get-Message 'hooks.write.noStampField' @{ field = $write.textField })
 }
 if ($tool -eq [string]$found.Target.transitionTool) {
   # Só pendente: a transição pode ser recusada na caixa de confirmação. O PostToolUse confirma.
@@ -500,22 +498,22 @@ $out = [ordered]@{
   hookSpecificOutput = [ordered]@{
     hookEventName = 'PreToolUse'
     permissionDecision = 'ask'
-    permissionDecisionReason = "Fábrica $($manifest.factory): confira o lote antes de gravar. Carimbo: $stamp"
+    permissionDecisionReason = (Get-Message 'hooks.write.ask' @{ factory = $manifest.factory; stamp = $stamp })
     updatedInput = $toolInput
   }
 }
 # A linha de status é quem grava o custo da sessão; sem ela, o limite de US$ não vale.
 if ((Test-Enforced $manifest $localConfig) -and $null -ne (Get-Limit $id 'usdPerRun') -and -not (Test-Path -LiteralPath $paths.Cost)) {
-  $out.systemMessage = "Fábrica: o custo desta sessão não está sendo medido (a linha de status da fábrica não rodou), então o limite de US$ da estação $id não vale. O de tempo continua valendo."
+  $out.systemMessage = Get-Message 'hooks.write.costNotMeasured' @{ station = $id }
 }
 Write-HookOutput ($out | ConvertTo-Json -Depth 20 -Compress)
 exit 0
 } catch {
   $why = $_.Exception.Message
-  Write-HookError "fábrica, pre-tool-use: $why"
+  Write-HookError (Get-Message 'hooks.log' @{ hook = 'pre-tool-use'; message = $why })
   # Sem a entrada lida, não dá para saber a ferramenta: recusa, porque pode ser uma escrita.
   if ($null -eq $payload -or ([string]$payload.tool_name).StartsWith('mcp__')) {
-    Deny "A fábrica não conseguiu conferir esta chamada (erro no hook: $why). Nada foi gravado. Rode workcell doctor ou peça ajuda a quem configura a fábrica."
+    Deny (Get-Message 'hooks.write.hookError' @{ error = $why })
   }
   exit 0
 }

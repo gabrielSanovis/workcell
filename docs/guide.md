@@ -156,23 +156,32 @@ storage.
 - **Deleting the folder** erases the write history, the key mapping between the board and Jira,
   writes that have not been pushed yet, and approvals granted from the board. Anything already in
   Jira stays there; the board repopulates from subsequent reads and station runs.
-- **Status per target:** `a subir` (ready to push: approved by inspection, not sent yet), `enviado`
-  (sent), `pendente` (pending: target failed, with the reason), and `sincronizado à mão` (synced
-  manually).
+- **Status per target:** `a-subir` (to push: approved by inspection, not sent yet), `enviado`
+  (sent), `pendente` (pending: target failed, with the reason), and `sincronizado-a-mao` (synced by
+  hand). These values are the contract (filters, results); the screen shows them in the factory's
+  language.
+- **Language:** the board speaks the factory's `locale` (tool descriptions, results, errors, and the
+  screen, which gets the language in the `open_board` result). `apply` copies it into
+  `.claude/factory/manifest.json`, and `locale` in `factory/local.yaml` still wins for one person. A
+  manifest generated before this field existed has no `locale`, and the board stays in Portuguese
+  until the next `workcell apply`. Tool names, codes, stamps, and the approval lines below do not
+  change with the language.
 - **Items:** every issue read from the source becomes an item, and every saved batch stays in its
   history. A task pasted without a key becomes a `local-<n>` item, which is pushed to Jira later as
   a new issue.
-- **Re-read:** the board does not query Jira by itself. The "Reler na origem" (Re-read from source)
-  button asks Claude to re-read the displayed items; the board flags anything that changed on the
-  source since the factory's last write.
+- **Re-read:** the board does not query Jira by itself. The "Re-read from source" button asks
+  Claude to re-read the displayed items; the board flags anything that changed on the source since
+  the factory's last write.
 
 ### Approving from the board
 
 In an item's detail view, for each target, the UI shows the already-converted text and the buttons
-"Aprovar" (Approve), "Retirar aval" (Revoke approval), and "Subir" (Push). Each button inserts a
-line into your chat input, and nothing happens until you send it. The approval line carries the
-hash of the text shown on screen: the factory records the approval without going through the model,
-and only if the text still matches. Once approved, pushing to that target does not ask again, and
+"Approve for <target>", "Withdraw approval", and "Push to <target>". Each button inserts a line
+into your chat input, and nothing happens until you send it. The approval lines ("Aprovo subir…",
+"Retiro o aval de…", "Sincronizei à mão…") stay in Portuguese in every language: the factory's
+hook recognizes them by that text. The approval line carries the hash of the text shown on screen:
+the factory records the approval without going through the model, and only if the text still
+matches. Once approved, pushing to that target does not ask again, and
 the stamp says `(board)`; if the text changes, the confirmation prompt returns. An approval remains
 valid until the write reaches the target.
 
@@ -181,11 +190,11 @@ valid until the write reaches the target.
 The station saves to the board and stops before Jira; whatever did not go through is marked
 `pendente` (pending) with the reason. Later:
 
-- **Push:** ask "Suba `<item>` para jira" (or click "Subir"). The factory uses the text stored on
-  the board without re-running the station.
-- **Manual sync:** "Copiar texto" copies the converted text with the stamp; paste it into Jira and
-  enter the key under "Informar chave" (or tell Claude). The board validates the key format and
-  marks it `sincronizado à mão`.
+- **Push:** ask "Push `<item>` to jira." (or click "Push to Jira"). The factory uses the text
+  stored on the board without re-running the station.
+- **Manual sync:** "Copy text" copies the converted text with the stamp; paste it into Jira and
+  enter the key under "Report key" (or tell Claude). The board validates the key format and marks it
+  synced by hand.
 - **Retry:** running the station again does not recreate a subtask that already has a Jira key.
 
 ### The batch
@@ -215,7 +224,7 @@ use git:
 workcell installer
 ```
 
-The generated `instalar-<factory>.ps1` contains the repository URL and no secrets. Run once per
+The generated `install-<factory>.ps1` (`instalar-<factory>.ps1` in a `pt-BR` factory) contains the repository URL and no secrets. Run once per
 computer, it:
 
 1. installs Git for Windows via `winget`, or opens the official download page if `winget` fails;
@@ -257,6 +266,7 @@ changes from [schemaVersion 2](specs/005-board-local/contracts/configuracao.md).
 ```yaml
 schemaVersion: 2
 name: my-project
+locale: en
 preset:
   uses: "@acme/preset-example@1.1.0"
 trackers:
@@ -277,6 +287,21 @@ limits:
   enforce: { env: FACTORY_ENFORCE_LIMITS, default: true }
 ```
 
+- **`locale`:** the language of the factory's messages: `en` (the default when omitted) or `pt-BR`.
+  A person can override it for themselves with `locale` in `factory/local.yaml`. Factories created
+  before this field existed stay in Portuguese: `workcell migrate` writes `locale: pt-BR` in a file
+  without `locale`. The hooks (refusals, session-start warnings, status line, end of station) speak
+  the language of `factory/factory.yaml` only: `workcell apply` writes their texts into the committed
+  `.claude/factory/manifest.json`, which is the same for everyone, so the `locale` in a person's
+  `factory/local.yaml` does not change them. `workcell doctor` runs the session-start checks, so
+  their texts (and labels such as "computer") follow the factory's language, while the rest of the
+  doctor output follows yours: with a factory in `en` and `locale: pt-BR` for you, the two mix.
+  The generated files (the station skills, the inspectors, `/factory`, the `CLAUDE.md` block,
+  `docs/agents/issue-tracker.md`, the `.gitignore` header and the installer) come out in the
+  factory's `locale` from `factory/factory.yaml`, never in the one from `factory/local.yaml`: they
+  are committed and shared. The lockfile records that language, so after changing `locale`,
+  `workcell plan --check` fails until you run `workcell apply` and commit the result. The preset
+  content (station and machine text, checks) is the preset author's and is not translated.
 - **`trackers.<name>`:** one block per target, in any order; the block name is the type (`jira`)
   unless it specifies `type`. In this version there is exactly one enabled external target, which
   is also the source of issues; `approval` only accepts `ask` (approval can be given in chat or from

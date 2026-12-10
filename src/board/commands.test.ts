@@ -9,6 +9,9 @@ import { lineHashes, type Item } from './items.js';
 import type { Manifest } from './manifest.js';
 import { recordResult } from './result.js';
 import { BoardStore } from './store.js';
+import { setLocale } from '../i18n/locale.js';
+
+setLocale('pt-BR');
 
 /** As linhas da pessoa vindas da tela (contracts/board.md#ações-da-tela, R10). */
 

@@ -4,6 +4,9 @@ import { parseLote } from '../lote/envelope.js';
 import { parseHtml } from '../lote/html.js';
 import { local } from './local.js';
 import { formatTypes, getAdapter, getFormat, renderField } from './registry.js';
+import { setLocale } from '../i18n/locale.js';
+
+setLocale('pt-BR');
 
 test('o board local guarda o HTML normalizado, sem conversão', () => {
   assert.deepEqual(local.renderHtml(parseHtml('<p>\n  a   <em>b</em>\n</p>')), { text: '<p>a <em>b</em></p>' });

@@ -1,3 +1,4 @@
+import type { Locale } from '../i18n/locale.js';
 import type { Write } from '../preset/model.js';
 import type { TargetFormat } from './format.js';
 
@@ -61,6 +62,8 @@ export interface TrackerDocContext {
   /** Nome do tipo das issues de decisão (estação mapear). */
   decisionType: string;
   states: { state: string; status: string }[];
+  /** O idioma da fábrica: o documento vai versionado e sai nele. */
+  locale: Locale;
 }
 
 /**
@@ -84,7 +87,7 @@ export interface TrackerAdapter extends TargetFormat {
   /** Ferramenta que lê uma issue. */
   getIssueTool: string;
   /** Como listar as subtarefas que uma issue já tem, para uma nova tentativa não criá-las de novo (FR-020). */
-  listSubtasks: { tool: string; how: string };
+  listSubtasks: { tool: string; how: (locale: Locale) => string };
   /** Ferramenta que lista as transições disponíveis antes de mudar o status (R8). */
   getTransitionsTool: string;
   /** Nome do formato de texto do tracker, para as skills e o carimbo (FR-019). */

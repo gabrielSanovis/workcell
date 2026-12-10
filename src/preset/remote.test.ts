@@ -7,6 +7,10 @@ import { fakeGit, miniPreset, PROJECT_CONFIG, tempDir, writeTree } from '../test
 import { hashDir } from '../util/hash.js';
 import { remoteFetcher, type Runner } from './remote.js';
 import { ExternalError, resolvePreset } from './resolve.js';
+import { setLocale } from '../i18n/index.js';
+
+// Estes testes conferem o texto em português (o das fábricas que já existiam).
+setLocale('pt-BR');
 
 const GIT_USES = 'git+https://github.com/acme/preset-fork#v1.2.0';
 const FEED_USES = '@acme/preset-exemplo@1.2.0';

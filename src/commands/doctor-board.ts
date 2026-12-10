@@ -9,6 +9,7 @@ import { BOARD_BUNDLE, BoardConfigError, readBoardConfig } from '../board/config
 import { renderForHook } from '../board/render.js';
 import { boardDir } from '../board/store.js';
 import type { Diagnostics } from '../config/diagnostics.js';
+import { t } from '../i18n/index.js';
 
 /**
  * As checagens do board no `workcell doctor` (docs/specs/005-board-local/contracts/cli.md#factory-doctor):
@@ -25,7 +26,7 @@ const TIMEOUT_MS = 20_000;
 async function withTimeout<T>(work: Promise<T>, what: string): Promise<T> {
   let timer: NodeJS.Timeout | undefined;
   const limit = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error(`${what} não respondeu em ${TIMEOUT_MS / 1000} s`)), TIMEOUT_MS);
+    timer = setTimeout(() => reject(new Error(t('commands.board.timeout', { what, seconds: TIMEOUT_MS / 1000 }))), TIMEOUT_MS);
   });
   try {
     return await Promise.race([work, limit]);
@@ -39,9 +40,9 @@ async function serverAnswers(dir: string, env: NodeJS.ProcessEnv): Promise<strin
   const transport = new StdioClientTransport({ command: 'node', args: [BOARD_BUNDLE, 'serve'], cwd: dir, env: env as Record<string, string>, stderr: 'pipe' });
   const client = new Client({ name: 'factory-doctor', version: '1' });
   try {
-    await withTimeout(client.connect(transport), 'o servidor do board');
-    const { tools } = await withTimeout(client.listTools(), 'o servidor do board');
-    return tools.some((t) => t.name === 'open_board') ? undefined : 'o servidor respondeu sem a ferramenta open_board';
+    await withTimeout(client.connect(transport), t('commands.board.server'));
+    const { tools } = await withTimeout(client.listTools(), t('commands.board.server'));
+    return tools.some((tool) => tool.name === 'open_board') ? undefined : t('commands.board.noOpenBoard');
   } catch (e) {
     return (e as Error).message;
   } finally {
@@ -71,14 +72,14 @@ function conversionMatches(dir: string, env: NodeJS.ProcessEnv, expected: unknow
   try {
     got = JSON.parse(r.stdout);
   } catch {
-    return `o render não devolveu JSON (${(r.stderr || r.stdout).trim().split('\n')[0] ?? 'sem saída'})`;
+    return t('commands.board.renderNotJson', { detail: (r.stderr || r.stdout).trim().split('\n')[0] ?? t('commands.doctor.noOutput') });
   }
-  return isDeepStrictEqual(got, expected) ? undefined : `o render devolveu ${JSON.stringify(got)}; o esperado era ${JSON.stringify(expected)}`;
+  return isDeepStrictEqual(got, expected) ? undefined : t('commands.board.renderDiffers', { got: JSON.stringify(got), expected: JSON.stringify(expected) });
 }
 
 export async function checkBoard(dir: string, env: NodeJS.ProcessEnv, diag: Diagnostics): Promise<void> {
   if (!existsSync(join(dir, BOARD_BUNDLE))) {
-    diag.error(BOARD_BUNDLE, '', 'board-not-starting', 'o projeto não tem o board.mjs: rode workcell apply e commite o resultado');
+    diag.error(BOARD_BUNDLE, '', 'board-not-starting', t('commands.board.noBundle'));
     return;
   }
   let config;
@@ -91,9 +92,9 @@ export async function checkBoard(dir: string, env: NodeJS.ProcessEnv, diag: Diag
   }
   const childEnv = { ...env, CLAUDE_PROJECT_DIR: dir };
   const server = await serverAnswers(dir, childEnv);
-  if (server) diag.error(BOARD_BUNDLE, '', 'board-not-starting', `o servidor do board não abriu (${server}): /factory não mostra o board. Confira o Node 24 e rode workcell apply`);
+  if (server) diag.error(BOARD_BUNDLE, '', 'board-not-starting', t('commands.board.serverFailed', { detail: server }));
   const folder = await folderWritable(config.factory, env);
-  if (folder) diag.error('board local', '', 'board-folder-not-writable', `a pasta do board não aceita gravação (${folder}): as estações não gravam o lote`);
+  if (folder) diag.error(t('commands.board.where'), '', 'board-folder-not-writable', t('commands.board.folderFailed', { detail: folder }));
   const conversion = conversionMatches(dir, childEnv, renderForHook(SAMPLE_LOTE, config.manifest));
-  if (conversion) diag.error(BOARD_BUNDLE, '', 'conversion-mismatch', `a conversão do lote não bate com a do motor (${conversion}): rode workcell apply com a versão atual da fábrica`);
+  if (conversion) diag.error(BOARD_BUNDLE, '', 'conversion-mismatch', t('commands.board.conversionFailed', { detail: conversion }));
 }

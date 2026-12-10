@@ -7,6 +7,9 @@ import { MANIFEST_FILE } from './config.js';
 import { main, type MainDeps } from './main.js';
 import { boardDir } from './store.js';
 import { testManifest } from './test-manifest.js';
+import { setLocale } from '../i18n/locale.js';
+
+setLocale('pt-BR');
 
 /** Todo erro dos comandos de hook sai como JSON com um código, nunca como stack trace sem saída. */
 

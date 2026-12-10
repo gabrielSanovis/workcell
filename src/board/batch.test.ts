@@ -9,6 +9,9 @@ import type { Manifest } from './manifest.js';
 import { renderForHook } from './render.js';
 import { recordResult } from './result.js';
 import { BoardStore } from './store.js';
+import { setLocale } from '../i18n/locale.js';
+
+setLocale('pt-BR');
 
 /** O `record_batch` e o registro do resultado de cada chamada (spec 005). */
 
