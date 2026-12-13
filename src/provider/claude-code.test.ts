@@ -6,7 +6,8 @@ import { getProvider } from './registry.js';
 
 const provider = getProvider();
 const TOOL = 'mcp__jira__create_issue';
-const FACTORY = { type: 'command', command: 'powershell.exe', args: ['-File', '${CLAUDE_PROJECT_DIR}/.claude/factory/hooks/pre-tool-use.ps1'] };
+const FACTORY = { type: 'command', command: 'node', args: ['${CLAUDE_PROJECT_DIR}/.claude/factory/hooks.mjs', 'pre-tool-use'], onFailure: 'block' };
+const SESSION = { type: 'command', command: 'node', args: ['${CLAUDE_PROJECT_DIR}/.claude/factory/hooks.mjs', 'session-start'] };
 const MINE = { type: 'command', command: 'meu-hook', args: [] };
 
 async function project(t: Parameters<typeof tempDir>[0], settings: unknown) {
@@ -18,8 +19,8 @@ async function project(t: Parameters<typeof tempDir>[0], settings: unknown) {
 test('Claude Code: o hook da fábrica do PreToolUse que cobre a ferramenta, com a pasta do projeto e a entrada do evento', async (t) => {
   const root = await project(t, { hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [MINE] }, { matcher: 'Skill|mcp__jira__.*', hooks: [MINE, FACTORY] }] } });
   const probe = provider.toolHookProbe(root, TOOL, 'sessao-x')!;
-  assert.equal(probe.command, 'powershell.exe', 'o hook da fábrica, não o primeiro da entrada');
-  assert.deepEqual(probe.args, ['-File', `${root}/.claude/factory/hooks/pre-tool-use.ps1`]);
+  assert.equal(probe.command, 'node', 'o hook da fábrica, não o primeiro da entrada');
+  assert.deepEqual(probe.args, [`${root}/.claude/factory/hooks.mjs`, 'pre-tool-use']);
   assert.deepEqual(JSON.parse(probe.input), { session_id: 'sessao-x', hook_event_name: 'PreToolUse', cwd: root, tool_name: TOOL, tool_input: {} });
 });
 
@@ -55,12 +56,24 @@ test('Claude Code: recusa é deny com saída 0, ou saída 2; deny com saída 1 n
   assert.equal(provider.refused({ status: 0, stdout: 'null' }), false);
 });
 
-test('Claude Code: os hooks gerados só rodam no Windows', () => {
-  assert.equal(provider.platformGap('win32'), null);
-  for (const platform of ['linux', 'darwin'] as const) assert.match(provider.platformGap(platform)!, /powershell\.exe .* only exists on Windows.*issue #48/);
+test('Claude Code: o hook da fábrica no início de sessão, se o matcher pega uma sessão nova', async (t) => {
+  const root = await project(t, { hooks: { SessionStart: [{ matcher: 'compact', hooks: [MINE] }, { matcher: 'startup|resume|clear', hooks: [MINE, SESSION] }] } });
+  const probe = provider.sessionHookProbe(root, 'doctor')!;
+  assert.deepEqual([probe.command, ...probe.args], ['node', `${root}/.claude/factory/hooks.mjs`, 'session-start']);
+  assert.deepEqual(JSON.parse(probe.input), { session_id: 'doctor', hook_event_name: 'SessionStart', cwd: root, source: 'startup' });
+  assert.equal(provider.sessionHookProbe(await project(t, { hooks: { SessionStart: [{ matcher: 'compact', hooks: [SESSION] }] } }), 'd'), null);
+  assert.equal(provider.sessionHookProbe(await project(t, { hooks: { PreToolUse: [{ hooks: [FACTORY] }] } }), 'd'), null);
+});
+
+test('Claude Code: antes da 2.1.295, o hook que não começa não bloqueia (falha aberta)', () => {
+  assert.deepEqual(provider.versionCommand, { command: 'claude', args: ['--version'] });
+  assert.match(provider.versionGap('2.1.294 (Claude Code)')!, /Claude Code 2\.1\.294 is older than 2\.1\.295/);
+  assert.equal(provider.versionGap('2.1.295 (Claude Code)'), null);
+  assert.equal(provider.versionGap('2.10.0 (Claude Code)'), null);
+  assert.equal(provider.versionGap('sem versão'), null, 'saída que não dá para ler não vira aviso');
   setLocale('pt-BR');
   try {
-    assert.match(provider.platformGap('linux')!, /powershell\.exe .* só existe no Windows.*issue #48/);
+    assert.match(provider.versionGap('1.0.0')!, /o Claude Code 1\.0\.0 é mais antigo que o 2\.1\.295/);
   } finally {
     setLocale('en');
   }

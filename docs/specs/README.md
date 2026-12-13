@@ -8,6 +8,7 @@ Os documentos de desenho das duas primeiras versões do workcell, escritos com o
 |---|---|---|
 | 0.1.0 | [004-fabrica-primeiro-corte](004-fabrica-primeiro-corte/) | o motor, o preset, os hooks de aval, carimbo, inspeção e limites, o instalador |
 | 0.2.0 | [005-board-local](005-board-local/) | o board local, o lote em envelope com HTML restrito, o aval pelo board, a `schemaVersion` 2 |
+| — | [006-multiplataforma](006-multiplataforma/) | os hooks e a linha de status em Node, nos três sistemas, com falha fechada sem Node (só a `research.md`) |
 
 Cada pasta tem a `spec.md` (o que e por quê), a `research.md` (as decisões), o `data-model.md` e os
 `contracts/` (os formatos: configuração, CLI, hooks, gerados, preset, board e lote).
@@ -22,7 +23,7 @@ As specs e o código citam as regras do projeto pelo número:
 | II | nenhuma escrita num destino externo sem o aval explícito de uma pessoa |
 | IV | o núcleo não conhece o tracker: tudo do Jira fica no adaptador |
 | V | segredo nunca vai em arquivo: só o nome da variável de ambiente |
-| VI | o que roda no computador de quem usa é PowerShell 5.1 e Node, sem instalar mais nada |
+| VI | o que roda no computador de quem usa é Node 24, sem instalar mais nada; o PowerShell só no instalador do Windows ([006, R2](006-multiplataforma/research.md#r2-princípio-vi)) |
 | VII | testes sem rede: git, npm, o tracker e o `claude` são falsos nos testes |
 | VIII | a fábrica é configurada por código e versionada no repositório do projeto |
 
@@ -36,4 +37,6 @@ As specs ficaram como foram escritas. Desde então:
   em `trackers.<nome>.keyEnv` e `keyHeader` (a `schemaVersion` 1 ainda aceita o nome antigo);
 - os códigos de diagnóstico passaram para o inglês na 0.41.0 (`hook-nao-bloqueia` →
   `hook-not-blocking`...); os termos e a tabela de códigos estão no [glossário](../glossary.md);
+- os hooks em PowerShell (`.claude/factory/hooks/*.ps1` e `statusline.ps1`) viraram um bundle em Node,
+  `.claude/factory/hooks.mjs` ([006, R1](006-multiplataforma/research.md#r1-linguagem-dos-hooks-gerados-revista));
 - o plano de implementação (`plan.md`) e a lista de tarefas (`tasks.md`) de cada versão não vieram.

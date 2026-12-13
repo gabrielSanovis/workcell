@@ -1,10 +1,10 @@
 /** Mensagens do adaptador do provedor de agente. */
 export const en = {
-  'provider.claudeCode.windowsOnly':
-    'the generated hooks and status line call powershell.exe (Windows PowerShell), which only exists on Windows: on this system Claude Code does not run them, tracker writes go through without a station, inspection or stamp, and the US$ limit does not apply. For now the factory only runs on Windows (elsewhere: issue #48).',
+  'provider.claudeCode.failsOpen':
+    'Claude Code {version} is older than {minimum}: on this computer, if the factory hook cannot start (Node missing from the PATH, for example), Claude Code lets the tool run, and tracker writes would go through without a station, inspection or stamp. Update Claude Code (claude update).',
 } as const satisfies Record<string, string>;
 
 export const ptBR: Record<keyof typeof en, string> = {
-  'provider.claudeCode.windowsOnly':
-    'os hooks e a linha de status gerados chamam o powershell.exe (Windows PowerShell), que só existe no Windows: neste sistema o Claude Code não os roda, as escritas no tracker passam sem estação, inspeção nem carimbo e o limite de US$ não vale. Por enquanto a fábrica só roda no Windows (fora dele: issue #48).',
+  'provider.claudeCode.failsOpen':
+    'o Claude Code {version} é mais antigo que o {minimum}: neste computador, se o hook da fábrica não conseguir começar (sem o Node no PATH, por exemplo), o Claude Code deixa a ferramenta rodar, e as escritas no tracker passariam sem estação, inspeção nem carimbo. Atualize o Claude Code (claude update).',
 };

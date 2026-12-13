@@ -69,6 +69,6 @@ test('every "code: message" error the board and hooks send uses a code from the 
   for (const f of files) {
     for (const m of (await readFile(join(ROOT, 'src', f), 'utf8')).matchAll(/['"`]([a-z]+(?:-[a-z]+)+): /g)) found.push(`${f}: ${m[1]}`);
   }
-  assert.ok(found.length >= 4, 'the scan finds the known prefixes');
+  assert.ok(found.length >= 3, 'the scan finds the known prefixes');
   assert.deepEqual(found.filter((x) => !known.has(x.slice(x.lastIndexOf(' ') + 1))), []);
 });

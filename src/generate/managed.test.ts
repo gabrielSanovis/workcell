@@ -104,7 +104,7 @@ test('bloco do CLAUDE.md da fábrica lista os roteiros e as estações', async (
 test('hooks da fábrica no settings.json: troca as entradas dela e preserva as do projeto', () => {
   const mine = { matcher: 'Bash', hooks: [{ type: 'command', command: 'meu-hook.sh' }] };
   const oldFactory = { matcher: '*', hooks: [{ type: 'command', command: 'powershell.exe', args: ['-File', '${CLAUDE_PROJECT_DIR}/.claude/factory/hooks/velho.ps1'] }] };
-  const fresh = { matcher: 'Skill', hooks: [{ type: 'command', command: 'powershell.exe', args: ['-File', '${CLAUDE_PROJECT_DIR}/.claude/factory/hooks/pre-tool-use.ps1'] }] };
+  const fresh = { matcher: 'Skill', hooks: [{ type: 'command', command: 'node', args: ['${CLAUDE_PROJECT_DIR}/.claude/factory/hooks.mjs', 'pre-tool-use'] }] };
   const item = { key: 'hooks.PreToolUse[factory]', path: ['hooks', 'PreToolUse'], kind: 'factoryHook' as const, value: fresh };
   const text = JSON.stringify({ hooks: { PreToolUse: [mine, oldFactory], Stop: [mine] } });
   const after = JSON.parse(applyJson('s.json', text, [item], [])!);
@@ -131,19 +131,19 @@ test('settings.json da fábrica: hooks em forma exec, matcher do tracker e a lin
   const byKey = new Map(settings.items.map((i) => [i.key, i]));
   const pre = byKey.get('hooks.PreToolUse[factory]')!.value as { matcher: string; hooks: { command: string; args: string[] }[] };
   assert.equal(pre.matcher, 'Skill|Agent|Task|mcp__mcp-atlassian__.*|mcp__factory-board__record_batch|mcp__factory-board__verdict');
-  assert.equal(pre.hooks[0]!.command, 'powershell.exe');
-  assert.deepEqual(pre.hooks[0]!.args, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', '${CLAUDE_PROJECT_DIR}/.claude/factory/hooks/pre-tool-use.ps1']);
+  assert.equal(pre.hooks[0]!.command, 'node');
+  assert.deepEqual(pre.hooks[0]!.args, ['${CLAUDE_PROJECT_DIR}/.claude/factory/hooks.mjs', 'pre-tool-use']);
   assert.ok(byKey.has('hooks.UserPromptSubmit[factory]'));
   const post = byKey.get('hooks.PostToolUse[factory]')!.value as { matcher: string; hooks: { args: string[] }[] };
   assert.equal(post.matcher, 'Agent|Task|mcp__mcp-atlassian__.*|mcp__factory-board__record_batch|mcp__factory-board__verdict');
   const failure = byKey.get('hooks.PostToolUseFailure[factory]')!.value as { matcher: string; hooks: { args: string[] }[] };
   assert.equal(failure.matcher, 'mcp__mcp-atlassian__.*');
-  assert.match(failure.hooks[0]!.args.at(-1)!, /post-tool-use.ps1$/);
-  assert.match(post.hooks[0]!.args.at(-1)!, /post-tool-use\.ps1$/);
+  assert.equal(failure.hooks[0]!.args.at(-1)!, 'post-tool-use');
+  assert.equal(post.hooks[0]!.args.at(-1)!, 'post-tool-use');
   assert.equal((byKey.get('hooks.SubagentStop[factory]')!.value as { matcher: string }).matcher, 'factory-inspetor-.*');
   const start = byKey.get('hooks.SessionStart[factory]')!.value as { matcher: string; hooks: { args: string[] }[] };
   assert.equal(start.matcher, 'startup|resume|clear');
-  assert.match(start.hooks[0]!.args.at(-1)!, /session-start\.ps1$/);
-  assert.match(JSON.stringify(byKey.get('hooks.Stop[factory]')!.value), /stop\.ps1/);
+  assert.equal(start.hooks[0]!.args.at(-1)!, 'session-start');
+  assert.match(JSON.stringify(byKey.get('hooks.Stop[factory]')!.value), /"stop"/);
   assert.equal(byKey.get('statusLine')!.kind, 'setIfAbsent');
 });

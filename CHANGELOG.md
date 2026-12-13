@@ -4,6 +4,36 @@ As versões seguem o [versionamento semântico](https://semver.org/lang/pt-BR/).
 estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração muda só com uma
 `schemaVersion` nova e o `workcell migrate`.
 
+## Não lançado
+
+A fábrica roda no Windows, no macOS e no Linux (issue #48). Decisões em
+[docs/specs/006-multiplataforma/research.md](docs/specs/006-multiplataforma/research.md).
+
+### Para atualizar uma fábrica que já existe
+
+1. `workcell apply`: remove os `.claude/factory/hooks/*.ps1` e o `.claude/factory/statusline.ps1`,
+   grava o `.claude/factory/hooks.mjs` e troca, no `.claude/settings.json`, as entradas da fábrica e a
+   linha de status que era dela. Uma linha de status escrita por quem configura fica como está.
+2. Commite o resultado. Cada computador precisa do Node 24 ou mais novo no `PATH` (o instalador do
+   Windows já o instalava) e do Claude Code 2.1.295 ou mais novo.
+
+### O que muda
+
+- Os hooks e a linha de status passam do Windows PowerShell 5.1 para o Node: um bundle só,
+  `.claude/factory/hooks.mjs`, chamado em forma exec com `node <bundle> <hook>`, igual nos três
+  sistemas. Cada chamada leva perto de 75 ms no Windows, contra ≈1 s antes.
+- Falha fechada sem Node: o hook do PreToolUse tem `"onFailure": "block"`, e o Claude Code recusa a
+  ferramenta quando o hook não consegue começar.
+- Os hooks chamam os comandos do board no mesmo processo e usam a mesma normalização e o mesmo hash
+  do texto que o board. Fora do Windows, o hook passa a achar o board na mesma pasta que o
+  `board.mjs` (`XDG_DATA_HOME`).
+- `workcell doctor`: roda o início de sessão pelo comando do `settings.json`; o `node` que não
+  começa é o erro `node-missing`, com como instalar; o Claude Code mais antigo que o 2.1.295 é o aviso
+  `provider-fails-open`. O doctor não precisa mais do PowerShell.
+- O aviso `hooks-windows-only` do `validate` e do `doctor` sai.
+- O guia tem os passos de primeiro acesso para macOS e Linux. O `workcell installer` continua
+  gerando só o script do Windows.
+
 ## 0.41.0
 
 Idioma da fábrica (issue #52) e códigos de diagnóstico em inglês (issue #53). Mudança de comportamento: uma fábrica sem `locale` passa a falar

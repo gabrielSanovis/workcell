@@ -3,8 +3,12 @@ import { join } from 'node:path';
 import { isRecord } from '../config/check.js';
 import { FACTORY_PATH_MARK } from '../generate/hooks.js';
 import { SETTINGS } from '../generate/managed.js';
-import type { HookProbe, ProviderAdapter } from './adapter.js';
+import { compareVersions, parseVersion, type Version } from '../config/semver.js';
 import { t } from '../i18n/index.js';
+import type { HookProbe, ProviderAdapter } from './adapter.js';
+
+/** O `onFailure: block` dos hooks (https://code.claude.com/docs/en/hooks) existe da 2.1.295 em diante. */
+const FAIL_CLOSED_SINCE: Version = parseVersion('2.1.295')!;
 
 interface Hook {
   type?: unknown;
@@ -37,25 +41,38 @@ function readSettings(dir: string): Record<string, unknown> | null {
   }
 }
 
+/** As entradas da fábrica de um evento, na ordem, das que o matcher pega. */
+function factoryHook(dir: string, event: string, matches: (matcher: unknown) => boolean): Hook | undefined {
+  const hooks = readSettings(dir)?.hooks;
+  const entries = isRecord(hooks) ? hooks[event] : undefined;
+  if (!Array.isArray(entries)) return undefined;
+  return (entries as unknown[])
+    .filter((e): e is HookEntry => isRecord(e) && matches(e.matcher))
+    .flatMap((e) => (Array.isArray(e.hooks) ? (e.hooks as unknown[]) : []))
+    .find((h): h is Hook => isRecord(h) && JSON.stringify(h).includes(FACTORY_PATH_MARK));
+}
+
+/** O hook em forma exec, com a pasta do projeto no lugar do `${CLAUDE_PROJECT_DIR}`, e a entrada. */
+function probe(hook: Hook | undefined, dir: string, input: Record<string, unknown>): HookProbe | null {
+  if (!hook || typeof hook.command !== 'string' || !Array.isArray(hook.args)) return null;
+  const expand = (text: string): string => text.replaceAll('${CLAUDE_PROJECT_DIR}', dir);
+  return { command: expand(hook.command), args: (hook.args as unknown[]).map((a) => expand(String(a))), input: JSON.stringify(input) };
+}
+
 /** O Claude Code: hooks no `.claude/settings.json`, na forma exec (`command` e `args`). */
 export const claudeCode: ProviderAdapter = {
   settingsFile: SETTINGS,
 
   agentFile: (name) => `.claude/agents/${name}.md`,
 
-  toolHookProbe(dir, tool, session): HookProbe | null {
-    const hooks = readSettings(dir)?.hooks;
-    const entries = isRecord(hooks) ? hooks.PreToolUse : undefined;
-    if (!Array.isArray(entries)) return null;
-    const factory = (entries as unknown[])
-      .filter((e): e is HookEntry => isRecord(e) && covers(e.matcher, tool))
-      .flatMap((e) => (Array.isArray(e.hooks) ? (e.hooks as unknown[]) : []))
-      .find((h): h is Hook => isRecord(h) && JSON.stringify(h).includes(FACTORY_PATH_MARK));
-    if (!factory || typeof factory.command !== 'string' || !Array.isArray(factory.args)) return null;
-    const expand = (text: string): string => text.replaceAll('${CLAUDE_PROJECT_DIR}', dir);
-    const args = (factory.args as unknown[]).map((a) => expand(String(a)));
-    const input = JSON.stringify({ session_id: session, hook_event_name: 'PreToolUse', cwd: dir, tool_name: tool, tool_input: {} });
-    return { command: expand(factory.command), args, input };
+  toolHookProbe(dir, tool, session) {
+    const hook = factoryHook(dir, 'PreToolUse', (matcher) => covers(matcher, tool));
+    return probe(hook, dir, { session_id: session, hook_event_name: 'PreToolUse', cwd: dir, tool_name: tool, tool_input: {} });
+  },
+
+  sessionHookProbe(dir, session) {
+    const hook = factoryHook(dir, 'SessionStart', (matcher) => covers(matcher, 'startup'));
+    return probe(hook, dir, { session_id: session, hook_event_name: 'SessionStart', cwd: dir, source: 'startup' });
   },
 
   /**
@@ -73,8 +90,10 @@ export const claudeCode: ProviderAdapter = {
     }
   },
 
-  platformGap(platform) {
-    if (platform === 'win32') return null;
-    return t('provider.claudeCode.windowsOnly');
+  versionCommand: { command: 'claude', args: ['--version'] },
+  versionGap(output) {
+    const version = parseVersion(/\b\d+\.\d+\.\d+\b/.exec(output)?.[0] ?? '');
+    if (!version || compareVersions(version, FAIL_CLOSED_SINCE) >= 0) return null;
+    return t('provider.claudeCode.failsOpen', { version: version.join('.'), minimum: FAIL_CLOSED_SINCE.join('.') });
   },
 };

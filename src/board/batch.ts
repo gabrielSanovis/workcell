@@ -376,8 +376,9 @@ async function saveItem(store: BoardStore, item: Item, known: number, replaced: 
 }
 
 /**
- * O marcador de lote gravado: o `post-tool-use.ps1` só dá a inspeção por gravada quando a resposta do
- * `record_batch` traz este texto, e sem isso o `pre-tool-use.ps1` nega toda escrita no destino. É
+ * O marcador de lote gravado: o hook PostToolUse (src/hooks/post-tool-use.ts) só dá a inspeção por
+ * gravada quando a resposta do `record_batch` traz este texto, e sem isso o PreToolUse nega toda escrita
+ * no destino. É
  * contrato, como `APPROVED`: fica em português em qualquer idioma, na primeira linha.
  */
 export const BATCH_RECORDED = 'Lote gravado no board';

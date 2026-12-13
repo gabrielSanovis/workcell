@@ -133,14 +133,15 @@ Ao abrir uma sessão, a fábrica confere e avisa, sem bloquear:
 - se os arquivos gerados batem com o lockfile;
 - se a variável da chave existe, se `factory/local.yaml` tem o seu nome, se os limites estão
   desligados e se alguma estação está depreciada;
-- se o Node falta ou é mais antigo que o 24, se o board deste computador foi gravado por uma
+- se o Node é mais antigo que o 24, se o board deste computador foi gravado por uma
   versão mais nova da fábrica e se algum destino não tem o servidor MCP configurado.
 
 O mesmo diagnóstico no terminal: `workcell doctor`. Ele também confere que o servidor do board
 abre, que a pasta do board aceita gravação e que o `board.mjs` converte o lote como o motor. Ele
 roda o hook de escrita com o mesmo comando que o `.claude/settings.json` passa ao Claude Code: um
-hook que não abre neste computador (o `powershell.exe` fora do Windows, por exemplo) é erro, não
-aprovação.
+hook que não abre neste computador (o `node` fora do PATH, por exemplo) é erro, não aprovação. E
+avisa quando o Claude Code é mais antigo que o 2.1.295: antes dele, um hook que não começa não
+segura a escrita.
 
 ## Board local
 
@@ -236,6 +237,16 @@ por computador, ele:
 
 Depois disso, o início de sessão baixa as atualizações da `main` sozinho. Precisa de acesso de
 leitura ao repositório; sem ele, o instalador avisa.
+
+O instalador é do Windows. No macOS ou no Linux, faça os mesmos passos à mão, uma vez por computador:
+
+1. instale o git e o Node 24 ou mais novo (Homebrew, o gerenciador de pacotes da distribuição, `nvm`
+   ou o instalador oficial), de modo que o `node` fique no `PATH` que o Claude Code vê;
+2. clone o projeto e, dentro dele, grave o `factory/local.yaml` com `person: "Seu Nome"` e
+   `role: reader`;
+3. se o projeto usa a chave de um servidor MCP do tracker, exporte a variável no perfil do shell
+   (`~/.zshrc` ou `~/.bashrc`) e reabra o Claude Code;
+4. abra uma sessão no Claude Code dentro da pasta: o início de sessão mostra o que falta.
 
 ## Instalar o workcell
 

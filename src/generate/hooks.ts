@@ -1,32 +1,45 @@
+import { readFileSync } from 'node:fs';
 import { BOARD_SERVER } from '../board/config.js';
 import { VERDICT_TOOL } from '../board/verdict.js';
-import { type HookName, hookScript } from '../templates/hooks/scripts.js';
+import type { HookName } from '../hooks/main.js';
+import { t } from '../i18n/index.js';
 import { mcpToolName } from '../tracker/registry.js';
 import type { TextFile } from './skills.js';
 import type { ManagedJsonItem } from './types.js';
 
-export const HOOK_PATHS: Record<HookName, string> = {
-  'pre-tool-use.ps1': '.claude/factory/hooks/pre-tool-use.ps1',
-  'post-tool-use.ps1': '.claude/factory/hooks/post-tool-use.ps1',
-  'session-start.ps1': '.claude/factory/hooks/session-start.ps1',
-  'stop.ps1': '.claude/factory/hooks/stop.ps1',
-  'statusline.ps1': '.claude/factory/statusline.ps1',
-};
+/** No pacote publicado, o esbuild troca isto pelo bundle dos hooks (scripts/bundle.mjs). */
+declare const FACTORY_HOOKS_SOURCE: string | undefined;
+
+/**
+ * Os hooks e a linha de status: um bundle só, em Node, chamado com o nome do hook
+ * (docs/specs/006-multiplataforma/research.md, R1). Roda igual no Windows, no macOS e no Linux.
+ */
+export const HOOKS_BUNDLE = '.claude/factory/hooks.mjs';
 
 /** Marca que identifica, nos hooks do settings.json, as entradas que são da fábrica. */
 export const FACTORY_PATH_MARK = '.claude/factory/';
 
-export function generateHooks(): TextFile[] {
-  return (Object.keys(HOOK_PATHS) as HookName[]).map((name) => ({ path: HOOK_PATHS[name], content: hookScript(name) }));
+/** Fora do pacote (testes, `dist/`), o bundle vem do `bin/hooks.mjs` que o build gerou. */
+function hooksSource(): string {
+  if (typeof FACTORY_HOOKS_SOURCE === 'string') return FACTORY_HOOKS_SOURCE;
+  try {
+    return readFileSync(new URL('../../bin/hooks.mjs', import.meta.url), 'utf8');
+  } catch {
+    throw new Error(t('generate.hooksBundleMissing'));
+  }
 }
 
-/** Forma exec: ignora o shell padrão do Claude Code (Git Bash ou PowerShell) (R1). */
-function exec(name: HookName): Record<string, unknown> {
-  return {
-    type: 'command',
-    command: 'powershell.exe',
-    args: ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', `\${CLAUDE_PROJECT_DIR}/${HOOK_PATHS[name]}`],
-  };
+export function generateHooks(): TextFile[] {
+  return [{ path: HOOKS_BUNDLE, content: hooksSource() }];
+}
+
+/**
+ * Forma exec: o provedor acha o `node` no PATH e o inicia direto, sem shell, nos três sistemas (no
+ * Windows, o `node.exe`). Sem o Node, o hook nem começa: `block` faz o provedor recusar a ferramenta
+ * mesmo assim (falha fechada, R1), onde a recusa protege uma escrita.
+ */
+function exec(name: HookName, onFailure?: 'block'): Record<string, unknown> {
+  return { type: 'command', command: 'node', args: [`\${CLAUDE_PROJECT_DIR}/${HOOKS_BUNDLE}`, name], ...(onFailure ? { onFailure } : {}) };
 }
 
 const hook = (event: string, entry: Record<string, unknown>): ManagedJsonItem => ({
@@ -38,8 +51,9 @@ const hook = (event: string, entry: Record<string, unknown>): ManagedJsonItem =>
 
 /**
  * Matcher do PreToolUse: o que uma estação faz (Skill, subagente inspetor e as ferramentas do
- * tracker). Não é `*` porque iniciar o PowerShell custa perto de 1 s por chamada no Windows; como
- * toda escrita no tracker passa por aqui, nada é gravado depois de estourar um limite.
+ * tracker). Não é `*`: com `onFailure: block`, um computador sem Node teria toda ferramenta recusada,
+ * não só as da fábrica. Como toda escrita no tracker passa por aqui, nada é gravado depois de estourar
+ * um limite.
  */
 export function preToolUseMatcher(mcpServer: string): string {
   return `Skill|Agent|Task|${trackerTools(mcpServer)}|${RECORD_BATCH}|${VERDICT}`;
@@ -66,13 +80,12 @@ export const inspectorAgentMatcher = (inspectorPrefix: string): string => `${ins
 
 /**
  * A linha de status é quem grava o custo da sessão, e sem ela o limite de US$ não vale. Ela não tem
- * forma exec como os hooks: o comando passa pelo shell do Claude Code (Git Bash ou PowerShell). O
- * caminho relativo falhava quando a sessão abre numa subpasta; aqui o PowerShell acha a raiz do
- * repositório com `git rev-parse`. O comando não tem `$` nem aspas duplas por dentro, para os dois
- * shells o passarem igual (testado nos dois, de uma subpasta, com o JSON chegando pela entrada).
+ * forma exec como os hooks: o comando passa pelo shell do provedor (sh no macOS e no Linux; Git Bash ou
+ * PowerShell no Windows). `"$(git rev-parse --show-toplevel)"` é o mesmo nos três shells e acha a
+ * raiz do repositório quando a sessão abre numa subpasta.
  */
 export function statusLineCommand(): string {
-  return `powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "& (Join-Path (git rev-parse --show-toplevel) '${HOOK_PATHS['statusline.ps1']}')"`;
+  return `node "$(git rev-parse --show-toplevel)/${HOOKS_BUNDLE}" statusline`;
 }
 
 /** Sessão nova, retomada ou limpa; a compactação não repete a conferência (nem o git fetch). */
@@ -86,16 +99,16 @@ export const SESSION_START_MATCHER = 'startup|resume|clear';
  */
 export function hookSettings(mcpServer: string, inspectorPrefix: string): ManagedJsonItem[] {
   return [
-    hook('PreToolUse', { matcher: preToolUseMatcher(mcpServer), hooks: [exec('pre-tool-use.ps1')] }),
+    hook('PreToolUse', { matcher: preToolUseMatcher(mcpServer), hooks: [exec('pre-tool-use', 'block')] }),
     // Depois de uma leitura de issue ou de uma escrita no destino, o board registra o resultado (spec 005).
     // E depois do record_batch, que só conta como gravado quando o board respondeu que gravou. O Agent
     // traz o lote que o inspetor recebeu; o verdict, o código do veredito dele.
-    hook('PostToolUse', { matcher: `Agent|Task|${trackerTools(mcpServer)}|${RECORD_BATCH}|${VERDICT}`, hooks: [exec('post-tool-use.ps1')] }),
-    hook('PostToolUseFailure', { matcher: trackerTools(mcpServer), hooks: [exec('post-tool-use.ps1')] }),
-    hook('SubagentStop', { matcher: inspectorAgentMatcher(inspectorPrefix), hooks: [exec('post-tool-use.ps1')] }),
-    hook('SessionStart', { matcher: SESSION_START_MATCHER, hooks: [exec('session-start.ps1')] }),
-    hook('UserPromptSubmit', { hooks: [exec('pre-tool-use.ps1')] }),
-    hook('Stop', { hooks: [exec('stop.ps1')] }),
+    hook('PostToolUse', { matcher: `Agent|Task|${trackerTools(mcpServer)}|${RECORD_BATCH}|${VERDICT}`, hooks: [exec('post-tool-use')] }),
+    hook('PostToolUseFailure', { matcher: trackerTools(mcpServer), hooks: [exec('post-tool-use')] }),
+    hook('SubagentStop', { matcher: inspectorAgentMatcher(inspectorPrefix), hooks: [exec('post-tool-use')] }),
+    hook('SessionStart', { matcher: SESSION_START_MATCHER, hooks: [exec('session-start')] }),
+    hook('UserPromptSubmit', { hooks: [exec('pre-tool-use')] }),
+    hook('Stop', { hooks: [exec('stop')] }),
     { key: 'statusLine', path: ['statusLine'], kind: 'setIfAbsent', value: { type: 'command', command: statusLineCommand() } },
   ];
 }

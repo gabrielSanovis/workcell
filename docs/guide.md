@@ -135,14 +135,15 @@ When opening a session, the factory checks and warns without blocking:
 - whether generated files match the lockfile;
 - whether the API key variable exists, whether `factory/local.yaml` has your name, whether limits
   are disabled, and whether any station is deprecated;
-- whether Node is missing or older than 24, whether the board on this computer was written by a
+- whether Node is older than 24, whether the board on this computer was written by a
   newer factory version, and whether any target is missing its MCP server configuration.
 
 The same diagnostics run in the terminal with `workcell doctor`. It also checks that the board
 server starts, that the board folder is writable, and that `board.mjs` converts batches the same
 way the engine does. It runs the write hook with the exact command `.claude/settings.json` gives
-Claude Code, so a hook that cannot start on this computer (for example, `powershell.exe` outside
-Windows) is an error, not a pass.
+Claude Code, so a hook that cannot start on this computer (for example, `node` missing from the
+PATH) is an error, not a pass. It also warns when Claude Code is older than 2.1.295: before it, a
+hook that cannot start does not stop the write.
 
 ## Local board
 
@@ -242,6 +243,16 @@ computer, it:
 
 After that, session start pulls updates from `main` automatically. Read access to the repository is
 required; without it, the installer warns you.
+
+The installer is for Windows. On macOS or Linux, do the same steps by hand, once per computer:
+
+1. install git and Node 24 or newer (Homebrew, the distribution's package manager, `nvm`, or the
+   official installer) so that `node` is on the `PATH` Claude Code sees;
+2. clone the project and, inside it, write `factory/local.yaml` with `person: "Your Name"` and
+   `role: reader`;
+3. if the project uses a tracker MCP server key, export its variable in your shell profile
+   (`~/.zshrc` or `~/.bashrc`) and reopen Claude Code;
+4. open a Claude Code session in the folder: session start shows what is missing.
 
 ## Installing workcell
 

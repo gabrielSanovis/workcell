@@ -1,6 +1,7 @@
 import { mkdir, readdir, rm, rmdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { BOARD_BUNDLE } from '../board/config.js';
+import { HOOKS_BUNDLE } from '../generate/hooks.js';
 import { looksLikeSecret } from '../config/check.js';
 import { Diagnostics } from '../config/diagnostics.js';
 import { type FactoryModel, loadFactory } from '../factory.js';
@@ -10,7 +11,6 @@ import { LOCK_FILE } from '../generate/types.js';
 import { vendorFromLock, vendorOnline } from '../generate/vendor.js';
 import type { PackDeps } from '../packs/packs.js';
 import { t } from '../i18n/index.js';
-import { getProvider } from '../provider/registry.js';
 import { insideRoot } from '../util/paths.js';
 import { type CommandDeps, type CommandOptions, loadDeps } from './context.js';
 
@@ -30,17 +30,9 @@ function packDeps(opts: CommandOptions, deps: CommandDeps): PackDeps {
   return { git: deps.git, cacheDir: deps.cacheDir, ...(opts.refreshPack ? { refresh: new Set([opts.refreshPack]) } : {}) };
 }
 
-/** Aviso (validate e doctor) de que os hooks gerados não rodam neste sistema (issue #47). */
-export function warnPlatformGap(diag: Diagnostics, deps: CommandDeps): void {
-  const provider = getProvider();
-  const gap = provider.platformGap(deps.platform ?? process.platform);
-  if (gap) diag.warn(provider.settingsFile, '', 'hooks-windows-only', gap);
-}
-
-/** validate: configuração, preset, máquinas e as skills pedidas nos pacotes; avisa se os hooks não rodam neste sistema. */
+/** validate: configuração, preset, máquinas e as skills pedidas nos pacotes. */
 export async function runValidate(opts: CommandOptions, deps: CommandDeps): Promise<Outcome> {
   const diag = new Diagnostics();
-  warnPlatformGap(diag, deps);
   const model = await loadFactory(opts.dir, loadDeps(opts, deps), diag);
   if (model) await vendorOnline(model, packDeps(opts, deps), diag, await readLock(opts.dir, diag));
   return { diag, model };
@@ -92,12 +84,12 @@ async function pruneEmptyDirs(root: string, rel: string): Promise<void> {
 
 /**
  * Nenhum arquivo gerado leva valor de segredo (FR-004). Ficam de fora as cópias de terceiros, o
- * lockfile, que só tem hashes, e o bundle do board, que é código do motor (nada da configuração entra
- * nele) e, minificado, tem nomes que parecem token.
+ * lockfile, que só tem hashes, e os bundles do board e dos hooks, que são código do motor (nada da
+ * configuração entra neles) e, minificados, têm nomes que parecem token.
  */
 function scanSecrets(plan: Plan, diag: Diagnostics): void {
   for (const w of plan.writes) {
-    if (w.content === null || w.path === LOCK_FILE || w.path === BOARD_BUNDLE || w.path.startsWith('.claude/skills/') && !w.path.startsWith('.claude/skills/factory-')) continue;
+    if (w.content === null || w.path === LOCK_FILE || w.path === BOARD_BUNDLE || w.path === HOOKS_BUNDLE || w.path.startsWith('.claude/skills/') && !w.path.startsWith('.claude/skills/factory-')) continue;
     const tokens = w.content.toString().split(/[\s"'`,;()<>{}[\]|]+/);
     if (tokens.some(looksLikeSecret)) diag.error(w.path, '', 'secret-in-generated', t('commands.run.secret'));
   }

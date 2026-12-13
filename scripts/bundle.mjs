@@ -1,5 +1,5 @@
 // O pacote publicado carrega tudo num arquivo só, sem dependências de execução.
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 
@@ -10,15 +10,13 @@ const { version } = JSON.parse(readFileSync(new URL('package.json', root), 'utf8
 const BOARD_MAX_BYTES = 1.5 * 1024 * 1024;
 export const BOARD_OUTFILE = fileURLToPath(new URL('bin/board.mjs', root));
 
-/** Os .ps1 dos hooks vão dentro do bundle: o pacote publicado é um arquivo só. */
-function hookSources() {
-  const dir = new URL('src/templates/hooks/', root);
-  return Object.fromEntries(
-    readdirSync(dir)
-      .filter((f) => f.endsWith('.ps1'))
-      .map((f) => [f, readFileSync(new URL(f, dir), 'utf8')]),
-  );
-}
+/**
+ * Limite do bundle dos hooks: vai commitado em cada projeto e inicia a cada chamada que o matcher pega.
+ * Os comandos do board trazem o catálogo de mensagens e o yaml (≈350 KB minificado); a partida do Node
+ * com ele fica perto de 75 ms no Windows, contra ≈1 s do PowerShell de antes.
+ */
+const HOOKS_MAX_BYTES = 512 * 1024;
+export const HOOKS_OUTFILE = fileURLToPath(new URL('bin/hooks.mjs', root));
 
 /**
  * A tela do board (MCP App): um HTML só, com o script e o estilo embutidos, porque o host bloqueia
@@ -66,8 +64,34 @@ export async function bundleBoard(outfile = BOARD_OUTFILE) {
   return outfile;
 }
 
+/**
+ * Bundle dos hooks e da linha de status: o `apply` o grava em `.claude/factory/hooks.mjs` no projeto, e
+ * o provedor o chama com `node` nos três sistemas (docs/specs/006-multiplataforma/research.md, R1). Não
+ * leva o servidor MCP do board: os comandos do board que os hooks usam rodam no mesmo processo.
+ */
+export async function bundleHooks(outfile = HOOKS_OUTFILE) {
+  await build({
+    entryPoints: [fileURLToPath(new URL('src/hooks/main.ts', root))],
+    outfile,
+    bundle: true,
+    platform: 'node',
+    format: 'esm',
+    // Roda num Node mais antigo que o 24 também, para avisar no início da sessão em vez de não abrir.
+    target: 'node20',
+    minify: true,
+    legalComments: 'eof',
+    // A build CommonJS do `yaml` chama require("process"); num bundle ESM, require precisa existir.
+    banner: { js: "// gerado pelo workcell apply; não edite\nimport { createRequire as __hooksRequire } from 'node:module';\nconst require = __hooksRequire(import.meta.url);" },
+    logLevel: 'warning',
+  });
+  const size = statSync(outfile).size;
+  if (size > HOOKS_MAX_BYTES) throw new Error(`o bundle dos hooks tem ${size} bytes; o limite é ${HOOKS_MAX_BYTES}`);
+  return outfile;
+}
+
 export async function bundle(outfile = fileURLToPath(new URL('bin/workcell.js', root))) {
   const board = readFileSync(await bundleBoard(), 'utf8');
+  const hooks = readFileSync(await bundleHooks(), 'utf8');
   await build({
     entryPoints: [fileURLToPath(new URL('src/main.ts', root))],
     outfile,
@@ -79,7 +103,7 @@ export async function bundle(outfile = fileURLToPath(new URL('bin/workcell.js', 
     banner: { js: "#!/usr/bin/env node\nimport { createRequire as __factoryRequire } from 'node:module';\nconst require = __factoryRequire(import.meta.url);" },
     define: {
       FACTORY_VERSION: JSON.stringify(version),
-      FACTORY_HOOK_SOURCES: JSON.stringify(hookSources()),
+      FACTORY_HOOKS_SOURCE: JSON.stringify(hooks),
       FACTORY_INSTALLER_SOURCE: JSON.stringify(readFileSync(new URL('src/templates/install.ps1', root), 'utf8')),
       FACTORY_BOARD_SOURCE: JSON.stringify(board),
     },

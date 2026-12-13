@@ -37,17 +37,16 @@ O `workcell` fala com o provedor de agente e com o tracker por adaptadores, para
 os roteiros, os lotes e o board local não dependam de um único fornecedor:
 
 - **Provedor de agente:** [Claude Code](https://claude.com/claude-code) (skills em `.claude/`,
-  agentes inspetores, permissões e hooks em Windows PowerShell 5.1).
-- **Sistema operacional:** só o Windows, por enquanto. Os hooks e a linha de status gerados chamam o
-  `powershell.exe`, que não existe no macOS nem no Linux: lá o Claude Code não os roda, e as
-  escritas no tracker passariam sem estação, inspeção nem carimbo. O `workcell validate` e o
-  `workcell doctor` avisam, e o `doctor` reprova. As outras plataformas estão na
-  [#48](https://github.com/gabrielSanovis/workcell/issues/48).
+  agentes inspetores, permissões e hooks em Node). Claude Code 2.1.295 ou mais novo: dele em diante,
+  a escrita é recusada quando o hook da fábrica não consegue começar (sem o Node, por exemplo); o
+  `workcell doctor` avisa um mais antigo.
+- **Sistema operacional:** Windows, macOS e Linux, com o mesmo `.claude/settings.json` commitado. Os
+  hooks e a linha de status rodam `node .claude/factory/hooks.mjs <hook>`.
 - **Tracker:** Jira (via `mcp-atlassian` ou servidor MCP compatível, além do board local embutido).
 
 ## Começar
 
-Requer Windows, Node 24, git e o Claude Code. Os hooks são em Windows PowerShell 5.1.
+Requer Node 24, git e o Claude Code 2.1.295 ou mais novo, no Windows, no macOS ou no Linux.
 
 No seu projeto, instale o pacote com a versão fixa (o lockfile da fábrica registra a versão do
 motor, e o pipeline confere os gerados com ela):
@@ -117,8 +116,10 @@ externa (rede, feed, git), `4` `schemaVersion` desconhecida.
 3. `packs/` e `generate/vendor.ts`: copia as skills externas de um clone raso da tag no cache.
 4. `generate/`: skills de entrada, inspetores, hooks, manifest e as chaves da fábrica nos arquivos
    compartilhados; `plan.ts` compara com o disco e o lockfile.
-5. `templates/hooks/`: os hooks em PowerShell 5.1 (aval, carimbo, inspeção, limites, início de
-   sessão, aval pelo board). Leem só o `manifest.json` gerado e os arquivos do board, nunca YAML.
+5. `hooks/`: os hooks e a linha de status (aval, carimbo, inspeção, limites, início de sessão, aval
+   pelo board), num bundle só, o `.claude/factory/hooks.mjs`. Leem só o `manifest.json` gerado, o
+   `factory/local.yaml` e o board, nunca o YAML da fábrica, e chamam os comandos do board no mesmo
+   processo.
 6. `tracker/`: a interface do adaptador e o adaptador do Jira (`mcp-atlassian`).
 7. `lote/`: o parser do envelope e do HTML restrito, a normalização e o hash do texto.
 8. `board/`: o servidor MCP do board, a tela (MCP App), o armazenamento em JSON e os comandos que
@@ -134,9 +135,10 @@ npm run smoke   # gera o .tgz, instala numa pasta vazia e roda o comando instala
 ```
 
 Os testes não usam rede: git, npm e `claude` são falsos (`src/testing/`). Os testes dos hooks rodam
-o PowerShell de verdade (`pwsh` ou `powershell.exe`) e são pulados onde não há nenhum. No CI eles
-também rodam com `pwsh` no Linux, para testar os scripts; isso não faz a fábrica rodar no Linux. O `npm run
-build` gera o `dist/` (testes), o `bin/board.mjs` (o servidor do board, minificado, até 1,5 MB) e o
+o `hooks.mjs` gerado com o `node`, como o Claude Code; no CI, no Windows, no macOS e no Linux. Só os
+testes do instalador do Windows precisam do PowerShell (`pwsh` ou `powershell.exe`) e são pulados
+onde não há nenhum. O `npm run build` gera o `dist/` (testes), o `bin/board.mjs` (o servidor do
+board, minificado, até 1,5 MB), o `bin/hooks.mjs` (os hooks, minificados, até 512 KB) e o
 `bin/workcell.js`, o pacote publicado, num arquivo só.
 
 ## Publicar uma versão
