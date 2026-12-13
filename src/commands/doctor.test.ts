@@ -5,42 +5,47 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { EXIT, run } from '../cli.js';
 import { fakeGit, PROJECT_CONFIG, projectFixture, tempDir, writeTree } from '../testing/fixtures.js';
-import { powershell, powershellSkip } from '../testing/powershell.js';
 import type { CommandDeps } from './context.js';
 import { runApply } from './run.js';
 
-const skip = powershellSkip();
-
 const SETTINGS = '.claude/settings.json';
 
-/** Troca o programa do hook de escrita no settings.json gerado, como se o projeto o chamasse por outro. */
-async function hookCommand(root: string, command: string) {
-  const settings = JSON.parse(await readFile(join(root, SETTINGS), 'utf8')) as { hooks: { PreToolUse: { hooks: { command: string }[] }[] } };
-  for (const entry of settings.hooks.PreToolUse) for (const h of entry.hooks) h.command = command;
+type Hook = { command: string; args: string[] };
+type Settings = { hooks: Record<string, { matcher?: string; hooks: Hook[] }[]> };
+
+/** Changes, in the generated settings.json, the factory hook of an event, as if the project called it some other way. */
+async function replaceHook(root: string, event: string, change: (h: Hook) => void) {
+  const settings = JSON.parse(await readFile(join(root, SETTINGS), 'utf8')) as Settings;
+  for (const entry of settings.hooks[event]!) for (const h of entry.hooks) change(h);
   await writeTree(root, { [SETTINGS]: JSON.stringify(settings, null, 2) });
 }
 
-/**
- * A fábrica instalada. Fora do Windows (o pipeline), o settings.json chama o `powershell.exe`, que lá
- * não existe, e o doctor reprova (issue #47); para conferir o resto, o hook passa a chamar o `pwsh`.
- * O teste "fora do Windows" abaixo usa o settings.json como gerado.
- */
-async function installed(t: Parameters<typeof tempDir>[0], local: string, asGenerated = false) {
+/** The write hook becomes a factory script that does what the test wants (exit with 1, for example). */
+async function writeHookScript(root: string, body: string) {
+  await writeTree(root, { '.claude/factory/teste-hook.mjs': body });
+  await replaceHook(root, 'PreToolUse', (h) => (h.args = ['${CLAUDE_PROJECT_DIR}/.claude/factory/teste-hook.mjs']));
+}
+
+async function installed(t: Parameters<typeof tempDir>[0], local: string) {
   const root = await tempDir(t);
   await writeTree(root, { ...projectFixture(PROJECT_CONFIG), 'factory/local.yaml': local });
   const { diag } = await runApply({ dir: root, json: false, check: false }, { out: () => {}, err: () => {}, git: fakeGit().git, cacheDir: await tempDir(t), motorVersion: '0.1.0' });
   assert.deepEqual(diag.errors, []);
-  if (!asGenerated && process.platform !== 'win32') await hookCommand(root, powershell()!);
   return root;
 }
 
 /**
- * A pasta do board vem do LOCALAPPDATA no Windows e do XDG_DATA_HOME fora dele: as duas apontam para a mesma.
- * O sistema é o Windows, para o aviso de plataforma não entrar nas saídas conferidas; o teste dele passa o de verdade.
+ * The board folder comes from LOCALAPPDATA on Windows and from XDG_DATA_HOME elsewhere: both point to
+ * the same one. `claude --version` is fake (Principle VII): no `claude`, unless the test gives the
+ * output.
  */
-function deps(env: NodeJS.ProcessEnv, platform: NodeJS.Platform = 'win32') {
+function deps(env: NodeJS.ProcessEnv, claudeVersion?: string) {
   const io = { out: '', err: '' };
-  const d: CommandDeps = { out: (s) => (io.out += s), err: (s) => (io.err += s), git: fakeGit().git, cacheDir: '', motorVersion: '0.1.0', env: { ...env, XDG_DATA_HOME: env.LOCALAPPDATA }, platform };
+  const fakeRun: CommandDeps['run'] = async (cmd) => {
+    if (cmd === 'claude' && claudeVersion !== undefined) return claudeVersion;
+    throw new Error(`${cmd}: not found`);
+  };
+  const d: CommandDeps = { out: (s) => (io.out += s), err: (s) => (io.err += s), git: fakeGit().git, cacheDir: '', motorVersion: '0.1.0', env: { ...env, XDG_DATA_HOME: env.LOCALAPPDATA }, run: fakeRun };
   return { io, d };
 }
 
@@ -49,14 +54,16 @@ const DATA = join(tmpdir(), 'factory-doctor-dados');
 const withKey = { ...process.env, TRACKER_MCP_KEY: 'valor-de-teste', LOCALAPPDATA: DATA };
 const withoutKey = { ...process.env, TRACKER_MCP_KEY: '', LOCALAPPDATA: DATA };
 
-test('doctor: computador em ordem → tudo certo e saída 0', { skip }, async (t) => {
+type Json = { errors: { code: string; file: string; message: string }[]; warnings: { code: string; message: string }[] };
+
+test('doctor: computador em ordem → tudo certo e saída 0', async (t) => {
   const root = await installed(t, 'person: Ana\n');
   const { io, d } = deps({ ...withKey, LOCALAPPDATA: await tempDir(t) });
-  assert.equal(await run(['doctor', '--dir', root], d), EXIT.ok);
+  assert.equal(await run(['doctor', '--dir', root], d), EXIT.ok, io.err);
   assert.equal(io.out, 'workcell doctor: tudo certo\n');
 });
 
-test('doctor: o mesmo diagnóstico do início de sessão, com onde olhar, e --json', { skip }, async (t) => {
+test('doctor: o mesmo diagnóstico do início de sessão, com onde olhar, e --json', async (t) => {
   const root = await installed(t, 'limits:\n  enforce: false\n');
   const text = deps(withoutKey);
   assert.equal(await run(['doctor', '--dir', root], text.d), EXIT.failed);
@@ -67,7 +74,7 @@ test('doctor: o mesmo diagnóstico do início de sessão, com onde olhar, e --js
 
   const json = deps(withoutKey);
   assert.equal(await run(['doctor', '--dir', root, '--json'], json.d), EXIT.failed);
-  const out = JSON.parse(json.io.out) as { formatVersion: number; ok: boolean; errors: { code: string }[]; warnings: { code: string }[] };
+  const out = JSON.parse(json.io.out) as { formatVersion: number; ok: boolean } & Json;
   assert.equal(out.formatVersion, 1);
   assert.equal(out.ok, false);
   assert.deepEqual(out.errors.map((e) => e.code), ['key-env-unset', 'missing-name']);
@@ -78,85 +85,82 @@ test('doctor: projeto sem a fábrica instalada (sem fábrica, a mensagem sai em 
   const root = await tempDir(t);
   const { io, d } = deps(withKey);
   assert.equal(await run(['doctor', '--dir', root], d), EXIT.failed);
-  assert.match(io.err, /\.claude\/factory\/hooks\/session-start\.ps1: the project does not have the factory hooks: run workcell apply/);
+  assert.match(io.err, /\.claude\/factory\/hooks\.mjs: the project does not have the factory hooks: run workcell apply/);
 });
 
-test('doctor: hook de escrita que não bloqueia neste computador é erro', { skip }, async (t) => {
+test('doctor: hook de escrita que não bloqueia neste computador é erro', async (t) => {
   const root = await installed(t, 'person: Ana\n');
-  await writeTree(root, { '.claude/factory/hooks/pre-tool-use.ps1': 'exit 1\n' });
-  const { io, d } = deps(withKey);
+  await writeHookScript(root, 'process.exit(1);\n');
+  const { io, d } = deps({ ...withKey, LOCALAPPDATA: await tempDir(t) });
   assert.equal(await run(['doctor', '--dir', root, '--json'], d), EXIT.failed);
-  const out = JSON.parse(io.out) as { errors: { code: string; file: string; message: string }[] };
-  const error = out.errors.find((e) => e.code === 'hook-not-blocking')!;
-  assert.equal(error.file, '.claude/factory/hooks/pre-tool-use.ps1');
+  const error = (JSON.parse(io.out) as Json).errors.find((e) => e.code === 'hook-not-blocking')!;
+  assert.equal(error.file, '.claude/factory/hooks.mjs');
   assert.match(error.message, /as escritas no tracker passariam sem estação, inspeção nem carimbo/);
 });
 
-test('doctor: deny com saída 1 não protege (no Claude Code, saída 1 é erro que não bloqueia)', { skip }, async (t) => {
+test('doctor: deny com saída 1 não protege (no Claude Code, saída 1 é erro que não bloqueia)', async (t) => {
   const root = await installed(t, 'person: Ana\n');
   const deny = '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny"}}';
-  await writeTree(root, { '.claude/factory/hooks/pre-tool-use.ps1': `Write-Output '${deny}'\nexit 1\n` });
+  await writeHookScript(root, `process.stdout.write('${deny}'); process.exit(1);\n`);
   const { io, d } = deps({ ...withKey, LOCALAPPDATA: await tempDir(t) });
   assert.equal(await run(['doctor', '--dir', root, '--json'], d), EXIT.failed);
-  const out = JSON.parse(io.out) as { errors: { code: string; message: string }[] };
-  // O script trocado também é `generated-mismatch` no início de sessão; aqui importa o hook.
-  assert.match(out.errors.find((e) => e.code === 'hook-not-blocking')!.message, /\(saída 1: /);
+  assert.match((JSON.parse(io.out) as Json).errors.find((e) => e.code === 'hook-not-blocking')!.message, /\(saída 1: /);
 });
 
-test('doctor: hook da fábrica cujo matcher não cobre a escrita no tracker é erro', { skip }, async (t) => {
+test('doctor: hook da fábrica cujo matcher não cobre a escrita no tracker é erro', async (t) => {
   const root = await installed(t, 'person: Ana\n');
-  const settings = JSON.parse(await readFile(join(root, SETTINGS), 'utf8')) as { hooks: { PreToolUse: { matcher: string }[] } };
-  for (const entry of settings.hooks.PreToolUse) entry.matcher = 'Skill';
+  const settings = JSON.parse(await readFile(join(root, SETTINGS), 'utf8')) as Settings;
+  for (const entry of settings.hooks.PreToolUse!) entry.matcher = 'Skill';
   await writeTree(root, { [SETTINGS]: JSON.stringify(settings) });
   const { io, d } = deps({ ...withKey, LOCALAPPDATA: await tempDir(t) });
   assert.equal(await run(['doctor', '--dir', root, '--json'], d), EXIT.failed);
-  const out = JSON.parse(io.out) as { errors: { code: string; message: string }[] };
+  const out = JSON.parse(io.out) as Json;
   assert.deepEqual(out.errors.map((e) => e.code), ['hook-not-blocking']);
   assert.match(out.errors[0]!.message, /não registra o hook de escrita da fábrica para mcp__/);
 });
 
-test('doctor: roda o hook de escrita com o comando do settings.json, não com o PowerShell que achou', { skip }, async (t) => {
+test('doctor: runs the write hook with the settings.json command', async (t) => {
   const root = await installed(t, 'person: Ana\n');
-  await hookCommand(root, 'programa-que-nao-existe');
+  await replaceHook(root, 'PreToolUse', (h) => (h.command = 'programa-que-nao-existe'));
   const { io, d } = deps({ ...withKey, LOCALAPPDATA: await tempDir(t) });
   assert.equal(await run(['doctor', '--dir', root, '--json'], d), EXIT.failed);
-  const out = JSON.parse(io.out) as { errors: { code: string; message: string }[] };
+  const out = JSON.parse(io.out) as Json;
   assert.deepEqual(out.errors.map((e) => e.code), ['hook-not-blocking']);
   assert.match(out.errors[0]!.message, /programa-que-nao-existe não rodou/);
 });
 
-test('doctor: settings.json sem o hook de escrita da fábrica é erro', { skip }, async (t) => {
+test('doctor: without the Node settings.json calls, the hooks do not start and the doctor says how to install it', async (t) => {
+  const root = await installed(t, 'person: Ana\n');
+  await replaceHook(root, 'SessionStart', (h) => (h.command = 'node-que-nao-existe'));
+  const { io, d } = deps({ ...withKey, LOCALAPPDATA: await tempDir(t) });
+  assert.equal(await run(['doctor', '--dir', root, '--json'], d), EXIT.failed);
+  const out = JSON.parse(io.out) as Json;
+  assert.deepEqual(out.errors.map((e) => e.code), ['node-missing']);
+  assert.match(out.errors[0]!.message, /os hooks da fábrica não começam neste computador .*Eles rodam com o node-que-nao-existe: instale o Node 24/);
+});
+
+test('doctor: a settings.json without the factory hooks is an error', async (t) => {
   const root = await installed(t, 'person: Ana\n');
   await writeTree(root, { [SETTINGS]: '{}\n' });
   const { io, d } = deps({ ...withKey, LOCALAPPDATA: await tempDir(t) });
   assert.equal(await run(['doctor', '--dir', root, '--json'], d), EXIT.failed);
-  const out = JSON.parse(io.out) as { errors: { code: string; message: string }[] };
+  const out = JSON.parse(io.out) as Json;
   assert.deepEqual(out.errors.map((e) => e.code), ['hook-not-blocking']);
-  assert.match(out.errors[0]!.message, /não registra o hook de escrita/);
+  assert.match(out.errors[0]!.message, /não registra o hook de início de sessão/);
 });
 
-test('doctor: fora do Windows, avisa e reprova enquanto o settings.json chama o powershell.exe', { skip: skip || (process.platform === 'win32' && 'só fora do Windows') }, async (t) => {
-  const root = await installed(t, 'person: Ana\n', true);
-  const { io, d } = deps({ ...withKey, LOCALAPPDATA: await tempDir(t) }, process.platform);
-  assert.equal(await run(['doctor', '--dir', root, '--json'], d), EXIT.failed);
-  const out = JSON.parse(io.out) as { errors: { code: string; message: string }[]; warnings: { code: string }[] };
-  assert.deepEqual(out.errors.map((e) => e.code), ['hook-not-blocking']);
-  assert.match(out.errors[0]!.message, /powershell\.exe não rodou/);
-  assert.deepEqual(out.warnings.map((w) => w.code), ['hooks-windows-only']);
+test('doctor: a Claude Code too old to refuse a hook that cannot start is a warning; without claude, nothing', async (t) => {
+  const root = await installed(t, 'person: Ana\n');
+  const old = deps({ ...withKey, LOCALAPPDATA: await tempDir(t) }, '2.1.200 (Claude Code)');
+  assert.equal(await run(['doctor', '--dir', root, '--json'], old.d), EXIT.ok);
+  const warning = (JSON.parse(old.io.out) as Json).warnings.find((w) => w.code === 'provider-fails-open')!;
+  assert.match(warning.message, /o Claude Code 2\.1\.200 é mais antigo que o 2\.1\.295/);
+  const current = deps({ ...withKey, LOCALAPPDATA: await tempDir(t) }, '2.2.0 (Claude Code)');
+  assert.equal(await run(['doctor', '--dir', root, '--json'], current.d), EXIT.ok);
+  assert.deepEqual((JSON.parse(current.io.out) as Json).warnings, []);
 });
 
-test('doctor: sem PowerShell nenhum fora do Windows, mostra o aviso e o hook que não abre, não só a falta do pwsh', async (t) => {
-  const root = await installed(t, 'person: Ana\n', true);
-  await hookCommand(root, 'programa-que-nao-existe');
-  const { io, d } = deps({ ...withKey, LOCALAPPDATA: await tempDir(t) }, 'linux');
-  assert.equal(await run(['doctor', '--dir', root, '--json'], { ...d, powershell: null }), EXIT.failed);
-  const out = JSON.parse(io.out) as { errors: { code: string; message: string }[]; warnings: { code: string }[] };
-  assert.deepEqual(out.errors.map((e) => e.code), ['hook-not-blocking']);
-  assert.match(out.errors[0]!.message, /programa-que-nao-existe não rodou/);
-  assert.deepEqual(out.warnings.map((w) => w.code), ['hooks-windows-only']);
-});
-
-test('doctor: o board abre, a pasta aceita gravação e a conversão bate; bundle estragado ou pasta sem gravação são erros', { skip }, async (t) => {
+test('doctor: o board abre, a pasta aceita gravação e a conversão bate; bundle estragado ou pasta sem gravação são erros', async (t) => {
   const root = await installed(t, 'person: Ana\n');
   const data = await tempDir(t);
   const ok = deps({ ...withKey, LOCALAPPDATA: data });

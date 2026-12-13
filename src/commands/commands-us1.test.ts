@@ -151,12 +151,9 @@ test('avisos não reprovam e aparecem na saída', async (t) => {
   assert.match(out.join(''), /aviso: .*tickets está depreciada/);
 });
 
-test('validate avisa, sem reprovar, que os hooks gerados só rodam no Windows', async (t) => {
-  const { deps, root, out, err } = await setup(t);
-  assert.equal(await run(['validate', '--dir', root], { ...deps, platform: 'linux' }), EXIT.ok);
-  assert.match(out.join('') + err.join(''), /^aviso: \.claude\/settings\.json: os hooks e a linha de status gerados chamam o powershell\.exe \(Windows PowerShell\), que só existe no Windows/m);
-  out.length = 0;
-  assert.equal(await run(['validate', '--dir', root, '--json'], { ...deps, platform: 'win32' }), EXIT.ok);
+test('validate gives no platform warning: the hooks run on Node, on all three systems (issue #48)', async (t) => {
+  const { deps, root, out } = await setup(t);
+  assert.equal(await run(['validate', '--dir', root, '--json'], deps), EXIT.ok);
   assert.deepEqual(JSON.parse(out.join('')).warnings, []);
 });
 

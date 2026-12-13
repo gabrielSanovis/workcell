@@ -2,15 +2,14 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Diagnostics } from '../config/diagnostics.js';
-import { HOOK_PATHS } from '../generate/hooks.js';
+import { HOOKS_BUNDLE } from '../generate/hooks.js';
 import { checkBoard } from './doctor-board.js';
 import { MANIFEST } from '../generate/manifest.js';
 import { t } from '../i18n/index.js';
 import { ExternalError } from '../preset/resolve.js';
 import { getProvider } from '../provider/registry.js';
-import { powershell } from '../util/powershell.js';
-import type { CommandDeps, CommandOptions } from './context.js';
-import { type Outcome, warnPlatformGap } from './run.js';
+import { type CommandDeps, type CommandOptions, realRun } from './context.js';
+import type { Outcome } from './run.js';
 
 interface Check {
   level: 'error' | 'warn';
@@ -19,47 +18,56 @@ interface Check {
   message: string;
 }
 
-const SCRIPT = HOOK_PATHS['session-start.ps1'];
-const WRITE_HOOK = HOOK_PATHS['pre-tool-use.ps1'];
-
 /**
- * doctor: o mesmo diagnóstico do início de sessão, no terminal (FR-023). Roda o próprio
- * `session-start.ps1` gerado em modo diagnóstico (só confere, não atualiza o clone), para que o
- * terminal e a sessão nunca discordem. Depois confirma que o hook de escrita bloqueia neste
- * computador: um hook que não roda (política que bloqueia scripts, PowerShell restrito) deixa a
- * escrita passar sem estação, inspeção nem carimbo, e o início de sessão não avisa porque também
- * não roda. O hook de escrita roda com o comando que o provedor vai usar (o do `settings.json`), não
- * com o PowerShell que o doctor achou: fora do Windows o `powershell.exe` não existe (issue #47).
+ * doctor: the same diagnostics as session start, in the terminal (FR-023). Runs the generated session
+ * start hook in diagnostic mode (it only checks, it does not update the clone), with the command the
+ * provider uses (the one in `settings.json`), so the terminal and the session never disagree. Then
+ * confirms that the write hook blocks on this computer: a hook that does not run (Node missing from the
+ * PATH, for example) lets the write through if the provider is too old to refuse it, and session start
+ * does not warn because it does not run either.
  */
 export async function runDoctor(opts: CommandOptions, deps: CommandDeps): Promise<Outcome> {
   const diag = new Diagnostics();
-  warnPlatformGap(diag, deps);
-  if (!existsSync(join(opts.dir, SCRIPT))) {
-    diag.error(SCRIPT, '', 'factory-not-installed', t('commands.doctor.notInstalled'));
+  const provider = getProvider();
+  if (!existsSync(join(opts.dir, HOOKS_BUNDLE))) {
+    diag.error(HOOKS_BUNDLE, '', 'factory-not-installed', t('commands.doctor.notInstalled'));
     return { diag };
   }
-  // TODO(provedor): o CLAUDE_PROJECT_DIR e a entrada do início de sessão ainda são do Claude Code,
-  // e o script roda pelo PowerShell detectado, não pelo comando do settings.json (issue #48).
+  // TODO(provedor): CLAUDE_PROJECT_DIR is still Claude Code's.
   const env = { ...(deps.env ?? process.env), CLAUDE_PROJECT_DIR: opts.dir };
-  const shell = deps.powershell !== undefined ? deps.powershell : powershell();
-  if (!shell) {
-    // Sem PowerShell para o diagnóstico, o hook de escrita ainda é sondado pelo comando do provedor:
-    // fora do Windows, a pessoa precisa ver que os hooks não rodam, não só que falta o pwsh.
-    checkWriteHookBlocks(opts.dir, env, diag);
-    if (diag.ok) throw new ExternalError(t('commands.doctor.noPowershell'));
+  const session = provider.sessionHookProbe(opts.dir, 'doctor');
+  if (!session) {
+    diag.error(HOOKS_BUNDLE, '', 'hook-not-blocking', t('commands.doctor.sessionHookNotRegistered', { settings: provider.settingsFile }));
     return { diag };
   }
-  const result = runScript(shell, join(opts.dir, SCRIPT), { session_id: 'doctor', hook_event_name: 'SessionStart', cwd: opts.dir, source: 'startup' }, { ...env, FACTORY_DOCTOR: '1' });
+  const result = runCommand(session.command, session.args, session.input, { ...env, FACTORY_DOCTOR: '1' }, opts.dir);
+  if (result.status === null) {
+    diag.error(provider.settingsFile, '', 'node-missing', t('commands.doctor.hookDidNotStart', { detail: result.stderr.trim(), command: session.command }));
+    return { diag };
+  }
   for (const c of readChecks(result.stdout, result.stderr)) (c.level === 'error' ? diag.error : diag.warn).call(diag, c.where, '', c.code, c.message);
   checkWriteHookBlocks(opts.dir, env, diag);
-  // Sem Node (ou com um antigo), o início de sessão já avisou; o board nem iniciaria.
-  const noNode = diag.warnings.some((w) => w.code === 'node-missing' || w.code === 'node-outdated');
-  if (!noNode) await checkBoard(opts.dir, env, diag);
+  await checkProviderVersion(opts.dir, deps, diag);
+  // With an old Node, session start already warned; the board would not even start.
+  if (!diag.warnings.some((w) => w.code === 'node-outdated')) await checkBoard(opts.dir, env, diag);
   return { diag };
 }
 
-function runScript(shell: string, script: string, input: unknown, env: NodeJS.ProcessEnv): { stdout: string; stderr: string } {
-  return runCommand(shell, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script], JSON.stringify(input), env);
+/**
+ * An old provider lets the tool run when the hook cannot start (R1). Without the provider's program in
+ * this terminal (desktop app only, for example), there is nothing to check.
+ */
+async function checkProviderVersion(dir: string, deps: CommandDeps, diag: Diagnostics): Promise<void> {
+  const provider = getProvider();
+  const { command, args } = provider.versionCommand;
+  let output: string;
+  try {
+    output = await (deps.run ?? realRun)(command, args, dir);
+  } catch {
+    return;
+  }
+  const gap = provider.versionGap(output);
+  if (gap) diag.warn(provider.settingsFile, '', 'provider-fails-open', gap);
 }
 
 /** Roda um programa com a entrada pelo stdin; um programa que nem abre volta sem status e com o motivo no stderr. */
@@ -80,14 +88,14 @@ function checkWriteHookBlocks(dir: string, env: NodeJS.ProcessEnv, diag: Diagnos
   const tool = Object.values(manifest.targets).flatMap((t) => Object.keys(t.writeTools)).sort()[0]!;
   const hook = provider.toolHookProbe(dir, tool, 'doctor-sem-estacao');
   if (!hook) {
-    diag.error(WRITE_HOOK, '', 'hook-not-blocking', t('commands.doctor.hookNotRegistered', { settings: provider.settingsFile, tool }));
+    diag.error(HOOKS_BUNDLE, '', 'hook-not-blocking', t('commands.doctor.hookNotRegistered', { settings: provider.settingsFile, tool }));
     return;
   }
   const r = runCommand(hook.command, hook.args, hook.input, env, dir);
   if (!provider.refused(r)) {
     const exit = r.status === null ? '' : t('commands.doctor.exitStatus', { status: r.status });
     const detail = [exit, r.stderr.trim().split('\n')[0] || r.stdout.trim().split('\n')[0]].filter(Boolean).join(': ') || t('commands.doctor.noOutput');
-    diag.error(WRITE_HOOK, '', 'hook-not-blocking', t('commands.doctor.hookDoesNotBlock', { detail, command: hook.command }));
+    diag.error(HOOKS_BUNDLE, '', 'hook-not-blocking', t('commands.doctor.hookDoesNotBlock', { detail, command: hook.command }));
   }
 }
 

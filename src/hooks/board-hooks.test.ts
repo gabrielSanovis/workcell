@@ -2,21 +2,20 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { lineHashes, type Item } from '../../board/items.js';
-import { boardDir } from '../../board/store.js';
-import { runApply } from '../../commands/run.js';
-import { fakeGit, PROJECT_CONFIG_V3 as PROJECT_CONFIG, projectFixture, tempDir, writeTree } from '../../testing/fixtures.js';
-import { pathWithoutNode, powershellSkip, runHook } from '../../testing/powershell.js';
+import { lineHashes, type Item } from '../board/items.js';
+import { boardDir } from '../board/store.js';
+import { runApply } from '../commands/run.js';
+import { fakeGit, PROJECT_CONFIG_V3 as PROJECT_CONFIG, projectFixture, tempDir, writeTree } from '../testing/fixtures.js';
+import { runHook } from '../testing/hooks.js';
 
 /**
  * Os hooks com o board (spec 005, US2): a conversão do lote na aprovação do inspetor, a decisão de
  * record_batch, a conferência pelo texto convertido e o registro do resultado de cada ferramenta.
- * Rodam o PowerShell e o bundle do board de verdade.
+ * They run the real hooks bundle, which calls the board in the same process.
  */
 
-const skip = powershellSkip();
-const PRE = '.claude/factory/hooks/pre-tool-use.ps1';
-const POST = '.claude/factory/hooks/post-tool-use.ps1';
+const PRE = 'pre-tool-use';
+const POST = 'post-tool-use';
 const SESSION = 'sessao-board';
 const RECORD = 'mcp__factory-board__record_batch';
 const UPDATE = 'mcp__mcp-atlassian__jira_update_issue';
@@ -66,7 +65,7 @@ async function approveLine(p: P, id: string): Promise<string> {
 const recorded = (p: P, text = 'Lote gravado no board (1 item).') =>
   post(p, { tool_name: RECORD, tool_input: { station: 'refinar', issue: 'DEMO-1', lote: LOTE }, tool_response: [{ type: 'text', text }] });
 
-test('aprovação do inspetor guarda o lote e o texto convertido de cada destino, pelo bundle do board', { skip }, async (t) => {
+test('aprovação do inspetor guarda o lote e o texto convertido de cada destino, pelo bundle do board', async (t) => {
   const p = await project(t);
   pre(p, 'Skill', { skill: 'factory-refinar' });
   assert.equal(approve(p).status, 0);
@@ -77,7 +76,7 @@ test('aprovação do inspetor guarda o lote e o texto convertido de cada destino
   assert.equal(s.inspection.rendered.jira, '## Problema Texto com **ênfase**.');
 });
 
-test('lote com marcação recusada ou sem Node: nada é liberado, nem o board', { skip }, async (t) => {
+test('batch with rejected markup: nothing is allowed, not even the board', async (t) => {
   const p = await project(t);
   pre(p, 'Skill', { skill: 'factory-refinar' });
   approve(p, '<write op="add_comment" issue="DEMO-1"><field name="comment"><div>x</div></field></write>');
@@ -85,13 +84,9 @@ test('lote com marcação recusada ou sem Node: nada é liberado, nem o board', 
   const denied = decision(pre(p, RECORD, { station: 'refinar', issue: 'DEMO-1', lote: 'x' }));
   assert.equal(denied.permissionDecision, 'deny');
   assert.match(denied.permissionDecisionReason, /A fábrica não aceitou o lote aprovado \(markup-rejected/);
-  const system = pathWithoutNode();
-  approve(p, LOTE, { PATH: system, Path: system });
-  assert.match((await state(p)).inspection.renderError, /^node-missing/);
-  assert.match(decision(pre(p, UPDATE, { issue_key: 'DEMO-1', fields: '{}' })).permissionDecisionReason, /O Node não está instalado neste computador/);
 });
 
-test('record_batch: só com estação ativa, inspeção APPROVED e o mesmo lote; aí passa sem pergunta', { skip }, async (t) => {
+test('record_batch: só com estação ativa, inspeção APPROVED e o mesmo lote; aí passa sem pergunta', async (t) => {
   const p = await project(t);
   assert.match(decision(pre(p, RECORD, { station: 'refinar', issue: 'DEMO-1', lote: LOTE })).permissionDecisionReason, /Nenhuma estação da fábrica está ativa/);
   pre(p, 'Skill', { skill: 'factory-refinar' });
@@ -110,7 +105,7 @@ test('record_batch: só com estação ativa, inspeção APPROVED e o mesmo lote;
   assert.equal((await state(p)).inspection.recorded, true);
 });
 
-test('escrita no destino: só depois do board, e com o texto convertido; o carimbo diz que o aval foi na conversa', { skip }, async (t) => {
+test('escrita no destino: só depois do board, e com o texto convertido; o carimbo diz que o aval foi na conversa', async (t) => {
   const p = await project(t);
   pre(p, 'Skill', { skill: 'factory-refinar' });
   approve(p);
@@ -126,7 +121,7 @@ test('escrita no destino: só depois do board, e com o texto convertido; o carim
   assert.match(JSON.parse(ok.updatedInput!.fields as string).description, /aval de Ana \(conversa\)_$/);
 });
 
-test('leitura da issue e resultado das escritas vão para o board; falha deixa pendente', { skip }, async (t) => {
+test('leitura da issue e resultado das escritas vão para o board; falha deixa pendente', async (t) => {
   const p = await project(t);
   const issue = { key: 'DEMO-1', summary: 'Cupom', status: { name: 'Analysis' }, issue_type: { name: 'Story' }, updated: '2026-11-27T10:00:00.000+0000', description: 'texto' };
   assert.equal(post(p, { tool_name: GET, tool_input: { issue_key: 'DEMO-1' }, tool_response: [{ type: 'text', text: JSON.stringify(issue) }] }).status, 0);
@@ -135,9 +130,9 @@ test('leitura da issue e resultado das escritas vão para o board; falha deixa p
   pre(p, 'Skill', { skill: 'factory-refinar' });
   approve(p);
   // O board grava o lote (o servidor faria isso no record_batch); aqui pelo próprio bundle, em processo.
-  const { recordBatch } = await import('../../board/batch.js');
-  const { readBoardConfig } = await import('../../board/config.js');
-  const { BoardStore } = await import('../../board/store.js');
+  const { recordBatch } = await import('../board/batch.js');
+  const { readBoardConfig } = await import('../board/config.js');
+  const { BoardStore } = await import('../board/store.js');
   const store = await BoardStore.open(boardDir('exemplo', p.env), 'exemplo');
   const batch = await recordBatch(store, (await readBoardConfig(p.root)).manifest, { station: 'refinar', issue: 'DEMO-1', lote: LOTE, at: '2026-11-27T11:00:00.000Z' });
   assert.equal(batch.calls.length, 2);
@@ -153,9 +148,9 @@ test('leitura da issue e resultado das escritas vão para o board; falha deixa p
 });
 
 async function pending(p: P, lote: string, station = 'refinar') {
-  const { recordBatch } = await import('../../board/batch.js');
-  const { readBoardConfig } = await import('../../board/config.js');
-  const { BoardStore } = await import('../../board/store.js');
+  const { recordBatch } = await import('../board/batch.js');
+  const { readBoardConfig } = await import('../board/config.js');
+  const { BoardStore } = await import('../board/store.js');
   const store = await BoardStore.open(boardDir('exemplo', p.env), 'exemplo');
   return recordBatch(store, (await readBoardConfig(p.root)).manifest, { station, issue: 'DEMO-1', lote, at: '2026-11-27T11:00:00.000Z' });
 }
@@ -164,7 +159,7 @@ const prompt = (p: P, text: string, env: Record<string, string> = {}) =>
   runHook(p.root, PRE, { session_id: SESSION, hook_event_name: 'UserPromptSubmit', cwd: p.root, prompt: text }, { ...p.env, ...env });
 const context = (run: ReturnType<typeof prompt>) => (run.json as { hookSpecificOutput: { additionalContext: string } }).hookSpecificOutput.additionalContext;
 
-test('linhas da pessoa: o hook grava pelo board e devolve o resultado de cada uma; sem linha ou sem Node, nada', { skip }, async (t) => {
+test('the person\'s lines: the hook records them through the board and returns each result; without a line, nothing', async (t) => {
   const p = await project(t);
   await pending(p, '<write op="update_issue" issue="DEMO-1"><field name="description"><p>Ação no caixa.</p></field></write>');
   const line = await approveLine(p, 'jira-DEMO-1');
@@ -176,11 +171,9 @@ test('linhas da pessoa: o hook grava pelo board e devolve o resultado de cada um
   assert.match(text, /- recusada \(Retiro o aval de jira-DEMO-9 para jira\): o board não tem o item jira-DEMO-9/);
   assert.equal((await boardItem(p, 'jira-DEMO-1')).writes[0]!.targets.jira!.approval?.by, 'Ana');
   assert.equal(prompt(p, 'Me mostre o board').stdout, '');
-  const system = pathWithoutNode();
-  assert.match(context(prompt(p, line, { PATH: system, Path: system })), /nenhuma linha foi gravada: node-missing/);
 });
 
-test('subir do board fora da estação: com aval do board passa sem pergunta; sem aval pergunta; sem item, recusa', { skip }, async (t) => {
+test('subir do board fora da estação: com aval do board passa sem pergunta; sem aval pergunta; sem item, recusa', async (t) => {
   const p = await project(t);
   const batch = await pending(p, '<write op="update_issue" issue="DEMO-1"><field name="description"><p>Ação no caixa, com <strong>ênfase</strong>.</p></field></write>');
   const call = batch.calls[0]!;
@@ -209,7 +202,7 @@ test('subir do board fora da estação: com aval do board passa sem pergunta; se
   assert.equal(decision(pre(p, call.tool, call.args)).permissionDecision, 'deny');
 });
 
-test('subir do board: chaves de itens do lote conferidas pelo board; transição e outro link não passam sem pergunta', { skip }, async (t) => {
+test('subir do board: chaves de itens do lote conferidas pelo board; transição e outro link não passam sem pergunta', async (t) => {
   const p = await project(t);
   const batch = await pending(
     p,

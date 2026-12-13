@@ -27,8 +27,20 @@ export interface ProviderAdapter {
    * a configuração não registra um hook da fábrica que cubra essa ferramenta.
    */
   toolHookProbe(dir: string, tool: string, session: string): HookProbe | null;
+  /**
+   * The call the provider would make to the factory hook at the start of a new session, read from the
+   * project's generated configuration; `null` when the configuration does not register it.
+   */
+  sessionHookProbe(dir: string, session: string): HookProbe | null;
   /** Se o provedor deixaria de rodar a ferramenta com esse resultado do hook. */
   refused(result: HookResult): boolean;
-  /** Por que os hooks gerados não rodam nesta plataforma; `null` quando rodam. */
-  platformGap(platform: NodeJS.Platform): string | null;
+  /** How to ask the installed provider for its version: the program and the arguments. */
+  readonly versionCommand: { command: string; args: string[] };
+  /**
+   * Why the installed version (the output of `versionCommand`) does not protect: before some version,
+   * the provider lets the tool run when the hook cannot start (Node missing, for example), and the
+   * failure is open (docs/specs/006-multiplataforma/research.md, R1). `null` when it protects or the
+   * output cannot be read.
+   */
+  versionGap(output: string): string | null;
 }

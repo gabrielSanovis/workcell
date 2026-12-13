@@ -14,8 +14,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Os hooks são PowerShell 5.1 no Windows; no Linux os mesmos testes rodam com o pwsh.
-        os: [ubuntu-latest, windows-latest]
+        # The hooks run on Node on all three systems (docs/specs/006-multiplataforma, R4); the Windows
+        # installer tests use PowerShell where there is one (pwsh on Linux and macOS).
+        os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:

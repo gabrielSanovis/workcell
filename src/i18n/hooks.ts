@@ -1,5 +1,5 @@
 /**
- * Mensagens dos hooks em PowerShell (issue #52, parte b). Os hooks não leem o catálogo: o `workcell
+ * Mensagens dos hooks (issue #52, parte b). Os hooks não leem o catálogo: o `workcell
  * apply` grava os textos do `locale` da fábrica em `messages` no manifest.json, e o hook troca cada
  * `{nome}` pelo valor. O carimbo (`fábrica X · estação Y · ...`) não está aqui: ele é gravado no tracker
  * e o board monta o mesmo texto.
@@ -7,7 +7,6 @@
 export const en = {
   'hooks.log': 'factory, {hook}: {message}',
   'hooks.usd': '${value}',
-  'hooks.nodeMissing': 'Node is not installed on this computer',
   'hooks.noBatchInPrompt': "the inspector's prompt did not bring the batch between <<<LOTE and LOTE>>>",
 
   'hooks.status.factory': 'factory {factory}',
@@ -33,7 +32,7 @@ export const en = {
   'hooks.verdict.why.noVerdict': 'has no verdict: the inspector finished without calling {verdictTool}',
   'hooks.verdict.waiting': "Inspector {inspector} of station {station} has not given the verdict yet: it runs in the background. Wait for the notice that it finished and write after the APPROVED verdict. If it finished without calling {verdictTool}, call it again with the full batch, in the envelope between <<<LOTE and LOTE>>>.",
   'hooks.verdict.notApproved': 'The output of station {station} {why}. Call the subagent {inspector} with the full batch, in the envelope between <<<LOTE and LOTE>>>, and write only after the APPROVED verdict.',
-  'hooks.verdict.nodeMissing': 'Node is not installed on this computer: the factory does not convert the batch and nothing is written. Install Node 24 (https://github.com/gabrielSanovis/workcell/blob/main/docs/guide.md), reopen Claude Code and pass the batch through the inspector again.',
+  'hooks.verdict.nodeOld': 'This computer\'s Node is older than 24: the factory does not convert the batch and nothing is written. Install Node 24 (https://github.com/gabrielSanovis/workcell/blob/main/docs/guide.md), reopen Claude Code and pass the batch through the inspector again.',
   'hooks.verdict.renderError': 'The factory did not accept the approved batch ({error}). Nothing is written: fix the batch and send it to inspector {inspector} again.',
 
   'hooks.write.noStation': 'No factory station is active: every write to the tracker goes through a station (for example /factory-refinar), or a write already approved by the inspection goes up from the board.',
@@ -92,10 +91,9 @@ export const en = {
   'hooks.session.lockMissing': 'factory/factory.lock.json is missing: run workcell apply and commit the result.',
   'hooks.session.andMore': '{shown} and {count} more',
   'hooks.session.generatedDiffers': 'Factory files differ from the lockfile: {files}. Do not edit the generated files: undo the change (git checkout -- <file>) or ask whoever configures to run workcell apply.',
-  'hooks.session.costNotMeasured': "This project's status line is not the factory's, so the stations' cost is not measured and the US$ limit does not apply (the time limit still does). To measure it, the project's status line must call .claude/factory/statusline.ps1.",
+  'hooks.session.costNotMeasured': "This project's status line is not the factory's, so the stations' cost is not measured and the US$ limit does not apply (the time limit still does). To measure it, the project's status line must call node .claude/factory/hooks.mjs statusline.",
   'hooks.session.otherServer': 'The MCP server {server}, in {where}, points to the same tracker as {target}. Writes through it do not go through the factory (no station, inspection or stamp); remove it or use only {target}.',
   'hooks.session.nodeHowTo': 'Run the factory installer again (it installs Node 24 in your folder, without administrator) or ask whoever configures, and reopen Claude Code.',
-  'hooks.session.nodeMissing': 'Node is not installed: the factory board (/factory) does not open and the stations write nothing. {howTo}',
   'hooks.session.nodeOld': "This computer's Node is {version}; the factory needs 24 or newer for the board and the stations. {howTo}",
   'hooks.session.boardNewer': "This computer's board is in format {format}, written by a workcell newer than this branch's (another branch, or main already migrated); here it opens read-only. Bring the new version of the factory to this branch (merge or git pull) and reopen Claude Code.",
   'hooks.session.targetNoServer': 'The target {target} uses the MCP server {server}, which is not configured on this computer or in .mcp.json: nothing goes up there and the issues are not read. Ask whoever configures.',
@@ -114,7 +112,6 @@ export const en = {
 export const ptBR: Record<keyof typeof en, string> = {
   'hooks.log': 'fábrica, {hook}: {message}',
   'hooks.usd': 'US$ {value}',
-  'hooks.nodeMissing': 'o Node não está instalado neste computador',
   'hooks.noBatchInPrompt': 'o prompt do inspetor não trouxe o lote entre <<<LOTE e LOTE>>>',
 
   'hooks.status.factory': 'fábrica {factory}',
@@ -140,7 +137,7 @@ export const ptBR: Record<keyof typeof en, string> = {
   'hooks.verdict.why.noVerdict': 'não tem veredito: o inspetor terminou sem chamar {verdictTool}',
   'hooks.verdict.waiting': 'O inspetor {inspector} da estação {station} ainda não deu o veredito: ele roda em segundo plano. Espere o aviso de que terminou e grave depois do veredito APPROVED. Se ele terminou sem chamar {verdictTool}, chame-o de novo com o lote completo, no envelope entre <<<LOTE e LOTE>>>.',
   'hooks.verdict.notApproved': 'A saída da estação {station} {why}. Chame o subagente {inspector} com o lote completo, no envelope entre <<<LOTE e LOTE>>>, e grave só depois do veredito APPROVED.',
-  'hooks.verdict.nodeMissing': 'O Node não está instalado neste computador: a fábrica não converte o lote e nada é gravado. Instale o Node 24 (https://github.com/gabrielSanovis/workcell/blob/main/docs/guide.pt-BR.md), reabra o Claude Code e passe o lote pelo inspetor de novo.',
+  'hooks.verdict.nodeOld': 'O Node deste computador é mais antigo que o 24: a fábrica não converte o lote e nada é gravado. Instale o Node 24 (https://github.com/gabrielSanovis/workcell/blob/main/docs/guide.pt-BR.md), reabra o Claude Code e passe o lote pelo inspetor de novo.',
   'hooks.verdict.renderError': 'A fábrica não aceitou o lote aprovado ({error}). Nada é gravado: corrija o lote e mande ao inspetor {inspector} de novo.',
 
   'hooks.write.noStation': 'Nenhuma estação da fábrica está ativa: toda escrita no tracker passa por uma estação (por exemplo /factory-refinar), ou sobe do board uma escrita já aprovada pela inspeção.',
@@ -199,10 +196,9 @@ export const ptBR: Record<keyof typeof en, string> = {
   'hooks.session.lockMissing': 'Falta factory/factory.lock.json: rode workcell apply e commite o resultado.',
   'hooks.session.andMore': '{shown} e mais {count}',
   'hooks.session.generatedDiffers': 'Arquivos da fábrica diferentes do lockfile: {files}. Não edite os gerados: desfaça a mudança (git checkout -- <arquivo>) ou peça a quem configura para rodar workcell apply.',
-  'hooks.session.costNotMeasured': 'A linha de status deste projeto não é a da fábrica, então o custo das estações não é medido e o limite de US$ não vale (o de tempo continua). Para medir, a linha de status do projeto precisa chamar .claude/factory/statusline.ps1.',
+  'hooks.session.costNotMeasured': 'A linha de status deste projeto não é a da fábrica, então o custo das estações não é medido e o limite de US$ não vale (o de tempo continua). Para medir, a linha de status do projeto precisa chamar node .claude/factory/hooks.mjs statusline.',
   'hooks.session.otherServer': 'O servidor MCP {server}, em {where}, aponta para o mesmo tracker que {target}. As escritas por ele não passam pela fábrica (sem estação, inspeção nem carimbo); remova-o ou use só {target}.',
   'hooks.session.nodeHowTo': 'Rode o instalador da fábrica de novo (ele instala o Node 24 na sua pasta, sem administrador) ou peça a quem configura, e reabra o Claude Code.',
-  'hooks.session.nodeMissing': 'O Node não está instalado: o board da fábrica (/factory) não abre e as estações não gravam nada. {howTo}',
   'hooks.session.nodeOld': 'O Node deste computador é o {version}; a fábrica precisa do 24 ou mais novo para o board e as estações. {howTo}',
   'hooks.session.boardNewer': 'O board deste computador está no formato {format}, gravado por um workcell mais novo que o desta branch (outra branch ou a main já migrada); aqui ele abre só para leitura. Traga para esta branch a versão nova da fábrica (merge ou git pull) e reabra o Claude Code.',
   'hooks.session.targetNoServer': 'O destino {target} usa o servidor MCP {server}, que não está configurado neste computador nem no .mcp.json: nada sobe para lá e as issues não são lidas. Peça a quem configura.',
