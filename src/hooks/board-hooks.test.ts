@@ -11,7 +11,7 @@ import { runHook } from '../testing/hooks.js';
 /**
  * Os hooks com o board (spec 005, US2): a conversão do lote na aprovação do inspetor, a decisão de
  * record_batch, a conferência pelo texto convertido e o registro do resultado de cada ferramenta.
- * Rodam o bundle dos hooks de verdade, que chama o board no mesmo processo.
+ * They run the real hooks bundle, which calls the board in the same process.
  */
 
 const PRE = 'pre-tool-use';
@@ -76,7 +76,7 @@ test('aprovação do inspetor guarda o lote e o texto convertido de cada destino
   assert.equal(s.inspection.rendered.jira, '## Problema Texto com **ênfase**.');
 });
 
-test('lote com marcação recusada: nada é liberado, nem o board', async (t) => {
+test('batch with rejected markup: nothing is allowed, not even the board', async (t) => {
   const p = await project(t);
   pre(p, 'Skill', { skill: 'factory-refinar' });
   approve(p, '<write op="add_comment" issue="DEMO-1"><field name="comment"><div>x</div></field></write>');
@@ -159,7 +159,7 @@ const prompt = (p: P, text: string, env: Record<string, string> = {}) =>
   runHook(p.root, PRE, { session_id: SESSION, hook_event_name: 'UserPromptSubmit', cwd: p.root, prompt: text }, { ...p.env, ...env });
 const context = (run: ReturnType<typeof prompt>) => (run.json as { hookSpecificOutput: { additionalContext: string } }).hookSpecificOutput.additionalContext;
 
-test('linhas da pessoa: o hook grava pelo board e devolve o resultado de cada uma; sem linha, nada', async (t) => {
+test('the person\'s lines: the hook records them through the board and returns each result; without a line, nothing', async (t) => {
   const p = await project(t);
   await pending(p, '<write op="update_issue" issue="DEMO-1"><field name="description"><p>Ação no caixa.</p></field></write>');
   const line = await approveLine(p, 'jira-DEMO-1');

@@ -7,7 +7,7 @@ import { compareVersions, parseVersion, type Version } from '../config/semver.js
 import { t } from '../i18n/index.js';
 import type { HookProbe, ProviderAdapter } from './adapter.js';
 
-/** O `onFailure: block` dos hooks (https://code.claude.com/docs/en/hooks) existe da 2.1.295 em diante. */
+/** The hooks' `onFailure: block` (https://code.claude.com/docs/en/hooks) exists from 2.1.295 on. */
 const FAIL_CLOSED_SINCE: Version = parseVersion('2.1.295')!;
 
 interface Hook {
@@ -41,7 +41,7 @@ function readSettings(dir: string): Record<string, unknown> | null {
   }
 }
 
-/** As entradas da fábrica de um evento, na ordem, das que o matcher pega. */
+/** The factory entry of an event, in order, among those the matcher catches. */
 function factoryHook(dir: string, event: string, matches: (matcher: unknown) => boolean): Hook | undefined {
   const hooks = readSettings(dir)?.hooks;
   const entries = isRecord(hooks) ? hooks[event] : undefined;
@@ -52,7 +52,7 @@ function factoryHook(dir: string, event: string, matches: (matcher: unknown) => 
     .find((h): h is Hook => isRecord(h) && JSON.stringify(h).includes(FACTORY_PATH_MARK));
 }
 
-/** O hook em forma exec, com a pasta do projeto no lugar do `${CLAUDE_PROJECT_DIR}`, e a entrada. */
+/** The hook in exec form, with the project folder in place of `${CLAUDE_PROJECT_DIR}`, and the input. */
 function probe(hook: Hook | undefined, dir: string, input: Record<string, unknown>): HookProbe | null {
   if (!hook || typeof hook.command !== 'string' || !Array.isArray(hook.args)) return null;
   const expand = (text: string): string => text.replaceAll('${CLAUDE_PROJECT_DIR}', dir);

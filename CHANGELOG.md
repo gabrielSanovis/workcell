@@ -4,35 +4,36 @@ As versões seguem o [versionamento semântico](https://semver.org/lang/pt-BR/).
 estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração muda só com uma
 `schemaVersion` nova e o `workcell migrate`.
 
-## Não lançado
+## Unreleased
 
-A fábrica roda no Windows, no macOS e no Linux (issue #48). Decisões em
+The factory runs on Windows, macOS, and Linux (issue #48). Decisions in
 [docs/specs/006-multiplataforma/research.md](docs/specs/006-multiplataforma/research.md).
 
-### Para atualizar uma fábrica que já existe
+### Updating an existing factory
 
-1. `workcell apply`: remove os `.claude/factory/hooks/*.ps1` e o `.claude/factory/statusline.ps1`,
-   grava o `.claude/factory/hooks.mjs` e troca, no `.claude/settings.json`, as entradas da fábrica e a
-   linha de status que era dela. Uma linha de status escrita por quem configura fica como está.
-2. Commite o resultado. Cada computador precisa do Node 24 ou mais novo no `PATH` (o instalador do
-   Windows já o instalava) e do Claude Code 2.1.295 ou mais novo.
+1. `workcell apply`: removes `.claude/factory/hooks/*.ps1` and `.claude/factory/statusline.ps1`,
+   writes `.claude/factory/hooks.mjs`, and replaces, in `.claude/settings.json`, the factory entries
+   and the status line that belonged to the factory. A status line written by whoever configures the
+   project is left as it is.
+2. Commit the result. Every computer needs Node 24 or newer on the `PATH` (the Windows installer
+   already installed it) and Claude Code 2.1.295 or newer.
 
-### O que muda
+### What changes
 
-- Os hooks e a linha de status passam do Windows PowerShell 5.1 para o Node: um bundle só,
-  `.claude/factory/hooks.mjs`, chamado em forma exec com `node <bundle> <hook>`, igual nos três
-  sistemas. Cada chamada leva perto de 75 ms no Windows, contra ≈1 s antes.
-- Falha fechada sem Node: o hook do PreToolUse tem `"onFailure": "block"`, e o Claude Code recusa a
-  ferramenta quando o hook não consegue começar.
-- Os hooks chamam os comandos do board no mesmo processo e usam a mesma normalização e o mesmo hash
-  do texto que o board. Fora do Windows, o hook passa a achar o board na mesma pasta que o
-  `board.mjs` (`XDG_DATA_HOME`).
-- `workcell doctor`: roda o início de sessão pelo comando do `settings.json`; o `node` que não
-  começa é o erro `node-missing`, com como instalar; o Claude Code mais antigo que o 2.1.295 é o aviso
-  `provider-fails-open`. O doctor não precisa mais do PowerShell.
-- O aviso `hooks-windows-only` do `validate` e do `doctor` sai.
-- O guia tem os passos de primeiro acesso para macOS e Linux. O `workcell installer` continua
-  gerando só o script do Windows.
+- The hooks and the status line move from Windows PowerShell 5.1 to Node: a single bundle,
+  `.claude/factory/hooks.mjs`, called in exec form with `node <bundle> <hook>`, the same on all three
+  systems. Each call takes about 75 ms on Windows, against ≈1 s before.
+- Failing closed without Node: the PreToolUse hook has `"onFailure": "block"`, and Claude Code refuses
+  the tool when the hook cannot start.
+- The hooks call the board commands in the same process and use the same text normalization and hash
+  as the board. Outside Windows, the hook now finds the board in the same folder as `board.mjs`
+  (`XDG_DATA_HOME`).
+- `workcell doctor`: runs session start through the `settings.json` command; a `node` that does not
+  start is the `node-missing` error, with how to install it; a Claude Code older than 2.1.295 is the
+  `provider-fails-open` warning. The doctor no longer needs PowerShell.
+- The `hooks-windows-only` warning of `validate` and `doctor` is gone.
+- The guide has first-time setup steps for macOS and Linux. `workcell installer` still only generates
+  the Windows script.
 
 ## 0.41.0
 

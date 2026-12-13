@@ -151,7 +151,7 @@ test('avisos não reprovam e aparecem na saída', async (t) => {
   assert.match(out.join(''), /aviso: .*tickets está depreciada/);
 });
 
-test('validate não avisa de plataforma: os hooks rodam no Node, nos três sistemas (issue #48)', async (t) => {
+test('validate gives no platform warning: the hooks run on Node, on all three systems (issue #48)', async (t) => {
   const { deps, root, out } = await setup(t);
   assert.equal(await run(['validate', '--dir', root, '--json'], deps), EXIT.ok);
   assert.deepEqual(JSON.parse(out.join('')).warnings, []);

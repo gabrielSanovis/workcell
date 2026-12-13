@@ -2,8 +2,8 @@ import { rmSync } from 'node:fs';
 import { formatUsd, type HookIO, message, minutesSince, projectDir, readJsonFile, readManifest, readPayload, sessionCost, statePaths } from './common.js';
 
 /**
- * Hook Stop da fábrica: quando a estação ativa já pediu a transição final, mostra o consumo (tempo e
- * custo estimado) e encerra a estação (contracts/hooks.md).
+ * The factory's Stop hook: when the active station has already requested its final transition, shows
+ * the consumption (time and estimated cost) and ends the station (contracts/hooks.md).
  */
 export function stop(io: HookIO): void {
   const payload = readPayload(io);

@@ -19,12 +19,12 @@ interface Check {
 }
 
 /**
- * doctor: o mesmo diagnóstico do início de sessão, no terminal (FR-023). Roda o hook de início de
- * sessão gerado em modo diagnóstico (só confere, não atualiza o clone), com o comando que o provedor
- * usa (o do `settings.json`), para que o terminal e a sessão nunca discordem. Depois confirma que o
- * hook de escrita bloqueia neste computador: um hook que não roda (sem o Node no PATH, por exemplo)
- * deixa a escrita passar se o provedor for antigo demais para recusar, e o início de sessão não avisa
- * porque também não roda.
+ * doctor: the same diagnostics as session start, in the terminal (FR-023). Runs the generated session
+ * start hook in diagnostic mode (it only checks, it does not update the clone), with the command the
+ * provider uses (the one in `settings.json`), so the terminal and the session never disagree. Then
+ * confirms that the write hook blocks on this computer: a hook that does not run (Node missing from the
+ * PATH, for example) lets the write through if the provider is too old to refuse it, and session start
+ * does not warn because it does not run either.
  */
 export async function runDoctor(opts: CommandOptions, deps: CommandDeps): Promise<Outcome> {
   const diag = new Diagnostics();
@@ -33,7 +33,7 @@ export async function runDoctor(opts: CommandOptions, deps: CommandDeps): Promis
     diag.error(HOOKS_BUNDLE, '', 'factory-not-installed', t('commands.doctor.notInstalled'));
     return { diag };
   }
-  // TODO(provedor): o CLAUDE_PROJECT_DIR ainda é do Claude Code.
+  // TODO(provedor): CLAUDE_PROJECT_DIR is still Claude Code's.
   const env = { ...(deps.env ?? process.env), CLAUDE_PROJECT_DIR: opts.dir };
   const session = provider.sessionHookProbe(opts.dir, 'doctor');
   if (!session) {
@@ -48,14 +48,14 @@ export async function runDoctor(opts: CommandOptions, deps: CommandDeps): Promis
   for (const c of readChecks(result.stdout, result.stderr)) (c.level === 'error' ? diag.error : diag.warn).call(diag, c.where, '', c.code, c.message);
   checkWriteHookBlocks(opts.dir, env, diag);
   await checkProviderVersion(opts.dir, deps, diag);
-  // Com um Node antigo, o início de sessão já avisou; o board nem iniciaria.
+  // With an old Node, session start already warned; the board would not even start.
   if (!diag.warnings.some((w) => w.code === 'node-outdated')) await checkBoard(opts.dir, env, diag);
   return { diag };
 }
 
 /**
- * O provedor antigo deixa a ferramenta rodar quando o hook nem começa (R1). Sem o programa do provedor
- * neste terminal (só o app de desktop, por exemplo), não há o que conferir.
+ * An old provider lets the tool run when the hook cannot start (R1). Without the provider's program in
+ * this terminal (desktop app only, for example), there is nothing to check.
  */
 async function checkProviderVersion(dir: string, deps: CommandDeps, diag: Diagnostics): Promise<void> {
   const provider = getProvider();

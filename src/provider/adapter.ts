@@ -28,18 +28,19 @@ export interface ProviderAdapter {
    */
   toolHookProbe(dir: string, tool: string, session: string): HookProbe | null;
   /**
-   * A chamada que o provedor faria ao hook da fábrica no início de uma sessão nova, lida da
-   * configuração gerada no projeto; `null` quando a configuração não o registra.
+   * The call the provider would make to the factory hook at the start of a new session, read from the
+   * project's generated configuration; `null` when the configuration does not register it.
    */
   sessionHookProbe(dir: string, session: string): HookProbe | null;
   /** Se o provedor deixaria de rodar a ferramenta com esse resultado do hook. */
   refused(result: HookResult): boolean;
-  /** Como perguntar a versão do provedor instalado: o programa e os argumentos. */
+  /** How to ask the installed provider for its version: the program and the arguments. */
   readonly versionCommand: { command: string; args: string[] };
   /**
-   * Por que a versão instalada (a saída do `versionCommand`) não protege: antes de uma versão, o
-   * provedor deixa a ferramenta rodar quando o hook nem começa (sem o Node, por exemplo), e a falha é
-   * aberta (docs/specs/006-multiplataforma/research.md, R1). `null` quando protege ou não dá para ler.
+   * Why the installed version (the output of `versionCommand`) does not protect: before some version,
+   * the provider lets the tool run when the hook cannot start (Node missing, for example), and the
+   * failure is open (docs/specs/006-multiplataforma/research.md, R1). `null` when it protects or the
+   * output cannot be read.
    */
   versionGap(output: string): string | null;
 }

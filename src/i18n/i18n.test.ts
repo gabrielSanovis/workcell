@@ -121,7 +121,7 @@ test('nenhum throw nem diagnóstico com texto escrito fora do catálogo', () => 
   assert.deepEqual(found, []);
 });
 
-test('os hooks usam só chaves hooks.* do catálogo, e toda chave hooks.* é usada', () => {
+test('the hooks use only catalog hooks.* keys, and every hooks.* key is used', () => {
   const dir = join(SRC, 'hooks');
   const used = new Set<string>();
   for (const name of readdirSync(dir).filter((n) => n.endsWith('.ts') && !n.endsWith('.test.ts'))) {

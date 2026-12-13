@@ -1,8 +1,8 @@
 import { formatUsd, type HookIO, message, minutesSince, projectDir, readJsonFile, readManifest, readPayload, statePaths, writeJsonFile } from './common.js';
 
 /**
- * Linha de status da fábrica: guarda o custo da sessão (cost.total_cost_usd) para os limites e mostra
- * a estação ativa e o consumo (spec 004, R3).
+ * The factory status line: stores the session cost (cost.total_cost_usd) for the limits and shows the
+ * active station and the consumption (spec 004, R3).
  */
 export function statusline(io: HookIO): void {
   const payload = readPayload(io);
@@ -12,7 +12,7 @@ export function statusline(io: HookIO): void {
   const total = payload.cost?.total_cost_usd;
   const usd = total === undefined || total === null ? 0 : Number(total);
   writeJsonFile(paths.cost, { usd });
-  // Os textos vêm do manifest, no idioma da fábrica; sem ele, só o nome da ferramenta.
+  // The texts come from the manifest, in the factory's language; without it, only the tool's name.
   const manifest = readManifest(project);
   if (manifest === null) return io.out('workcell');
   const state = readJsonFile(paths.state);

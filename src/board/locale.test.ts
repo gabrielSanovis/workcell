@@ -127,7 +127,7 @@ test('os comandos dos hooks respondem no idioma do manifest', async (t) => {
 test('em en, a resposta do record_batch ainda traz o marcador que o post-tool-use procura', async (t) => {
   const before = getLocale();
   t.after(() => setLocale(before));
-  // O hook casa a mesma constante: se ele deixar de usá-la, este teste acusa.
+  // The hook matches the same constant: if it stops using it, this test fails.
   const hook = await readFile(fileURLToPath(new URL('../../src/hooks/post-tool-use.ts', import.meta.url)), 'utf8');
   assert.match(hook, /\.includes\(BATCH_RECORDED\)/);
   const marker = BATCH_RECORDED;

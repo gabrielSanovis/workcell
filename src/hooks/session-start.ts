@@ -7,29 +7,30 @@ import { sha256Text } from '../util/hash.js';
 import { boardPath, type HookIO, isEnforced, isRecord, list, type Loose, message, projectDir, readJsonFile, readLocalConfig, readManifest, readPayload, s } from './common.js';
 
 /**
- * Hook SessionStart da fábrica: confere se o computador está com a fábrica da main, se a variável da
- * chave do servidor MCP existe, se os gerados batem com o lockfile, e avisa estação depreciada e
- * limites desligados. Nunca bloqueia a sessão (FR-023, FR-024a, FR-002f, FR-034, contracts/hooks.md).
+ * The factory's SessionStart hook: checks whether the computer has main's factory, whether the MCP
+ * server key variable exists, and whether the generated files match the lockfile, and warns about
+ * deprecated stations and disabled limits. Never blocks the session (FR-023, FR-024a, FR-002f, FR-034,
+ * contracts/hooks.md).
  *
- * Com FACTORY_DOCTOR=1 (o `workcell doctor`), imprime as checagens em JSON e não atualiza o clone.
+ * With FACTORY_DOCTOR=1 (`workcell doctor`), prints the checks as JSON and does not update the clone.
  */
 
 const FACTORY_PATHS = ['factory', '.claude', 'docs/agents', '.mcp.json', 'CLAUDE.md'];
 const MAIN_BRANCH = 'main';
 /**
- * Em alguns servidores git, o Git Credential Manager leva de 8 a 10 s para autenticar cada fetch
- * (medido num projeto real); 15 s dá folga sem prender a sessão para sempre quando não há rede.
+ * On some git servers, Git Credential Manager takes 8 to 10 s to authenticate each fetch (measured on
+ * a real project); 15 s leaves room without holding the session forever when there is no network.
  */
 const FETCH_TIMEOUT_SECONDS = 15;
 
-/** O que a linha de status da fábrica chama: só ela grava o custo da sessão. */
+/** What the factory status line calls: only it records the session cost. */
 export const STATUSLINE_MARK = '.claude/factory/hooks.mjs';
 
 export interface Check {
-  /** error (precisa corrigir) ou warn (só para saber). */
+  /** error (must be fixed) or warn (just so you know). */
   level: 'error' | 'warn';
   code: string;
-  /** O arquivo ou a parte a olhar. */
+  /** The file or the part to look at. */
   where: string;
   message: string;
 }
@@ -40,16 +41,16 @@ interface GitResult {
   err: string;
 }
 
-/** A pasta do usuário, como o `$HOME` do PowerShell: no Windows, o perfil; fora dele, o HOME. */
+/** The user's folder, like PowerShell's `$HOME`: on Windows, the profile; elsewhere, HOME. */
 const userHome = (env: NodeJS.ProcessEnv): string => (process.platform === 'win32' ? env.USERPROFILE : env.HOME) || homedir();
 
-/** Se o Node é mais antigo que o mínimo do board e das estações (spec 005, R7). */
+/** Whether Node is older than the minimum for the board and the stations (spec 005, R7). */
 export function nodeTooOld(version: string): boolean {
   const m = /^v?(\d+)\./.exec(version);
   return m !== null && Number(m[1]) < MIN_NODE_MAJOR;
 }
 
-/** Os gerados e as cópias das skills de pacote, com o hash que o lockfile guarda. */
+/** The generated files and the pack skill copies, with the hash the lockfile stores. */
 function expectedHashes(lock: Loose): Record<string, string> {
   const expected: Record<string, string> = {};
   for (const [path, hash] of Object.entries(lock.generated ?? {})) expected[path] = s(hash);
@@ -82,7 +83,7 @@ class SessionStart {
     this.issues.push({ level, code, where, message: text });
   }
 
-  /** git com tempo máximo e sem pedir credencial: o início da sessão não pode ficar esperando. */
+  /** git with a time limit and no credential prompt: session start cannot be left waiting. */
   private git(args: string[], timeoutMs = 5000): GitResult | null {
     const r = spawnSync('git', args, {
       cwd: this.project,
@@ -100,7 +101,7 @@ class SessionStart {
     return r !== null && r.code === 0 ? r : null;
   }
 
-  /** Clone atrás da main nos caminhos da fábrica (R9). Quem usa o clone do instalador recebe a atualização. */
+  /** A clone behind main in the factory paths (R9). Whoever uses the installer's clone gets the update. */
   private checkUpToDate(): void {
     if (!this.gitOk(['rev-parse', '--is-inside-work-tree']) || !this.gitOk(['remote', 'get-url', 'origin'])) return;
     const fetch = this.git(['fetch', '--quiet', 'origin', MAIN_BRANCH], FETCH_TIMEOUT_SECONDS * 1000);
@@ -121,7 +122,7 @@ class SessionStart {
     this.add('warn', 'offline', 'git', this.msg('hooks.session.noNetwork', { branch: MAIN_BRANCH }));
   }
 
-  /** O clone do instalador (role: reader) atualiza sozinho, só com a árvore limpa e na main. */
+  /** The installer's clone (role: reader) updates itself, only with a clean tree and on main. */
   private updateReader(count: number): void {
     const params = { count, branch: MAIN_BRANCH };
     const dirty = this.gitOk(['status', '--porcelain']);
@@ -154,14 +155,14 @@ class SessionStart {
     }
   }
 
-  /** Só a linha de status da fábrica grava o custo da sessão. Se o projeto tem outra, o limite de US$ não vale. */
+  /** Only the factory status line records the session cost. If the project has another, the US$ limit does not apply. */
   private checkCostMeasured(): void {
     if (!isEnforced(this.manifest, this.localConfig, this.io.env) || this.manifest.limits?.usdPerRun === undefined || this.manifest.limits?.usdPerRun === null) return;
     const settings = this.readConfig(join(this.project, '.claude/settings.json'));
     if (!s(settings?.statusLine?.command).includes(STATUSLINE_MARK)) this.add('warn', 'cost-not-measured', '.claude/settings.json', this.msg('hooks.session.costNotMeasured'));
   }
 
-  /** Os grupos de servidores MCP do projeto (.mcp.json) e do usuário (~/.claude.json), com onde estão. */
+  /** The MCP server groups of the project (.mcp.json) and of the user (~/.claude.json), with where they are. */
   private serverGroups(): { where: string; servers: Record<string, Loose> }[] {
     const sources = [
       { where: '.mcp.json', path: join(this.project, '.mcp.json') },
@@ -176,8 +177,8 @@ class SessionStart {
   }
 
   /**
-   * Outro servidor MCP apontando para o mesmo tracker fica fora dos hooks da fábrica (o matcher só vê o
-   * servidor configurado): as escritas por ele saem sem estação, inspeção nem carimbo.
+   * Another MCP server pointing to the same tracker is outside the factory hooks (the matcher only sees
+   * the configured server): writes through it go out without station, inspection, or stamp.
    */
   private checkOtherServers(groups: { where: string; servers: Record<string, Loose> }[]): void {
     for (const target of Object.values<Loose>(this.manifest.targets ?? {})) {
@@ -193,7 +194,7 @@ class SessionStart {
     }
   }
 
-  /** Cada destino precisa do servidor MCP dele configurado: sem ele, nada sobe e a leitura da origem falha. */
+  /** Each target needs its MCP server configured: without it, nothing goes up and reading the source fails. */
   private checkTargetServers(groups: { where: string; servers: Record<string, Loose> }[]): void {
     const known = new Set(groups.flatMap((g) => Object.keys(g.servers)));
     for (const [name, target] of Object.entries<Loose>(this.manifest.targets ?? {})) {
@@ -203,8 +204,9 @@ class SessionStart {
   }
 
   /**
-   * Node 24 ou mais novo: o board e a conversão do lote rodam nele (spec 005, R7). O hook já roda no
-   * Node; sem ele, nem começa, e a escrita no destino é recusada pelo `onFailure` do provedor.
+   * Node 24 or newer: the board and the batch conversion run on it (spec 005, R7). The hook already
+   * runs on Node; without it, it does not even start, and the write to the target is refused by the
+   * provider's `onFailure`.
    */
   private checkNode(version: string): void {
     if (!nodeTooOld(version)) return;
@@ -212,7 +214,7 @@ class SessionStart {
     this.add('warn', 'node-outdated', this.msg('hooks.where.computer'), this.msg('hooks.session.nodeOld', { version, howTo }));
   }
 
-  /** Board num formato mais novo do que o bundle desta fábrica conhece: ele abre só para leitura. */
+  /** A board in a newer format than this factory's bundle knows: it opens read-only. */
   private checkBoard(): void {
     const info = this.readConfig(join(boardPath(this.manifest, this.io.env), 'board.json'));
     const known = Number(this.manifest.board?.maxFormat ?? this.manifest.board?.format);
@@ -267,7 +269,7 @@ class SessionStart {
   }
 }
 
-/** O início de sessão; `nodeVersion` é a do Node que roda o hook (os testes passam outra). */
+/** Session start; `nodeVersion` is that of the Node running the hook (tests pass another). */
 export function sessionStart(io: HookIO, nodeVersion = process.version): void {
   new SessionStart(io, nodeVersion).run();
 }

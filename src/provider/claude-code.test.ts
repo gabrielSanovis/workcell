@@ -19,7 +19,7 @@ async function project(t: Parameters<typeof tempDir>[0], settings: unknown) {
 test('Claude Code: o hook da fábrica do PreToolUse que cobre a ferramenta, com a pasta do projeto e a entrada do evento', async (t) => {
   const root = await project(t, { hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [MINE] }, { matcher: 'Skill|mcp__jira__.*', hooks: [MINE, FACTORY] }] } });
   const probe = provider.toolHookProbe(root, TOOL, 'sessao-x')!;
-  assert.equal(probe.command, 'node', 'o hook da fábrica, não o primeiro da entrada');
+  assert.equal(probe.command, 'node', 'the factory hook, not the first of the entry');
   assert.deepEqual(probe.args, [`${root}/.claude/factory/hooks.mjs`, 'pre-tool-use']);
   assert.deepEqual(JSON.parse(probe.input), { session_id: 'sessao-x', hook_event_name: 'PreToolUse', cwd: root, tool_name: TOOL, tool_input: {} });
 });
@@ -56,7 +56,7 @@ test('Claude Code: recusa é deny com saída 0, ou saída 2; deny com saída 1 n
   assert.equal(provider.refused({ status: 0, stdout: 'null' }), false);
 });
 
-test('Claude Code: o hook da fábrica no início de sessão, se o matcher pega uma sessão nova', async (t) => {
+test('Claude Code: the factory hook at session start, if the matcher catches a new session', async (t) => {
   const root = await project(t, { hooks: { SessionStart: [{ matcher: 'compact', hooks: [MINE] }, { matcher: 'startup|resume|clear', hooks: [MINE, SESSION] }] } });
   const probe = provider.sessionHookProbe(root, 'doctor')!;
   assert.deepEqual([probe.command, ...probe.args], ['node', `${root}/.claude/factory/hooks.mjs`, 'session-start']);
@@ -65,12 +65,12 @@ test('Claude Code: o hook da fábrica no início de sessão, se o matcher pega u
   assert.equal(provider.sessionHookProbe(await project(t, { hooks: { PreToolUse: [{ hooks: [FACTORY] }] } }), 'd'), null);
 });
 
-test('Claude Code: antes da 2.1.295, o hook que não começa não bloqueia (falha aberta)', () => {
+test('Claude Code: before 2.1.295, a hook that cannot start does not block (fails open)', () => {
   assert.deepEqual(provider.versionCommand, { command: 'claude', args: ['--version'] });
   assert.match(provider.versionGap('2.1.294 (Claude Code)')!, /Claude Code 2\.1\.294 is older than 2\.1\.295/);
   assert.equal(provider.versionGap('2.1.295 (Claude Code)'), null);
   assert.equal(provider.versionGap('2.10.0 (Claude Code)'), null);
-  assert.equal(provider.versionGap('sem versão'), null, 'saída que não dá para ler não vira aviso');
+  assert.equal(provider.versionGap('no version'), null, 'output that cannot be read is no warning');
   setLocale('pt-BR');
   try {
     assert.match(provider.versionGap('1.0.0')!, /o Claude Code 1\.0\.0 é mais antigo que o 2\.1\.295/);

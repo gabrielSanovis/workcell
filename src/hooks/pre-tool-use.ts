@@ -36,14 +36,14 @@ import {
 } from './common.js';
 
 /**
- * Hook PreToolUse (e UserPromptSubmit) da fábrica: início de estação, limites, permissões da máquina,
- * inspeção aprovada e carimbo. Lê só a entrada do hook, o manifest.json e o factory/local.yaml
- * (contracts/hooks.md das specs 004 e 005 do workcell).
+ * The factory's PreToolUse (and UserPromptSubmit) hook: station start, limits, machine permissions,
+ * approved inspection, and stamp. Reads only the hook input, manifest.json, and factory/local.yaml
+ * (contracts/hooks.md of workcell specs 004 and 005).
  */
 
 /**
- * As situações abertas de uma escrita no board, nos dois formatos: o 2 em inglês (to-push, pending) e
- * o 1 (a-subir, pendente), da fábrica antes da schemaVersion 3 (issue #53).
+ * The open statuses of a write on the board, in both formats: 2, in English (to-push, pending), and 1
+ * (a-subir, pendente), of factories before schemaVersion 3 (issue #53).
  */
 const OPEN_STATUSES = ['to-push', 'pending', 'a-subir', 'pendente'];
 
@@ -64,7 +64,7 @@ interface MarkContext {
 
 const escapeRegex = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-/** Um argumento que é JSON dentro de texto, lido; texto que não é JSON fica `undefined`. */
+/** An argument that is JSON inside text, parsed; text that is not JSON becomes `undefined`. */
 function parseInner(value: unknown): Loose {
   if (typeof value !== 'string') return value;
   try {
@@ -97,7 +97,7 @@ class PreToolUse {
   private tool = '';
   private recordBatch = '';
   private verdictTool = '';
-  /** O texto aprovado, já convertido para o destino da escrita em curso (inspection.rendered.<destino>). */
+  /** The approved text, already converted for the target of the current write (inspection.rendered.<target>). */
   private approved = '';
   private targetProject = '';
   private unpinned: string[] = [];
@@ -128,7 +128,7 @@ class PreToolUse {
       if (e instanceof HookExit) throw e;
       const why = (e as Error).message;
       this.io.err(`${this.msg('hooks.log', { hook: 'pre-tool-use', message: why })}\n`);
-      // Sem a entrada lida, não dá para saber a ferramenta: recusa, porque pode ser uma escrita.
+      // Without the input, the tool is unknown: refuse, because it may be a write.
       if (this.payload === null || s(this.payload.tool_name).startsWith('mcp__')) this.deny(this.msg('hooks.write.hookError', { error: why }));
     }
   }
@@ -154,7 +154,7 @@ class PreToolUse {
     await this.targetWrite(state);
   }
 
-  /** Estação chamada pela pessoa com /factory-<estação>, e as linhas de comando do board. */
+  /** A station started by the person with /factory-<station>, and the board command lines. */
   private async userPrompt(): Promise<void> {
     const prompt = s(this.payload.prompt);
     const m = /^\s*\/factory-([a-z0-9-]+)/i.exec(prompt);
@@ -169,10 +169,11 @@ class PreToolUse {
   }
 
   /**
-   * Estação chamada pelo modelo com a ferramenta Skill. Com uma estação ativa, o modelo não zera o que
-   * ela acumulou: chamar a mesma estação de novo mantém o estado, e trocar de estação, ou recomeçar
-   * depois de parar por reprovações ou por limite, só a pessoa faz, digitando /factory-<estação>. O
-   * /factory (board) não é estação: o padrão exige o hífen depois de "factory".
+   * A station started by the model with the Skill tool. With a station active, the model does not
+   * reset what it accumulated: calling the same station again keeps the state, and only the person
+   * switches stations, or restarts after a stop for rejections or limits, by typing
+   * /factory-<station>. /factory (the board) is not a station: the pattern requires the hyphen after
+   * "factory".
    */
   private skill(state: Loose): void {
     const m = /^(?:[^:]+:)?factory-([a-z0-9-]+)$/i.exec(s(this.payload.tool_input?.skill));
@@ -210,7 +211,7 @@ class PreToolUse {
     }
   }
 
-  /** O texto está no lote que o inspetor aprovou, convertido para este destino (espaços não contam). */
+  /** The text is in the batch the inspector approved, converted for this target (whitespace does not count). */
   private inBatch(text: string): boolean {
     const n = normalized(text);
     return n === '' || this.approved.includes(n);
@@ -234,7 +235,7 @@ class PreToolUse {
     return this.msg('hooks.arg.noRule', { name });
   }
 
-  /** Confere um argumento pela regra do adaptador; devolve o motivo da recusa ou ''. */
+  /** Checks an argument against the adapter's rule; returns the refusal reason, or ''. */
   private checkArg(value: unknown, rule: Loose, name: string): string {
     if (!has(value) || value === '') return '';
     if (typeof rule === 'string') return this.checkTextRule(value, rule, name);
@@ -252,7 +253,7 @@ class PreToolUse {
     return this.checkKeyRule(value, rule, name);
   }
 
-  /** Um argumento que é um objeto JSON (ou JSON dentro de texto), conferido campo a campo. */
+  /** An argument that is a JSON object (or JSON inside text), checked field by field. */
   private checkJsonArg(value: unknown, rules: Loose, name: string): string {
     if (typeof value !== 'string') return this.checkArgs(value, rules, `${name}.`);
     try {
@@ -262,7 +263,7 @@ class PreToolUse {
     }
   }
 
-  /** Fechado por padrão: todo argumento da escrita precisa de uma regra no adaptador. */
+  /** Closed by default: every write argument needs a rule in the adapter. */
   private checkArgs(obj: Loose, rules: Loose, prefix: string): string {
     if (obj === undefined || obj === null) return '';
     if (!isRecord(obj)) return this.msg('hooks.arg.invalidJson', { name: prefix.replace(/\.$/, '') || 'tool_input' });
@@ -276,7 +277,7 @@ class PreToolUse {
     return '';
   }
 
-  /** A última inspeção da estação aprovou o lote, e a fábrica o converteu (FR-013, FR-014). */
+  /** The station's last inspection approved the batch, and the factory converted it (FR-013, FR-014). */
   private verdictRefusal(state: Loose, station: Loose): string {
     const id = s(state.station);
     const inspector = s(station?.inspector);
@@ -297,7 +298,7 @@ class PreToolUse {
     return this.msg('hooks.verdict.notApproved', { station, why, inspector });
   }
 
-  /** A máquina da estação pode usar a ferramenta; devolve o motivo da recusa, ou ''. */
+  /** The station's machine may use the tool; returns the refusal reason, or ''. */
   private toolRefusal(id: string, station: Loose): string {
     const tools = list(station?.tools).map(s);
     if (station && tools.includes(this.tool)) return '';
@@ -306,8 +307,9 @@ class PreToolUse {
   }
 
   /**
-   * A escrita é da estação ativa: a máquina pode usar a ferramenta, o lote passou pela inspeção, já
-   * está no board, e o conteúdo é o aprovado (FR-013). Devolve o motivo da recusa, ou ''.
+   * The write belongs to the active station: the machine may use the tool, the batch passed
+   * inspection, it is already on the board, and the content is the approved one (FR-013). Returns the
+   * refusal reason, or ''.
    */
   private stationRefusal(state: Loose, toolInput: Loose, write: Loose, targetName: string): string {
     if (state === null) return this.msg('hooks.write.noStation');
@@ -323,9 +325,9 @@ class PreToolUse {
   }
 
   /**
-   * O valor esperado de um argumento da chamada guardada. As marcas que o record_batch deixa: a chave
-   * de um item criado no mesmo lote (o board a guardou quando a criação voltou) ou o id da transição,
-   * que só o destino sabe. Devolve `null` quando o hook não tem como conferir.
+   * The expected value of an argument of the stored call. The marks record_batch leaves: the key of an
+   * item created in the same batch (the board stored it when the creation came back) or the transition
+   * id, which only the target knows. Returns `null` when the hook cannot check it.
    */
   private resolveMark(expected: string, ctx: MarkContext): string | null {
     const m = /^<chave de (.+) no \S+>$/.exec(expected);
@@ -343,9 +345,10 @@ class PreToolUse {
   }
 
   /**
-   * Os argumentos que não são texto (chaves, projeto, tipo, pai, link, transição) são os da chamada
-   * que o board guardou, e nenhum falta ou sobra: o aval vale só para aquele item e destino (FR-028).
-   * O que o hook não confere (marca ainda sem chave, id da transição) vai para `unpinned`.
+   * The arguments that are not text (keys, project, type, parent, link, transition) are those of the
+   * call the board stored, with none missing or extra: the approval is only for that item and target
+   * (FR-028). What the hook cannot check (a mark still without a key, the transition id) goes to
+   * `unpinned`.
    */
   private sameCall(actual: Loose, expected: Loose, rules: Loose, prefix: string, ctx: MarkContext): boolean {
     if (!isRecord(actual) || !isRecord(expected)) return false;
@@ -379,9 +382,9 @@ class PreToolUse {
   }
 
   /**
-   * Uma escrita a subir ou pendente no board, para este destino, com o mesmo conteúdo e os mesmos
-   * argumentos desta chamada (contracts/hooks.md). É assim que se sobe fora da estação o que ficou no
-   * board. Olha todos os itens: a chave da chamada pode ser a do pai (subtarefa) ou a de um link.
+   * A write to push or pending on the board, for this target, with the same content and arguments as
+   * this call (contracts/hooks.md). This is how what stayed on the board is pushed outside a station.
+   * Looks at every item: the call's key may be the parent's (subtask) or a link's.
    */
   private findBoardWrite(toolInput: Loose, write: Loose, targetName: string): BoardWrite | null {
     const items = this.boardItems();
@@ -395,7 +398,7 @@ class PreToolUse {
     return null;
   }
 
-  /** Uma escrita ainda aberta no board, para esta ferramenta. */
+  /** A write still open on the board, for this tool. */
   private isOpenCall(tw: Loose): boolean {
     return Boolean(tw) && OPEN_STATUSES.includes(s(tw.status)) && s(tw.call?.tool) === this.tool;
   }
@@ -413,7 +416,7 @@ class PreToolUse {
     return { item: at.item, write: at.w, index: at.index, target: tw, name: targetName, unpinned: [...this.unpinned] };
   }
 
-  /** Os textos de conteúdo da chamada (sem o carimbo): o aval do board prende os hashes deles (FR-028). */
+  /** The call's content texts (without the stamp): the board approval pins their hashes (FR-028). */
   private contentTexts(obj: Loose, rules: Loose): string[] {
     if (!isRecord(obj)) return [];
     const texts: string[] = [];
@@ -425,7 +428,7 @@ class PreToolUse {
     return texts;
   }
 
-  /** O aval do board vale se não foi usado e cobre o texto desta chamada; senão, a pessoa confirma. */
+  /** The board approval holds if unused and it covers this call's text; otherwise the person confirms. */
   private boardApproval(found: BoardWrite, toolInput: Loose, write: Loose): boolean {
     const approval = found.target.approval;
     if (!approval || approval.used) return false;
@@ -434,8 +437,8 @@ class PreToolUse {
   }
 
   /**
-   * Gasta o aval do board antes de liberar a chamada: ele libera uma chamada só, mesmo se o registro do
-   * resultado falhar depois. Sem conseguir gastar (board ocupado, aval já usado), a pessoa confirma.
+   * Spends the board approval before allowing the call: it allows a single call, even if recording the
+   * result fails later. If it cannot be spent (board busy, approval already used), the person confirms.
    */
   private async reserve(found: BoardWrite): Promise<boolean> {
     const json = JSON.stringify({ item: s(found.item.id), target: found.name, write: found.index, hashes: list(found.target.approval?.hashes) });
@@ -449,9 +452,10 @@ class PreToolUse {
   }
 
   /**
-   * Sobe do board uma escrita que já passou pela inspeção (FR-027 a FR-029): com aval do board válido,
-   * sem pergunta; sem ele, a pessoa confirma na conversa. O que o hook não confere na chamada (o id da
-   * transição, a chave de um item que ainda não voltou) também pede a confirmação.
+   * Pushes from the board a write that already passed inspection (FR-027 to FR-029): with a valid board
+   * approval, without asking; without it, the person confirms in the conversation. What the hook cannot
+   * check in the call (the transition id, the key of an item that has not come back yet) also asks for
+   * confirmation.
    */
   private async approveBoardWrite(found: BoardWrite, toolInput: Loose, write: Loose, target: Loose): Promise<never> {
     const person = s(this.localConfig.person);
@@ -473,10 +477,10 @@ class PreToolUse {
   }
 
   /**
-   * Linhas de comando do board na mensagem da pessoa (aprovar, retirar o aval, informar a chave): o
-   * board grava, e o resultado de cada linha volta como contexto (R10). O modelo não escreve mensagens
-   * da pessoa; chamar o board.mjs direto pelo Bash ou editar os arquivos do board é barrado pelas
-   * regras permissions.deny do settings.json gerado.
+   * Board command lines in the person's message (approve, withdraw the approval, give the key): the
+   * board records them, and each line's result comes back as context (R10). The model does not write
+   * the person's messages; calling board.mjs directly through Bash or editing the board files is blocked
+   * by the permissions.deny rules of the generated settings.json.
    */
   private async boardCommands(prompt: string): Promise<void> {
     if (!/^\s*(Aprovo subir|Retiro o aval de|Sincronizei à mão)\s/im.test(prompt)) return;
@@ -489,9 +493,9 @@ class PreToolUse {
   }
 
   /**
-   * O board só recebe o lote da estação ativa, igual ao que o inspetor aprovou; aí não há pergunta,
-   * porque gravar no board local não sai do computador (Princípio II, FR-020). O PostToolUse marca
-   * recorded quando o board responde que gravou.
+   * The board only takes the active station's batch, identical to what the inspector approved; then
+   * there is no question, because writing to the local board does not leave the computer (Principle
+   * II, FR-020). PostToolUse marks recorded when the board answers that it wrote it.
    */
   private approveBoardBatch(state: Loose): never {
     if (state === null) this.deny(this.msg('hooks.batch.noStation'));
@@ -508,8 +512,8 @@ class PreToolUse {
   }
 
   /**
-   * O veredito é do inspetor da estação ativa, de dentro do subagente, com um dos códigos e uma vez
-   * por inspeção (issue #37). O PostToolUse registra o código; aqui não se grava nada.
+   * The verdict belongs to the active station's inspector, from inside the subagent, with one of the
+   * codes and once per inspection (issue #37). PostToolUse records the code; nothing is written here.
    */
   private approveVerdict(state: Loose): never {
     if (state === null) this.deny(this.msg('hooks.verdictTool.noStation'));
@@ -522,7 +526,7 @@ class PreToolUse {
     this.decision('allow', this.msg('hooks.verdictTool.allow', { factory: this.manifest.factory, station: id }));
   }
 
-  /** O código é APPROVED ou REJECTED, e REJECTED traz ao menos um motivo. */
+  /** The code is APPROVED or REJECTED, and REJECTED brings at least one reason. */
   private checkVerdictCode(input: Loose): void {
     const code = s(input.code);
     if (!VERDICT_CODES.includes(code)) this.deny(this.msg('hooks.verdictTool.badCode', { code }));
@@ -530,7 +534,7 @@ class PreToolUse {
     if (code === 'REJECTED' && reasons.length === 0) this.deny(this.msg('hooks.verdictTool.noReasons'));
   }
 
-  /** Acrescenta o carimbo ao campo de texto da ferramenta; devolve `false` quando não há onde pôr. */
+  /** Appends the stamp to the tool's text field; returns `false` when there is nowhere to put it. */
   private addStamp(toolInput: Loose, write: Loose, stamp: string): boolean {
     const field = s(write.textField);
     if (field === '' || !isRecord(toolInput)) return false;
@@ -554,14 +558,14 @@ class PreToolUse {
     return true;
   }
 
-  /** Uma ferramenta de um destino externo: leitura conhecida passa; escrita, pela estação ou pelo board. */
+  /** A tool of an external target: a known read passes; a write, through the station or the board. */
   private async targetWrite(state: Loose): Promise<void> {
     const found = findTarget(this.manifest, this.tool);
     if (found === null) return;
     const write = found.target.writeTools?.[this.tool];
     if (!write) {
-      // Fechado por padrão no servidor do destino: o que não é leitura conhecida nem escrita da
-      // fábrica (uma escrita que o ENABLED_TOOLS libere depois, por exemplo) não passa.
+      // Closed by default on the target's server: what is neither a known read nor a factory write
+      // (a write that ENABLED_TOOLS turns on later, for example) does not pass.
       const rest = this.tool.slice(`mcp__${s(found.target.mcpServer)}__`.length);
       if (!new RegExp(s(found.target.readToolPattern), 'i').test(rest)) this.deny(this.msg('hooks.write.unknownTool', { tool: this.tool, target: found.target.displayName }));
       return;
@@ -569,7 +573,7 @@ class PreToolUse {
     this.targetProject = s(found.target.project);
     const person = s(this.localConfig.person);
     if (person === '' && state !== null) this.deny(this.msg('hooks.write.noPerson'));
-    // A escrita é da estação ativa, ou sobe do board uma escrita já aprovada pela inspeção.
+    // The write belongs to the active station, or a write already approved by inspection goes up from the board.
     const toolInput = this.payload.tool_input;
     const refusal = this.stationRefusal(state, toolInput, write, found.name);
     if (refusal !== '') {
@@ -586,14 +590,14 @@ class PreToolUse {
     const stamp = `fábrica ${s(this.manifest.factory)} · estação ${id} · máquina ${s(station.machine)}@${s(station.version)} · ${s(station.model)} ${s(station.effort)} · aval de ${person} (conversa)`;
     if (!this.addStamp(toolInput, write, s(target.stampFormat).replaceAll('{stamp}', stamp))) this.deny(this.msg('hooks.write.noStampField', { field: write.textField }));
     if (this.tool === s(target.transitionTool)) {
-      // Só pendente: a transição pode ser recusada na caixa de confirmação. O PostToolUse confirma.
+      // Only pending: the transition may be refused in the confirmation box. PostToolUse confirms it.
       state.transitionPending = true;
       writeJsonFile(this.paths.state, state);
     }
     const out: Loose = {
       hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'ask', permissionDecisionReason: this.msg('hooks.write.ask', { factory: this.manifest.factory, stamp }), updatedInput: toolInput },
     };
-    // A linha de status é quem grava o custo da sessão; sem ela, o limite de US$ não vale.
+    // The status line records the session cost; without it, the US$ limit does not apply.
     if (this.enforced() && this.limit(id, 'usdPerRun') !== null && !existsSync(this.paths.cost)) out.systemMessage = this.msg('hooks.write.costNotMeasured', { station: id });
     this.output(out);
   }

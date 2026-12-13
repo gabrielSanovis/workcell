@@ -7,16 +7,16 @@ import { recordResult, type HookPayload } from './result.js';
 import { BoardBusyError, boardDir, BoardReadOnlyError, BoardStore, InvalidItemIdError } from './store.js';
 
 /**
- * Os comandos do board que os hooks usam (docs/specs/005-board-local/contracts/board.md), sem o
- * servidor MCP: os hooks em Node os chamam no mesmo processo, e o `board.mjs` os expõe pela linha de
- * comando. Este módulo não importa o servidor, para o bundle dos hooks não levar o SDK do MCP.
+ * The board commands the hooks use (docs/specs/005-board-local/contracts/board.md), without the MCP
+ * server: the Node hooks call them in the same process, and `board.mjs` exposes them on the command
+ * line. This module does not import the server, so the hooks bundle does not carry the MCP SDK.
  */
 export type HookCommand = 'render' | 'result' | 'command' | 'reserve';
 
-/** A versão mínima do Node para o board e a conversão do lote (spec 005, R7). */
+/** The minimum Node version for the board and the batch conversion (spec 005, R7). */
 export const MIN_NODE_MAJOR = 24;
 
-/** Entrada do hook que não dá para usar: o erro é de quem chamou, não do board. */
+/** Hook input that cannot be used: the error is the caller's, not the board's. */
 class InputError extends Error {}
 
 function parseInput(text: string): Record<string, unknown> {
@@ -41,14 +41,14 @@ const HOOK_COMMANDS: Record<HookCommand, (input: Record<string, unknown>, root: 
     const { store, manifest } = await openStore(root, env);
     return { ok: true, ...(await recordResult(store, manifest, input as HookPayload)) };
   },
-  // A mensagem que a pessoa enviou: só as linhas de comando do board contam (R10).
+  // The message the person sent: only the board command lines count (R10).
   command: async (input, root, env) => {
     const { store, manifest } = await openStore(root, env);
     const lines = String(input.prompt ?? '').split(/\r?\n/);
     const results = await runCommands({ store, manifest, person: String(input.person ?? ''), at: new Date().toISOString() }, lines);
     return { ok: true, results };
   },
-  // O hook gasta o aval do board antes de liberar a chamada; board ocupado ou só leitura: não gasta.
+  // The hook spends the board approval before allowing the call; a busy or read-only board does not spend it.
   reserve: async (input, root, env) => {
     const { store } = await openStore(root, env);
     const request = { item: String(input.item ?? ''), target: String(input.target ?? ''), write: Number(input.write), hashes: [input.hashes ?? []].flat().map(String) };
@@ -61,7 +61,7 @@ const HOOK_COMMANDS: Record<HookCommand, (input: Record<string, unknown>, root: 
   },
 };
 
-/** O código que o hook mostra para cada erro conhecido; o resto é defeito do board. */
+/** The code the hook shows for each known error; anything else is a board defect. */
 function errorCode(e: unknown): string | undefined {
   if (e instanceof BoardConfigError) return 'board-unavailable';
   if (e instanceof BoardBusyError) return 'board-busy';
@@ -71,9 +71,9 @@ function errorCode(e: unknown): string | undefined {
 }
 
 /**
- * Um comando do board com a entrada em JSON; a resposta é sempre um objeto. Erro conhecido volta como
- * `{ ok: false, error: '<código>: …' }`; defeito do board volta como `internal-error`, com o detalhe em
- * `defect` para quem chamou registrar. As mensagens saem no idioma do projeto, como no servidor.
+ * A board command with JSON input; the answer is always an object. A known error comes back as
+ * `{ ok: false, error: '<code>: …' }`; a board defect comes back as `internal-error`, with the detail in
+ * `defect` for the caller to log. Messages come out in the project's language, as in the server.
  */
 export async function boardCommand(command: HookCommand, text: string, root: string, env: NodeJS.ProcessEnv): Promise<Record<string, unknown>> {
   if (Number(process.versions.node.split('.')[0]) < MIN_NODE_MAJOR) {

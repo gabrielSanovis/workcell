@@ -13,14 +13,14 @@ const SETTINGS = '.claude/settings.json';
 type Hook = { command: string; args: string[] };
 type Settings = { hooks: Record<string, { matcher?: string; hooks: Hook[] }[]> };
 
-/** Troca, no settings.json gerado, o hook da fábrica de um evento, como se o projeto o chamasse por outro. */
+/** Changes, in the generated settings.json, the factory hook of an event, as if the project called it some other way. */
 async function replaceHook(root: string, event: string, change: (h: Hook) => void) {
   const settings = JSON.parse(await readFile(join(root, SETTINGS), 'utf8')) as Settings;
   for (const entry of settings.hooks[event]!) for (const h of entry.hooks) change(h);
   await writeTree(root, { [SETTINGS]: JSON.stringify(settings, null, 2) });
 }
 
-/** O hook de escrita passa a ser um script da fábrica que faz o que o teste quer (sair com 1, por exemplo). */
+/** The write hook becomes a factory script that does what the test wants (exit with 1, for example). */
 async function writeHookScript(root: string, body: string) {
   await writeTree(root, { '.claude/factory/teste-hook.mjs': body });
   await replaceHook(root, 'PreToolUse', (h) => (h.args = ['${CLAUDE_PROJECT_DIR}/.claude/factory/teste-hook.mjs']));
@@ -35,14 +35,15 @@ async function installed(t: Parameters<typeof tempDir>[0], local: string) {
 }
 
 /**
- * A pasta do board vem do LOCALAPPDATA no Windows e do XDG_DATA_HOME fora dele: as duas apontam para a
- * mesma. O `claude --version` é falso (Princípio VII): sem `claude`, salvo quando o teste dá a saída.
+ * The board folder comes from LOCALAPPDATA on Windows and from XDG_DATA_HOME elsewhere: both point to
+ * the same one. `claude --version` is fake (Principle VII): no `claude`, unless the test gives the
+ * output.
  */
 function deps(env: NodeJS.ProcessEnv, claudeVersion?: string) {
   const io = { out: '', err: '' };
   const fakeRun: CommandDeps['run'] = async (cmd) => {
     if (cmd === 'claude' && claudeVersion !== undefined) return claudeVersion;
-    throw new Error(`${cmd}: não encontrado`);
+    throw new Error(`${cmd}: not found`);
   };
   const d: CommandDeps = { out: (s) => (io.out += s), err: (s) => (io.err += s), git: fakeGit().git, cacheDir: '', motorVersion: '0.1.0', env: { ...env, XDG_DATA_HOME: env.LOCALAPPDATA }, run: fakeRun };
   return { io, d };
@@ -118,7 +119,7 @@ test('doctor: hook da fábrica cujo matcher não cobre a escrita no tracker é e
   assert.match(out.errors[0]!.message, /não registra o hook de escrita da fábrica para mcp__/);
 });
 
-test('doctor: roda o hook de escrita com o comando do settings.json', async (t) => {
+test('doctor: runs the write hook with the settings.json command', async (t) => {
   const root = await installed(t, 'person: Ana\n');
   await replaceHook(root, 'PreToolUse', (h) => (h.command = 'programa-que-nao-existe'));
   const { io, d } = deps({ ...withKey, LOCALAPPDATA: await tempDir(t) });
@@ -128,7 +129,7 @@ test('doctor: roda o hook de escrita com o comando do settings.json', async (t) 
   assert.match(out.errors[0]!.message, /programa-que-nao-existe não rodou/);
 });
 
-test('doctor: sem o Node que o settings.json chama, os hooks não começam e o doctor diz como instalar', async (t) => {
+test('doctor: without the Node settings.json calls, the hooks do not start and the doctor says how to install it', async (t) => {
   const root = await installed(t, 'person: Ana\n');
   await replaceHook(root, 'SessionStart', (h) => (h.command = 'node-que-nao-existe'));
   const { io, d } = deps({ ...withKey, LOCALAPPDATA: await tempDir(t) });
@@ -138,7 +139,7 @@ test('doctor: sem o Node que o settings.json chama, os hooks não começam e o d
   assert.match(out.errors[0]!.message, /os hooks da fábrica não começam neste computador .*Eles rodam com o node-que-nao-existe: instale o Node 24/);
 });
 
-test('doctor: settings.json sem os hooks da fábrica é erro', async (t) => {
+test('doctor: a settings.json without the factory hooks is an error', async (t) => {
   const root = await installed(t, 'person: Ana\n');
   await writeTree(root, { [SETTINGS]: '{}\n' });
   const { io, d } = deps({ ...withKey, LOCALAPPDATA: await tempDir(t) });
@@ -148,7 +149,7 @@ test('doctor: settings.json sem os hooks da fábrica é erro', async (t) => {
   assert.match(out.errors[0]!.message, /não registra o hook de início de sessão/);
 });
 
-test('doctor: Claude Code antigo demais para recusar o hook que não começa é aviso; sem o claude, nada', async (t) => {
+test('doctor: a Claude Code too old to refuse a hook that cannot start is a warning; without claude, nothing', async (t) => {
   const root = await installed(t, 'person: Ana\n');
   const old = deps({ ...withKey, LOCALAPPDATA: await tempDir(t) }, '2.1.200 (Claude Code)');
   assert.equal(await run(['doctor', '--dir', root, '--json'], old.d), EXIT.ok);

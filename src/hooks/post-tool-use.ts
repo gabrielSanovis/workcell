@@ -25,26 +25,26 @@ import {
 } from './common.js';
 
 /**
- * Hook do inspetor (PostToolUse do Agent e da ferramenta de veredito do board, e SubagentStop do
- * inspetor): registra o veredito do inspetor da estação ativa e o lote que ele viu, já convertido para
- * cada destino. O PreToolUse só deixa gravar com o último veredito APPROVED e com o mesmo texto; depois
- * de maxReturns devoluções, mais uma reprovação para a estação (FR-013, contracts/hooks.md).
+ * The inspector hook (PostToolUse of Agent and of the board's verdict tool, and the inspector's
+ * SubagentStop): records the verdict of the active station's inspector and the batch it saw, already
+ * converted for each target. PreToolUse only allows writing with the last verdict APPROVED and the same
+ * text; after maxReturns rejections, one more stops the station (FR-013, contracts/hooks.md).
  *
- * Também roda depois das ferramentas dos destinos externos (PostToolUse e PostToolUseFailure): a
- * leitura de uma issue e o resultado de cada escrita vão para o board (spec 005).
+ * It also runs after the external targets' tools (PostToolUse and PostToolUseFailure): reading an issue
+ * and the result of each write go to the board (spec 005).
  *
- * O veredito é um código (APPROVED ou REJECTED) que o inspetor passa à ferramenta de veredito do board,
- * de dentro do subagente: o hook lê o campo code da chamada, nunca o texto (issue #37). O lote vem do
- * prompt do Agent, ligado ao veredito pelo id do subagente. Em primeiro plano o veredito chega antes e
- * espera o PostToolUse do Agent; em segundo plano o Agent volta antes, com o lote e o id, e a inspeção
- * fica WAITING até o veredito desse mesmo id.
+ * The verdict is a code (APPROVED or REJECTED) the inspector passes to the board's verdict tool, from
+ * inside the subagent: the hook reads the call's code field, never the text (issue #37). The batch comes
+ * from the Agent prompt, tied to the verdict by the subagent id. In the foreground the verdict arrives
+ * first and waits for the Agent's PostToolUse; in the background the Agent returns first, with the batch
+ * and the id, and the inspection stays WAITING until the verdict of that same id.
  */
 
-/** O texto final de uma ferramenta: string ou blocos `{ type, text }`. */
+/** A tool's final text: a string or `{ type, text }` blocks. */
 function responseText(response: Loose): string {
   if (typeof response === 'string') return response;
   if (response === undefined || response === null) return '';
-  // Ferramenta MCP: a resposta pode ser a lista de blocos direto, sem o { content }.
+  // MCP tool: the response may be the block list itself, without { content }.
   const source = Array.isArray(response) ? response : response.content;
   return (Array.isArray(source) ? source : [source])
     .filter((b) => b && b.text)
@@ -55,10 +55,10 @@ function responseText(response: Loose): string {
 const sleep = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
 /**
- * Os hooks do Agent, do veredito e do fim do subagente rodam em processos separados, sem ordem
- * garantida, e cada um lê e grava o state.json inteiro. O trecho da inspeção roda com uma trava por
- * sessão (um arquivo `.lock` criado só se não existe), para um não apagar o que o outro gravou. Trava
- * mais velha que 30 s é de um processo que morreu.
+ * The Agent, verdict, and subagent-stop hooks run in separate processes, in no guaranteed order, and
+ * each reads and writes the whole state.json. The inspection part runs under a per-session lock (a
+ * `.lock` file created only if it does not exist), so one does not erase what the other wrote. A lock
+ * older than 30 s belongs to a process that died.
  */
 function lockState(statePath: string, warn: () => void): () => void {
   const lock = `${statePath}.lock`;
@@ -135,9 +135,9 @@ class PostToolUse {
   }
 
   /**
-   * O que o PreToolUse só marca como pendente é confirmado aqui, depois que a ferramenta deu certo: o
-   * lote no board (record_batch) e a transição final da estação. Se o board recusar o lote, ou a pessoa
-   * recusar a transição na caixa de confirmação, nada fica marcado.
+   * What PreToolUse only marks as pending is confirmed here, after the tool succeeded: the batch on the
+   * board (record_batch) and the station's final transition. If the board refuses the batch, or the
+   * person refuses the transition in the confirmation box, nothing is marked.
    */
   private confirmPending(apply: (state: Loose) => void): void {
     if (this.payload.hook_event_name !== 'PostToolUse') return;
@@ -148,7 +148,7 @@ class PostToolUse {
     writeJsonFile(paths.state, state);
   }
 
-  /** O board responde com o marcador de lote gravado só quando gravou; recusa e erro não marcam nada. */
+  /** The board answers with the batch-recorded marker only when it wrote it; refusals and errors mark nothing. */
   private recordedBatch(): void {
     if (!responseText(this.payload.tool_response).includes(BATCH_RECORDED)) return;
     this.confirmPending((state) => {
@@ -156,14 +156,14 @@ class PostToolUse {
     });
   }
 
-  /** Leitura de issue ou escrita num destino externo (com sucesso ou falha): o board registra. */
+  /** An issue read or a write to an external target (successful or failed): the board records it. */
   private async targetResult(target: Loose): Promise<void> {
     if (this.tool === s(target.transitionTool)) {
       this.confirmPending((state) => {
         if (state.transitionPending) state.transitioned = true;
       });
     }
-    // As outras leituras (busca, transições) não mudam o board.
+    // The other reads (search, transitions) do not change the board.
     const isRead = this.tool === s(target.getIssueTool) && Boolean(target.source);
     if (!isRead && !target.writeTools?.[this.tool]) return;
     const r = await invokeBoard(this.project, 'result', this.io.stdin, this.io.env);
@@ -183,16 +183,16 @@ class PostToolUse {
     await this.agentReturned(batchOf(s(this.payload.tool_input?.prompt)));
   }
 
-  /** Guarda uma entrada num mapa do estado (state.<map>.<key>), pelo id do subagente. */
+  /** Stores an entry in a state map (state.<map>.<key>), by subagent id. */
   private setEntry(map: string, key: string, value: unknown): void {
     if (!isRecord(this.state[map])) this.state[map] = {};
     this.state[map][key] = value;
   }
 
   /**
-   * Registra o resultado da inspeção, com o lote que o inspetor viu e o id dele: conta a reprovação,
-   * para a estação depois de maxReturns devoluções e converte o lote aprovado para cada destino. O
-   * veredito usado fica marcado, para não valer em outra inspeção.
+   * Records the inspection result, with the batch the inspector saw and its id: counts the rejection,
+   * stops the station after maxReturns rejections, and converts the approved batch for each target. The
+   * verdict used is marked, so it does not count for another inspection.
    */
   private async complete(verdict: string, batch: string, id: string): Promise<void> {
     const rejections = Number(this.state.rejections ?? 0) + (verdict === 'REJECTED' ? 1 : 0);
@@ -206,32 +206,33 @@ class PostToolUse {
     if (halted) this.io.out(JSON.stringify({ systemMessage: this.msg('hooks.inspection.halted', { station: this.stationId, rejections }) }));
   }
 
-  /** O lote aprovado convertido para cada destino, por código. Com marcação recusada, nada é liberado. */
+  /** The approved batch converted for each target, by code. With rejected markup, nothing is allowed. */
   private async rendered(batch: string): Promise<Loose> {
     if (batch.trim() === '') return { renderError: `missing-batch: ${this.msg('hooks.noBatchInPrompt')}` };
     const r = await invokeBoard(this.project, 'render', JSON.stringify({ lote: batch }), this.io.env);
     return r.ok ? { rendered: r.rendered, notCovered: r.notCovered } : { renderError: s(r.error) };
   }
 
-  /** O veredito: o código que o inspetor da estação passou à ferramenta do board, de dentro do subagente. */
+  /** The verdict: the code the station's inspector passed to the board tool, from inside the subagent. */
   private async verdict(): Promise<void> {
     if (agentName(this.payload.agent_type) !== this.inspector) return;
     const code = s(this.payload.tool_input?.code);
     const id = agentId(this.payload.agent_id);
-    // Um veredito por inspeção: vale o primeiro (o PreToolUse já recusa o segundo).
+    // One verdict per inspection: the first counts (PreToolUse already refuses the second).
     if (!VERDICT_CODES.includes(code) || id === '' || givenVerdict(this.state, id) !== null) return;
     this.setEntry('verdicts', id, { code, at: nowSeconds(), used: false });
     const current = this.state.inspection;
-    // Segundo plano: o Agent já voltou com o lote e o id deste subagente.
+    // Background: the Agent already returned with the batch and this subagent's id.
     if (current && s(current.agentId) === id && ['WAITING', 'NO_VERDICT'].includes(s(current.verdict))) return this.complete(code, s(current.lote), id);
-    // Primeiro plano, ou o veredito chegou antes do registro do lançamento em segundo plano: fica em
-    // state.verdicts até o PostToolUse do Agent, que traz o lote.
+    // Foreground, or the verdict arrived before the background launch was recorded: it stays in
+    // state.verdicts until the Agent's PostToolUse, which brings the batch.
     this.saveState();
   }
 
   /**
-   * O inspetor terminou. Sem ter chamado a ferramenta, a inspeção em segundo plano fica sem veredito. Se
-   * o fim chegar antes do registro do lançamento, fica guardado, e o hook do Agent fecha sem veredito.
+   * The inspector finished. Without having called the tool, the background inspection has no verdict.
+   * If the stop arrives before the launch is recorded, it is stored, and the Agent hook closes the
+   * inspection without a verdict.
    */
   private async subagentStop(): Promise<void> {
     if (agentName(this.payload.agent_type) !== this.inspector) return;
@@ -246,9 +247,10 @@ class PostToolUse {
   private async agentReturned(batch: string): Promise<void> {
     const response = this.payload.tool_response;
     if (s(response?.status) === 'async_launched') return this.agentLaunched(batch, agentId(response?.agentId));
-    // Primeiro plano: vale o veredito do subagente desta chamada. Sem o id na resposta (versões do
-    // Claude Code que não o mandam), vale o mais recente ainda não usado, de até 120 s; um mais velho é
-    // de outra chamada. Sem veredito, a inspeção fica sem veredito: não libera e não conta como reprovação.
+    // Foreground: the verdict of this call's subagent counts. Without the id in the response (Claude
+    // Code versions that do not send it), the most recent unused one, up to 120 s old, counts; an older
+    // one belongs to another call. Without a verdict, the inspection has none: it allows nothing and
+    // does not count as a rejection.
     let id = agentId(response?.agentId);
     let given = givenVerdict(this.state, id);
     if (id === '' && isRecord(this.state.verdicts)) [id, given] = this.latestVerdict();
@@ -267,8 +269,8 @@ class PostToolUse {
   }
 
   /**
-   * Em segundo plano o Agent volta logo, sem o veredito: guarda o lote e o id do subagente, e o veredito
-   * vem pela ferramenta, chamada por ele. Até lá, nada é gravado.
+   * In the background the Agent returns right away, without the verdict: stores the batch and the
+   * subagent id, and the verdict comes through the tool, called by it. Until then, nothing is written.
    */
   private async agentLaunched(batch: string, id: string): Promise<void> {
     if (id === '') {
@@ -276,10 +278,10 @@ class PostToolUse {
       this.log(this.msg('hooks.log.noAgentId'));
       return;
     }
-    // O veredito deste subagente chegou antes deste hook: conclui na hora.
+    // This subagent's verdict arrived before this hook: complete now.
     const given = givenVerdict(this.state, id);
     if (given !== null) return this.complete(s(given.code), batch, id);
-    // Ele já terminou, sem veredito, antes deste hook.
+    // It already finished, without a verdict, before this hook.
     if (isRecord(this.state.stoppedAgents) && this.state.stoppedAgents[id] !== undefined) return this.complete('NO_VERDICT', batch, id);
     this.state.inspection = { verdict: 'WAITING', at: nowSeconds(), lote: batch, agentId: id, recorded: false };
     this.saveState();

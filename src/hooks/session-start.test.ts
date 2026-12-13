@@ -124,7 +124,7 @@ test('gerado editado à mão difere do lockfile; fim de linha CRLF não conta', 
   const { clone } = await computers(t);
   const skill = join(clone, '.claude/skills/factory-refinar/SKILL.md');
   await writeFile(skill, (await readFile(skill, 'utf8')).replace(/\n/g, '\r\n'));
-  assert.deepEqual(codes(clone), [], 'CRLF bate com o lockfile');
+  assert.deepEqual(codes(clone), [], 'CRLF matches the lockfile');
   await writeFile(skill, `${await readFile(skill, 'utf8')}\nMinha regra.\n`);
   const check = doctor(clone).checks[0]!;
   assert.equal(check.code, 'generated-mismatch');
@@ -193,7 +193,7 @@ async function plain(t: Parameters<typeof tempDir>[0], config = PROJECT_CONFIG) 
   return { root, data: await tempDir(t) };
 }
 
-test('Node mais antigo que o 24 avisa, com o que fazer; sem Node, o hook nem começa (o doctor e o onFailure cuidam)', async (t) => {
+test('Node older than 24 warns, with what to do; without Node the hook does not start (the doctor and onFailure handle it)', async (t) => {
   const { root, data } = await plain(t);
   const env = { ...KEY, LOCALAPPDATA: data, XDG_DATA_HOME: data };
   assert.ok(!codes(root, env).some((c) => c.startsWith('node-')));

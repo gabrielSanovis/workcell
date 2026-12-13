@@ -14,8 +14,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Os hooks rodam no Node nos três sistemas (docs/specs/006-multiplataforma, R4); os testes do
-        # instalador do Windows usam o PowerShell onde houver (o pwsh no Linux e no macOS).
+        # The hooks run on Node on all three systems (docs/specs/006-multiplataforma, R4); the Windows
+        # installer tests use PowerShell where there is one (pwsh on Linux and macOS).
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20

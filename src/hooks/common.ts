@@ -5,25 +5,25 @@ import { boardDir } from '../board/store.js';
 import { normalizeText, textHash } from '../lote/normalize.js';
 
 /**
- * O que os hooks da fábrica têm em comum (o antigo `common.ps1`). Os hooks rodam no Node, chamados
- * pelo provedor com `node .claude/factory/hooks.mjs <hook>` em forma exec, igual no Windows, no macOS
- * e no Linux (docs/specs/006-multiplataforma/research.md, R1). Os contratos citados (contracts/hooks.md,
- * FR-*, R*) estão nas specs do workcell.
+ * What the factory hooks share (formerly `common.ps1`). The hooks run on Node, called by the provider
+ * with `node .claude/factory/hooks.mjs <hook>` in exec form, the same on Windows, macOS, and Linux
+ * (docs/specs/006-multiplataforma/research.md, R1). The contracts cited here (contracts/hooks.md,
+ * FR-*, R*) are in the workcell specs.
  *
- * TODO(provedor): os hooks ainda leem a entrada e escrevem a saída no formato do Claude Code
- * (`tool_name`, `agent_id`, `hookSpecificOutput`, `permissionDecision`...). Com um segundo provedor,
- * esse formato vai para um adaptador em `src/provider/`, e o corpo dos hooks fala em termos da fábrica.
+ * TODO(provedor): the hooks still read their input and write their output in Claude Code's format
+ * (`tool_name`, `agent_id`, `hookSpecificOutput`, `permissionDecision`...). With a second provider,
+ * that format moves to an adapter in `src/provider/`, and the hook bodies speak in factory terms.
  *
- * A entrada do hook, o manifest e o estado são JSON livre, lido com `?.` como o PowerShell lia: um
- * campo que falta é vazio, nunca erro. Por isso o tipo frouxo, só aqui.
+ * The hook input, the manifest, and the state are free-form JSON, read with `?.` the way PowerShell
+ * read them: a missing field is empty, never an error. Hence the loose type, only here.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type Loose = any;
 
-/** O fim do hook: a saída já foi escrita, e o processo termina com 0. */
+/** The end of the hook: the output is already written, and the process exits with 0. */
 export class HookExit extends Error {}
 
-/** A entrada e a saída de um hook: o processo de verdade em `main.ts`, e os testes podem trocar. */
+/** A hook's input and output: the real process in `main.ts`; tests can swap it. */
 export interface HookIO {
   stdin: string;
   env: NodeJS.ProcessEnv;
@@ -32,21 +32,22 @@ export interface HookIO {
   err(text: string): void;
 }
 
-/** Texto de um valor do JSON como o `[string]` do PowerShell: ausente é vazio. */
+/** A JSON value as text, like PowerShell's `[string]`: missing is empty. */
 export const s = (value: unknown): string => (value === undefined || value === null ? '' : Array.isArray(value) ? value.map(s).join(' ') : String(value));
 
-/** Se o valor existe no JSON (nem ausente nem `null`). */
+/** Whether the value is present in the JSON (neither missing nor `null`). */
 export const has = (value: unknown): boolean => value !== undefined && value !== null;
 
-/** Os itens de um valor que pode ser lista ou um só (o `@(...)` do PowerShell). */
+/** The items of a value that may be a list or a single one (PowerShell's `@(...)`). */
 export const list = (value: unknown): Loose[] => (value === undefined || value === null ? [] : Array.isArray(value) ? value : [value]);
 
 export const isRecord = (value: unknown): value is Record<string, Loose> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /**
- * Reserva para quando o manifest não tem o texto: ilegível (um merge ruim, por exemplo), ausente ou
- * antigo. Só o que a pessoa precisa ver mesmo assim, nos dois idiomas, porque sem o manifest não se
- * sabe o da fábrica: a recusa que manda rodar o workcell doctor, o registro de erro e o valor em US$.
+ * Fallback for when the manifest lacks the text: unreadable (a bad merge, for example), missing, or
+ * old. Only what the person must see anyway, in both languages, because without the manifest the
+ * factory's language is unknown: the refusal that says to run workcell doctor, the error log line, and
+ * the US$ amount.
  */
 const FALLBACK_MESSAGES: Record<string, string> = {
   'hooks.write.hookError':
@@ -56,9 +57,10 @@ const FALLBACK_MESSAGES: Record<string, string> = {
 };
 
 /**
- * Uma mensagem do hook pela chave, no idioma da fábrica: o workcell apply grava os textos em
- * `manifest.messages`, e aqui só se troca cada `{nome}` pelo valor de mesmo nome. Sem o texto nem
- * reserva, devolve a chave com os valores; nunca falha, porque roda também ao recusar por erro.
+ * A hook message by key, in the factory's language: workcell apply writes the texts to
+ * `manifest.messages`, and here each `{name}` is only replaced by the value of the same name. Without
+ * the text or a fallback, returns the key with the values; never throws, because it also runs while
+ * refusing on an error.
  */
 export function message(manifest: Loose, key: string, params: Record<string, unknown> = {}): string {
   const own = isRecord(manifest) && isRecord(manifest.messages) ? manifest.messages[key] : undefined;
@@ -82,7 +84,7 @@ export function writeJsonFile(path: string, value: unknown): void {
   writeFileSync(path, JSON.stringify(value), 'utf8');
 }
 
-/** A entrada do hook, ou `null` quando veio vazia. */
+/** The hook input, or `null` when it came empty. */
 export function readPayload(io: HookIO): Loose {
   const raw = io.stdin.replace(/^﻿/, '');
   return raw.trim() === '' ? null : JSON.parse(raw);
@@ -98,10 +100,10 @@ export function projectDir(io: HookIO, payload: Loose): string {
 export const MANIFEST_PATH = '.claude/factory/manifest.json';
 export const readManifest = (project: string): Loose => readJsonFile(join(project, MANIFEST_PATH));
 
-/** O board deste computador (fora do repositório, FR-001), na mesma pasta que o board.mjs abre. */
+/** This computer's board (outside the repository, FR-001), in the same folder board.mjs opens. */
 export const boardPath = (manifest: Loose, env: NodeJS.ProcessEnv): string => boardDir(s(manifest?.board?.dir), env);
 
-/** O destino externo de uma ferramenta MCP, pelo prefixo `mcp__<servidor>__` (manifest v2). */
+/** The external target of an MCP tool, by the `mcp__<server>__` prefix (manifest v2). */
 export function findTarget(manifest: Loose, tool: string): { name: string; target: Loose } | null {
   for (const [name, target] of Object.entries<Loose>(manifest?.targets ?? {})) {
     if (tool.startsWith(`mcp__${s(target?.mcpServer)}__`)) return { name, target };
@@ -109,12 +111,12 @@ export function findTarget(manifest: Loose, tool: string): { name: string; targe
   return null;
 }
 
-/** Um comando do board no mesmo processo; a resposta é sempre um objeto com `ok`. */
+/** A board command in the same process; the answer is always an object with `ok`. */
 export async function invokeBoard(project: string, command: HookCommand, json: string, env: NodeJS.ProcessEnv): Promise<Loose> {
   return boardCommand(command, json, project, { ...env, CLAUDE_PROJECT_DIR: project });
 }
 
-/** `factory/local.yaml` lido por linha: "chave: valor" e um nível de recuo ("limits:" e "  enforce:"). */
+/** `factory/local.yaml` read line by line: "key: value" and one indentation level ("limits:" and "  enforce:"). */
 export function readLocalConfig(path: string): Record<string, string> {
   const result: Record<string, string> = {};
   if (!existsSync(path)) return result;
@@ -124,7 +126,7 @@ export function readLocalConfig(path: string): Record<string, string> {
     const m = /^(\s*)([A-Za-z_][A-Za-z0-9_]*):\s*(.*?)\s*$/.exec(line);
     if (!m) continue;
     const [, indent, key, raw] = m as unknown as [string, string, string, string];
-    // Entre aspas, # é parte do valor; sem aspas, começa um comentário.
+    // Inside quotes, # is part of the value; without quotes, it starts a comment.
     const quoted = /^"([^"]*)"/.exec(raw) ?? /^'([^']*)'/.exec(raw);
     const value = quoted ? quoted[1]! : raw.replace(/\s+#.*$/, '');
     if (indent.length === 0) {
@@ -137,7 +139,7 @@ export function readLocalConfig(path: string): Record<string, string> {
   return result;
 }
 
-/** Aplicação dos limites: factory/local.yaml > variável citada em enforce.env > padrão (R4). */
+/** Whether the limits apply: factory/local.yaml > the variable named in enforce.env > the default (R4). */
 export function isEnforced(manifest: Loose, localConfig: Record<string, string>, env: NodeJS.ProcessEnv): boolean {
   const local = localConfig['limits.enforce'];
   if (local === 'true') return true;
@@ -157,7 +159,7 @@ export interface StatePaths {
 }
 
 export function statePaths(project: string, sessionId: unknown): StatePaths {
-  const session = s(sessionId).replace(/[^A-Za-z0-9_-]/g, '_') || 'sem-sessao';
+  const session = s(sessionId).replace(/[^A-Za-z0-9_-]/g, '_') || 'no-session';
   const dir = join(project, '.claude/factory/state');
   return { state: join(dir, `${session}.json`), cost: join(dir, `${session}.cost.json`) };
 }
@@ -173,27 +175,27 @@ export const nowSeconds = (): number => Math.floor(Date.now() / 1000);
 
 export const minutesSince = (startedAt: unknown): number => Math.floor((nowSeconds() - Number(startedAt ?? 0)) / 60);
 
-/** sha256 do texto normalizado: o mesmo que o aval do board guarda (contracts/lote.md#identidade-do-texto). */
+/** sha256 of the normalized text: what the board approval stores (contracts/lote.md#identidade-do-texto). */
 export const sha256Hex = textHash;
 
-/** Texto para comparar o que foi gravado com o que o inspetor viu: espaços e quebras não contam. */
+/** Text to compare what was written with what the inspector saw: whitespace and line breaks do not count. */
 export const normalized = (text: string): string => normalizeText(text);
 
-/** Os códigos que o inspetor passa à ferramenta de veredito do board (issue #37). */
+/** The codes the inspector passes to the board's verdict tool (issue #37). */
 export const VERDICT_CODES = ['APPROVED', 'REJECTED'];
 
-/** O tipo do subagente sem o prefixo do plugin ("plugin:factory-inspector-x"). */
+/** The subagent type without the plugin prefix ("plugin:factory-inspector-x"). */
 export const agentName = (name: unknown): string => s(name).replace(/^[^:]+:/, '');
 
-/** O id do subagente: o prefixo "agent-" (o nome do transcript do subagente) não conta. */
+/** The subagent id: the "agent-" prefix (the subagent transcript name) does not count. */
 export const agentId = (value: unknown): string => s(value).replace(/^agent-/, '');
 
-/** Uma ferramenta do board pelo nome do servidor no manifest, nunca escrito à mão no hook. */
+/** A board tool by the server name in the manifest, never hand-written in the hook. */
 export const boardTool = (manifest: Loose, name: string): string => `mcp__${s(manifest?.board?.server)}__${name}`;
 
 /**
- * O veredito que o subagente deu nesta corrida da estação, ou `null`. Todo veredito aceito fica em
- * `state.verdicts`, pelo id do subagente (`{ code, at, used }`), até a estação começar de novo.
+ * The verdict the subagent gave in this run of the station, or `null`. Every accepted verdict stays in
+ * `state.verdicts`, by subagent id (`{ code, at, used }`), until the station starts again.
  */
 export function givenVerdict(state: Loose, id: string): Loose {
   if (!state || id === '' || !isRecord(state.verdicts)) return null;
@@ -201,8 +203,9 @@ export function givenVerdict(state: Loose, id: string): Loose {
 }
 
 /**
- * O lote: só o que vem entre <<<LOTE e LOTE>>>. O resto (a issue original, no prompt do inspetor) é
- * contexto. Dois lotes no mesmo texto: devolve o texto todo, que o board recusa, como o parser faz.
+ * The batch: only what comes between <<<LOTE and LOTE>>>. The rest (the original issue, in the
+ * inspector's prompt) is context. Two batches in one text: returns the whole text, which the board
+ * refuses, as the parser does.
  */
 export function batchOf(text: string): string {
   const found = [...text.matchAll(/<<<LOTE\s*([\s\S]*?)\s*LOTE>>>/g)];

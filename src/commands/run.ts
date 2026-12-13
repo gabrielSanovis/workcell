@@ -30,7 +30,7 @@ function packDeps(opts: CommandOptions, deps: CommandDeps): PackDeps {
   return { git: deps.git, cacheDir: deps.cacheDir, ...(opts.refreshPack ? { refresh: new Set([opts.refreshPack]) } : {}) };
 }
 
-/** validate: configuração, preset, máquinas e as skills pedidas nos pacotes. */
+/** validate: configuration, preset, machines, and the skills requested in the packs. */
 export async function runValidate(opts: CommandOptions, deps: CommandDeps): Promise<Outcome> {
   const diag = new Diagnostics();
   const model = await loadFactory(opts.dir, loadDeps(opts, deps), diag);
@@ -83,9 +83,9 @@ async function pruneEmptyDirs(root: string, rel: string): Promise<void> {
 }
 
 /**
- * Nenhum arquivo gerado leva valor de segredo (FR-004). Ficam de fora as cópias de terceiros, o
- * lockfile, que só tem hashes, e os bundles do board e dos hooks, que são código do motor (nada da
- * configuração entra neles) e, minificados, têm nomes que parecem token.
+ * No generated file carries a secret value (FR-004). Left out are third-party copies, the lockfile,
+ * which only has hashes, and the board and hooks bundles, which are engine code (nothing from the
+ * configuration goes into them) and, minified, have names that look like tokens.
  */
 function scanSecrets(plan: Plan, diag: Diagnostics): void {
   for (const w of plan.writes) {

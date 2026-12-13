@@ -7,19 +7,19 @@ import { mcpToolName } from '../tracker/registry.js';
 import type { TextFile } from './skills.js';
 import type { ManagedJsonItem } from './types.js';
 
-/** No pacote publicado, o esbuild troca isto pelo bundle dos hooks (scripts/bundle.mjs). */
+/** In the published package, esbuild replaces this with the hooks bundle (scripts/bundle.mjs). */
 declare const FACTORY_HOOKS_SOURCE: string | undefined;
 
 /**
- * Os hooks e a linha de status: um bundle só, em Node, chamado com o nome do hook
- * (docs/specs/006-multiplataforma/research.md, R1). Roda igual no Windows, no macOS e no Linux.
+ * The hooks and the status line: one Node bundle, called with the hook's name
+ * (docs/specs/006-multiplataforma/research.md, R1). Runs the same on Windows, macOS, and Linux.
  */
 export const HOOKS_BUNDLE = '.claude/factory/hooks.mjs';
 
 /** Marca que identifica, nos hooks do settings.json, as entradas que são da fábrica. */
 export const FACTORY_PATH_MARK = '.claude/factory/';
 
-/** Fora do pacote (testes, `dist/`), o bundle vem do `bin/hooks.mjs` que o build gerou. */
+/** Outside the package (tests, `dist/`), the bundle comes from the `bin/hooks.mjs` the build generated. */
 function hooksSource(): string {
   if (typeof FACTORY_HOOKS_SOURCE === 'string') return FACTORY_HOOKS_SOURCE;
   try {
@@ -34,9 +34,9 @@ export function generateHooks(): TextFile[] {
 }
 
 /**
- * Forma exec: o provedor acha o `node` no PATH e o inicia direto, sem shell, nos três sistemas (no
- * Windows, o `node.exe`). Sem o Node, o hook nem começa: `block` faz o provedor recusar a ferramenta
- * mesmo assim (falha fechada, R1), onde a recusa protege uma escrita.
+ * Exec form: the provider finds `node` on the PATH and starts it directly, with no shell, on all three
+ * systems (on Windows, `node.exe`). Without Node, the hook does not even start: `block` makes the
+ * provider refuse the tool anyway (failing closed, R1), where the refusal guards a write.
  */
 function exec(name: HookName, onFailure?: 'block'): Record<string, unknown> {
   return { type: 'command', command: 'node', args: [`\${CLAUDE_PROJECT_DIR}/${HOOKS_BUNDLE}`, name], ...(onFailure ? { onFailure } : {}) };
@@ -50,10 +50,9 @@ const hook = (event: string, entry: Record<string, unknown>): ManagedJsonItem =>
 });
 
 /**
- * Matcher do PreToolUse: o que uma estação faz (Skill, subagente inspetor e as ferramentas do
- * tracker). Não é `*`: com `onFailure: block`, um computador sem Node teria toda ferramenta recusada,
- * não só as da fábrica. Como toda escrita no tracker passa por aqui, nada é gravado depois de estourar
- * um limite.
+ * PreToolUse matcher: what a station does (Skill, the inspector subagent, and the tracker tools). It is
+ * not `*`: with `onFailure: block`, a computer without Node would have every tool refused, not only the
+ * factory's. Since every tracker write goes through here, nothing is written after a limit is exceeded.
  */
 export function preToolUseMatcher(mcpServer: string): string {
   return `Skill|Agent|Task|${trackerTools(mcpServer)}|${RECORD_BATCH}|${VERDICT}`;
@@ -79,10 +78,10 @@ export const VERDICT = mcpToolName(BOARD_SERVER, VERDICT_TOOL);
 export const inspectorAgentMatcher = (inspectorPrefix: string): string => `${inspectorPrefix}.*`;
 
 /**
- * A linha de status é quem grava o custo da sessão, e sem ela o limite de US$ não vale. Ela não tem
- * forma exec como os hooks: o comando passa pelo shell do provedor (sh no macOS e no Linux; Git Bash ou
- * PowerShell no Windows). `"$(git rev-parse --show-toplevel)"` é o mesmo nos três shells e acha a
- * raiz do repositório quando a sessão abre numa subpasta.
+ * The status line records the session cost, and without it the US$ limit does not apply. It has no
+ * exec form like the hooks: the command goes through the provider's shell (sh on macOS and Linux; Git
+ * Bash or PowerShell on Windows). `"$(git rev-parse --show-toplevel)"` is the same in all three shells
+ * and finds the repository root when the session opens in a subfolder.
  */
 export function statusLineCommand(): string {
   return `node "$(git rev-parse --show-toplevel)/${HOOKS_BUNDLE}" statusline`;

@@ -11,8 +11,8 @@ export interface HookRun {
 }
 
 /**
- * Roda um hook do `hooks.mjs` gerado no projeto, como o provedor faz: `node <bundle> <hook>`, com a
- * entrada do hook pelo stdin e o `CLAUDE_PROJECT_DIR` do projeto.
+ * Runs a hook of the project's generated `hooks.mjs`, as the provider does: `node <bundle> <hook>`, with
+ * the hook input on stdin and the project's `CLAUDE_PROJECT_DIR`.
  */
 export function runHook(project: string, hook: HookName, input: unknown, env: Record<string, string> = {}): HookRun {
   const result = spawnSync(process.execPath, [join(project, HOOKS_BUNDLE), hook], {

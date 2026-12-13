@@ -6,10 +6,10 @@ import { statusline } from './statusline.js';
 import { stop } from './stop.js';
 
 /**
- * Entrada do bundle dos hooks (`.claude/factory/hooks.mjs` no projeto): `node hooks.mjs <hook>`, com a
- * entrada do provedor pelo stdin. Um só programa nos três sistemas (docs/specs/006-multiplataforma,
- * R1). Este bundle não leva o servidor MCP do board: começa rápido, porque roda a cada chamada que o
- * matcher pega.
+ * Entry point of the hooks bundle (`.claude/factory/hooks.mjs` in the project): `node hooks.mjs <hook>`,
+ * with the provider's input on stdin. One program on all three systems (docs/specs/006-multiplataforma,
+ * R1). This bundle does not carry the board's MCP server: it starts fast, because it runs on every call
+ * the matcher catches.
  */
 export const HOOKS = {
   'pre-tool-use': preToolUse,
@@ -28,10 +28,10 @@ async function readStdin(): Promise<string> {
 }
 
 /**
- * Roda um hook e devolve o código de saída. Hook desconhecido sai com 2, que o provedor trata como
- * recusa: um `settings.json` que chama um hook que este bundle não tem não deixa a escrita passar.
- * Erro fora do que o hook trata sai com 1; no PreToolUse, o `onFailure: block` do settings.json faz
- * o provedor recusar a ferramenta também nesse caso.
+ * Runs a hook and returns the exit code. An unknown hook exits with 2, which the provider treats as a
+ * refusal: a `settings.json` that calls a hook this bundle does not have does not let the write through.
+ * An error the hook does not handle exits with 1; on PreToolUse, the `onFailure: block` of settings.json
+ * makes the provider refuse the tool in that case too.
  */
 export async function runHook(name: string | undefined, io: HookIO): Promise<number> {
   const hook = HOOKS[name as HookName] as ((io: HookIO) => void | Promise<void>) | undefined;
