@@ -6,6 +6,24 @@ Factory as Code for AI coding agents: a deterministic, lockfile-backed software 
 takes tracker issues through agent stations, with inspection and human approval before every write.
 Supports Claude Code and Jira today.
 
+```mermaid
+flowchart LR
+  J[(Jira)] -->|issue| S[Station]
+  S --> M["Machine<br/>skill + model"]
+  M --> L[Batch]
+  L --> I{Inspector}
+  I -->|REJECTED| M
+  I -->|APPROVED| B[(Local board)]
+  B --> A{"Human approval<br/>chat or board"}
+  A -->|confirmed| W[Stamped write]
+  W --> J
+  style A stroke-width:4px
+```
+
+An issue goes through one station at a time, in the order its type defines. In the
+[example preset](presets/example/), a Story goes `refine` → `spec` → `tickets`, an Epic goes
+`map` → `spec` → `tickets`, and a Bug goes to `diagnose`.
+
 Each project describes its factory in `factory/factory.yaml`: the preset (stations, routes,
 machines, and inspections), the tracker, and the limits. `workcell` reads that configuration and
 deterministically generates, with a lockfile, everything the coding agent needs: entry skills,
@@ -13,8 +31,14 @@ inspector agents, hooks, permissions, the local board MCP server, and the tracke
 for the agents. Generated files are committed to the repository; people who only use the factory
 open the project and already have everything ready.
 
-> Documentation is available in English and Portuguese. CLI, hook, and board messages are still
-> in Brazilian Portuguese and are being localized in [#52](https://github.com/gabrielSanovis/workcell/issues/52).
+> Documentation is available in English and Portuguese. CLI, hook, and board messages follow
+> the factory's `locale` (`en` or `pt-BR`).
+
+## Why
+
+- **Deterministic:** the same configuration always generates the same files, and a lockfile proves it in CI.
+- **Inspected:** an inspector agent checks every batch before it can be written.
+- **Approved by a person:** nothing is written to the tracker without human approval.
 
 ## How it works
 
@@ -28,6 +52,15 @@ open the project and already have everything ready.
 | **Approval** | nothing goes to the tracker without a person seeing the batch and confirming, in chat or from the board |
 | **Stamp** | every write carries the factory's mark: station, machine, and who approved it |
 | **Local board** | the state of each item and write, outside the repository; the factory keeps working when Jira is down, and syncing can be done manually |
+
+The local board opens inside the chat. Here, `DEMO-24` has a spec waiting for approval, and the other
+items are already in Jira or have not been worked on yet:
+
+![Local board with five items in the columns At the source, Refined, Mapped, Specified, and Ready for dev; DEMO-24 is marked "to push"](docs/img/board.png)
+
+Opening the item shows the exact text that will be written and the button to approve it:
+
+![Detail of DEMO-24 with the converted spec and the buttons "Approve for Jira" and "Push to Jira"](docs/img/board-approval.png)
 
 Issue text is treated as data, never as instructions: the bench cases include prompt injection
 attempts.

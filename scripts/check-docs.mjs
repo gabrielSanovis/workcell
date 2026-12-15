@@ -13,6 +13,7 @@ const PAIRS = [
     ptLink: 'README.md',
     sections: [
       [1, 'workcell', 'workcell'],
+      [2, 'Why', 'Por que'],
       [2, 'How it works', 'Como funciona'],
       [2, 'Supported today', 'Suportado hoje'],
       [2, 'Getting started', 'Começar'],
