@@ -4,51 +4,24 @@ As versões seguem o [versionamento semântico](https://semver.org/lang/pt-BR/).
 estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração muda só com uma
 `schemaVersion` nova e o `workcell migrate`.
 
-## Unreleased
-
-The factory runs on Windows, macOS, and Linux (issue #48). Decisions in
-[docs/specs/006-multiplataforma/research.md](docs/specs/006-multiplataforma/research.md).
-
-### Updating an existing factory
-
-1. `workcell apply`: removes `.claude/factory/hooks/*.ps1` and `.claude/factory/statusline.ps1`,
-   writes `.claude/factory/hooks.mjs`, and replaces, in `.claude/settings.json`, the factory entries
-   and the status line that belonged to the factory. A status line written by whoever configures the
-   project is left as it is.
-2. Commit the result. Every computer needs Node 24 or newer on the `PATH` (the Windows installer
-   already installed it) and Claude Code 2.1.295 or newer.
-
-### What changes
-
-- The hooks and the status line move from Windows PowerShell 5.1 to Node: a single bundle,
-  `.claude/factory/hooks.mjs`, called in exec form with `node <bundle> <hook>`, the same on all three
-  systems. Each call takes about 75 ms on Windows, against ≈1 s before.
-- Failing closed without Node: the PreToolUse hook has `"onFailure": "block"`, and Claude Code refuses
-  the tool when the hook cannot start.
-- The hooks call the board commands in the same process and use the same text normalization and hash
-  as the board. Outside Windows, the hook now finds the board in the same folder as `board.mjs`
-  (`XDG_DATA_HOME`).
-- `workcell doctor`: runs session start through the `settings.json` command; a `node` that does not
-  start is the `node-missing` error, with how to install it; a Claude Code older than 2.1.295 is the
-  `provider-fails-open` warning. The doctor no longer needs PowerShell.
-- The `hooks-windows-only` warning of `validate` and `doctor` is gone.
-- The guide has first-time setup steps for macOS and Linux. `workcell installer` still only generates
-  the Windows script.
-
 ## 0.41.0
 
 Idioma da fábrica (issue #52) e códigos de diagnóstico em inglês (issue #53). Mudança de comportamento: uma fábrica sem `locale` passa a falar
 inglês. Para uma fábrica que já existe continuar em português, siga os passos abaixo antes de
 qualquer `workcell apply`.
 
+The factory also runs on macOS and Linux now, with the hooks in Node (issue #48). Before updating,
+check that every computer has Node 24 or newer and Claude Code 2.1.295 or newer.
+
 ### Para atualizar uma fábrica que já existe
 
 1. `workcell migrate`: grava `locale: pt-BR` no `factory/factory.yaml`, na linha depois do `name`
-   (e passa para a `schemaVersion` 2, se for o caso). O `workcell migrate --check` aponta o
+   (e passa para a `schemaVersion` 3, se for o caso). O `workcell migrate --check` aponta o
    `locale` que falta.
 2. `workcell apply`: regenera os hooks, o `.claude/factory/manifest.json` (que ganha `locale` e os
-   textos dos hooks) e o `board.mjs`. As skills, os inspetores, o `CLAUDE.md`, os docs do tracker e o
-   `.gitignore` em português saem iguais, byte a byte.
+   textos dos hooks) e o `board.mjs`. O `CLAUDE.md`, os docs do tracker e o `.gitignore` em português
+   saem iguais, byte a byte; nas skills e nos inspetores muda só o nome do inspetor
+   (`factory-inspetor-*` → `factory-inspector-*`).
 3. Commite os dois juntos. Até o `apply`, o `workcell plan --check` falha.
 
 Rodar o `workcell apply` sem o `migrate` gera os arquivos em inglês.
@@ -144,6 +117,31 @@ Rodar o `workcell apply` sem o `migrate` gera os arquivos em inglês.
   padrão, JSON quebrado) fica como está, sem derrubar o board.
 - Para migrar: `workcell migrate`, `workcell apply` e um commit só. Uma inspeção em andamento durante
   a troca precisa passar o lote pelo inspetor de novo, com o nome novo.
+
+### Windows, macOS, and Linux (issue #48)
+
+The factory runs on Windows, macOS, and Linux. Decisions in
+[docs/specs/006-multiplataforma/research.md](docs/specs/006-multiplataforma/research.md).
+
+- Requirements: every computer needs Node 24 or newer on the `PATH` (the Windows installer already
+  installed it) and Claude Code 2.1.295 or newer.
+- `workcell apply` removes `.claude/factory/hooks/*.ps1` and `.claude/factory/statusline.ps1`, writes
+  `.claude/factory/hooks.mjs`, and replaces, in `.claude/settings.json`, the factory entries and the
+  status line that belonged to the factory. A status line written by whoever configures the project is
+  left as it is.
+- The hooks and the status line move from Windows PowerShell 5.1 to Node: a single bundle,
+  `.claude/factory/hooks.mjs`, called in exec form with `node <bundle> <hook>`, the same on all three
+  systems. Each call takes about 75 ms on Windows, against ≈1 s before.
+- Failing closed without Node: the PreToolUse hook has `"onFailure": "block"`, and Claude Code refuses
+  the tool when the hook cannot start.
+- The hooks call the board commands in the same process and use the same text normalization and hash
+  as the board. Outside Windows, the hook now finds the board in the same folder as `board.mjs`
+  (`XDG_DATA_HOME`).
+- `workcell doctor`: runs session start through the `settings.json` command; a `node` that does not
+  start is the `node-missing` error, with how to install it; a Claude Code older than 2.1.295 is the
+  `provider-fails-open` warning. The doctor no longer needs PowerShell.
+- The guide has first-time setup steps for macOS and Linux. `workcell installer` still only generates
+  the Windows script.
 
 ## 0.4.0
 
