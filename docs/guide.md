@@ -350,7 +350,7 @@ limits:
   (`tickets` station) and `Decision` (decision issues from `map`). A route missing a type is
   marked unavailable, with a warning.
 - **`schemaVersion: 1`** (the single `tracker` block) is still accepted, with a warning.
-  `workcell migrate` upgrades the file to version 2 while preserving comments and key order (v1's
+  `workcell migrate` upgrades the file to version 3 while preserving comments and key order (v1's
   `access.apimKeyEnv` becomes the target's `keyEnv`); run `workcell apply` afterwards and commit
   both together.
 - **`stations.<id>`:** the machine (`machine`) and the parameters the station exposes (`with`). If

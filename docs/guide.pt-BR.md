@@ -345,7 +345,7 @@ limits:
   tickets) e `Decision` (issues de decisão da mapear). Um roteiro sem tipo fica indisponível,
   com aviso.
 - **`schemaVersion: 1`** (o bloco `tracker` único) continua aceita, com aviso.
-  `workcell migrate` passa o arquivo para a 2 sem mexer em comentários e ordem (o `access.apimKeyEnv`
+  `workcell migrate` passa o arquivo para a 3 sem mexer em comentários e ordem (o `access.apimKeyEnv`
   da 1 vira o `keyEnv` do destino); rode `workcell apply` depois e commite os dois juntos.
 - **`stations.<id>`:** a máquina (`machine`) e os parâmetros que a estação expõe (`with`). Sem
   `machine`, vale a padrão do preset.
