@@ -7,16 +7,19 @@ lockfile, que leva uma tarefa do tracker por estações de agentes, com inspeç�
 toda escrita. Hoje suporta Claude Code e Jira.
 
 ```mermaid
-flowchart LR
-  J[(Jira)] -->|issue| S[Estação]
-  S --> M["Máquina<br/>skill + modelo"]
-  M --> L[Lote]
-  L --> I{Inspetor}
-  I -->|REJECTED| M
-  I -->|APPROVED| B[(Board local)]
-  B --> A{"Aval humano<br/>conversa ou board"}
-  A -->|confirmado| W[Escrita com carimbo]
-  W --> J
+flowchart TB
+  J[(Jira)] -->|issue| S
+  subgraph S [Estação]
+    direction LR
+    M["Máquina<br/>skill + modelo"] --> L[Lote] --> I{{Inspetor}}
+    I -->|REJECTED| M
+  end
+  S -->|APPROVED| G
+  subgraph G [Nada é gravado sem uma pessoa]
+    direction LR
+    B[(Board local)] --> A{{"Aval humano<br/>conversa ou board"}}
+  end
+  G -->|escrita com carimbo| K[(Jira)]
   style A stroke-width:4px
 ```
 

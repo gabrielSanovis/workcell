@@ -7,16 +7,19 @@ takes tracker issues through agent stations, with inspection and human approval 
 Supports Claude Code and Jira today.
 
 ```mermaid
-flowchart LR
-  J[(Jira)] -->|issue| S[Station]
-  S --> M["Machine<br/>skill + model"]
-  M --> L[Batch]
-  L --> I{Inspector}
-  I -->|REJECTED| M
-  I -->|APPROVED| B[(Local board)]
-  B --> A{"Human approval<br/>chat or board"}
-  A -->|confirmed| W[Stamped write]
-  W --> J
+flowchart TB
+  J[(Jira)] -->|issue| S
+  subgraph S [Station]
+    direction LR
+    M["Machine<br/>skill + model"] --> L[Batch] --> I{{Inspector}}
+    I -->|REJECTED| M
+  end
+  S -->|APPROVED| G
+  subgraph G [Nothing is written without a person]
+    direction LR
+    B[(Local board)] --> A{{"Human approval<br/>chat or board"}}
+  end
+  G -->|stamped write| K[(Jira)]
   style A stroke-width:4px
 ```
 
