@@ -6,14 +6,41 @@ Factory as Code para agentes de código com IA: uma fábrica de software determi
 lockfile, que leva uma tarefa do tracker por estações de agentes, com inspeção e aval humano em
 toda escrita. Hoje suporta Claude Code e Jira.
 
+```mermaid
+flowchart TB
+  J[(Jira)] -->|issue| S
+  subgraph S [Estação]
+    direction LR
+    M["Máquina<br/>skill + modelo"] --> L[Lote] --> I{{Inspetor}}
+    I -->|REJECTED| M
+  end
+  S -->|APPROVED| G
+  subgraph G [Nada é gravado sem uma pessoa]
+    direction LR
+    B[(Board local)] --> A{{"Aval humano<br/>conversa ou board"}}
+  end
+  G -->|escrita com carimbo| K[(Jira)]
+  style A stroke-width:4px
+```
+
+A issue passa por uma estação de cada vez, na ordem que o tipo dela define. No
+[preset de exemplo](presets/exemplo/), uma Story passa por `refinar` → `spec` → `tickets`, um Epic
+por `mapear` → `spec` → `tickets`, e um Bug por `diagnosticar`.
+
 Cada projeto descreve a sua fábrica em `factory/factory.yaml`: o preset (as estações, os roteiros,
 as máquinas e as inspeções), o tracker e os limites. O `workcell` lê essa configuração e gera, de
 forma determinística e com lockfile, tudo o que o agente precisa: skills de entrada, agentes
 inspetores, hooks, permissões, o servidor MCP do board local e a documentação do tracker para os
 agentes. Os arquivos gerados vão commitados; quem só usa a fábrica abre o projeto e já tem tudo.
 
-> A documentação está em inglês e em português. As mensagens da CLI, dos hooks e do board ainda
-> estão em português do Brasil e estão sendo localizadas na [#52](https://github.com/gabrielSanovis/workcell/issues/52).
+> A documentação está em inglês e em português. As mensagens da CLI, dos hooks e do board
+> seguem o `locale` da fábrica (`en` ou `pt-BR`).
+
+## Por que
+
+- **Determinística:** a mesma configuração gera sempre os mesmos arquivos, e o lockfile prova isso no CI.
+- **Inspecionada:** um agente inspetor confere cada lote antes que ele possa ser gravado.
+- **Com aval de uma pessoa:** nada é gravado no tracker sem aval humano.
 
 ## Como funciona
 
@@ -27,6 +54,15 @@ agentes. Os arquivos gerados vão commitados; quem só usa a fábrica abre o pro
 | **Aval** | nada vai para o tracker sem a pessoa ver o lote e confirmar, pela conversa ou pelo board |
 | **Carimbo** | toda escrita leva a marca da fábrica: estação, máquina e quem deu o aval |
 | **Board local** | o estado de cada item e de cada escrita, fora do repositório; a fábrica segue quando o Jira cai, e a sincronização pode ser feita à mão |
+
+O board local abre dentro da conversa. Aqui, a `DEMO-24` tem uma spec esperando o aval, e os outros
+itens já estão no Jira ou ainda não foram trabalhados:
+
+![Board local com cinco itens nas colunas Na origem, Refinada, Mapeada, Especificada e Pronta para dev; a DEMO-24 está marcada "a subir"](docs/img/board.pt-BR.png)
+
+Ao abrir o item, aparecem o texto exato que vai ser gravado e o botão para aprovar:
+
+![Detalhe da DEMO-24 com a spec convertida e os botões "Aprovar para Jira" e "Subir para Jira"](docs/img/board-approval.pt-BR.png)
 
 O texto das issues é tratado como dado, nunca como instrução: os casos da bancada incluem tentativas
 de prompt injection.
