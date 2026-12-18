@@ -1,5 +1,6 @@
 import type { Write } from '../preset/model.js';
-import { type BuiltCall, type CallContext, type CallFields, mcpToolName, type TrackerAdapter, type TrackerDocContext, type WriteTool } from './adapter.js';
+import { type BuiltCall, type CallContext, type CallFields, type IssueRead, mcpToolName, type ReadContext, type TrackerAdapter, type TrackerDocContext, type WriteTool } from './adapter.js';
+import { pick } from './read.js';
 import { ACCEPTED_TAGS } from '../lote/html.js';
 import { jiraMarkdown, jiraPlainWiki } from './jira-markdown.js';
 import { generatedMd } from '../generate/types.js';
@@ -122,7 +123,31 @@ export const jira: TrackerAdapter = {
   keyPattern: '^[A-Z][A-Z0-9_]*-\\d+$',
   issueUpdatedField: 'updated',
   issueTrackerDoc,
+  readIssue,
+  askedKey: (input) => (typeof input.issue_key === 'string' ? input.issue_key : undefined),
+  createdKey,
 };
+
+/** The issue read in `mcp-atlassian`: its simplified object or the Jira API format. */
+function readIssue(input: Record<string, unknown>, issue: Record<string, unknown>, ctx: ReadContext): IssueRead {
+  const updated = ctx.updatedField;
+  const read: IssueRead = {
+    key: pick(issue, ['key']) ?? (typeof input.issue_key === 'string' ? input.issue_key : undefined),
+    summary: pick(issue, ['summary'], ['fields', 'summary']),
+    status: pick(issue, ['status', 'name'], ['status'], ['fields', 'status', 'name']),
+    type: pick(issue, ['issue_type', 'name'], ['issuetype', 'name'], ['fields', 'issuetype', 'name']),
+    description: pick(issue, ['description'], ['fields', 'description']),
+    updated: pick(issue, [updated], ['fields', updated]),
+  };
+  return Object.fromEntries(Object.entries(read).filter(([, v]) => v !== undefined)) as IssueRead;
+}
+
+/** The key of the created issue, in the target's project: in the JSON `key` field or anywhere in the text. */
+function createdKey(text: string, project: string): string | undefined {
+  const p = project.replace(/[^A-Za-z0-9_]/g, '');
+  const m = new RegExp(`"key"\\s*:\\s*"(${p}-\\d+)"`).exec(text) ?? new RegExp(`\\b(${p}-\\d+)\\b`).exec(text);
+  return m?.[1];
+}
 
 function issueTrackerDoc(ctx: TrackerDocContext): string {
   const tool = (name: string) => `\`${mcpToolName(ctx.mcpServer, name)}\``;

@@ -22,6 +22,7 @@ export function generateDocs(model: FactoryModel): TextFile[] {
   const content = model.adapter.issueTrackerDoc({
     factory: config.name,
     project: config.tracker.project,
+    ...(config.tracker.repository ? { repository: config.tracker.repository } : {}),
     mcpServer: config.tracker.mcpServer,
     issueTypes: Object.keys(preset.routes)
       .filter((t) => isRouteAvailable(config, t))

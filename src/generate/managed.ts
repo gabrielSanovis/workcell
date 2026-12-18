@@ -36,8 +36,10 @@ export function managedOutput(model: FactoryModel): ManagedOutput {
   const servers: ManagedJsonItem[] = [boardMcpServer()];
   if (config.tracker.mcpUrl) {
     // Só a referência à variável vai no .mcp.json; o Claude Code troca pelo valor ao iniciar o servidor.
-    const { keyEnv, keyHeader = DEFAULT_KEY_HEADER } = config.tracker;
-    const headers = keyEnv ? { headers: { [keyHeader]: `\${${keyEnv}}` } } : {};
+    const { keyEnv, keyHeader = adapter.keyHeader ?? DEFAULT_KEY_HEADER } = config.tracker;
+    // A server that wants a scheme before the key (`Authorization: Bearer <token>` on GitHub) gets it from the adapter.
+    const scheme = adapter.keyScheme ? `${adapter.keyScheme} ` : '';
+    const headers = keyEnv ? { headers: { [keyHeader]: `${scheme}\${${keyEnv}}` } } : {};
     const value = { type: 'http', url: config.tracker.mcpUrl, ...headers };
     servers.push({ key: `mcpServers.${server}`, path: ['mcpServers', server], kind: 'set', value });
   }

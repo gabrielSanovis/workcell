@@ -28,6 +28,21 @@ estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração m
   finished, so the router does not run it again (needed by `decide`, which keeps `ready`). Run
   `workcell apply` to regenerate `.claude/skills/factory/SKILL.md`.
 
+### GitHub Issues as a tracker
+
+GitHub Issues as a tracker (issue #83), next to Jira. Nothing changes for a factory that uses Jira.
+
+- **New target type `github`:** `trackers.github` with `repository: owner/name`, through the official
+  GitHub MCP server with the `issues_granular` and `issue_dependencies` features. An issue keeps a
+  `PROJECT-N` key inside the factory; the factory states are labels. See "GitHub Issues as the
+  tracker" in the guide.
+- **Batch to GitHub Markdown:** descriptions and comments are converted in code, with the same check
+  by the hook as in Jira.
+- **What GitHub cannot take in one call stays pending with the reason** instead of being dropped
+  (labels on a new issue, a comment in a status change or a link, `Relates` links).
+- **Adapters:** reading an issue and the key a creation returns moved from the board into each
+  tracker adapter, and an adapter can declare a write with no text (no stamp) and its own key header.
+
 ## 0.41.0
 
 Idioma da fábrica (issue #52) e códigos de diagnóstico em inglês (issue #53). Mudança de comportamento: uma fábrica sem `locale` passa a falar

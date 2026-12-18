@@ -80,8 +80,8 @@ routes, batches, and the local board stay independent from any single vendor:
   `workcell doctor` warns about an older one.
 - **Operating system:** Windows, macOS, and Linux, from the same committed `.claude/settings.json`.
   The hooks and the status line run `node .claude/factory/hooks.mjs <hook>`.
-- **Issue tracker:** Jira (via `mcp-atlassian` or a compatible MCP server, alongside the built-in
-  local board).
+- **Issue tracker:** Jira (via `mcp-atlassian` or a compatible MCP server) or GitHub Issues (via the
+  official GitHub MCP server), alongside the built-in local board.
 
 ## Getting started
 

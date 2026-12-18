@@ -362,6 +362,48 @@ limits:
 - Secrets are referenced by environment variable name only. Any value that looks like a literal key
   is rejected.
 
+### GitHub Issues as the tracker
+
+The target can be GitHub Issues instead of Jira, through the official GitHub MCP server
+(`github/github-mcp-server`). Inside the factory an issue keeps a `PROJECT-N` key (`APP-83` is issue
+#83), so the board, the batch and the stamps work the same; `repository` says which repository it is.
+
+```yaml
+trackers:
+  github:
+    mcpServer: github
+    mcpUrl: "https://api.githubcopilot.com/mcp/x/issues?features=issues_granular,issue_dependencies"
+    keyEnv: GITHUB_MCP_TOKEN
+    project: APP
+    repository: octo-org/app
+    states:
+      refined: "factory:refined"
+      specified: "factory:specified"
+      ready: "factory:ready"
+    issueTypes:
+      Story: Story
+      Bug: Bug
+```
+
+- **The server runs with `issues_granular` and `issue_dependencies`.** They give each factory write a
+  tool of its own (`update_issue_body`, `create_issue`, `issue_dependency_write`,
+  `update_issue_labels`, `add_issue_comment`), which is how the hook tells a status change from an
+  edit. With `mcpUrl`, `validate` refuses an address without `?features=` for both; a local server
+  needs `GITHUB_FEATURES=issues_granular,issue_dependencies` in its environment.
+- **The key:** `keyEnv` names the variable with a GitHub token that can write issues in the
+  repository. It goes as `Authorization: Bearer ${GITHUB_MCP_TOKEN}`; `keyHeader` is not needed.
+- **States are labels.** Each state in `states` is a label, and an issue has one of them at a time. A
+  status change reads the labels the issue has and sends the whole list with the new one, because the
+  call replaces the labels. Create the labels in the repository before the first run.
+- **Types** are the GitHub issue type or a label with the name in `issueTypes`. A subtask is a
+  sub-issue.
+- **What GitHub cannot take in one call stays pending, with the reason:** labels or a type on a new
+  issue, a new title in `update_issue`, a comment in a status change or in a link, and links other
+  than blocking (`Relates`). Move the text to an `add_comment` of its own.
+- The hook checks `owner`, `repo` and `issue_number` against `repository`; another repository is
+  refused. Status changes and dependencies have no text, so they carry no stamp: the batch's comment
+  does.
+
 ### Generate, validate, and check
 
 ```bash

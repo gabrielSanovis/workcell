@@ -78,7 +78,8 @@ os roteiros, os lotes e o board local não dependam de um único fornecedor:
   `workcell doctor` avisa um mais antigo.
 - **Sistema operacional:** Windows, macOS e Linux, com o mesmo `.claude/settings.json` commitado. Os
   hooks e a linha de status rodam `node .claude/factory/hooks.mjs <hook>`.
-- **Tracker:** Jira (via `mcp-atlassian` ou servidor MCP compatível, além do board local embutido).
+- **Tracker:** Jira (via `mcp-atlassian` ou servidor MCP compatível) ou GitHub Issues (pelo servidor
+  MCP oficial do GitHub), além do board local embutido.
 
 ## Começar
 
