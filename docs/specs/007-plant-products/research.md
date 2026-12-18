@@ -61,7 +61,9 @@ in that target"; what `status` or `label` means is the adapter's.
 **Decision:** every product a station delivers needs a place in every enabled external target
 (`unmapped-product`), with exactly the exceptions of today's `unmapped-state` (`checkStates`): a
 product delivered only by lines whose type the target's `issueTypes` leaves out needs no place there,
-and one that `byType` covers for every line the target can take needs no general word. A product with
+and one that `byType` covers for every line the target can take needs no general word. The word is
+required only when no line delivers the product; a station outside every line that delivers a
+product some line also delivers adds no requirement, as in `checkStates` (`routed`). A product with
 no `lives` at all is allowed only if no station delivers it (`unused-product` warning).
 
 **Why:** #72 says "without `lives`, the product stays on the board". That means a write that goes to
@@ -141,8 +143,9 @@ plants stay at their old versions on purpose, since they are what `preset-check`
 
 ## R10. Compatibility of `migrate --check` and the lockfile
 
-**Decision:** `migrate --check` keeps today's levels: error only for `schemaVersion` 1 and a missing
-`locale`, warning `pending-migration` for 2 and 3. The lockfile gets `schemaVersion` and
+**Decision:** `migrate --check` keeps today's levels: error only for `schemaVersion` 1 and for a
+missing `locale` on 1 or 2, warning `pending-migration` for 2 and 3. `migrate` adds `locale: pt-BR`
+only from 1 or 2; from 3 it leaves `locale` as it is. The lockfile gets `schemaVersion` and
 `presetSchema` only from plant 4 on; a lockfile without them is read as one of a plant below 4.
 
 **Why:** a project that only updates the engine must keep a green CI (SC-002, SC-005). `planLock`
@@ -150,8 +153,15 @@ compares the old lockfile, with only `motor` swapped, with the new one, so a fie
 lacks would show as a difference in `plan --check`; and an error in `migrate --check` for v3 would turn
 every v3 factory red on the day the engine ships.
 
+**Why `locale` only from 1 or 2:** `locale` arrived with v3 in 0.41.0, with `en` as the default. A
+missing `locale` means `pt-BR` only in a plant written before the key existed (1 or 2). In a v3 plant
+it means `en`, so adding `pt-BR` would turn an English factory Portuguese on `apply`.
+
 **Rejected:** writing the two fields in every lockfile, and having the check ignore them. That hides a
 real difference after `migrate`, and "only the lockfile changes" (US2) would then be true by accident.
+
+**Rejected:** writing `locale: en` when migrating from 3. It is the same value, but it adds a line the
+user did not write; leaving the key absent keeps the diff of `migrate` to what the version change needs.
 
 ## R11. New diagnostic codes
 

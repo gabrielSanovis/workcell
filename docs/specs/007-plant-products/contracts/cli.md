@@ -30,11 +30,17 @@ comments and the order of the keys that survive, as it does today from 1 to 3.
 - From 1 and 2 it first applies today's steps to 3, unchanged: `tracker` → `trackers`,
   `access.apimKeyEnv` → `keyEnv`, and the rename of the generated installer
   (`instalar-<factory>.ps1` → `install-<factory>.ps1`). Then the table above, in one run.
-- As today, when the plant has no `locale`, `migrate` adds `locale: pt-BR` (the only language before
-  the key existed), whatever version it starts from.
-- `migrate --check`, as `pendingMigration` in `src/commands/migrate.ts` does today: an **error** only
-  for `schemaVersion` 1 and for a missing `locale`; a **warning** `pending-migration` for 2 and 3, so
-  the CI of a project that only updates the engine stays green (SC-005). It says what would change.
+- `locale` depends on where the plant starts. **From 1 or 2** with no `locale`, `migrate` adds
+  `locale: pt-BR`, as today (Portuguese was the only language before the key existed). **From 3** it
+  never touches `locale`: v3 and `locale` came together in 0.41.0, and a v3 plant without `locale` is
+  an English factory (`DEFAULT_LOCALE` is `en`), so the key stays absent and means `en` in v4 too.
+- `migrate --check` keeps the levels of `pendingMigration` in `src/commands/migrate.ts`: an **error**
+  for `schemaVersion` 1, and for a missing `locale` only on 1 and 2; a **warning**
+  `pending-migration` for 2 and 3, so the CI of a project that only updates the engine stays green
+  (SC-005). A v3 plant without `locale` gets only the warning. It says what would change.
+- This changes one thing in today's code: `pendingOf` flags a missing `locale` on any version, so
+  0.41.0 adds `locale: pt-BR` to a v3 plant without it, and `--check` reports it as an error. In
+  this version that applies only to 1 and 2.
 - It never touches the preset (R9).
 
 ## Exit and output

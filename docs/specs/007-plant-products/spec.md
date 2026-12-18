@@ -105,6 +105,8 @@ and 2) and the fixtures of 1 and 2, compare `migrate` + `apply` on the new engin
    `pending-migration` warning, as it does for a v2 plant today.
 5. **Given** a v3 plant where `jira` is enabled and `github: { enabled: false }` (both with the
    default `source`), **When** the engineer runs `migrate`, **Then** the plant has one origin, `jira`.
+6. **Given** a `schemaVersion: 3` plant without `locale`, **When** the engineer runs `migrate`, **Then**
+   the plant still has no `locale` (an English factory), and `apply` changes only the lockfile.
 
 ---
 
@@ -203,8 +205,9 @@ See [data-model.md](data-model.md).
 
 ### Measurable Outcomes
 
-- **SC-001**: For every `schemaVersion: 3` plant fixture in the tests, `migrate` + `apply` changes no
-  generated file other than the lockfile. For the plants on 1 and 2 (the `compat/` plants of the
+- **SC-001**: For every `schemaVersion: 3` plant fixture in the tests, one of them without `locale`,
+  `migrate` + `apply` changes no generated file other than the lockfile (the plant without `locale`
+  stays in English). For the plants on 1 and 2 (the `compat/` plants of the
   example preset and the fixtures), `migrate` + `apply` gives the same generated files, except the
   lockfile, as `migrate` + `apply` on 0.41.0.
 - **SC-002**: `workcell plan --check` of a factory that has not migrated stays green on the new engine,
@@ -212,8 +215,9 @@ See [data-model.md](data-model.md).
 - **SC-003**: The example preset in `presetSchema: 2` passes `preset-check --previous` against 1.2.0 as
   compatible (a MINOR), because the plant-facing contract did not change.
 - **SC-004**: No test of hooks, board, batch or generation changes its expected output.
-- **SC-005**: `workcell migrate --check` on a `schemaVersion` 2 or 3 plant that has `locale` exits 0
-  with the `pending-migration` warning; it exits with an error only for 1 or a missing `locale`.
+- **SC-005**: `workcell migrate --check` exits 0 with the `pending-migration` warning on a
+  `schemaVersion` 3 plant, with or without `locale`, and on a 2 plant that has `locale`; it exits with
+  an error only for 1, or for a 2 plant without `locale`.
 
 ## Out of scope
 

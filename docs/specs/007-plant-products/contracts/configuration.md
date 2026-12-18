@@ -69,9 +69,9 @@ limits: { minutesPerRun: 45 }
   - **`unmapped-product`** is today's `unmapped-state` (`checkStates` in
     `src/config/factory-config.ts`) with the same exceptions, for each enabled external target and
     each product a station delivers:
-    - a product delivered by a station that is in no line needs the adapter's word (the station runs
-      with any issue type);
-    - otherwise, take the lines with a station that delivers the product and whose `type` the target
+    - a product that no line delivers (only stations outside every line deliver it) needs the
+      adapter's word, since such a station runs with any issue type;
+    - otherwise, even when a station outside every line also delivers it, take the lines with a station that delivers the product and whose `type` the target
       can take (the target has no `issueTypes`, or lists the type there). The product needs the word,
       unless `byType` has it for every one of those lines. When there are none (the target's
       `issueTypes` leaves out every such line), the product needs no place in that target.
