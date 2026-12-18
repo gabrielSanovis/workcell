@@ -23,12 +23,7 @@ O formato de cada arquivo está em
 |---|---|
 | Story | refinar → spec → tickets |
 | Epic | mapear → spec → tickets |
-| Bug | diagnosticar → decidir |
-
-No roteiro de Bug, `decidir` recomenda a rota no comentário e mantém o status `ready`: um Bug com
-rota `spec` fica em "pronta para dev" junto dos Bugs só diagnosticados, e a pessoa abre a Story
-ligada ao Bug que a decisão pede, que segue o roteiro da Story. Um estado próprio para Bug decidido está previsto para
-quando o roteiro chegar à implementação (etapa 2 da issue #90).
+| Bug | diagnosticar |
 
 | Estação | Máquina padrão | Skill ([mattpocock/skills](https://github.com/mattpocock/skills) v1.3.2) | Motor |
 |---|---|---|---|
@@ -37,7 +32,6 @@ quando o roteiro chegar à implementação (etapa 2 da issue #90).
 | spec | spec-mattpocock | to-spec | opus high |
 | tickets | tickets-mattpocock | to-tickets | sonnet medium |
 | diagnosticar | diagnose | diagnosing-bugs (até a fase 4, sem correção) | sonnet medium |
-| decidir | decide | grill-me (a decisão de correção e a rota, sem correção) | opus high |
 
 O texto das estações não cita formato de tracker: a estação escreve o lote num envelope com HTML
 restrito, e o motor converte para cada destino

@@ -4,8 +4,8 @@ The blueprint of a complete line for the factory's first cut: states, routes, st
 inspections and bench. Data only; `workcell` reads this folder. Copy it into your project
 (`preset.uses: ./factory/preset`) or publish your own version on a feed or in a git repository.
 
-This is the English version of [`presets/exemplo`](../exemplo/README.md): the same line, with
-station names, texts and bench cases in English. The terms follow the
+[`presets/exemplo`](../exemplo/README.md) has the 1.1.0 line of this preset in Portuguese; it does not
+get the stations added later, such as `decide`. The terms follow the
 [glossary](../../docs/glossary.md).
 
 | Folder or file | What it has |

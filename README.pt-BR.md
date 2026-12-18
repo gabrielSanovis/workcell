@@ -25,8 +25,7 @@ flowchart TB
 
 A issue passa por uma estação de cada vez, na ordem que o tipo dela define. No
 [preset de exemplo](presets/exemplo/), uma Story passa por `refinar` → `spec` → `tickets`, um Epic
-por `mapear` → `spec` → `tickets`, e um Bug por
-`diagnosticar` → `decidir`.
+por `mapear` → `spec` → `tickets`, e um Bug por `diagnosticar`.
 
 Cada projeto descreve a sua fábrica em `factory/factory.yaml`: o preset (as estações, os roteiros,
 as máquinas e as inspeções), o tracker e os limites. O `workcell` lê essa configuração e gera, de

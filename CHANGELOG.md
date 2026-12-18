@@ -6,9 +6,9 @@ estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração m
 
 ## Unreleased
 
-### Example presets 1.2.0
+### Example preset 1.2.0
 
-- New `decide` station (`decidir` in `presets/exemplo`) on the Bug route, after `diagnose`:
+- New `decide` station in `presets/example` on the Bug route, after `diagnose`:
   `Bug: [diagnose, decide]` (issue #90, stage 1). It reads the diagnosis comment and writes a
   fix-decision comment: the cause classification, which side is right per the business rule (with
   the source), options with cost, consequences outside the code, the recommended route (`direct`
@@ -20,6 +20,7 @@ estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração m
   business rule implemented wrong.
 - Machine `decide`: the `grill-me` skill of the pinned `mattpocock` pack, on opus high.
 - MINOR: no new state, so the `compat/` configurations of 1.1.0 stay valid unchanged.
+- `presets/exemplo` stays at 1.1.0: presets are not translated.
 
 ### Engine
 

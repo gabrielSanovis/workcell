@@ -14,7 +14,7 @@ test('o preset de exemplo (presets/exemplo) passa na validação', async () => {
   assert.deepEqual(diag.errors, []);
   assert.deepEqual(diag.warnings, []);
   assert.ok(preset);
-  assert.deepEqual(preset.routes, { Story: ['refinar', 'spec', 'tickets'], Epic: ['mapear', 'spec', 'tickets'], Bug: ['diagnosticar', 'decidir'] });
+  assert.deepEqual(preset.routes, { Story: ['refinar', 'spec', 'tickets'], Epic: ['mapear', 'spec', 'tickets'], Bug: ['diagnosticar'] });
   assert.deepEqual(preset.states, ['refined', 'mapped', 'specified', 'ready']);
   assert.deepEqual(preset.packs.mattpocock, { source: 'https://github.com/mattpocock/skills', ref: 'v1.3.2', exclude: ['setup-matt-pocock-skills'] });
   const machines = new Map(preset.machines.map((m) => [m.name, m]));
@@ -24,7 +24,7 @@ test('o preset de exemplo (presets/exemplo) passa na validação', async () => {
   }
   assert.deepEqual(
     preset.machines.map((m) => [m.station, 'skill' in m.tooling ? m.tooling.skill : '']).sort(),
-    [['decidir', 'grill-me'], ['diagnosticar', 'diagnosing-bugs'], ['mapear', 'wayfinder'], ['refinar', 'grill-me'], ['spec', 'to-spec'], ['tickets', 'to-tickets']],
+    [['diagnosticar', 'diagnosing-bugs'], ['mapear', 'wayfinder'], ['refinar', 'grill-me'], ['spec', 'to-spec'], ['tickets', 'to-tickets']],
   );
 });
 
@@ -49,7 +49,6 @@ const BENCH = [
   ['spec', ['Story', 'Epic']],
   ['tickets', ['Story', 'Epic']],
   ['diagnosticar', ['Bug']],
-  ['decidir', ['Bug']],
   ['mapear', ['Epic']],
 ] as const;
 

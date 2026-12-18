@@ -77,7 +77,7 @@ estações instaladas. Por exemplo, um preset de SDLC pode ter:
 
 O [preset de exemplo](../presets/exemplo/README.md) incluído neste repositório traz uma linha
 inicial focada nas etapas anteriores à codificação (`refinar`, `mapear`, `spec`, `tickets`,
-`diagnosticar`, `decidir`).
+`diagnosticar`).
 
 ### O que a fábrica garante
 
@@ -284,7 +284,7 @@ schemaVersion: 3
 name: meu-projeto
 locale: pt-BR
 preset:
-  uses: "@acme/preset-exemplo@1.2.0"
+  uses: "@acme/preset-exemplo@1.1.0"
 trackers:
   # Opcional: o board local, com o nome de cada coluna. Sem este bloco, a coluna tem o nome do estado.
   local:

@@ -44,21 +44,23 @@ test('the English example preset accepts this CLI version and its compat/ config
   assert.deepEqual(diag.warnings, []);
 });
 
-// The two example presets are the same line in two languages: when one changes, the other follows.
-const STATION_NAMES: Record<string, string> = { refinar: 'refine', mapear: 'map', diagnosticar: 'diagnose', decidir: 'decide', spec: 'spec', tickets: 'tickets' };
+// presets/exemplo keeps the 1.1.0 line in Portuguese: presets are not translated, so stations added
+// later (decide) exist only in presets/example. What the Portuguese preset has must still match.
+const STATION_NAMES: Record<string, string> = { refinar: 'refine', mapear: 'map', diagnosticar: 'diagnose', spec: 'spec', tickets: 'tickets' };
 // Parameter names and string defaults are translated on purpose; numbers and booleans are not.
 const PARAM_NAMES: Record<string, string> = { perguntasPorRodada: 'questionsPerRound', tamanhoMaximo: 'maxSliceSize' };
 const STRING_DEFAULTS: Record<string, string> = { 'uma sessão': 'one session' };
 
-test('presets/example mirrors presets/exemplo (same line, machines and number of bench cases)', async () => {
+test('presets/exemplo matches the stations it has in presets/example (contracts, machines and number of bench cases)', async () => {
   const [en, pt] = await Promise.all([load(presetExampleDir()), load(presetExemploDir())]);
   const rename = (id: string) => STATION_NAMES[id] ?? `missing translation for ${id}`;
-  assert.equal(en.version, pt.version);
   assert.equal(en.motor, pt.motor);
   assert.deepEqual(en.states, pt.states);
   assert.deepEqual(en.packs, pt.packs);
   assert.deepEqual(en.prices, pt.prices);
-  assert.deepEqual(en.routes, Object.fromEntries(Object.entries(pt.routes).map(([type, ids]) => [type, ids.map(rename)])));
+  assert.deepEqual(Object.keys(en.routes), Object.keys(pt.routes));
+  // Each Portuguese route is the start of the English one: later stations are appended, never reordered.
+  for (const [type, ids] of Object.entries(pt.routes)) assert.deepEqual(en.routes[type]!.slice(0, ids.length), ids.map(rename), type);
   type Params = Preset['stations'][number]['params'];
   const station = (s: Preset['stations'][number], params: Params) => ({
     issueTypes: s.issueTypes,
@@ -78,10 +80,10 @@ test('presets/example mirrors presets/exemplo (same line, machines and number of
       ]),
     );
   const ptStations = new Map(pt.stations.map((s) => [rename(s.id), station(s, translate(s.params))]));
-  assert.deepEqual(new Map(en.stations.map((s) => [s.id, station(s, s.params)])), ptStations);
+  assert.deepEqual(new Map(en.stations.filter((s) => ptStations.has(s.id)).map((s) => [s.id, station(s, s.params)])), ptStations);
   const machine = (m: Preset['machines'][number]) => [m.name, m.version, m.tooling, m.engine, m.can];
   assert.deepEqual(
-    en.machines.map((m) => [m.station, ...machine(m)]).sort(),
+    en.machines.filter((m) => Object.values(STATION_NAMES).includes(m.station)).map((m) => [m.station, ...machine(m)]).sort(),
     pt.machines.map((m) => [rename(m.station), ...machine(m)]).sort(),
   );
   for (const [ptId, enId] of Object.entries(STATION_NAMES)) {
