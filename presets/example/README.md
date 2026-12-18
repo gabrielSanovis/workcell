@@ -4,8 +4,8 @@ The blueprint of a complete line for the factory's first cut: states, routes, st
 inspections and bench. Data only; `workcell` reads this folder. Copy it into your project
 (`preset.uses: ./factory/preset`) or publish your own version on a feed or in a git repository.
 
-This is the English version of [`presets/exemplo`](../exemplo/README.md): the same line, with
-station names, texts and bench cases in English. The terms follow the
+[`presets/exemplo`](../exemplo/README.md) has the 1.1.0 line of this preset in Portuguese; it does not
+get the stations added later, such as `decide`. The terms follow the
 [glossary](../../docs/glossary.md).
 
 | Folder or file | What it has |
@@ -25,7 +25,12 @@ The format of each file is in
 |---|---|
 | Story | refine → spec → tickets |
 | Epic | map → spec → tickets |
-| Bug | diagnose |
+| Bug | diagnose → decide |
+
+In the Bug route, `decide` recommends the route in its comment and keeps the `ready` status: a Bug
+with the `spec` route stays in "ready for dev" next to Bugs that are only diagnosed, and the
+person opens the Story linked to the Bug that the decision asks for, which follows the Story route. A state of its own for a
+decided Bug is planned for when the route reaches implementation (stage 2 of issue #90).
 
 | Station | Default machine | Skill ([mattpocock/skills](https://github.com/mattpocock/skills) v1.3.2) | Engine |
 |---|---|---|---|
@@ -34,6 +39,7 @@ The format of each file is in
 | spec | spec-mattpocock | to-spec | opus high |
 | tickets | tickets-mattpocock | to-tickets | sonnet medium |
 | diagnose | diagnose | diagnosing-bugs (up to phase 4, no fix) | sonnet medium |
+| decide | decide | grill-me (the fix decision and the route, no fix) | opus high |
 
 The station texts do not mention any tracker format: the station writes the batch in an envelope
 with restricted HTML, and the engine converts it for each target

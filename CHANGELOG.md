@@ -4,6 +4,30 @@ As versões seguem o [versionamento semântico](https://semver.org/lang/pt-BR/).
 estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração muda só com uma
 `schemaVersion` nova e o `workcell migrate`.
 
+## Unreleased
+
+### Example preset 1.2.0
+
+- New `decide` station in `presets/example` on the Bug route, after `diagnose`:
+  `Bug: [diagnose, decide]` (issue #90, stage 1). It reads the diagnosis comment and writes a
+  fix-decision comment: the cause classification, which side is right per the business rule (with
+  the source), options with cost, consequences outside the code, the recommended route (`direct`
+  to implementation or `spec` first) and a recommendation. The route is a recommendation: the
+  issue keeps its `ready` status and the person takes the next step.
+- Its inspection refuses a rollback of another system unless that system's change is wrong, asks
+  for the source of the business rule, a justified `direct` route and `spec` when in doubt. Three
+  bench cases cover a latent bug exposed by a neighboring system, a simple validation bug and a
+  business rule implemented wrong.
+- Machine `decide`: the `grill-me` skill of the pinned `mattpocock` pack, on opus high.
+- MINOR: no new state, so the `compat/` configurations of 1.1.0 stay valid unchanged.
+- `presets/exemplo` stays at 1.1.0: presets are not translated.
+
+### Engine
+
+- `/factory`: the stamp of a station whose "enters at" and "ends at" are the same status means it
+  finished, so the router does not run it again (needed by `decide`, which keeps `ready`). Run
+  `workcell apply` to regenerate `.claude/skills/factory/SKILL.md`.
+
 ## 0.41.0
 
 Idioma da fábrica (issue #52) e códigos de diagnóstico em inglês (issue #53). Mudança de comportamento: uma fábrica sem `locale` passa a falar

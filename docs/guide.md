@@ -57,7 +57,10 @@ The route depends on the issue type and is defined by your preset. As an SDLC ex
 |---|---|---|
 | Feature | `discovery` → `spec` → `implement` → `review` | reviewed implementation ready to merge |
 | Epic | `architecture` → `spec` → `breakdown` → `implement` → `review` | decision map, spec, and delivered slices |
-| Bug | `diagnose` → `fix` → `verify` | root cause analysis, fix, and regression check |
+| Bug | `diagnose` → `decide` → `fix` → `verify` | root cause analysis, fix decision, fix, and regression check |
+
+In the Bug route, a `spec` decision does not go to `fix`: the person opens a Story linked to the
+Bug, as the decision asks, and that Story follows the Story route.
 
 Each station reads the issue, works with its machine, sends the output through the inspector, saves
 the batch on the local board, and displays the batch; it only writes to Jira after your approval.
@@ -70,10 +73,11 @@ The project's `CLAUDE.md` lists the installed stations. For example, an SDLC pre
 | `implement` | Specified task | code changes and tests following the spec |
 | `review` | Implemented change | code review findings against the spec and repo standards |
 | `diagnose` | New bug | reproduction steps, root cause with evidence, and proposed fix |
+| `decide` | Diagnosed bug | which side is right per the business rule, options with cost, and the route: `direct` to implementation or `spec` first |
 
 The included [example preset](../presets/example/README.md) ships a starter line focused on the
-pre-coding stages (`refine`, `map`, `spec`, `tickets`, `diagnose`). The same line in Portuguese is in
-[`presets/exemplo`](../presets/exemplo/README.md).
+pre-coding stages (`refine`, `map`, `spec`, `tickets`, `diagnose`, `decide`). Its 1.1.0 line, without `decide`, is
+in Portuguese in [`presets/exemplo`](../presets/exemplo/README.md).
 
 ### What the factory guarantees
 
@@ -285,7 +289,7 @@ schemaVersion: 3
 name: my-project
 locale: en
 preset:
-  uses: "@acme/preset-example@1.1.0"
+  uses: "@acme/preset-example@1.2.0"
 trackers:
   # Optional: the local board, with display names for each column. Without this block, columns use the state id.
   local:

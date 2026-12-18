@@ -53,6 +53,8 @@ test('/factory com uma issue: escolhe a estação pelo roteiro do tipo e pelo ú
   assert.match(skill, /\(`fábrica exemplo · estação <id> · \.\.\.`\)/);
   assert.match(skill, /sem carimbo: a primeira estação do roteiro;\n {3}- com carimbo e o status da issue igual ao que a estação que carimbou por último produz para o\n {5}tipo dela \(o "termina em" da tabela\): a estação seguinte/);
   assert.match(skill, /ela não concluiu[^]*Rode a\n {5}mesma estação de novo/);
+  // A station that enters and ends at the same status (e.g. decide) finished when it stamped: no rerun.
+  assert.match(skill, /Estação com "entra em" igual ao "termina em" não\n {5}muda o status: o carimbo dela quer dizer que terminou, e vale a regra de cima;/);
   assert.match(skill, /com carimbo e outro status \(alguém mudou à mão\): mostre a divergência/);
   assert.match(skill, /chame a ferramenta\n {3}Skill com `factory-<estação>`/);
   assert.match(skill, /Sem chave \(a pessoa colou ou descreveu a tarefa\): o board cria a chave\. Infira o roteiro pela\n {5}dimensão da tarefa/);

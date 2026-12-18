@@ -57,7 +57,10 @@ O roteiro depende do tipo da issue e é definido pelo preset. Como exemplo de SD
 |---|---|---|
 | Feature | `descoberta` → `spec` → `implementação` → `revisão` | implementação revisada e pronta para merge |
 | Épico | `arquitetura` → `spec` → `quebra` → `implementação` → `revisão` | mapa de decisões, spec e fatias entregues |
-| Bug | `diagnóstico` → `correção` → `verificação` | causa raiz, correção e checagem de regressão |
+| Bug | `diagnóstico` → `decisão` → `correção` → `verificação` | causa raiz, decisão de correção, correção e checagem de regressão |
+
+No roteiro de Bug, uma decisão `spec` não vai para a `correção`: a pessoa abre uma Story ligada ao Bug,
+como a decisão pede, e essa Story segue o roteiro da Story.
 
 Cada estação lê a issue, trabalha com a máquina, passa a saída pelo inspetor, grava o lote no board
 local e mostra o lote; no Jira, só grava depois do seu aval. O `CLAUDE.md` do projeto lista as
@@ -70,6 +73,7 @@ estações instaladas. Por exemplo, um preset de SDLC pode ter:
 | `implementação` | Tarefa especificada | alterações de código e testes seguindo a spec |
 | `revisão` | Mudança implementada | achados de revisão contra a spec e os padrões do repositório |
 | `diagnóstico` | Bug novo | como reproduzir, a causa com evidência e a correção proposta |
+| `decisão` | Bug diagnosticado | qual lado está certo pela regra de negócio, opções com custo e a rota: `direta` para a implementação ou `spec` antes |
 
 O [preset de exemplo](../presets/exemplo/README.md) incluído neste repositório traz uma linha
 inicial focada nas etapas anteriores à codificação (`refinar`, `mapear`, `spec`, `tickets`,

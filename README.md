@@ -25,7 +25,8 @@ flowchart TB
 
 An issue goes through one station at a time, in the order its type defines. In the
 [example preset](presets/example/), a Story goes `refine` → `spec` → `tickets`, an Epic goes
-`map` → `spec` → `tickets`, and a Bug goes to `diagnose`.
+`map` → `spec` → `tickets`, and a Bug goes
+`diagnose` → `decide`.
 
 Each project describes its factory in `factory/factory.yaml`: the preset (stations, routes,
 machines, and inspections), the tracker, and the limits. `workcell` reads that configuration and
@@ -94,8 +95,8 @@ npm install --save-dev --save-exact workcell
 ```
 
 Copy [`presets/example`](presets/example/) from this repository into `factory/preset` (the preset
-is not bundled in the npm package; [`presets/exemplo`](presets/exemplo/) is the same line in
-Portuguese) and run:
+is not bundled in the npm package; [`presets/exemplo`](presets/exemplo/) is its 1.1.0 line in
+Portuguese, without `decide`) and run:
 
 ```bash
 npx workcell validate      # checks configuration, preset, machines, and invariants
