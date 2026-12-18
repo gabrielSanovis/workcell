@@ -463,6 +463,14 @@ in a tagged git repository (`git+https://…#v1.0.0`), or keep it in a project f
 each project's CI, `workcell plan --check` fails if a generated file was edited by hand; in the
 preset's CI, `workcell preset-check` checks semver rules before publishing.
 
+A factory runs on the published engine, never on a working tree: pin `workcell` with an exact
+version in `devDependencies` (`"workcell": "0.41.0"`, no `^` or `~`) and call it through the
+installed package (`npx workcell`). The lockfile records the engine that generated the files, and
+`workcell doctor` warns with `engine-mismatch` when the engine running is another one (for example
+`node bin/workcell.js` from a clone of workcell). Updating the engine is a PR like any other: bump the
+version, run `workcell apply`, and commit both. workcell's own factory follows the same rule, so a
+broken engine change cannot break the line that fixes it.
+
 ## Accepted risk
 
 With the installer, the project's source code ends up on the computers of product folks, who may not

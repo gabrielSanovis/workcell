@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -172,4 +172,39 @@ test('doctor: o board abre, a pasta aceita gravação e a conversão bate; bundl
   const codes = (JSON.parse(bad.io.out) as { errors: { code: string; message: string }[] }).errors;
   assert.deepEqual(codes.map((e) => e.code).filter((c) => c.startsWith('board') || c.startsWith('conversion')), ['board-not-starting', 'board-folder-not-writable', 'conversion-mismatch']);
   assert.match(codes.find((e) => e.code === 'conversion-mismatch')!.message, /o render devolveu \{\}/);
+});
+
+test('doctor: the engine running is the one in the lockfile → no engine-mismatch', async (t) => {
+  const root = await installed(t, 'person: Ana\n');
+  const { io, d } = deps({ ...withKey, LOCALAPPDATA: await tempDir(t) });
+  assert.equal(await run(['doctor', '--dir', root, '--json'], d), EXIT.ok, io.err);
+  assert.deepEqual((JSON.parse(io.out) as Json).warnings.filter((w) => w.code === 'engine-mismatch'), []);
+});
+
+test('doctor: another engine than the lockfile (a working tree, say) → engine-mismatch warning, exit 0', async (t) => {
+  const root = await installed(t, 'person: Ana\n');
+  const { io, d } = deps({ ...withKey, LOCALAPPDATA: await tempDir(t) });
+  d.motorVersion = '0.2.0-dev';
+  assert.equal(await run(['doctor', '--dir', root, '--json'], d), EXIT.ok, io.err);
+  const out = JSON.parse(io.out) as { warnings: { code: string; file: string; field: string; message: string }[] };
+  const w = out.warnings.find((x) => x.code === 'engine-mismatch')!;
+  assert.equal(w.file, 'factory/factory.lock.json');
+  assert.equal(w.field, 'motor');
+  assert.match(w.message, /0\.2\.0-dev/);
+  assert.match(w.message, /0\.1\.0/);
+  assert.match(w.message, /npx workcell/);
+
+  const text = deps({ ...withKey, LOCALAPPDATA: await tempDir(t) });
+  text.d.motorVersion = '0.2.0-dev';
+  assert.equal(await run(['doctor', '--dir', root], text.d), EXIT.ok);
+  assert.match(text.io.out + text.io.err, /^aviso: factory\/factory\.lock\.json: motor: o motor que está rodando \(0\.2\.0-dev\)/m);
+});
+
+test('doctor: a project without a lockfile has nothing to compare → no engine-mismatch', async (t) => {
+  const root = await installed(t, 'person: Ana\n');
+  await rm(join(root, 'factory/factory.lock.json'));
+  const { io, d } = deps({ ...withKey, LOCALAPPDATA: await tempDir(t) });
+  d.motorVersion = '0.2.0-dev';
+  await run(['doctor', '--dir', root, '--json'], d);
+  assert.deepEqual((JSON.parse(io.out) as Json).warnings.filter((w) => w.code === 'engine-mismatch'), []);
 });

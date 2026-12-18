@@ -3,7 +3,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { canonicalCode, LEGACY_CODES, legacyCode } from './codes.js';
+import { canonicalCode, CODES_WITHOUT_LEGACY, LEGACY_CODES, legacyCode } from './codes.js';
 import { Diagnostics } from './diagnostics.js';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
@@ -54,6 +54,25 @@ test('docs/glossary.md lists the same codes as LEGACY_CODES', async () => {
   const doc = await readFile(join(ROOT, 'docs/glossary.md'), 'utf8');
   const rows = [...doc.matchAll(/^\| `([a-z0-9-]+)` \| `([a-z0-9-]+)` \|$/gm)].map((m) => [m[2]!, m[1]!]);
   assert.deepEqual(Object.fromEntries(rows.sort()), Object.fromEntries(Object.entries(LEGACY_CODES).sort()));
+});
+
+test('docs/glossary.md lists the codes without a legacy code, and they are not in LEGACY_CODES', async () => {
+  const doc = await readFile(join(ROOT, 'docs/glossary.md'), 'utf8');
+  const rows = [...doc.matchAll(/^\| `([a-z0-9-]+)` \| — \|$/gm)].map((m) => m[1]!);
+  assert.deepEqual(rows.sort(), [...CODES_WITHOUT_LEGACY].sort());
+  const known = new Set([...Object.keys(LEGACY_CODES), ...Object.values(LEGACY_CODES)]);
+  for (const code of CODES_WITHOUT_LEGACY) assert.equal(known.has(code), false, code);
+});
+
+test('every code a command emits with diag.error or diag.warn is in a table', async () => {
+  const files = (await readdir(join(ROOT, 'src'), { recursive: true })).filter((f) => /\.ts$/.test(f) && !/\.test\.ts$/.test(f));
+  const known = new Set([...Object.values(LEGACY_CODES), ...CODES_WITHOUT_LEGACY]);
+  const found = new Set<string>();
+  for (const f of files) {
+    for (const m of (await readFile(join(ROOT, 'src', f), 'utf8')).matchAll(/\.(?:error|warn)\([^;]*?'([a-z]+(?:-[a-z0-9]+)+)'/g)) found.add(m[1]!);
+  }
+  assert.ok(found.has('engine-mismatch'), 'the scan finds the doctor codes');
+  assert.deepEqual([...found].filter((c) => !known.has(c)).sort(), []);
 });
 
 test('no source file emits an old code', async () => {

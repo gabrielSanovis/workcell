@@ -63,8 +63,8 @@ ones and is read too):
 
 The `code` of each error and warning in the `--json` of the commands. Up to 0.4 the codes were in
 Portuguese; in 0.41.x the old code is still accepted and goes out next to the new one as
-`legacyCode`. It is removed in 0.42.0. Keep this table in step with `src/config/codes.ts` (a test
-checks it).
+`legacyCode`. It is removed in 0.42.0. A code born in English after 0.4 has no legacy code (—). Keep
+this table in step with `src/config/codes.ts` (a test checks it).
 
 | Code | Legacy code (0.4) |
 |---|---|
@@ -88,6 +88,7 @@ checks it).
 | `empty-compat` | `compat-vazio` |
 | `empty-inspection` | `inspecao-vazia` |
 | `empty-route` | `roteiro-vazio` |
+| `engine-mismatch` | — |
 | `expected-variable-name` | `nome-de-variavel` |
 | `external-dependency` | `dependencia-externa` |
 | `factory-not-installed` | `fabrica-nao-instalada` |
@@ -149,6 +150,7 @@ checks it).
 | `preset-pack` | `pacote-do-preset` |
 | `preset-structure` | `estrutura-do-preset` |
 | `preset-without-version` | `preset-sem-versao` |
+| `provider-fails-open` | — |
 | `removal-without-deprecation` | `remocao-sem-depreciacao` |
 | `repository-without-https` | `repositorio-sem-https` |
 | `required-field` | `campo-obrigatorio` |
@@ -180,5 +182,6 @@ checks it).
 | `unmapped-state` | `estado-sem-traducao` |
 | `update-failed` | `atualizacao-falhou` |
 | `update-reverted` | `atualizacao-desfeita` |
+| `use-trackers` | — |
 | `version-mismatch` | `versao-divergente` |
 | `version-not-bumped` | `versao-nao-subiu` |

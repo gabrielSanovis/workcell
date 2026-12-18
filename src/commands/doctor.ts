@@ -4,7 +4,9 @@ import { join } from 'node:path';
 import { Diagnostics } from '../config/diagnostics.js';
 import { HOOKS_BUNDLE } from '../generate/hooks.js';
 import { checkBoard } from './doctor-board.js';
+import { readLock } from '../generate/lock.js';
 import { MANIFEST } from '../generate/manifest.js';
+import { LOCK_FILE } from '../generate/types.js';
 import { t } from '../i18n/index.js';
 import { ExternalError } from '../preset/resolve.js';
 import { getProvider } from '../provider/registry.js';
@@ -33,6 +35,7 @@ export async function runDoctor(opts: CommandOptions, deps: CommandDeps): Promis
     diag.error(HOOKS_BUNDLE, '', 'factory-not-installed', t('commands.doctor.notInstalled'));
     return { diag };
   }
+  await checkEngineVersion(opts.dir, deps.motorVersion, diag);
   // TODO(provedor): CLAUDE_PROJECT_DIR is still Claude Code's.
   const env = { ...(deps.env ?? process.env), CLAUDE_PROJECT_DIR: opts.dir };
   const session = provider.sessionHookProbe(opts.dir, 'doctor');
@@ -51,6 +54,21 @@ export async function runDoctor(opts: CommandOptions, deps: CommandDeps): Promis
   // With an old Node, session start already warned; the board would not even start.
   if (!diag.warnings.some((w) => w.code === 'node-outdated')) await checkBoard(opts.dir, env, diag);
   return { diag };
+}
+
+/**
+ * The engine running is the one that generated the files (issue #85). The lockfile records it as
+ * `motor`. Another engine usually means the factory runs from a working tree (`node bin/workcell.js`)
+ * instead of the installed package, so a broken change to the engine could break the line that fixes
+ * it. A warning, not an error: generated files that differ already fail `plan --check`, and an engine
+ * developer runs the working tree on purpose. A project without a lockfile, or with one that does not
+ * read, has nothing to compare; `plan` reports the lockfile itself.
+ */
+async function checkEngineVersion(dir: string, running: string, diag: Diagnostics): Promise<void> {
+  const lock = await readLock(dir, new Diagnostics());
+  const recorded = lock?.motor;
+  if (typeof recorded !== 'string' || recorded === running) return;
+  diag.warn(LOCK_FILE, 'motor', 'engine-mismatch', t('commands.doctor.engineMismatch', { running, recorded }));
 }
 
 /**

@@ -451,6 +451,14 @@ repositório git com tag (`git+https://…#v1.0.0`) ou deixe numa pasta do proje
 No pipeline de cada projeto, `workcell plan --check` falha se um arquivo gerado foi editado à mão;
 no do preset, `workcell preset-check` confere as regras de versão antes de publicar.
 
+A fábrica roda sobre o motor publicado, nunca sobre um working tree: fixe o `workcell` com versão
+exata no `devDependencies` (`"workcell": "0.41.0"`, sem `^` nem `~`) e chame pelo pacote instalado
+(`npx workcell`). O lockfile registra o motor que gerou os arquivos, e o `workcell doctor` avisa com
+`engine-mismatch` quando o motor que está rodando é outro (por exemplo, `node bin/workcell.js` de um
+clone do workcell). Atualizar o motor é um PR como qualquer outro: suba a versão, rode
+`workcell apply` e commite os dois. A fábrica do próprio workcell segue a mesma regra, para que uma
+mudança quebrada no motor não derrube a linha que a conserta.
+
 ## Risco aceito
 
 Com o instalador, o código-fonte do projeto fica no computador de pessoas de produto, que não

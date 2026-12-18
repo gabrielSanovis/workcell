@@ -27,6 +27,13 @@ estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração m
 - `/factory`: the stamp of a station whose "enters at" and "ends at" are the same status means it
   finished, so the router does not run it again (needed by `decide`, which keeps `ready`). Run
   `workcell apply` to regenerate `.claude/skills/factory/SKILL.md`.
+- `workcell doctor` warns with `engine-mismatch` when the engine running is not the one recorded in
+  `factory/factory.lock.json` (`motor`), for example `node bin/workcell.js` from a working tree in
+  place of the installed package (issue #85). A warning, not an error: `plan --check` already fails
+  on generated files that differ. The guide's Distribution section now says how to pin the engine.
+- The glossary's "Diagnostic codes" table also lists the codes born in English after 0.4, with no
+  legacy code (`engine-mismatch`, `provider-fails-open`, `use-trackers`), and a test checks that
+  every code the commands emit is in it.
 
 ## 0.41.0
 
