@@ -76,8 +76,7 @@ The project's `CLAUDE.md` lists the installed stations. For example, an SDLC pre
 | `decide` | Diagnosed bug | which side is right per the business rule, options with cost, and the route: `direct` to implementation or `spec` first |
 
 The included [example preset](../presets/example/README.md) ships a starter line focused on the
-pre-coding stages (`refine`, `map`, `spec`, `tickets`, `diagnose`, `decide`). Its 1.1.0 line, without `decide`, is
-in Portuguese in [`presets/exemplo`](../presets/exemplo/README.md).
+pre-coding stages (`refine`, `map`, `spec`, `tickets`, `diagnose`, `decide`).
 
 ### What the factory guarantees
 

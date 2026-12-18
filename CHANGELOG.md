@@ -20,13 +20,21 @@ estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração m
   business rule implemented wrong.
 - Machine `decide`: the `grill-me` skill of the pinned `mattpocock` pack, on opus high.
 - MINOR: no new state, so the `compat/` configurations of 1.1.0 stay valid unchanged.
-- `presets/exemplo` stays at 1.1.0: presets are not translated.
 
 ### Engine
 
 - `/factory`: the stamp of a station whose "enters at" and "ends at" are the same status means it
   finished, so the router does not run it again (needed by `decide`, which keeps `ready`). Run
   `workcell apply` to regenerate `.claude/skills/factory/SKILL.md`.
+
+### Portuguese example preset removed
+
+- **The Portuguese example preset (`presets/exemplo`) is removed.** Only documentation is translated:
+  the example preset is `presets/example`, in English. A factory whose `factory/preset` was copied
+  from `presets/exemplo` keeps working as it is; to follow the example from now on, copy
+  `presets/example` and map its station names (`refinar` → `refine`, `mapear` → `map`,
+  `diagnosticar` → `diagnose`) in `stations:` of `factory/factory.yaml`, then run `workcell apply`.
+  The factory's messages still follow `locale: pt-BR`.
 
 ## 0.41.0
 

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { parseBoardConfig } from '../board/config.js';
 import { runApply, runPlan } from '../commands/run.js';
-import { fakeGit, loadModel, presetExemploDir, PROJECT_CONFIG, PROJECT_CONFIG_V3, projectFixture, tempDir, writeTree } from '../testing/fixtures.js';
+import { fakeGit, loadModel, presetExampleDir, PROJECT_CONFIG, PROJECT_CONFIG_V3, projectFixture, tempDir, writeTree } from '../testing/fixtures.js';
 import { sha256Text } from '../util/hash.js';
 import { generateBoard } from './board.js';
 import { generateManifest } from './manifest.js';
@@ -69,7 +69,7 @@ test('/factory com uma issue: escolhe a estação pelo roteiro do tipo e pelo ú
 
 test('/factory sem nada que indique o roteiro: infere pela dimensão, defeito, depois tamanho, depois entrega simples', async (t) => {
   const root = await tempDir(t);
-  await cp(presetExemploDir(), join(root, 'factory/preset'), { recursive: true, filter: (src) => !src.includes('node_modules') });
+  await cp(presetExampleDir(), join(root, 'factory/preset'), { recursive: true, filter: (src) => !src.includes('node_modules') });
   const config = PROJECT_CONFIG.replace(
     '  project: DEMO\n',
     '  project: DEMO\n  issueTypes:\n    Story: "História"\n    Epic: "Épico"\n    Decision: "Tarefa"\n',
@@ -79,9 +79,9 @@ test('/factory sem nada que indique o roteiro: infere pela dimensão, defeito, d
   const inference = skill.slice(skill.indexOf('### Inferir o roteiro'), skill.indexOf('## Board'));
   const lines = inference.split('\n').filter((l) => l.startsWith('- '));
   assert.equal(lines.length, 3);
-  assert.match(lines[0]!, /^- algo que funcionava e quebrou: .* → Bug, começando por `factory-diagnosticar` \(indisponível nesta fábrica: falta o tipo Bug em `issueTypes`/);
-  assert.match(lines[1]!, /^- grande demais para uma entrega: .* → Épico, começando por `factory-mapear`$/);
-  assert.match(lines[2]!, /^- uma entrega só, que cabe numa sprint; é também o roteiro quando a tarefa é simples .* → História, começando por `factory-refinar`$/);
+  assert.match(lines[0]!, /^- algo que funcionava e quebrou: .* → Bug, começando por `factory-diagnose` \(indisponível nesta fábrica: falta o tipo Bug em `issueTypes`/);
+  assert.match(lines[1]!, /^- grande demais para uma entrega: .* → Épico, começando por `factory-map`$/);
+  assert.match(lines[2]!, /^- uma entrega só, que cabe numa sprint; é também o roteiro quando a tarefa é simples .* → História, começando por `factory-refine`$/);
   assert.match(inference, /Diga sempre qual sinal do texto levou à escolha/);
 });
 

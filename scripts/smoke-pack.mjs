@@ -42,7 +42,7 @@ try {
   const run = (...args) => execFileSync(process.execPath, [join(installed, 'bin', 'workcell.js'), ...args], { cwd: app, encoding: 'utf8' });
   const reported = run('--version').trim();
   if (reported !== version) fail(`--version diz ${reported}; o package.json diz ${version}`);
-  for (const preset of ['exemplo', 'example']) {
+  for (const preset of ['example']) {
     const check = run('preset-check', '--dir', join(root, 'presets', preset));
     if (!check.includes('workcell preset-check: ok')) fail(`preset-check de presets/${preset}: ${check}`);
   }
