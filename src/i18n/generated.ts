@@ -68,7 +68,10 @@ order they will be recorded, and the content of each field.
    {tracker} yet: use the key \`local-<n>\` in the batch, and its writes stay on the board to
    be pushed later, as a new issue, with the person's approval.`,
   'generated.step.machine': `Work with the machine: read \`{skillFile}\` and follow its instructions; if it
-   asks for another skill, read \`{otherSkillFile}\` the same way.{params}{about}`,
+   asks for another skill, read \`{otherSkillFile}\` the same way.{projectSkills}{params}{about}`,
+  'generated.step.projectSkills': `
+   Then read the project's skills, in this order, and follow them too: they hold rules of this
+   project that apply whatever the machine: {files}.`,
   'generated.step.machineAbout': '\n\n   About the machine: {body}',
   'generated.step.otherSkill': '<name>',
   'generated.step.inspect': `Inspection: call the subagent \`{inspector}\` with the issue key and the complete batch
@@ -493,7 +496,10 @@ em que serão gravadas, e o conteúdo de cada campo.
    {tracker}: use a chave \`local-<n>\` no lote, e as escritas dele ficam no board para
    subir depois, como issue nova, com o aval da pessoa.`,
   'generated.step.machine': `Trabalhe com a máquina: leia \`{skillFile}\` e siga as instruções dela; se ela
-   pedir outra skill, leia \`{otherSkillFile}\` do mesmo jeito.{params}{about}`,
+   pedir outra skill, leia \`{otherSkillFile}\` do mesmo jeito.{projectSkills}{params}{about}`,
+  'generated.step.projectSkills': `
+   Depois leia as skills do projeto, nesta ordem, e siga-as também: elas têm regras deste
+   projeto que valem qualquer que seja a máquina: {files}.`,
   'generated.step.machineAbout': '\n\n   Sobre a máquina: {body}',
   'generated.step.otherSkill': '<nome>',
   'generated.step.inspect': `Inspeção: chame o subagente \`{inspector}\` com a chave da issue e o lote completo

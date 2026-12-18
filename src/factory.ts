@@ -7,6 +7,7 @@ import { readMachines } from './preset/preset.js';
 import { loadPreset } from './preset/preset.js';
 import { LocalPresetMissing, resolvePreset, type RemoteFetcher, type ResolvedPreset } from './preset/resolve.js';
 import { t } from './i18n/index.js';
+import { insideRoot } from './util/paths.js';
 import { adapterTypes, getAdapter, type TrackerAdapter } from './tracker/registry.js';
 
 /** Tudo que a geração precisa, já validado. */
@@ -48,12 +49,13 @@ export async function loadFactory(root: string, deps: LoadDeps, diag: Diagnostic
   const projectMachines = await readMachines(join(root, 'factory', 'machines'), 'factory/machines', 'projeto', diag);
   const setups = checkAgainstPreset(config, preset, presetRef.label, projectMachines, diag);
   await checkLocalTooling(root, setups.map((s) => s.machine), diag);
+  await checkProjectSkills(root, config, diag);
   if (!diag.ok) return undefined;
   return { root, motorVersion: deps.motorVersion, config, preset, presetRef, setups, adapter };
 }
 
 function useMachine(config: FactoryConfig, { station, machine }: { station: string; machine: string }): void {
-  config.stations[station] = { with: config.stations[station]?.with ?? {}, machine };
+  config.stations[station] = { ...config.stations[station], with: config.stations[station]?.with ?? {}, machine };
 }
 
 async function resolveOrReport(config: FactoryConfig, root: string, deps: LoadDeps, diag: Diagnostics): Promise<ResolvedPreset | undefined> {
@@ -71,6 +73,17 @@ async function checkLocalTooling(root: string, machines: Machine[], diag: Diagno
     if (!('local' in m.tooling)) continue;
     const skill = await stat(join(root, m.tooling.local, 'SKILL.md')).catch(() => undefined);
     if (!skill?.isFile()) diag.error(m.file, 'tooling.local', 'missing-skill', t('config.localSkillMissing', { path: m.tooling.local }));
+  }
+}
+
+/** Every project skill the plant attaches to a station has a `SKILL.md`, like `tooling.local` (issue #84). */
+async function checkProjectSkills(root: string, config: FactoryConfig, diag: Diagnostics): Promise<void> {
+  for (const [id, station] of Object.entries(config.stations)) {
+    for (const path of station.projectSkills ?? []) {
+      const full = insideRoot(root, path);
+      const skill = full ? await stat(join(full, 'SKILL.md')).catch(() => undefined) : undefined;
+      if (!skill?.isFile()) diag.error(CONFIG_FILE, `stations.${id}.projectSkills`, 'missing-skill', t('config.localSkillMissing', { path }));
+    }
   }
 }
 

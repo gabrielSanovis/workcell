@@ -353,6 +353,20 @@ limits:
   da 1 vira o `keyEnv` do destino); rode `workcell apply` depois e commite os dois juntos.
 - **`stations.<id>`:** a máquina (`machine`) e os parâmetros que a estação expõe (`with`). Sem
   `machine`, vale a padrão do preset.
+- **`stations.<id>.projectSkills`:** as skills do próprio projeto para a estação, somadas à skill
+  da máquina: pastas relativas à raiz do projeto, cada uma com um `SKILL.md`. A skill da estação
+  manda o agente carregar primeiro a skill da máquina e depois estas, na ordem da lista. Elas são do
+  projeto, não do preset: uma regra como "o provedor fica atrás do adaptador" vale em `implement` e
+  em `review` qualquer que seja a máquina de cada uma:
+
+  ```yaml
+  stations:
+    implement: { projectSkills: [.claude/skills/adaptador-de-provedor] }
+    review:    { projectSkills: [.claude/skills/adaptador-de-provedor] }
+  ```
+
+  O `validate` acusa pasta sem `SKILL.md` (`missing-skill`). O lockfile guarda um hash de cada pasta:
+  depois de editar uma dessas skills, o `plan --check` falha até um novo `apply`.
 - Segredo só pelo nome da variável. Um valor com cara de chave é recusado.
 
 ### Gerar, validar e conferir

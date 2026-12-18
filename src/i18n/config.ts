@@ -69,6 +69,7 @@ export const en = {
     'the project has no factory; create factory/factory.yaml (https://github.com/gabrielSanovis/workcell/blob/main/docs/guide.md)',
   'config.adapterUnknown': 'the engine has no adapter for {type}; the adapters are {known}',
   'config.localSkillMissing': 'there is no SKILL.md in {path}',
+  'config.projectSkillPath': 'use a folder relative to the project root, without .. (e.g. .claude/skills/my-skill)',
 } as const satisfies Record<string, string>;
 
 export const ptBR: Record<keyof typeof en, string> = {
@@ -136,4 +137,5 @@ export const ptBR: Record<keyof typeof en, string> = {
     'o projeto não tem fábrica; crie o factory/factory.yaml (https://github.com/gabrielSanovis/workcell/blob/main/docs/guide.pt-BR.md)',
   'config.adapterUnknown': 'o motor não tem adaptador para {type}; os adaptadores são {known}',
   'config.localSkillMissing': 'não há SKILL.md em {path}',
+  'config.projectSkillPath': 'use uma pasta relativa à raiz do projeto, sem .. (ex.: .claude/skills/minha-skill)',
 };

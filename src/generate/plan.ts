@@ -8,7 +8,7 @@ import { insideRoot } from '../util/paths.js';
 import { generateAgents } from './agents.js';
 import { generateBoard } from './board.js';
 import { generateDocs } from './docs.js';
-import { buildLock, lockText, ownedPaths } from './lock.js';
+import { buildLock, lockText, ownedPaths, projectSkillHashes } from './lock.js';
 import { generateHooks } from './hooks.js';
 import { applyBlock, applyJson, applyLines, BLOCK_KEY, managedOutput, ownedKeys, SharedFileError } from './managed.js';
 import { generateManifest } from './manifest.js';
@@ -66,7 +66,7 @@ export async function computePlan(input: PlanInput, diag: Diagnostics): Promise<
   const keep = new Set(owned.map((f) => f.path));
   const adopted = { ...Object.fromEntries(Object.entries(oldLock?.adopted ?? {}).filter(([p]) => keep.has(p))), ...ctx.adopted };
   const generated = Object.fromEntries(owned.filter((f) => f.origin !== 'pacote').map((f) => [f.path, f.sha256]));
-  const lock = buildLock(model, { packs: vendored.packs, generated, managed, adopted });
+  const lock = buildLock(model, { packs: vendored.packs, generated, managed, adopted, projectSkills: await projectSkillHashes(model) });
   await planLock(ctx, lock);
   return { changes: ctx.changes, writes: guardWrites(ctx), lock };
 }

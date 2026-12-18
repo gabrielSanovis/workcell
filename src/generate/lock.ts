@@ -7,6 +7,7 @@ import { stableJson } from './text.js';
 import { isSafeRelative } from '../util/paths.js';
 import { CLAUDE_MD, GITIGNORE, MCP_JSON, SETTINGS } from './managed.js';
 import { LOCK_FILE, type Lock, type PackLock } from './types.js';
+import { listFiles, sha256Text } from '../util/hash.js';
 import { isLocale, type Locale, LOCALES, t } from '../i18n/index.js';
 
 /** O idioma de um lockfile sem `locale`: antes do campo, a fábrica só gerava em pt-BR. */
@@ -65,11 +66,13 @@ export interface LockParts {
   generated: Record<string, string>;
   managed: Record<string, string[]>;
   adopted: Record<string, string>;
+  projectSkills?: Record<string, string>;
 }
 
-export function buildLock(model: FactoryModel, parts: LockParts): Lock {
+export function buildLock(model: FactoryModel, { projectSkills, ...parts }: LockParts): Lock {
   const { presetRef, preset } = model;
   return {
+    ...(projectSkills && Object.keys(projectSkills).length > 0 ? { projectSkills } : {}),
     lockVersion: 1,
     motor: model.motorVersion,
     locale: model.config.locale,
@@ -87,4 +90,21 @@ export function ownedPaths(lock: Lock | undefined, skillsDir: string): Set<strin
   if (!lock) return new Set();
   const packFiles = Object.values(lock.packs ?? {}).flatMap((p) => Object.keys(p.files ?? {}).map((f) => `${skillsDir}/${f}`));
   return new Set([...Object.keys(lock.generated ?? {}), ...Object.keys(lock.adopted ?? {}), ...packFiles]);
+}
+
+/**
+ * One hash per project skill folder the plant attaches to a station (issue #84): the sha256 of the
+ * list of its files with their hashes, so an edit, a new file or a removed one all change it and
+ * `plan --check` reports the lockfile as out of date.
+ */
+export async function projectSkillHashes(model: FactoryModel): Promise<Record<string, string>> {
+  const dirs = [...new Set(model.setups.flatMap((s) => s.projectSkills))].sort();
+  const out: Record<string, string> = {};
+  for (const dir of dirs) {
+    const full = join(model.root, dir);
+    const lines: string[] = [];
+    for (const rel of await listFiles(full)) lines.push(`${rel}\t${sha256Text(await readFile(join(full, rel)))}\n`);
+    out[dir] = sha256Text(lines.join(''));
+  }
+  return out;
 }
