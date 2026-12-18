@@ -19,7 +19,7 @@ inspection:
     - "na dúvida entre as duas rotas, a decisão escolhe `spec`"
 ---
 **Recebe** um Bug diagnosticado pela estação `diagnosticar` (estado `ready`, com o comentário de
-diagnóstico).
+diagnóstico, ou o diagnóstico citado na descrição).
 
 **Entrega** um comentário de decisão de correção na issue, que responde como deveria ser e quem se
 adequa, não só o que quebrou:
@@ -41,11 +41,14 @@ adequa, não só o que quebrou:
 6. **Recomendação**: a opção e a rota, numa frase.
 
 A issue não muda de status (`ready`): a rota é uma recomendação, e a pessoa que aprova o lote dá o
-próximo passo.
+próximo passo. Por isso um Bug com rota `spec` fica no mesmo status ("pronta para dev") de um Bug só
+diagnosticado: só o comentário de decisão diz que ele não vai para a implementação antes da Story
+ligada ser especificada. Um estado próprio para Bug decidido vem quando o roteiro chegar à
+implementação (etapa 2 da issue #90).
 
 **Como trabalha**: lê o comentário de diagnóstico e o repositório; procura a regra de negócio no
 repositório e na issue antes de perguntar, e pergunta à pessoa só o que as fontes não resolvem. Sem
-um comentário de diagnóstico que aponte a causa, não decide: diz que a estação `diagnosticar` vem
+um diagnóstico que aponte a causa, num comentário ou citado na descrição, não decide: diz que a estação `diagnosticar` vem
 antes e não grava nada. Sem correção, sem commit.
 
 **Inspeção**: o inspetor confere a decisão antes do comentário ser gravado.

@@ -25,6 +25,11 @@ O formato de cada arquivo está em
 | Epic | mapear → spec → tickets |
 | Bug | diagnosticar → decidir |
 
+No roteiro de Bug, `decidir` recomenda a rota no comentário e mantém o status `ready`: um Bug com
+rota `spec` fica em "pronta para dev" junto dos Bugs só diagnosticados, e a pessoa abre a Story
+ligada ao Bug que a decisão pede, que segue o roteiro da Story. Um estado próprio para Bug decidido está previsto para
+quando o roteiro chegar à implementação (etapa 2 da issue #90).
+
 | Estação | Máquina padrão | Skill ([mattpocock/skills](https://github.com/mattpocock/skills) v1.3.2) | Motor |
 |---|---|---|---|
 | refinar | grill-me | grill-me | opus high |

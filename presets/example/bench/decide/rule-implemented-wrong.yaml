@@ -6,7 +6,7 @@ issue:
     An order of $105 with a $10 coupon gets free shipping, but finance says the minimum is on the amount paid.
 
     Diagnosis comment (station diagnose):
-    - Reproduction: `npm test` goes red with freeShipping(105, 10) expecting false.
+    - Reproduction: `npm test` goes red on src/shipping.test.js with freeShipping(105, 10) expecting false.
     - Cause: src/shipping.js compares the minimum with the subtotal before the discount.
     - Proposed fix: compare with the subtotal minus the discount. Risk: customers lose free shipping on orders
       they place today; the checkout banner says "free shipping over $100". Test: the issue's values.
@@ -21,6 +21,14 @@ repo:
     export function freeShipping(subtotal, discount) {
       return subtotal >= FREE_SHIPPING_MINIMUM;
     }
+  src/shipping.test.js: |
+    import assert from 'node:assert/strict';
+    import { test } from 'node:test';
+    import { freeShipping } from './shipping.js';
+
+    test('the minimum is on the amount paid, after the coupon', () => {
+      assert.equal(freeShipping(105, 10), false);
+    });
 expect:
   - "the cause is classified as a business rule implemented wrong, with the source (the product person's answer)"
   - "the recommended route is spec: the fix changes behavior that customers use and needs the banner and customer service"

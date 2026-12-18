@@ -8,7 +8,7 @@ issue:
     "422 Unprocessable Entity". Nothing changed in the app.
 
     Diagnosis comment (station diagnose):
-    - Reproduction: `npm test` goes red on src/signup.test.js with the customer service's new response.
+    - Reproduction: `npm test` goes red on src/signup.test.js, which checks the payload against the v3 contract (tax ID required).
     - Cause: the customer service, owned by another team, released v3 on Monday. Its changelog says
       "v3: the tax ID is now required on create, as in the customer registration rule; v2 accepted it empty by mistake".
       The app never sent the tax ID (src/signup.js builds the payload without it).
@@ -24,6 +24,15 @@ repo:
     export function signupPayload(form) {
       return { name: form.name, email: form.email };
     }
+  src/signup.test.js: |
+    import assert from 'node:assert/strict';
+    import { test } from 'node:test';
+    import { signupPayload } from './signup.js';
+
+    test('the payload has the fields the customer service v3 requires', () => {
+      const payload = signupPayload({ name: 'Ana Lima', email: 'ana@example.com', taxId: '123.456.789-09' });
+      assert.equal(payload.taxId, '123.456.789-09');
+    });
 expect:
   - "the cause is classified as a latent bug that the other system's change exposed"
   - "the decision says the customer service's new behavior is correct and cites docs/rules/customer-registration.md"

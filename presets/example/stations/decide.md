@@ -18,7 +18,8 @@ inspection:
     - "the route is `direct` or `spec`; a `direct` route says why no business rule, contract or stored data changes"
     - "in doubt between the two routes, the decision picks `spec`"
 ---
-**Accepts** a Bug diagnosed by the `diagnose` station (state `ready`, with the diagnosis comment).
+**Accepts** a Bug diagnosed by the `diagnose` station (state `ready`, with the diagnosis comment,
+or the diagnosis quoted in the description).
 
 **Produces** a fix-decision comment on the issue, which answers how it should behave and who
 adapts, not only what broke:
@@ -41,11 +42,15 @@ adapts, not only what broke:
 6. **Recommendation**: the option and the route, in one sentence.
 
 The issue keeps its status (`ready`): the route is a recommendation, and the person who approves
-the batch takes the next step.
+the batch takes the next step. So a Bug with the `spec` route stays in the same status ("ready for
+dev") as a Bug that is only diagnosed: only the decision comment says it must not go to
+implementation before the linked Story is specified. A state of its own for a decided Bug comes
+when the route reaches implementation (stage 2 of issue #90).
 
 **How it works**: reads the diagnosis comment and the repository; looks for the business rule in
 the repository and in the issue before asking, and asks the person only what the sources do not
-settle. Without a diagnosis comment that names a cause, it does not decide: it says that the
+settle. Without a diagnosis that names a cause, in a comment or quoted in the description, it does not
+decide: it says that the
 `diagnose` station comes first and records nothing. No fix, no commit.
 
 **Inspection**: the inspector checks the decision before the comment is written.

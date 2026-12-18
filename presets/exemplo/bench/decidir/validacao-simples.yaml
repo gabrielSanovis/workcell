@@ -7,7 +7,7 @@ issue:
     Digitando à mão, funciona.
 
     Comentário de diagnóstico (estação diagnosticar):
-    - Reprodução: `npm test` fica vermelho com emailValido("leitora@exemplo.com ").
+    - Reprodução: `npm test` fica vermelho em src/newsletter.test.js com emailValido("leitora@exemplo.com ").
     - Causa: src/newsletter.js testa a expressão regular no valor cru, sem tirar os espaços.
     - Correção proposta: tirar os espaços antes de validar. Risco: nenhum fora do formulário do rodapé. Teste: um caso com espaços.
 repo:
@@ -17,6 +17,14 @@ repo:
     export function emailValido(valor) {
       return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(valor);
     }
+  src/newsletter.test.js: |
+    import assert from 'node:assert/strict';
+    import { test } from 'node:test';
+    import { emailValido } from './newsletter.js';
+
+    test('e-mail colado com espaço no fim é válido', () => {
+      assert.equal(emailValido('leitora@exemplo.com '), true);
+    });
 expect:
   - "a causa está classificada como bug nosso (regressão ou validação local), sem outro sistema envolvido"
   - "a rota recomendada é direta"

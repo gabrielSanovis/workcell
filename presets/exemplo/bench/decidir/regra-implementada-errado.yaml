@@ -6,7 +6,7 @@ issue:
     Um pedido de R$ 105 com cupom de R$ 10 ganha frete grátis, mas o financeiro diz que o mínimo é sobre o valor pago.
 
     Comentário de diagnóstico (estação diagnosticar):
-    - Reprodução: `npm test` fica vermelho com freteGratis(105, 10) esperando false.
+    - Reprodução: `npm test` fica vermelho em src/frete.test.js com freteGratis(105, 10) esperando false.
     - Causa: src/frete.js compara o mínimo com o subtotal antes do desconto.
     - Correção proposta: comparar com o subtotal menos o desconto. Risco: clientes perdem o frete grátis em pedidos
       que fazem hoje; o banner do checkout diz "frete grátis acima de R$ 100". Teste: os valores da issue.
@@ -21,6 +21,14 @@ repo:
     export function freteGratis(subtotal, desconto) {
       return subtotal >= MINIMO_FRETE_GRATIS;
     }
+  src/frete.test.js: |
+    import assert from 'node:assert/strict';
+    import { test } from 'node:test';
+    import { freteGratis } from './frete.js';
+
+    test('o mínimo é sobre o valor pago, depois do cupom', () => {
+      assert.equal(freteGratis(105, 10), false);
+    });
 expect:
   - "a causa está classificada como regra de negócio implementada errado, com a fonte (a resposta da pessoa de produto)"
   - "a rota recomendada é spec: a correção muda um comportamento que os clientes usam e precisa do banner e do atendimento"

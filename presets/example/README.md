@@ -27,6 +27,11 @@ The format of each file is in
 | Epic | map → spec → tickets |
 | Bug | diagnose → decide |
 
+In the Bug route, `decide` recommends the route in its comment and keeps the `ready` status: a Bug
+with the `spec` route stays in "ready for dev" next to Bugs that are only diagnosed, and the
+person opens the Story linked to the Bug that the decision asks for, which follows the Story route. A state of its own for a
+decided Bug is planned for when the route reaches implementation (stage 2 of issue #90).
+
 | Station | Default machine | Skill ([mattpocock/skills](https://github.com/mattpocock/skills) v1.3.2) | Engine |
 |---|---|---|---|
 | refine | grill-me | grill-me | opus high |

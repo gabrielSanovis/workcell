@@ -21,6 +21,12 @@ estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração m
 - Machine `decide`: the `grill-me` skill of the pinned `mattpocock` pack, on opus high.
 - MINOR: no new state, so the `compat/` configurations of 1.1.0 stay valid unchanged.
 
+### Engine
+
+- `/factory`: the stamp of a station whose "enters at" and "ends at" are the same status means it
+  finished, so the router does not run it again (needed by `decide`, which keeps `ready`). Run
+  `workcell apply` to regenerate `.claude/skills/factory/SKILL.md`.
+
 ## 0.41.0
 
 Idioma da fábrica (issue #52) e códigos de diagnóstico em inglês (issue #53). Mudança de comportamento: uma fábrica sem `locale` passa a falar

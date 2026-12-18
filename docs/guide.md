@@ -59,6 +59,9 @@ The route depends on the issue type and is defined by your preset. As an SDLC ex
 | Epic | `architecture` → `spec` → `breakdown` → `implement` → `review` | decision map, spec, and delivered slices |
 | Bug | `diagnose` → `decide` → `fix` → `verify` | root cause analysis, fix decision, fix, and regression check |
 
+In the Bug route, a `spec` decision does not go to `fix`: the person opens a Story linked to the
+Bug, as the decision asks, and that Story follows the Story route.
+
 Each station reads the issue, works with its machine, sends the output through the inspector, saves
 the batch on the local board, and displays the batch; it only writes to Jira after your approval.
 The project's `CLAUDE.md` lists the installed stations. For example, an SDLC preset might include:

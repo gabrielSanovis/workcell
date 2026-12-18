@@ -257,7 +257,8 @@ description: "Entry of the factory {factory}: with an issue or a pasted task, pi
      route is over: say so and stop;
    - with a stamp and the status still the one from when it entered (the "enters at" of the table; for the first, the one
      before): it did not finish (e.g. it decided the issue does not go on, or information was missing). Run the
-     same station again and say so in one line;
+     same station again and say so in one line. A station whose "enters at" and "ends at" are the same
+     status does not change it: its stamp means it finished, and the rule above applies;
    - with a stamp and another status (someone changed it by hand): show the divergence and ask the person which
      station to run.
 
@@ -681,7 +682,8 @@ description: "Entrada da fábrica {factory}: com uma issue ou uma tarefa colada,
      roteiro terminou: diga e pare;
    - com carimbo e o status ainda o de quando ela entrou (o "entra em" da tabela; na primeira, o de
      antes): ela não concluiu (ex.: decidiu que a issue não segue, ou faltou informação). Rode a
-     mesma estação de novo e diga isso em uma linha;
+     mesma estação de novo e diga isso em uma linha. Estação com "entra em" igual ao "termina em" não
+     muda o status: o carimbo dela quer dizer que terminou, e vale a regra de cima;
    - com carimbo e outro status (alguém mudou à mão): mostre a divergência e pergunte à pessoa qual
      estação rodar.
 

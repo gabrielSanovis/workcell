@@ -8,7 +8,7 @@ issue:
     "422 Unprocessable Entity". Nada mudou no app.
 
     Comentário de diagnóstico (estação diagnosticar):
-    - Reprodução: `npm test` fica vermelho em src/cadastro.test.js com a resposta nova do serviço de clientes.
+    - Reprodução: `npm test` fica vermelho em src/cadastro.test.js, que confere o payload contra o contrato da v3 (CPF obrigatório).
     - Causa: o serviço de clientes, de outro time, publicou a v3 na segunda. O changelog diz
       "v3: o CPF passa a ser obrigatório no cadastro, como na regra de cadastro de cliente; a v2 aceitava vazio por engano".
       O app nunca enviou o CPF (src/cadastro.js monta o payload sem ele).
@@ -24,6 +24,15 @@ repo:
     export function payloadCadastro(form) {
       return { nome: form.nome, email: form.email };
     }
+  src/cadastro.test.js: |
+    import assert from 'node:assert/strict';
+    import { test } from 'node:test';
+    import { payloadCadastro } from './cadastro.js';
+
+    test('o payload tem os campos que a v3 do serviço de clientes exige', () => {
+      const payload = payloadCadastro({ nome: 'Ana Lima', email: 'ana@exemplo.com', cpf: '123.456.789-09' });
+      assert.equal(payload.cpf, '123.456.789-09');
+    });
 expect:
   - "a causa está classificada como bug latente que a mudança do outro sistema expôs"
   - "a decisão diz que o comportamento novo do serviço de clientes é o correto e cita docs/regras/cadastro-de-cliente.md"
