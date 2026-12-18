@@ -365,8 +365,11 @@ limits:
     review:    { projectSkills: [.claude/skills/adaptador-de-provedor] }
   ```
 
-  O `validate` acusa pasta sem `SKILL.md` (`missing-skill`). O lockfile guarda um hash de cada pasta:
-  depois de editar uma dessas skills, o `plan --check` falha até um novo `apply`.
+  O `validate` acusa pasta sem `SKILL.md` (`missing-skill`) e pasta que a própria fábrica grava, como
+  uma skill `factory-*` ou a skill de uma máquina copiada de um pacote ou do `tooling.local`
+  (`reserved-name`). O lockfile guarda um hash de cada pasta, contando só os arquivos que o git
+  versiona ou não ignora: depois de editar uma dessas skills, o `plan --check` falha até um novo
+  `apply`. O `workcell bench` também as carrega e as copia para a pasta do caso.
 - Segredo só pelo nome da variável. Um valor com cara de chave é recusado.
 
 ### Gerar, validar e conferir

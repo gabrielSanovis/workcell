@@ -32,10 +32,12 @@ estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração m
 
 - Project skills attached to stations by the plant (issue #84): `stations.<id>.projectSkills` in
   `factory/factory.yaml` lists folders of the project's own skills. The station skill loads the
-  machine's skill first and then these, in order. `validate` checks that each folder has a
-  `SKILL.md`, and the lockfile records a hash per folder (`projectSkills`), so `plan --check`
-  reports an edited project skill. The key is optional: no `schemaVersion` change, and factories
-  without it generate the same files and lockfile as before.
+  machine's skill first and then these, in order, and so does `workcell bench`, which copies them
+  into the case folder. `validate` checks that each folder has a `SKILL.md` and is not one the
+  factory writes (`reserved-name`). The lockfile records a hash per folder (`projectSkills`) over
+  the files git tracks or does not ignore, so `plan --check` reports an edited project skill. The
+  key is optional: no `schemaVersion` change, and factories without it generate the same files and
+  lockfile as before.
 
 ## 0.41.0
 

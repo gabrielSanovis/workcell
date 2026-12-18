@@ -48,7 +48,7 @@ export async function runPlan(opts: CommandOptions, deps: CommandDeps): Promise<
   if (!diag.ok) return { diag, model };
   const vendored = opts.check ? await vendorFromLock(model, oldLock!, diag) : await vendorOnline(model, packDeps(opts, deps), diag, oldLock);
   if (!diag.ok) return { diag, model };
-  const plan = await computePlan({ model, vendored, oldLock, mode: opts.check ? 'check' : 'apply' }, diag);
+  const plan = await computePlan({ model, vendored, oldLock, mode: opts.check ? 'check' : 'apply', git: deps.git }, diag);
   scanSecrets(plan, diag);
   return { diag, model, plan };
 }

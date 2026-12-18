@@ -150,3 +150,22 @@ test('bancada: falha do claude, juiz sem JSON, estação desconhecida ou sem cas
   assert.match(io.err, /a estação não tem casos de bancada no preset/);
   assert.equal(await run(['bench', 'refinar', '--runs', '0', '--dir', root], deps), EXIT.usage);
 });
+
+test('bench: the station project skills go to the case folder and to the prompt, after the machine skill', async (t) => {
+  const seen: { input: string; copied: boolean }[] = [];
+  const { runner } = fakeClaude([APPROVED]);
+  const recording: Runner = async (cmd, args, cwd, input, env) => {
+    seen.push({ input: input!, copied: (await stat(join(cwd!, 'skills/rules/SKILL.md')).catch(() => undefined)) !== undefined });
+    return runner(cmd, args, cwd, input, env);
+  };
+  const { root, io, deps } = await project(t, recording, {
+    'factory/factory.yaml': `${PROJECT_CONFIG_V3}stations:\n  refinar: { projectSkills: [skills/rules] }\n`,
+    'skills/rules/SKILL.md': '---\nname: rules\ndescription: rules\n---\n\nRules.\n',
+  });
+  assert.equal(await run(['bench', 'refinar', '--runs', '1', '--dir', root], deps), EXIT.ok, io.err);
+  const machine = seen[0]!;
+  assert.ok(machine.copied, 'a project skill outside .claude/skills reaches the case folder');
+  const at = machine.input.indexOf('leia .claude/skills/entrevista/SKILL.md');
+  assert.ok(at >= 0 && at < machine.input.indexOf('skills do projeto, nesta ordem'), machine.input);
+  assert.match(machine.input, /skills do projeto, nesta ordem, e siga-as também: .* skills\/rules\/SKILL\.md\. As regras do tracker/);
+});

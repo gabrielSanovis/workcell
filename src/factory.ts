@@ -8,6 +8,7 @@ import { loadPreset } from './preset/preset.js';
 import { LocalPresetMissing, resolvePreset, type RemoteFetcher, type ResolvedPreset } from './preset/resolve.js';
 import { t } from './i18n/index.js';
 import { insideRoot } from './util/paths.js';
+import { SKILLS_DIR } from './generate/vendor.js';
 import { adapterTypes, getAdapter, type TrackerAdapter } from './tracker/registry.js';
 
 /** Tudo que a geração precisa, já validado. */
@@ -49,7 +50,7 @@ export async function loadFactory(root: string, deps: LoadDeps, diag: Diagnostic
   const projectMachines = await readMachines(join(root, 'factory', 'machines'), 'factory/machines', 'projeto', diag);
   const setups = checkAgainstPreset(config, preset, presetRef.label, projectMachines, diag);
   await checkLocalTooling(root, setups.map((s) => s.machine), diag);
-  await checkProjectSkills(root, config, diag);
+  await checkProjectSkills(root, config, setups.map((s) => s.machine), diag);
   if (!diag.ok) return undefined;
   return { root, motorVersion: deps.motorVersion, config, preset, presetRef, setups, adapter };
 }
@@ -76,15 +77,35 @@ async function checkLocalTooling(root: string, machines: Machine[], diag: Diagno
   }
 }
 
-/** Every project skill the plant attaches to a station has a `SKILL.md`, like `tooling.local` (issue #84). */
-async function checkProjectSkills(root: string, config: FactoryConfig, diag: Diagnostics): Promise<void> {
+/**
+ * Every project skill the plant attaches to a station has a `SKILL.md`, like `tooling.local`, and lives
+ * outside the folders the engine writes (issue #84).
+ */
+async function checkProjectSkills(root: string, config: FactoryConfig, machines: Machine[], diag: Diagnostics): Promise<void> {
   for (const [id, station] of Object.entries(config.stations)) {
     for (const path of station.projectSkills ?? []) {
+      if (isEngineSkill(path, machines)) {
+        diag.error(CONFIG_FILE, `stations.${id}.projectSkills`, 'reserved-name', t('config.projectSkillOwned', { path }));
+        continue;
+      }
       const full = insideRoot(root, path);
       const skill = full ? await stat(join(full, 'SKILL.md')).catch(() => undefined) : undefined;
       if (!skill?.isFile()) diag.error(CONFIG_FILE, `stations.${id}.projectSkills`, 'missing-skill', t('config.localSkillMissing', { path }));
     }
   }
+}
+
+/**
+ * A folder the engine writes, or one that holds them. Everything the engine writes in the skills
+ * folder is one level down: the generated `factory` and `factory-<station>` skills and each machine's
+ * skill (copied from its pack or from `tooling.local`). Skills a pack only pulls in as dependencies
+ * are known after vendoring, and the plan checks them.
+ */
+function isEngineSkill(path: string, machines: Machine[]): boolean {
+  if (path === SKILLS_DIR || SKILLS_DIR.startsWith(`${path}/`)) return true;
+  if (!path.startsWith(`${SKILLS_DIR}/`)) return false;
+  const name = path.slice(SKILLS_DIR.length + 1).split('/')[0]!;
+  return /^factory(-.*)?$/.test(name) || machines.some((m) => toolingSkill(m) === name);
 }
 
 /** Nome da skill que a máquina usa: a do pacote ou o nome da pasta local. */

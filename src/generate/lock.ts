@@ -7,7 +7,8 @@ import { stableJson } from './text.js';
 import { isSafeRelative } from '../util/paths.js';
 import { CLAUDE_MD, GITIGNORE, MCP_JSON, SETTINGS } from './managed.js';
 import { LOCK_FILE, type Lock, type PackLock } from './types.js';
-import { listFiles, sha256Text } from '../util/hash.js';
+import { hashDir, listFiles } from '../util/hash.js';
+import type { GitRunner } from '../packs/packs.js';
 import { isLocale, type Locale, LOCALES, t } from '../i18n/index.js';
 
 /** O idioma de um lockfile sem `locale`: antes do campo, a fábrica só gerava em pt-BR. */
@@ -93,18 +94,30 @@ export function ownedPaths(lock: Lock | undefined, skillsDir: string): Set<strin
 }
 
 /**
- * One hash per project skill folder the plant attaches to a station (issue #84): the sha256 of the
- * list of its files with their hashes, so an edit, a new file or a removed one all change it and
- * `plan --check` reports the lockfile as out of date.
+ * One hash per project skill folder the plant attaches to a station (issue #84), with `hashDir`: an
+ * edit, a new file or a removed one changes it, and `plan --check` reports the lockfile as out of date.
+ * Only files git tracks or does not ignore count: a `__pycache__` or a build output that exists on one
+ * computer would give a hash that a clean clone (the CI) cannot reproduce.
  */
-export async function projectSkillHashes(model: FactoryModel): Promise<Record<string, string>> {
+export async function projectSkillHashes(model: FactoryModel, git?: GitRunner): Promise<Record<string, string>> {
   const dirs = [...new Set(model.setups.flatMap((s) => s.projectSkills))].sort();
   const out: Record<string, string> = {};
   for (const dir of dirs) {
     const full = join(model.root, dir);
-    const lines: string[] = [];
-    for (const rel of await listFiles(full)) lines.push(`${rel}\t${sha256Text(await readFile(join(full, rel)))}\n`);
-    out[dir] = sha256Text(lines.join(''));
+    const visible = git && (await notIgnored(git, model.root, dir));
+    const files = (await listFiles(full)).filter((rel) => !visible || visible.has(rel));
+    out[dir] = await hashDir(full, files);
   }
   return out;
+}
+
+/**
+ * The files of `dir` (relative to it) that git tracks or does not ignore. Outside a git repository, or
+ * without git, `undefined`: then every file counts, since nothing tells which ones are local.
+ */
+async function notIgnored(git: GitRunner, root: string, dir: string): Promise<Set<string> | undefined> {
+  const listed = await git(['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', dir], root).catch(() => undefined);
+  if (listed === undefined) return undefined;
+  const prefix = `${dir}/`;
+  return new Set(listed.split('\0').filter((p) => p.startsWith(prefix)).map((p) => p.slice(prefix.length)));
 }

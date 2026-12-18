@@ -7,10 +7,12 @@ import { parseFactoryConfig } from '../config/factory-config.js';
 import { loadFactory } from '../factory.js';
 import { loadModel, PROJECT_CONFIG_V3, projectFixture, skill, tempDir, writeTree } from '../testing/fixtures.js';
 import { readLock } from './lock.js';
+import { sha256Text } from '../util/hash.js';
 import { computePlan, type Plan } from './plan.js';
 import { generateSkills } from './skills.js';
 import { LOCK_FILE } from './types.js';
 import type { Vendored } from './vendor.js';
+import type { GitRunner } from '../packs/packs.js';
 
 /** Project skills the plant attaches to stations, on top of the machine's skill (issue #84). */
 
@@ -40,11 +42,17 @@ async function project(t: Parameters<typeof tempDir>[0], config = TWO_SKILLS, ex
   return root;
 }
 
-async function plan(root: string, mode: 'apply' | 'check' = 'apply') {
+async function plan(root: string, mode: 'apply' | 'check' = 'apply', more: { git?: GitRunner; vendored?: Vendored } = {}) {
   const diag = new Diagnostics();
   const model = await loadModel(root);
   const oldLock = await readLock(root, diag);
-  return { plan: await computePlan({ model, vendored: NO_PACKS, oldLock, mode }, diag), diag };
+  return { plan: await computePlan({ model, vendored: more.vendored ?? NO_PACKS, oldLock, mode, git: more.git }, diag), diag };
+}
+
+async function loadErrors(root: string): Promise<string[]> {
+  const diag = new Diagnostics();
+  await loadFactory(root, { motorVersion: '0.1.0' }, diag);
+  return diag.errors.map((e) => `${e.field}|${e.code}`);
 }
 
 async function apply(root: string, p: Plan): Promise<void> {
@@ -123,4 +131,46 @@ test('lockfile: without project skills there is no projectSkills key', async (t)
   const root = await project(t, PROJECT_CONFIG_V3, {});
   const { plan: p } = await plan(root);
   assert.equal('projectSkills' in p.lock, false);
+});
+
+test('lockfile: files git ignores in a project skill do not enter its hash', async (t) => {
+  const root = await project(t);
+  const before = (await plan(root)).plan.lock.projectSkills?.[RULES];
+  await writeTree(root, { [`${RULES}/scripts/check.py`]: 'print(1)\n', [`${RULES}/scripts/__pycache__/check.cpython-312.pyc`]: 'bytecode\n' });
+  // Fake `git ls-files`: tracked and untracked files, without the ignored `__pycache__` (no real git, principle VII).
+  const calls: string[][] = [];
+  const git: GitRunner = async (args) => {
+    calls.push(args);
+    return [`${RULES}/SKILL.md`, `${RULES}/scripts/check.py`, `${STYLE}/SKILL.md`].map((p) => `${p}\0`).join('');
+  };
+  const withGit = (await plan(root, 'apply', { git })).plan.lock.projectSkills!;
+  assert.deepEqual(calls[0]!.slice(0, 5), ['ls-files', '-z', '--cached', '--others', '--exclude-standard']);
+  await writeTree(root, { [`${RULES}/scripts/__pycache__/check.cpython-312.pyc`]: 'other bytecode\n' });
+  assert.equal((await plan(root, 'apply', { git })).plan.lock.projectSkills![RULES], withGit[RULES], 'the ignored file does not count');
+  assert.notEqual(withGit[RULES], before, 'the new tracked script counts');
+  // Without git (or outside a repository) every file counts.
+  const failing: GitRunner = async () => {
+    throw new Error('not a git repository');
+  };
+  assert.notEqual((await plan(root, 'apply', { git: failing })).plan.lock.projectSkills![RULES], withGit[RULES]);
+});
+
+test('validate: projectSkills cannot point at a folder the engine writes', async (t) => {
+  const engine = ['.claude/skills/fatiador', '.claude/skills/factory-tickets', '.claude/skills/factory', '.claude/skills', '.claude'];
+  for (const dir of engine) {
+    const root = await project(t, withStations(`  tickets: { projectSkills: [${dir}] }\n`), { ...SKILL_FILES, [`${dir}/SKILL.md`]: skill('x', 'x') });
+    assert.deepEqual(await loadErrors(root), ['stations.tickets.projectSkills|reserved-name'], dir);
+  }
+  // A project skill whose name only starts like a machine's is fine.
+  const root = await project(t, withStations('  tickets: { projectSkills: [.claude/skills/fatiador-rules] }\n'), { '.claude/skills/fatiador-rules/SKILL.md': skill('x', 'x') });
+  assert.deepEqual(await loadErrors(root), []);
+});
+
+test('plan: projectSkills cannot point at a skill a pack only pulls in as a dependency', async (t) => {
+  const dep = '.claude/skills/pesquisa';
+  const root = await project(t, withStations(`  tickets: { projectSkills: [${dep}] }\n`), { [`${dep}/SKILL.md`]: skill('pesquisa', 'x') });
+  const content = Buffer.from(skill('pesquisa', 'x'));
+  const vendored: Vendored = { files: [{ path: `${dep}/SKILL.md`, content, sha256: sha256Text(content), origin: 'pacote' }], packs: {}, roots: [] };
+  const { diag } = await plan(root, 'apply', { vendored });
+  assert.deepEqual(diag.errors.map((e) => `${e.file}|${e.field}|${e.code}`), ['factory/factory.yaml|stations.tickets.projectSkills|reserved-name']);
 });
