@@ -111,3 +111,21 @@ test('a GitHub tool that is neither a read nor a factory write is refused; a rea
   assert.equal(decision(root, 'mcp__github__update_issue_state', { ...REPO, issue_number: 1, state: 'closed' }).permissionDecision, 'deny');
   assert.equal(tool(root, 'mcp__github__issue_read', { ...REPO, issue_number: 1, method: 'get' }).stdout, '');
 });
+
+test('settings deny the gh CLI paths that write to issues; a Jira factory does not get them', async (t) => {
+  const root = await project(t);
+  const settings = JSON.parse(await readFile(join(root, '.claude/settings.json'), 'utf8'));
+  for (const rule of ['Bash(*gh issue*)', 'Bash(*gh api*)', 'PowerShell(*gh issue*)', 'PowerShell(*gh api*)']) assert.ok(settings.permissions.deny.includes(rule), rule);
+});
+
+test('session start warns about the general GitHub MCP server, which writes to the same issues', async (t) => {
+  const root = await project(t);
+  const mcp = JSON.parse(await readFile(join(root, '.mcp.json'), 'utf8'));
+  mcp.mcpServers['github-all'] = { type: 'http', url: 'https://api.githubcopilot.com/mcp/' };
+  await writeTree(root, { '.mcp.json': JSON.stringify(mcp) });
+  const run = runHook(root, 'session-start', { session_id: SESSION, hook_event_name: 'SessionStart', cwd: root, source: 'startup' }, { GITHUB_MCP_TOKEN: 'x', FACTORY_DOCTOR: '1' });
+  const checks = (run.json as { checks: { code: string; message: string }[] }).checks;
+  const check = checks.find((c) => c.code === 'other-tracker-server');
+  assert.ok(check, JSON.stringify(checks));
+  assert.match(check.message, /github-all/);
+});

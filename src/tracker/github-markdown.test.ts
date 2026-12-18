@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { parseHtml } from '../lote/html.js';
 import { githubMarkdown } from './github-markdown.js';
+import { setLocale } from '../i18n/locale.js';
+
+setLocale('en');
 
 const md = (html: string) => githubMarkdown(parseHtml(html));
 const text = (html: string) => {
@@ -43,4 +46,28 @@ test('tables: one header row; a line break in a cell is not covered', () => {
 test('the same tree always gives the same text', () => {
   const html = '<h1>T</h1><p>a <strong>b</strong></p><ol><li>x</li></ol>';
   assert.equal(text(html), text(html));
+});
+
+test('a space at the edge of bold or italic goes outside the marks, so the emphasis closes', () => {
+  assert.equal(text('<p><strong>Note: </strong>value and <em> soft</em>.</p>'), '**Note:** value and  *soft*.');
+  assert.ok('notCovered' in md('<p><strong></strong> x</p>'));
+  assert.ok('notCovered' in md('<p>a <em> </em> b</p>'));
+});
+
+test('a pipe inside code or a link in a table cell does not split the cell', () => {
+  assert.equal(
+    text('<table><tr><th>Cmd</th><th>Link</th></tr><tr><td><code>a|b</code></td><td><a href="https://x.dev/a|b">l</a></td></tr></table>'),
+    '| Cmd | Link |\n|---|---|\n| `a\\|b` | [l](https://x.dev/a%7Cb) |',
+  );
+  assert.equal(text('<p><code>a|b</code></p>'), '`a|b`');
+});
+
+test('the reason a markup is not covered comes in the factory language', () => {
+  setLocale('pt-BR');
+  try {
+    const r = md('<table><tr><th>A</th></tr><tr><td>1<br/>2</td></tr></table>');
+    assert.deepEqual(r, { notCovered: 'tabela com quebra de linha dentro de uma célula' });
+  } finally {
+    setLocale('en');
+  }
 });

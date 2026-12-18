@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isRecord } from '../config/check.js';
 import { FACTORY_PATH_MARK } from '../generate/hooks.js';
-import { SETTINGS } from '../generate/managed.js';
+import { SETTINGS } from '../generate/settings-path.js';
 import { compareVersions, parseVersion, type Version } from '../config/semver.js';
 import { t } from '../i18n/index.js';
 import type { HookProbe, ProviderAdapter } from './adapter.js';
@@ -64,6 +64,9 @@ export const claudeCode: ProviderAdapter = {
   settingsFile: SETTINGS,
 
   agentFile: (name) => `.claude/agents/${name}.md`,
+
+  // Bash (Git Bash on Windows) and PowerShell; the wildcards around catch quotes and `cmd /c`.
+  shellDenyRules: (texts) => ['Bash', 'PowerShell'].flatMap((tool) => texts.map((text) => `${tool}(*${text}*)`)),
 
   toolHookProbe(dir, tool, session) {
     const hook = factoryHook(dir, 'PreToolUse', (matcher) => covers(matcher, tool));

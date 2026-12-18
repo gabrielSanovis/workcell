@@ -60,6 +60,19 @@ function expectedHashes(lock: Loose): Record<string, string> {
   return expected;
 }
 
+/**
+ * Another MCP server reaches the target: the same URL, or what the adapter says reaches that tracker
+ * (any GitHub MCP server, remote or local, for a GitHub target).
+ */
+function reachesTarget(server: Loose, target: Loose): boolean {
+  const url = s(server?.url);
+  if (url !== '' && url === s(target?.mcpUrl)) return true;
+  const pattern = s(target?.otherServerPattern);
+  if (pattern === '') return false;
+  const command = [s(server?.command), ...list(server?.args).map(s)].join(' ');
+  return new RegExp(pattern, 'i').test(`${url} ${command}`);
+}
+
 class SessionStart {
   private readonly issues: Check[] = [];
   private readonly notes: string[] = [];
@@ -182,11 +195,9 @@ class SessionStart {
    */
   private checkOtherServers(groups: { where: string; servers: Record<string, Loose> }[]): void {
     for (const target of Object.values<Loose>(this.manifest.targets ?? {})) {
-      const url = s(target?.mcpUrl);
-      if (url === '') continue;
       for (const { where, servers } of groups) {
         for (const [name, server] of Object.entries(servers)) {
-          if (name !== s(target.mcpServer) && s(server?.url) === url) {
+          if (name !== s(target.mcpServer) && reachesTarget(server, target)) {
             this.add('warn', 'other-tracker-server', where, this.msg('hooks.session.otherServer', { server: name, where, target: target.mcpServer }));
           }
         }

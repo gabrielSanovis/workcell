@@ -49,6 +49,8 @@ export interface ReadContext {
   issueTypes: Record<string, string>;
   /** Field of the issue with the update date. */
   updatedField: string;
+  /** The `owner/name` repository of a target that has one: a read of another repository is not the source. */
+  repository?: string;
 }
 
 /** Como uma escrita abstrata vira uma ferramenta do servidor MCP do tracker. */
@@ -147,8 +149,11 @@ export interface TrackerAdapter extends TargetFormat {
    * Returns `undefined` when the call is not a read of one issue (another method of the same tool).
    */
   readIssue(input: Record<string, unknown>, issue: Record<string, unknown>, ctx: ReadContext): IssueRead | undefined;
-  /** The key the read asked for, from the call's arguments (to mark an issue that no longer exists). */
-  askedKey(input: Record<string, unknown>, project: string): string | undefined;
+  /**
+   * The key the read asked for, from the call's arguments (to mark an issue that no longer exists);
+   * `undefined` when the call is about another repository than the target's.
+   */
+  askedKey(input: Record<string, unknown>, project: string, repository?: string): string | undefined;
   /** The key a creation returned, read from the tool's response text. */
   createdKey(responseText: string, project: string): string | undefined;
   /** Scheme before the key in the MCP server header (`Bearer`), when the server wants one. */
@@ -160,6 +165,16 @@ export interface TrackerAdapter extends TargetFormat {
    * `?features=`), or `undefined` when the address is fine.
    */
   mcpUrlProblem?(url: URL): string | undefined;
+  /**
+   * Texts a shell command must not contain, because they write to this tracker without going through
+   * its MCP server and the factory hook (the `gh` CLI on GitHub). A text-pattern defense, not a boundary.
+   */
+  shellDenied?: readonly string[];
+  /**
+   * Regular expression for another MCP server that reaches this tracker (its URL, or command and
+   * arguments): the session start warns about it, since writes through it skip the factory.
+   */
+  otherServerPattern?: string;
   /** Config keys this tracker requires besides the common ones (`repository` on GitHub). */
   requiredKeys?: readonly string[];
 }

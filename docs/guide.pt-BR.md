@@ -390,11 +390,19 @@ trackers:
   substitui os labels. Crie os labels no repositório antes da primeira execução.
 - **Os tipos** são o tipo de issue do GitHub ou um label com o nome em `issueTypes`. Uma subtarefa é
   uma sub-issue.
-- **O que o GitHub não recebe numa chamada fica pendente, com o motivo:** labels ou tipo numa issue
-  nova, título novo no `update_issue`, comentário numa mudança de status ou num link, e links que não
-  são de bloqueio (`Relates`). Passe o texto para um `add_comment` próprio.
-- O hook confere `owner`, `repo` e `issue_number` contra o `repository`; outro repositório é recusado.
-  Mudança de status e dependência não têm texto, então não levam carimbo: o comentário do lote leva.
+- **O que o GitHub não recebe numa chamada fica pendente, com o motivo:** labels numa issue nova,
+  título novo no `update_issue`, comentário numa mudança de status ou num link, e links que não são de
+  bloqueio (`Relates`). Passe o texto para um `add_comment` próprio. Uma issue nova também não ganha
+  tipo; a chamada avisa. O ticket de decisão da `map` é criado com `parent` (o épico) e vira
+  sub-issue dele, no lugar do link `Relates`.
+- O hook confere `owner`, `repo` e `issue_number` contra o `repository`; outro repositório é recusado,
+  e a leitura de outro repositório não mexe no board. Mudança de status e dependência não têm texto,
+  então não levam carimbo: o comentário do lote leva.
+- **Outros caminhos de escrita no GitHub passam por fora da fábrica.** O `settings.json` gerado recusa
+  comandos de shell com `gh issue` ou `gh api`, e o início de sessão avisa sobre outro servidor MCP do
+  GitHub (o geral, `https://api.githubcopilot.com/mcp/`, ou um `github-mcp-server` local). As duas
+  são defesas por padrão de texto (veja [Risco aceito](#risco-aceito)): um comando montado de outro
+  jeito, ou o navegador, ainda chega às issues.
 
 ### Gerar, validar e conferir
 

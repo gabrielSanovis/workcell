@@ -1,4 +1,5 @@
 import type { Block, Inline, ListBlock } from '../lote/html.js';
+import { tGenerated } from '../i18n/generated.js';
 import type { Rendered } from './format.js';
 
 /**
@@ -8,13 +9,25 @@ import type { Rendered } from './format.js';
  * express (a line break inside a table cell) becomes `notCovered`, and the write stays pending.
  */
 
-class NotCovered extends Error {}
+/** Why a markup cannot be converted: one message per case, in the factory's language. */
+type Reason = 'codeBreak' | 'emptyEmphasis' | 'tableBreak' | 'tableNoHeader' | 'tableManyHeaders' | 'headingBreak';
+
+class NotCovered extends Error {
+  constructor(reason: Reason) {
+    super(tGenerated(`generated.github.notCovered.${reason}`, {}));
+  }
+}
 
 /** ASCII punctuation that forms markup anywhere in a line; CommonMark accepts a backslash before any of them. */
 const ESCAPED = /[\\`*_[\]<>|~&#]/g;
 
 /** A line that would start a block (heading, quote, list, setext underline, thematic break). */
 const BLOCK_START = /^([#>+=-]|\d+[.)])/;
+
+/** Inside a table cell a `|` splits the cell, even inside a code span or a link (GFM). */
+interface Where {
+  inTable: boolean;
+}
 
 function escapeText(text: string): string {
   return text.replace(ESCAPED, (c) => `\\${c}`);
@@ -31,33 +44,49 @@ function lineStart(line: string): string {
   return `${trimmed.slice(0, at)}\\${trimmed.slice(at)}`;
 }
 
-function codeSpan(text: string): string {
-  if (text.includes('\n')) throw new NotCovered('inline code with a line break');
+function codeSpan(text: string, where: Where): string {
+  if (text.includes('\n')) throw new NotCovered('codeBreak');
   const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
   const fence = '`'.repeat(longest + 1);
   // A space on each side keeps a backtick at the edge apart from the fence; GFM strips one space each side.
   const pad = text.startsWith('`') || text.endsWith('`') || (text.startsWith(' ') && text.endsWith(' ') && text.trim() !== '') ? ' ' : '';
-  return `${fence}${pad}${text}${pad}${fence}`;
+  // In a table GFM unescapes `\|` before the code span is read, so the pipe stays in the code.
+  const body = where.inTable ? text.replaceAll('|', '\\|') : text;
+  return `${fence}${pad}${body}${pad}${fence}`;
 }
 
 function href(url: string): string {
-  return url.replace(/[ ()<>]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`);
+  return url.replace(/[ ()<>|]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`);
 }
 
-function inline(nodes: Inline[]): string {
+/** Spaces and hard breaks at the edge of an emphasis would keep it from closing: they go outside the marks. */
+const LEADING = /^(?:\s|\\\n)+/;
+const TRAILING = /(?:\s|\\\n)+$/;
+
+function emphasis(mark: string, children: Inline[], where: Where): string {
+  const text = inline(children, where);
+  const lead = LEADING.exec(text)?.[0] ?? '';
+  const rest = text.slice(lead.length);
+  const trail = TRAILING.exec(rest)?.[0] ?? '';
+  const core = rest.slice(0, rest.length - trail.length);
+  if (core === '') throw new NotCovered('emptyEmphasis');
+  return `${lead}${mark}${core}${mark}${trail}`;
+}
+
+function inline(nodes: Inline[], where: Where): string {
   return nodes
     .map((n) => {
       switch (n.kind) {
         case 'text':
           return escapeText(n.text);
         case 'strong':
-          return `**${inline(n.children)}**`;
+          return emphasis('**', n.children, where);
         case 'em':
-          return `*${inline(n.children)}*`;
+          return emphasis('*', n.children, where);
         case 'code':
-          return codeSpan(n.text);
+          return codeSpan(n.text, where);
         case 'a':
-          return `[${inline(n.children)}](${href(n.href)})`;
+          return `[${inline(n.children, where)}](${href(n.href)})`;
         case 'br':
           // A backslash at the end of the line is a hard line break in CommonMark.
           return '\\\n';
@@ -66,8 +95,10 @@ function inline(nodes: Inline[]): string {
     .join('');
 }
 
+const OUTSIDE: Where = { inTable: false };
+
 function lines(nodes: Inline[]): string[] {
-  return inline(nodes).split('\n').map(lineStart);
+  return inline(nodes, OUTSIDE).split('\n').map(lineStart);
 }
 
 function list(b: ListBlock, indent: string): string[] {
@@ -86,22 +117,22 @@ function pre(b: Block & { kind: 'pre' }): string {
 }
 
 function cell(nodes: Inline[]): string {
-  const text = inline(nodes);
-  if (text.includes('\n')) throw new NotCovered('table with a line break inside a cell');
+  const text = inline(nodes, { inTable: true });
+  if (text.includes('\n')) throw new NotCovered('tableBreak');
   return text.trim();
 }
 
 function table(b: Block & { kind: 'table' }): string {
   const [header, ...extraHead] = b.head;
-  if (!header) throw new NotCovered('table without a header row (<th>)');
-  if (extraHead.length) throw new NotCovered('table with more than one header row (GitHub has one)');
+  if (!header) throw new NotCovered('tableNoHeader');
+  if (extraHead.length) throw new NotCovered('tableManyHeaders');
   const row = (cells: Inline[][]) => `| ${cells.map(cell).join(' | ')} |`;
   return [row(header), `|${header.map(() => '---').join('|')}|`, ...b.body.map(row)].join('\n');
 }
 
 function heading(b: Block & { kind: 'h' }): string {
-  const text = inline(b.children).trim();
-  if (text.includes('\n')) throw new NotCovered('heading with a line break');
+  const text = inline(b.children, OUTSIDE).trim();
+  if (text.includes('\n')) throw new NotCovered('headingBreak');
   return `${'#'.repeat(b.level)} ${text}`;
 }
 

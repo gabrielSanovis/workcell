@@ -147,10 +147,10 @@ function sourceRead(name: string, target: ManifestTarget, payload: HookPayload, 
   const adapter = getAdapter(target.type);
   if (!adapter) return undefined;
   const input = isRecord(payload.tool_input) ? payload.tool_input : {};
-  const asked = adapter.askedKey(input, target.project);
+  const asked = adapter.askedKey(input, target.project, target.repository);
   if (payload.hook_event_name === 'PostToolUseFailure') return missingRead(name, asked, payload, at);
   const issue = parseObject(unwrapResult(responseText(payload.tool_response)));
-  const read = issue && adapter.readIssue(input, issue, { project: target.project, states: target.states, issueTypes: target.issueTypes, updatedField: target.issueUpdatedField });
+  const read = issue && adapter.readIssue(input, issue, { project: target.project, states: target.states, issueTypes: target.issueTypes, updatedField: target.issueUpdatedField, ...(target.repository ? { repository: target.repository } : {}) });
   return read ? toSourceRead(name, read, asked, at) : undefined;
 }
 

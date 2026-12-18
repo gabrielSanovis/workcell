@@ -83,7 +83,8 @@ function buildCall(write: Write, attrs: Record<string, string>, fields: CallFiel
       return { tool: 'jira_update_issue', args: { issue_key: ctx.key(attrs.issue!), fields: JSON.stringify(changed) } };
     }
     case 'create_issue':
-      return createCall(ctx.issueType(attrs.type!), fields, ctx);
+      // A parent on a new issue is Jira's `parent` field (an epic's child in team-managed projects).
+      return createCall(ctx.issueType(attrs.type!), fields, ctx, attrs.parent === undefined ? undefined : ctx.key(attrs.parent));
     case 'create_subtask':
       return createCall(ctx.subtaskType, fields, ctx, ctx.key(attrs.parent!));
     case 'link_issues':

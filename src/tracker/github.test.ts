@@ -69,7 +69,9 @@ test('update, comment and sub-issue calls', () => {
     tool: 'create_issue',
     args: { ...REPO, title: 'Slice', body: 'Do it', parent_issue_number: 7 },
   });
-  assert.deepEqual(github.buildCall('create_issue', { type: 'Task' }, { summary: 'Q?' }, ctx()), { tool: 'create_issue', args: { ...REPO, title: 'Q?' } });
+  const created = github.buildCall('create_issue', { type: 'Task' }, { summary: 'Q?' }, ctx());
+  assert.deepEqual(created.args, { ...REPO, title: 'Q?' });
+  assert.match(created.note ?? '', /without the type Task/);
 });
 
 test('blocking link: from blocks to, with keys created in the same batch as placeholders', () => {
@@ -144,4 +146,34 @@ test('registry, reads and the issue-tracker document', () => {
   assert.match(doc, /`DEMO-123` is issue\s+#123/);
   assert.match(doc, /\| `ready` \| `factory:ready` \|/);
   assert.match(doc, /`mcp__github__update_issue_labels`/);
+});
+
+test('a decision ticket with a parent is a sub-issue of it (map station, no Relates link on GitHub)', () => {
+  const call = github.buildCall('create_issue', { type: 'Task', parent: 'DEMO-5' }, { summary: 'Which database?' }, ctx());
+  assert.deepEqual(call.args, { ...REPO, title: 'Which database?', parent_issue_number: 5 });
+});
+
+test('a read of another repository is not the source: no item, and no missing mark on a 404', () => {
+  const rc = { project: 'DEMO', states: {}, issueTypes: {}, updatedField: 'updated_at', repository: 'octo-org/app' };
+  assert.equal(github.readIssue({ method: 'get', owner: 'other', repo: 'lib', issue_number: 5 }, { number: 5, title: 'x' }, rc), undefined);
+  assert.equal(github.readIssue({ method: 'get', owner: 'Octo-Org', repo: 'App', issue_number: 5 }, { number: 5, title: 'x' }, rc)?.key, 'DEMO-5');
+  assert.equal(github.askedKey({ owner: 'other', repo: 'lib', issue_number: 5 }, 'DEMO', 'octo-org/app'), undefined);
+  assert.equal(github.askedKey({ owner: 'octo-org', repo: 'app', issue_number: 5 }, 'DEMO', 'octo-org/app'), 'DEMO-5');
+});
+
+test('refusals come in the factory language', () => {
+  setLocale('pt-BR');
+  try {
+    assert.throws(() => github.buildCall('transition_issue', { issue: 'DEMO-1', state: 'ready' }, { comment: 'c' }, ctx()), /não recebe comentário no transition_issue/);
+  } finally {
+    setLocale('en');
+  }
+});
+
+test('the gh CLI and other GitHub MCP servers are declared as paths that skip the hook', () => {
+  assert.deepEqual(github.shellDenied, ['gh issue', 'gh api']);
+  const other = new RegExp(github.otherServerPattern!, 'i');
+  assert.match('https://api.githubcopilot.com/mcp/', other);
+  assert.match('docker run -i --rm ghcr.io/github/github-mcp-server', other);
+  assert.doesNotMatch('https://mcp.example.com/jira-mcp/mcp', other);
 });

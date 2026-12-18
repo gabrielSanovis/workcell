@@ -32,6 +32,11 @@ export interface ProviderAdapter {
    * project's generated configuration; `null` when the configuration does not register it.
    */
   sessionHookProbe(dir: string, session: string): HookProbe | null;
+  /**
+   * The permission rules that refuse a shell command containing any of `texts` (the provider matches
+   * them as text: a defense in depth, not a boundary).
+   */
+  shellDenyRules(texts: readonly string[]): string[];
   /** Se o provedor deixaria de rodar a ferramenta com esse resultado do hook. */
   refused(result: HookResult): boolean;
   /** How to ask the installed provider for its version: the program and the arguments. */

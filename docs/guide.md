@@ -397,12 +397,19 @@ trackers:
   call replaces the labels. Create the labels in the repository before the first run.
 - **Types** are the GitHub issue type or a label with the name in `issueTypes`. A subtask is a
   sub-issue.
-- **What GitHub cannot take in one call stays pending, with the reason:** labels or a type on a new
-  issue, a new title in `update_issue`, a comment in a status change or in a link, and links other
-  than blocking (`Relates`). Move the text to an `add_comment` of its own.
+- **What GitHub cannot take in one call stays pending, with the reason:** labels on a new issue, a new
+  title in `update_issue`, a comment in a status change or in a link, and links other than blocking
+  (`Relates`). Move the text to an `add_comment` of its own. A new issue gets no type either; the
+  call says so. A decision ticket of `map` is created with `parent` (the epic) and becomes its
+  sub-issue, which replaces the `Relates` link.
 - The hook checks `owner`, `repo` and `issue_number` against `repository`; another repository is
-  refused. Status changes and dependencies have no text, so they carry no stamp: the batch's comment
-  does.
+  refused, and a read of another repository does not touch the board. Status changes and
+  dependencies have no text, so they carry no stamp: the batch's comment does.
+- **Other ways to write to GitHub skip the factory.** The generated `settings.json` denies shell
+  commands with `gh issue` or `gh api`, and the session start warns about another GitHub MCP server
+  (the general `https://api.githubcopilot.com/mcp/`, or a local `github-mcp-server`). Both are
+  text-pattern defenses (see [Accepted risk](#accepted-risk)): a command built another way, or a
+  browser, still reaches the issues.
 
 ### Generate, validate, and check
 

@@ -9,8 +9,11 @@ import { FACTORY_PATH_MARK, hookSettings } from './hooks.js';
 import { mcpToolName } from '../tracker/registry.js';
 import type { ManagedJsonItem, ManagedOutput } from './types.js';
 import { LOCALES, t } from '../i18n/index.js';
+import { getProvider } from '../provider/registry.js';
 
-export const SETTINGS = '.claude/settings.json';
+import { SETTINGS } from './settings-path.js';
+
+export { SETTINGS };
 export const MCP_JSON = '.mcp.json';
 export const CLAUDE_MD = 'CLAUDE.md';
 export const GITIGNORE = '.gitignore';
@@ -32,6 +35,10 @@ export function managedOutput(model: FactoryModel): ManagedOutput {
     ...reads.map((t) => arrayItem(['permissions', 'allow'], t)),
     ...hookSettings(server, generatedNames(config.schemaVersion).inspectorPrefix),
     ...boardSettings(),
+    // Writes to the tracker by another path (the `gh` CLI on GitHub) would skip station, inspection and stamp.
+    ...getProvider()
+      .shellDenyRules(adapter.shellDenied ?? [])
+      .map((rule) => arrayItem(['permissions', 'deny'], rule)),
   ];
   const servers: ManagedJsonItem[] = [boardMcpServer()];
   if (config.tracker.mcpUrl) {

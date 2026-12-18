@@ -82,3 +82,14 @@ test('a write GitHub cannot express stays pending with the reason', async (t) =>
   assert.equal(tw.status, 'pending');
   assert.match(tw.reason ?? '', /comment in transition_issue/);
 });
+
+test('a read of another repository does not touch the item with the same number', async (t) => {
+  const s = await store(t);
+  const m = githubTestManifest();
+  const input = { method: 'get', owner: 'other-org', repo: 'lib', issue_number: 5 };
+  const read = await recordResult(s, m, { hook_event_name: 'PostToolUse', tool_name: READ, tool_input: input, tool_response: '{"number":5,"title":"Not ours"}' }, AT);
+  assert.equal(read.action, 'ignored');
+  const missing = await recordResult(s, m, { hook_event_name: 'PostToolUseFailure', tool_name: READ, tool_input: input, error: '404 Not Found' }, AT);
+  assert.equal(missing.action, 'ignored');
+  assert.equal(await s.readItem<Item>('github-DEMO-5'), undefined);
+});

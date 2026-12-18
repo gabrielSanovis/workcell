@@ -67,20 +67,22 @@ export function issueNumber(key: string): number | string {
   return m ? Number(m[1]) : key;
 }
 
-function unsupported(what: string): never {
-  throw new UnsupportedWrite(tGenerated('generated.github.unsupported', { what }));
+/** What GitHub cannot record in one call: one message per case, in the factory's language. */
+type Unsupported = 'newLabels' | 'updateTitle' | 'updateLabels' | 'updateNoBody' | 'linkType' | 'linkComment' | 'transitionComment';
+
+function unsupported(what: Unsupported, params: Record<string, string> = {}): never {
+  throw new UnsupportedWrite(tGenerated(`generated.github.unsupported.${what}`, params));
 }
 
 function present(values: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(Object.entries(values).filter(([, v]) => v !== undefined && !(Array.isArray(v) && v.length === 0)));
 }
 
-function createCall(fields: CallFields, ctx: CallContext, parent?: string): BuiltCall {
-  if (fields.labels?.length) unsupported('labels on a new issue');
-  return {
-    tool: CREATE.tool,
-    args: present({ ...repoArgs(ctx), title: fields.summary, body: fields.description, parent_issue_number: parent === undefined ? undefined : issueNumber(parent) }),
-  };
+function createCall(fields: CallFields, ctx: CallContext, parent?: string, type?: string): BuiltCall {
+  if (fields.labels?.length) unsupported('newLabels');
+  const args = present({ ...repoArgs(ctx), title: fields.summary, body: fields.description, parent_issue_number: parent === undefined ? undefined : issueNumber(parent) });
+  // The granular create tool takes no type and no labels: say so in the call instead of losing it quietly.
+  return { tool: CREATE.tool, args, ...(type ? { note: tGenerated('generated.github.typeNote', { type }) } : {}) };
 }
 
 /**
@@ -94,16 +96,17 @@ const at = (ctx: CallContext, ref: string) => ({ ...repoArgs(ctx), issue_number:
 
 const BUILDERS: Record<Write, Builder> = {
   update_issue: (attrs, fields, ctx) => {
-    if (fields.summary !== undefined) unsupported('a new title in update_issue');
-    if (fields.labels?.length) unsupported('labels in update_issue');
-    if (fields.description === undefined) unsupported('update_issue without a description');
+    if (fields.summary !== undefined) unsupported('updateTitle');
+    if (fields.labels?.length) unsupported('updateLabels');
+    if (fields.description === undefined) unsupported('updateNoBody');
     return { tool: 'update_issue_body', args: { ...at(ctx, attrs.issue!), body: fields.description } };
   },
-  create_issue: (_attrs, fields, ctx) => createCall(fields, ctx),
+  // With `parent`, the new issue is a sub-issue of it (a decision ticket under its epic, station map).
+  create_issue: (attrs, fields, ctx) => createCall(fields, ctx, attrs.parent === undefined ? undefined : ctx.key(attrs.parent), ctx.issueType(attrs.type!)),
   create_subtask: (attrs, fields, ctx) => createCall(fields, ctx, ctx.key(attrs.parent!)),
   link_issues: (attrs, fields, ctx) => {
-    if (attrs.type !== 'Blocks') unsupported(`the link type ${attrs.type ?? ''} (GitHub only has blocking dependencies and sub-issues)`);
-    if (fields.comment !== undefined) unsupported('a comment in link_issues');
+    if (attrs.type !== 'Blocks') unsupported('linkType', { type: attrs.type ?? '' });
+    if (fields.comment !== undefined) unsupported('linkComment');
     return {
       tool: 'issue_dependency_write',
       args: { ...repoArgs(ctx), method: 'add', type: 'blocking', issue_number: issueNumber(ctx.key(attrs.from!)), related_issue_number: issueNumber(ctx.key(attrs.to!)) },
@@ -111,7 +114,7 @@ const BUILDERS: Record<Write, Builder> = {
   },
   add_comment: (attrs, fields, ctx) => ({ tool: 'add_issue_comment', args: { ...at(ctx, attrs.issue!), body: fields.comment } }),
   transition_issue: (attrs, fields, ctx) => {
-    if (fields.comment !== undefined) unsupported('a comment in transition_issue');
+    if (fields.comment !== undefined) unsupported('transitionComment');
     const status = ctx.status(attrs.state!, attrs.issue);
     return {
       tool: 'update_issue_labels',
@@ -149,6 +152,7 @@ function labelNames(issue: Record<string, unknown>): string[] {
  */
 function readIssue(input: Record<string, unknown>, issue: Record<string, unknown>, ctx: ReadContext): IssueRead | undefined {
   if (input.method !== undefined && input.method !== 'get') return undefined;
+  if (!sameRepository(input, ctx.repository)) return undefined;
   const labels = labelNames(issue);
   const statuses = new Set(Object.values(ctx.states));
   const types = new Set(Object.values(ctx.issueTypes));
@@ -171,7 +175,18 @@ function mcpUrlProblem(url: URL): string | undefined {
   return missing.length ? tGenerated('generated.github.featuresMissing', { features: GITHUB_FEATURES.join(','), missing: missing.join(', ') }) : undefined;
 }
 
-function askedKey(input: Record<string, unknown>, project: string): string | undefined {
+/**
+ * The call is about the target's repository. A read of another repository (an issue of a library the
+ * agent looked up) must not become, or mark as missing, the item with the same number.
+ */
+function sameRepository(input: Record<string, unknown>, repository: string | undefined): boolean {
+  if (!repository) return true;
+  const [owner = '', repo = ''] = repository.toLowerCase().split('/');
+  return String(input.owner ?? '').toLowerCase() === owner && String(input.repo ?? '').toLowerCase() === repo;
+}
+
+function askedKey(input: Record<string, unknown>, project: string, repository?: string): string | undefined {
+  if (!sameRepository(input, repository)) return undefined;
   const n = Number(input.issue_number);
   return Number.isInteger(n) && n > 0 ? `${project}-${n}` : undefined;
 }
@@ -202,6 +217,10 @@ export const github: TrackerAdapter = {
   readIssue,
   askedKey,
   createdKey,
+  // The `gh` CLI is usually installed and signed in: an issue edit or comment through it would skip the hook.
+  shellDenied: ['gh issue', 'gh api'],
+  // The general GitHub MCP server, remote or local, writes to the same issues by another name.
+  otherServerPattern: 'api\\.githubcopilot\\.com|github-mcp-server',
   keyScheme: 'Bearer',
   keyHeader: 'Authorization',
   requiredKeys: ['repository'],
