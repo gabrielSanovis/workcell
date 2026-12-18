@@ -60,13 +60,22 @@ limits: { minutesPerRun: 45 }
   its target is the enabled external target, and `trigger` is `manual` (`single-origin` otherwise).
   Reserved and refused for now: `trigger: event | schedule`, `filter` (#78).
 - **`products.<name>`:** names come from the preset. `lives` maps a target name to a place.
-  - A place has exactly one word the target's adapter offers: Jira `status`, GitHub `label`, local
+  - A place has at most one word the target's adapter offers: Jira `status`, GitHub `label`, local
     `column`. Anything else is `unsupported-place` (reserved: `description`, `comment`, `repo`,
-    `pullRequest`, `release`; #74, #76, #77).
+    `pullRequest`, `release`; #74, #76, #77). The word may be missing only when `byType` covers the
+    product for every line below (see `unmapped-product`); a place with neither is `unmapped-product`.
   - `byType` (optional) maps a preset issue type to the place for issues of that type; it is today's
-    `statesByType` and keeps its rules.
-  - Every product a station delivers needs a place in every enabled external target
-    (`unmapped-product`). A product with no `local` place has a column named after it, as today.
+    `statesByType` and keeps its rules (`unknown-type`, `shared-type`, `general-status-for-type`).
+  - **`unmapped-product`** is today's `unmapped-state` (`checkStates` in
+    `src/config/factory-config.ts`) with the same exceptions, for each enabled external target and
+    each product a station delivers:
+    - a product delivered by a station that is in no line needs the adapter's word (the station runs
+      with any issue type);
+    - otherwise, take the lines with a station that delivers the product and whose `type` the target
+      can take (the target has no `issueTypes`, or lists the type there). The product needs the word,
+      unless `byType` has it for every one of those lines. When there are none (the target's
+      `issueTypes` leaves out every such line), the product needs no place in that target.
+  - A product with no `local` place has a column named after it, as today.
   - A product of the plant that the preset does not have: `unknown-product`.
 - **Lines** are the preset's (see [preset.md](preset.md)). In this version the plant does not add or
   override lines.

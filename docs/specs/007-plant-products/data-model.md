@@ -31,8 +31,10 @@ The engine's in-memory model after reading a plant and a preset of any supported
 | `description` | string, optional | `products.<name>.description` (v2) | — |
 | `lives` | target name → place | — | `products.<name>.lives` (v4); `states[name]` → `{ status }`, `statesByType[type][name]` → `byType`, `local.states[name]` → `{ column }` (v1–v3) |
 
-A **place** is `{ <word>: <value>, byType?: { <type>: <value> } }`, where `<word>` is one the target's
-adapter offers (`status`, `label`, `column`).
+A **place** is `{ <word>?: <value>, byType?: { <type>: <value> } }`, where `<word>` is one the target's
+adapter offers (`status`, `label`, `column`). It has at most one word, and the word may be missing when
+`byType` covers every line the target can take that delivers the product (today's `statesByType`-only
+state); see [contracts/configuration.md](contracts/configuration.md#rules).
 
 ### Station
 
@@ -50,16 +52,18 @@ adapter offers (`status`, `label`, `column`).
 | `type` | `type` | the route's key |
 | `stations` | `stations` | the route's list |
 | `delivers` | `delivers` | the last station's `produces` |
-| `origin` | `origin`, default the single origin | the single origin |
+| `origin` | the plant's single origin (not a preset key) | the plant's single origin |
 
 ## Rules `validate` checks
 
 1. Each station in a line receives what the previous one delivers; the first receives nothing or a
    product the issue can already be in (today's `accepts` rule, unchanged).
 2. The last station delivers the line's `delivers` (`line-delivers-mismatch`).
-3. No two lines share `type` and `origin` (`duplicate-line`).
-4. Every delivered product has a place in every enabled external target (`unmapped-product`), with a
-   word the adapter offers (`unsupported-place`).
+3. No two lines share `type` (`duplicate-line`).
+4. Every delivered product has a place in every enabled external target, with the exceptions of
+   today's `unmapped-state` (`unmapped-product`, spelled out in
+   [contracts/configuration.md](contracts/configuration.md#rules)); a place uses only words the adapter
+   offers (`unsupported-place`).
 5. Exactly one origin, on the enabled external target, with `trigger: manual` (`single-origin`).
 
 ## Where the generators read

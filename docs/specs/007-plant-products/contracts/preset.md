@@ -46,14 +46,18 @@ writes: [update_issue, add_comment, transition_issue]
 - `products` is a map (name → optional `description`); the order of the keys is the order of the board
   columns, as `states` was.
 - `lines.<name>.delivers` must be the last station's `delivers` (`line-delivers-mismatch`).
-- Two lines with the same `type`: `duplicate-line`.
-- Reserved and refused for now: `lines.<name>.receives` and `when` (#80).
+- A line has only `type`, `stations` and `delivers`. Two lines with the same `type`: `duplicate-line`.
+- Reserved and refused for now: `lines.<name>.receives` and `when` (#80), and `lines.<name>.origin`
+  (#78): the preset does not know the names of the plant's origins, so in this version every line
+  takes the plant's single origin.
 
 ## Compatibility
 
 - The engine reads `presetSchema: 1` as before (states → products, routes → lines named after the type
   in lower case, accepts/produces → receives/delivers).
-- A `presetSchema: 2` preset works with plants of `schemaVersion` 3 and 4. So moving a preset from 1
-  to 2, with the same products and stations, is a MINOR of the preset; `preset-check --previous`
+- A `presetSchema: 2` preset works with plants of `schemaVersion` 1 to 4, as every old plant is read
+  into the same model ([research R8](../research.md#r8-the-engine-reads-every-old-shape-into-the-new-model)).
+  So its `compat/` plants (on 1 and 2 for the example preset) keep validating, and moving a preset from
+  1 to 2, with the same products and stations, is a MINOR of the preset; `preset-check --previous`
   compares the models, not the files.
 - `motor` must allow the first engine that reads `presetSchema: 2`.

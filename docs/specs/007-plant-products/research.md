@@ -59,12 +59,21 @@ in that target"; what `status` or `label` means is the adapter's.
 ## R5. A product with no place in the external target is refused in this cut
 
 **Decision:** every product a station delivers needs a place in every enabled external target
-(`unmapped-product`, today's `unmapped-state`). A product with no `lives` at all is allowed only if no
-station delivers it (`unused-product` warning).
+(`unmapped-product`), with exactly the exceptions of today's `unmapped-state` (`checkStates`): a
+product delivered only by lines whose type the target's `issueTypes` leaves out needs no place there,
+and one that `byType` covers for every line the target can take needs no general word. A product with
+no `lives` at all is allowed only if no station delivers it (`unused-product` warning).
 
 **Why:** #72 says "without `lives`, the product stays on the board". That means a write that goes to
 the board and not to the tracker, which is a behaviour change, and this spec promises none. It
 belongs with #74, where the adapter declares operation classes.
+
+**Why the same exceptions:** a rule stricter than `unmapped-state` would refuse, after `migrate`, plants
+that pass `validate` today; and `migrate` would not notice, since its own check (`parseFactoryConfig`)
+does not read the preset.
+
+**Rejected:** "a place has exactly one word". `migrate` turns a state that is only in `statesByType`
+into a place with only `byType`, so that rule would refuse the plant `migrate` had just written.
 
 ## R6. Lines replace routes and keep the issue type
 
@@ -75,20 +84,34 @@ lines:
   story: { type: Story, stations: [refine, spec, tickets], delivers: ready }
 ```
 
-The line's name is free; `type` is the issue type it takes. `origin` is optional and defaults to the
-plant's single origin. `delivers` repeats the last station's product so `validate` can check the
-chain and #75 can draw it without reading the stations.
+The line's name is free; `type` is the issue type it takes. `delivers` repeats the last station's
+product so `validate` can check the chain and #75 can draw it without reading the stations. Two lines
+with the same `type` are `duplicate-line`. Every line takes the plant's single origin; `origin` is not a
+preset key in this version, but reserved and refused.
 
 **Why:** today `routes` is keyed by issue type (`Story: [...]`). A line needs a name of its own because
 #80 adds lines that take a product instead of an issue type.
 
+**Why no `origin` on the line:** the origins are named in the plant, and a preset is written for any
+plant, so it cannot name one. With a single origin there is nothing to choose either.
+
+**Rejected:** an optional `lines.<name>.origin` that defaults to the single origin. It is a key without
+a contract the preset could fill in, and it would make `duplicate-line` depend on the origin in one
+document and not in the other. How a line picks an origin is for #78, which brings more than one.
+
 ## R7. Origins: one, manual, in this cut
 
 **Decision:** `origins.<name>: { target: <external target>, trigger: manual }`. Exactly one origin,
-and it is the enabled external target. `trigger` accepts only `manual`.
+and it is the enabled external target. `trigger` accepts only `manual`. `migrate` makes the origin from
+the enabled external target, never from `source`, which in v3 is `true` by default on every external
+block, disabled ones included; the local board never becomes an origin.
 
 **Why:** today the enabled external target is the source (`source: true`), and the only way in is a
 person typing `/factory-<station> KEY`. `event` and `schedule` come with `workcell serve` (#78).
+
+**Rejected:** one origin per block with `source: true`. With the default, a common v3 plant (`jira`
+enabled, `github: { enabled: false }`) would get two origins and fail `single-origin` right after
+`migrate`.
 
 ## R8. The engine reads every old shape into the new model
 
@@ -102,8 +125,13 @@ person typing `/factory-<station> KEY`. `event` and `schedule` come with `workce
 The generators only read the model.
 
 **Why:** FR-009 (identical generated files) is then a property of the generators, tested once, instead
-of a promise per version pair. It also lets a v3 plant use a `presetSchema: 2` preset, so the example
-preset can move in a MINOR.
+of a promise per version pair. It also lets a plant of any version from 1 to 4 use a `presetSchema: 2`
+preset, so the example preset's `compat/` plants (on 1 and 2) keep validating and the preset can move
+in a MINOR.
+
+**Rejected:** limiting `presetSchema: 2` to plants 3 and 4. The `compat/` plants of the example preset
+are on 1 and 2 and must be accepted unchanged by every later MINOR, so `preset-check` would fail and the
+move would have to be a MAJOR.
 
 ## R9. What the migration touches
 
@@ -111,7 +139,21 @@ preset can move in a MINOR.
 someone else's package. The example preset is converted by hand in the same PR, and its `compat/`
 plants stay at their old versions on purpose, since they are what `preset-check` tests against.
 
-## R10. New diagnostic codes
+## R10. Compatibility of `migrate --check` and the lockfile
+
+**Decision:** `migrate --check` keeps today's levels: error only for `schemaVersion` 1 and a missing
+`locale`, warning `pending-migration` for 2 and 3. The lockfile gets `schemaVersion` and
+`presetSchema` only from plant 4 on; a lockfile without them is read as one of a plant below 4.
+
+**Why:** a project that only updates the engine must keep a green CI (SC-002, SC-005). `planLock`
+compares the old lockfile, with only `motor` swapped, with the new one, so a field the old lockfile
+lacks would show as a difference in `plan --check`; and an error in `migrate --check` for v3 would turn
+every v3 factory red on the day the engine ships.
+
+**Rejected:** writing the two fields in every lockfile, and having the check ignore them. That hides a
+real difference after `migrate`, and "only the lockfile changes" (US2) would then be true by accident.
+
+## R11. New diagnostic codes
 
 `unmapped-product` (replaces `unmapped-state` for v4 plants; v3 plants keep `unmapped-state`), `unknown-product`,
 `unsupported-place`, `unused-product`, `line-delivers-mismatch`, `duplicate-line`, `single-origin`.

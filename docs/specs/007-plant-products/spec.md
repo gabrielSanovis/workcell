@@ -66,20 +66,30 @@ plant produces today.
 3. **Given** a product with a place the adapter does not know (`jira: { description: ... }`), **When**
    the engineer runs `validate`, **Then** it fails with `unsupported-place`, saying the places this
    adapter offers in this version.
+4. **Given** a target whose `issueTypes` lists `Story` but not `Bug`, and a product delivered only by
+   the `bug` line, with no place for it in that target, **When** the engineer runs `validate`, **Then**
+   it passes: as with `unmapped-state` today, a product delivered only by lines the target cannot take
+   needs no place there.
+5. **Given** a product with no general place in the target and a `byType` place for every line the
+   target can take that delivers it (`jira: { byType: { Story: "Specified", Epic: "Specified" } }`),
+   **When** the engineer runs `validate`, **Then** it passes, as a state only in `statesByType` does today.
 
 ---
 
 ### User Story 2 - An existing factory migrates without noticing (Priority: P1)
 
 A project on `schemaVersion` 1, 2 or 3 runs `workcell migrate`. The plant goes to version 4 with its
-comments and key order kept where the key still exists, and `workcell apply` afterwards changes only
-the lockfile.
+comments and key order kept where the key still exists. From 3, `workcell apply` afterwards changes
+only the lockfile. From 1 or 2, it changes what the move to 3 changes today (the English generated
+names of 0.41.0 and the installer's name) and nothing more.
 
 **Why this priority**: every factory in use goes through it; a migration that changes generated files
 would change behaviour.
 
-**Independent Test**: for each `compat/` plant of the example preset and for the test fixtures of
-versions 1, 2 and 3, run `migrate`, then `apply`, and diff the generated files.
+**Independent Test**: for each test fixture of version 3, run `migrate`, then `apply`, and diff the
+generated files: only the lockfile differs. For the `compat/` plants of the example preset (versions 1
+and 2) and the fixtures of 1 and 2, compare `migrate` + `apply` on the new engine with `migrate` +
+`apply` on 0.41.0: the generated files are the same except the lockfile.
 
 **Acceptance Scenarios**:
 
@@ -90,6 +100,11 @@ versions 1, 2 and 3, run `migrate`, then `apply`, and diff the generated files.
    `factory/factory.lock.json` changes.
 3. **Given** a `schemaVersion: 3` plant that was not migrated, **When** the engineer runs `validate`,
    **Then** it passes with the `old-schema` warning, which points to `workcell migrate`.
+4. **Given** a `schemaVersion: 3` plant that was not migrated and a CI that runs `migrate --check`,
+   **When** the project updates only the engine, **Then** `migrate --check` exits 0 with the
+   `pending-migration` warning, as it does for a v2 plant today.
+5. **Given** a v3 plant where `jira` is enabled and `github: { enabled: false }` (both with the
+   default `source`), **When** the engineer runs `migrate`, **Then** the plant has one origin, `jira`.
 
 ---
 
@@ -111,21 +126,25 @@ third-party presets must not break.
    files are the same as with the `presetSchema: 1` version.
 2. **Given** a third-party preset in `presetSchema: 1`, **When** a `schemaVersion: 4` plant uses it,
    **Then** it loads, with states read as products and routes as lines.
-3. **Given** a `presetSchema: 2` preset and a `schemaVersion` 3 plant, **When** the engineer runs
-   `validate`, **Then** it passes: the plant's `trackers.<name>.states` gives each product its status
-   by name, as the engine reads every v3 plant into the v4 model anyway (FR-009). This is what lets the
-   example preset move to `presetSchema: 2` in a MINOR.
+3. **Given** a `presetSchema: 2` preset and a plant of `schemaVersion` 1, 2 or 3, **When** the engineer
+   runs `validate`, **Then** it passes: the plant's states give each product its status by name, as the
+   engine reads every old plant into the v4 model anyway (FR-009). This is what lets the example
+   preset move to `presetSchema: 2` in a MINOR.
+4. **Given** the example preset converted to `presetSchema: 2`, **When** `workcell preset-check` runs,
+   **Then** its `compat/` plants (`1.0.0-minimal.yaml` in `schemaVersion` 1, `1.1.0-trackers.yaml` in
+   2) still validate unchanged.
 
 ### Edge Cases
 
 - A product delivered by no station and received by none: warning `unused-product`, not an error.
 - A line whose last station's product differs from the line's `delivers`: error `line-delivers-mismatch`.
-- Two lines for the same issue type from the same origin: error `duplicate-line`, as two routes for one
-  type cannot exist today.
+- Two lines with the same issue type: error `duplicate-line`, as two routes for one type cannot exist
+  today. Every line takes the plant's single origin in this version, so the origin plays no part.
 - A plant with an origin whose target is not the enabled external target: error, because this version
   has exactly one origin (`single-origin`).
-- `statesByType` in v3 becomes `byType` inside the product's place; a type that only has a by-type
-  status keeps working without a general one, as today.
+- `statesByType` in v3 becomes `byType` inside the product's place; a product that only has by-type
+  statuses keeps working without a general one, as today, and `migrate` writes it as a place with only
+  `byType` (`lives.jira: { byType: {...} }`).
 - The local board's column names (`trackers.local.states`) become `lives.local.column` per product.
 
 ## Requirements *(mandatory)*
@@ -140,20 +159,28 @@ third-party presets must not break.
   `manual` and there is exactly one origin, on the enabled external target.
 - **FR-004**: `products.<name>.lives` MUST map each target to the product's place there. The adapter
   declares which places it offers: Jira offers `status`, GitHub offers `label`, the local board offers
-  `column`. Every product a station delivers MUST have a place in every enabled external target.
-- **FR-005**: A place MAY have `byType`, the place for issues of one type (today's `statesByType`).
+  `column`. Every product a station delivers MUST have a place in every enabled external target, with
+  the exceptions `unmapped-state` has today (see
+  [contracts/configuration.md](contracts/configuration.md#rules)).
+- **FR-005**: A place MAY have `byType`, the place for issues of one type (today's `statesByType`). A
+  place has at most one word of the adapter; the word MAY be missing when `byType` covers every line
+  the target can take that delivers the product.
 - **FR-006**: The engine MUST accept `presetSchema: 2` with `products`, `lines`, and stations with
   `receives` and `delivers`, as in [contracts/preset.md](contracts/preset.md), and MUST keep reading
   `presetSchema: 1`.
 - **FR-007**: `lines.<name>` MUST declare the issue type it takes (`type`), its `stations` in order and
-  the product it `delivers`; `validate` MUST check that each station receives what the previous one
+  the product it `delivers`, and nothing else in this version (no `origin`: the line takes the plant's
+  single origin); `validate` MUST check that each station receives what the previous one
   delivers (or nothing, for the first) and that the last one delivers the line's product.
 - **FR-008**: `workcell migrate` MUST take a plant from version 1, 2 or 3 to 4, keeping comments and key
   order where the key survives, as in [contracts/cli.md](contracts/cli.md).
 - **FR-009**: The engine MUST build the same in-memory model from a v3 plant with a v1 preset and from
   the migrated v4 plant with the converted v2 preset; the generated files other than the lockfile MUST
   be byte-identical.
-- **FR-010**: The lockfile MUST record the plant's `schemaVersion` and the preset's `presetSchema`.
+- **FR-010**: From `schemaVersion` 4 on, the lockfile MUST record the plant's `schemaVersion` and the
+  preset's `presetSchema`. The lockfile of a plant on 1, 2 or 3 MUST NOT have them, so an engine update
+  alone writes the same lockfile as 0.41.0, and a lockfile without them MUST be read as one of a plant
+  below 4 (as `checkLocale` reads a lockfile without `locale` as `pt-BR`).
 - **FR-011**: Places other than the ones in FR-004 (`description`, `comment`, a repository path, a pull
   request) MUST be refused with `unsupported-place` in this version; they belong to #74 and #76.
 - **FR-012**: Diagnostic codes added by this spec MUST be in English and in the glossary table.
@@ -176,12 +203,17 @@ See [data-model.md](data-model.md).
 
 ### Measurable Outcomes
 
-- **SC-001**: For every `compat/` plant of the example preset and every plant fixture in the tests,
-  `migrate` + `apply` changes no generated file other than the lockfile.
-- **SC-002**: `workcell plan --check` of a factory that has not migrated stays green on the new engine.
+- **SC-001**: For every `schemaVersion: 3` plant fixture in the tests, `migrate` + `apply` changes no
+  generated file other than the lockfile. For the plants on 1 and 2 (the `compat/` plants of the
+  example preset and the fixtures), `migrate` + `apply` gives the same generated files, except the
+  lockfile, as `migrate` + `apply` on 0.41.0.
+- **SC-002**: `workcell plan --check` of a factory that has not migrated stays green on the new engine,
+  with the lockfile 0.41.0 wrote (a test keeps one such lockfile as a fixture).
 - **SC-003**: The example preset in `presetSchema: 2` passes `preset-check --previous` against 1.2.0 as
   compatible (a MINOR), because the plant-facing contract did not change.
 - **SC-004**: No test of hooks, board, batch or generation changes its expected output.
+- **SC-005**: `workcell migrate --check` on a `schemaVersion` 2 or 3 plant that has `locale` exits 0
+  with the `pending-migration` warning; it exits with an error only for 1 or a missing `locale`.
 
 ## Out of scope
 
