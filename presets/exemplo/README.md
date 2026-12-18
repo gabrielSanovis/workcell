@@ -23,7 +23,7 @@ O formato de cada arquivo está em
 |---|---|
 | Story | refinar → spec → tickets |
 | Epic | mapear → spec → tickets |
-| Bug | diagnosticar |
+| Bug | diagnosticar → decidir |
 
 | Estação | Máquina padrão | Skill ([mattpocock/skills](https://github.com/mattpocock/skills) v1.3.2) | Motor |
 |---|---|---|---|
@@ -32,6 +32,7 @@ O formato de cada arquivo está em
 | spec | spec-mattpocock | to-spec | opus high |
 | tickets | tickets-mattpocock | to-tickets | sonnet medium |
 | diagnosticar | diagnose | diagnosing-bugs (até a fase 4, sem correção) | sonnet medium |
+| decidir | decide | grill-me (a decisão de correção e a rota, sem correção) | opus high |
 
 O texto das estações não cita formato de tracker: a estação escreve o lote num envelope com HTML
 restrito, e o motor converte para cada destino

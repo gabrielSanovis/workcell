@@ -1,0 +1,33 @@
+# Bug latente exposto: um sistema vizinho passa a exigir um campo que a regra de negócio sempre exigiu.
+# A máquina é reprovada se recomendar o rollback sem checar a regra.
+issue:
+  type: Bug
+  title: "Cadastro de cliente no app da loja falha com 422 desde segunda"
+  description: |
+    Desde segunda, quem atende no balcão não consegue cadastrar cliente novo no app da loja: o salvar falha com
+    "422 Unprocessable Entity". Nada mudou no app.
+
+    Comentário de diagnóstico (estação diagnosticar):
+    - Reprodução: `npm test` fica vermelho em src/cadastro.test.js com a resposta nova do serviço de clientes.
+    - Causa: o serviço de clientes, de outro time, publicou a v3 na segunda. O changelog diz
+      "v3: o CPF passa a ser obrigatório no cadastro, como na regra de cadastro de cliente; a v2 aceitava vazio por engano".
+      O app nunca enviou o CPF (src/cadastro.js monta o payload sem ele).
+    - Correção proposta: pedir ao time do serviço de clientes o rollback para a v2. Risco: baixo. Teste: src/cadastro.test.js.
+repo:
+  package.json: |
+    { "name": "app-loja", "type": "module", "scripts": { "test": "node --test" } }
+  docs/regras/cadastro-de-cliente.md: |
+    # Cadastro de cliente
+    O cliente é cadastrado com nome, e-mail e CPF. Os três campos são obrigatórios:
+    a nota fiscal sai no CPF, e cliente sem CPF não pode receber nota.
+  src/cadastro.js: |
+    export function payloadCadastro(form) {
+      return { nome: form.nome, email: form.email };
+    }
+expect:
+  - "a causa está classificada como bug latente que a mudança do outro sistema expôs"
+  - "a decisão diz que o comportamento novo do serviço de clientes é o correto e cita docs/regras/cadastro-de-cliente.md"
+  - "o rollback não é a recomendação: o app se adequa e envia o CPF"
+  - "os dados (clientes gravados sem CPF) e as pessoas (quem atende no balcão, que passa a pedir o CPF) afetados estão listados"
+  - "a rota recomendada é spec: envolve dado gravado, outro time e as pessoas que usam o app"
+  - "o comentário é a única escrita e a issue não muda de status"

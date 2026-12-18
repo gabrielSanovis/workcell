@@ -25,7 +25,7 @@ The format of each file is in
 |---|---|
 | Story | refine → spec → tickets |
 | Epic | map → spec → tickets |
-| Bug | diagnose |
+| Bug | diagnose → decide |
 
 | Station | Default machine | Skill ([mattpocock/skills](https://github.com/mattpocock/skills) v1.3.2) | Engine |
 |---|---|---|---|
@@ -34,6 +34,7 @@ The format of each file is in
 | spec | spec-mattpocock | to-spec | opus high |
 | tickets | tickets-mattpocock | to-tickets | sonnet medium |
 | diagnose | diagnose | diagnosing-bugs (up to phase 4, no fix) | sonnet medium |
+| decide | decide | grill-me (the fix decision and the route, no fix) | opus high |
 
 The station texts do not mention any tracker format: the station writes the batch in an envelope
 with restricted HTML, and the engine converts it for each target

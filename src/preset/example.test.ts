@@ -22,7 +22,7 @@ async function load(dir: string, version = '0.1.0'): Promise<Preset> {
 test('the English example preset (presets/example) passes validation', async () => {
   const preset = await load(presetExampleDir());
   assert.equal(preset.name, 'preset-example');
-  assert.deepEqual(preset.routes, { Story: ['refine', 'spec', 'tickets'], Epic: ['map', 'spec', 'tickets'], Bug: ['diagnose'] });
+  assert.deepEqual(preset.routes, { Story: ['refine', 'spec', 'tickets'], Epic: ['map', 'spec', 'tickets'], Bug: ['diagnose', 'decide'] });
   assert.deepEqual(preset.states, ['refined', 'mapped', 'specified', 'ready']);
   assert.deepEqual(preset.packs.mattpocock, { source: 'https://github.com/mattpocock/skills', ref: 'v1.3.2', exclude: ['setup-matt-pocock-skills'] });
   const machines = new Map(preset.machines.map((m) => [m.name, m]));
@@ -32,7 +32,7 @@ test('the English example preset (presets/example) passes validation', async () 
   }
   assert.deepEqual(
     preset.machines.map((m) => [m.station, 'skill' in m.tooling ? m.tooling.skill : '']).sort(),
-    [['diagnose', 'diagnosing-bugs'], ['map', 'wayfinder'], ['refine', 'grill-me'], ['spec', 'to-spec'], ['tickets', 'to-tickets']],
+    [['decide', 'grill-me'], ['diagnose', 'diagnosing-bugs'], ['map', 'wayfinder'], ['refine', 'grill-me'], ['spec', 'to-spec'], ['tickets', 'to-tickets']],
   );
 });
 
@@ -45,7 +45,7 @@ test('the English example preset accepts this CLI version and its compat/ config
 });
 
 // The two example presets are the same line in two languages: when one changes, the other follows.
-const STATION_NAMES: Record<string, string> = { refinar: 'refine', mapear: 'map', diagnosticar: 'diagnose', spec: 'spec', tickets: 'tickets' };
+const STATION_NAMES: Record<string, string> = { refinar: 'refine', mapear: 'map', diagnosticar: 'diagnose', decidir: 'decide', spec: 'spec', tickets: 'tickets' };
 // Parameter names and string defaults are translated on purpose; numbers and booleans are not.
 const PARAM_NAMES: Record<string, string> = { perguntasPorRodada: 'questionsPerRound', tamanhoMaximo: 'maxSliceSize' };
 const STRING_DEFAULTS: Record<string, string> = { 'uma sessão': 'one session' };
@@ -104,6 +104,7 @@ const BENCH = [
   ['spec', ['Story', 'Epic']],
   ['tickets', ['Story', 'Epic']],
   ['diagnose', ['Bug']],
+  ['decide', ['Bug']],
   ['map', ['Epic']],
 ] as const;
 

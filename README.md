@@ -25,7 +25,8 @@ flowchart TB
 
 An issue goes through one station at a time, in the order its type defines. In the
 [example preset](presets/example/), a Story goes `refine` → `spec` → `tickets`, an Epic goes
-`map` → `spec` → `tickets`, and a Bug goes to `diagnose`.
+`map` → `spec` → `tickets`, and a Bug goes
+`diagnose` → `decide`.
 
 Each project describes its factory in `factory/factory.yaml`: the preset (stations, routes,
 machines, and inspections), the tracker, and the limits. `workcell` reads that configuration and
