@@ -69,9 +69,6 @@ Jira status, a GitHub label or a board column.
   English factory and stays so. `migrate --check` warns (`pending-migration`) on 2 and 3, so a CI
   that runs it stays green when only the engine is updated; it fails only on 1 and on 2 without
   `locale`. It never touches the preset.
-- Fixed: `npm test` failed on `main` since 0.41.0's engine-mismatch check, because `factory.ts` read
-  the lockfile's folders while `generate/lock.ts` was still loading (an import cycle through the
-  templates).
 
 #### Updating a factory to `schemaVersion` 4
 
