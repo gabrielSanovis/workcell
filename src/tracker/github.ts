@@ -200,6 +200,7 @@ function createdKey(text: string, project: string): string | undefined {
 export const github: TrackerAdapter = {
   type: 'github',
   displayName: 'GitHub',
+  place: 'label',
   writeTool: (write) => WRITE_TOOLS[write],
   buildCall,
   readTools: READ_TOOLS,

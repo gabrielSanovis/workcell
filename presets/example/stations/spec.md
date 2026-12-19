@@ -2,8 +2,8 @@
 id: spec
 title: write the spec
 issueTypes: [Story, Epic]
-accepts: [refined, mapped]
-produces: specified
+receives: [refined, mapped]
+delivers: specified
 writes: [update_issue, add_comment, transition_issue]
 defaultMachine: spec-mattpocock
 params: {}

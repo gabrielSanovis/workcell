@@ -52,7 +52,7 @@ const codes = (diag: Diagnostics) => diag.errors.map((e) => e.code);
 test('as configurações de compat/ do preset de exemplo validam contra a versão atual (FR-002g)', async () => {
   const diag = new Diagnostics();
   const preset = await loadPreset(presetExampleDir(), 'example', VERSION, diag);
-  assert.equal(await checkCompatConfigs(preset!, 'example', diag), 2);
+  assert.equal(await checkCompatConfigs(preset!, 'example', diag), 3);
   assert.deepEqual(diag.errors, []);
 });
 

@@ -2,8 +2,8 @@
 id: refine
 title: refine a Story
 issueTypes: [Story]
-accepts: []
-produces: refined
+receives: []
+delivers: refined
 writes: [update_issue, add_comment, transition_issue]
 defaultMachine: grill-me
 params:
