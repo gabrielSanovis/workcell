@@ -164,7 +164,7 @@ porque lê só o armazenamento local.
   (enviada), `pending` (o destino falhou, com o motivo) e `synced-manually` (na tela, "sincronizado
   à mão"). Esses valores são contrato (filtros, resultados); a tela os mostra no idioma da fábrica.
   Um board gravado antes da 0.41.0 (formato 1) tinha `a-subir`, `enviado`, `pendente` e
-  `sincronizado-a-mao`: o board ainda os lê, e as ferramentas os aceitam como alias até a 0.42.0.
+  `sincronizado-a-mao`: o board ainda os lê. Desde a 0.42.0 as ferramentas só aceitam os valores em inglês.
 - **Idioma:** o board fala no `locale` da fábrica (descrições das ferramentas, resultados, erros e a
   tela, que recebe o idioma no resultado de `open_board`). O `apply` o copia para o
   `.claude/factory/manifest.json`, e o `locale` do `factory/local.yaml` continua valendo para uma
@@ -523,7 +523,7 @@ No pipeline de cada projeto, `workcell plan --check` falha se um arquivo gerado 
 no do preset, `workcell preset-check` confere as regras de versão antes de publicar.
 
 A fábrica roda sobre o motor publicado, nunca sobre um working tree: fixe o `workcell` com versão
-exata no `devDependencies` (`"workcell": "0.41.0"`, sem `^` nem `~`) e chame pelo pacote instalado
+exata no `devDependencies` (`"workcell": "0.42.0"`, sem `^` nem `~`) e chame pelo pacote instalado
 (`npx workcell`). O `workcell doctor` avisa com `engine-mismatch` quando o motor que está rodando é
 um working tree (um clone do workcell, mesmo com a mesma versão), não é a cópia do `node_modules` do
 projeto ou não é a versão registrada no lockfile. Atualizar o motor é um PR como qualquer outro: suba

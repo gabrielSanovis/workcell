@@ -4,7 +4,31 @@ As versões seguem o [versionamento semântico](https://semver.org/lang/pt-BR/).
 estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração muda só com uma
 `schemaVersion` nova e o `workcell migrate`.
 
-## Unreleased
+## 0.42.0
+
+GitHub Issues as a tracker (issue #83), project skills on stations (issue #84), the `decide` station
+in the example preset (issue #90), the `engine-mismatch` warning in `doctor` (issue #85), and the
+removals announced in 0.41.0. No `schemaVersion` change: a factory on 0.41.0 keeps its
+`factory/factory.yaml` as it is.
+
+### To update an existing factory
+
+1. Pin the new engine: `"workcell": "0.42.0"` in `devDependencies` (no `^` or `~`), then `npm ci`.
+2. Run `workcell apply` and commit the generated files with the lockfile. It regenerates
+   `.claude/skills/factory/SKILL.md` (the router fix below) and records the new engine.
+3. If something you automate reads `legacyCode` in the `--json`, or passes the Portuguese statuses
+   (`a-subir`, `pendente`...) to the board tools, switch to the English names first (see "Removed").
+4. Optional: a factory whose `factory/preset` came from `presets/example` 1.1.0 can copy 1.2.0 to
+   get the `decide` station; it needs no new tracker status.
+
+### Removed (announced in 0.41.0)
+
+- **`legacyCode` in the `--json`:** diagnostics carry only the English `code`, and an old
+  Portuguese code is no longer read as its English name. The glossary keeps the old names as a record.
+  A project still running the hooks of 0.4 (`session-start.ps1`) needs `workcell apply`.
+- **Portuguese statuses in the board tools:** the `status` of `pending` and the `filter.status` of
+  `open_board` take only `to-push`, `pushed`, `pending` and `synced-manually`. A board written in
+  format 1 is still read as before.
 
 ### Example preset 1.2.0
 
@@ -50,6 +74,7 @@ GitHub Issues as a tracker (issue #83), next to Jira. Nothing changes for a fact
   (labels on a new issue, a comment in a status change or a link, `Relates` links).
 - **Adapters:** reading an issue and the key a creation returns moved from the board into each
   tracker adapter, and an adapter can declare a write with no text (no stamp) and its own key header.
+
 ### Added
 
 - Project skills attached to stations by the plant (issue #84): `stations.<id>.projectSkills` in

@@ -164,7 +164,7 @@ storage.
   `pending` (target failed, with the reason), and `synced-manually` (synced by hand). These values
   are the contract (filters, results); the screen shows them in the factory's language. A board
   written before 0.41.0 (format 1) had `a-subir`, `enviado`, `pendente` and `sincronizado-a-mao`: the
-  board still reads them, and the tools accept them as aliases until 0.42.0.
+  board still reads them. Since 0.42.0 the tools take only the English values.
 - **Language:** the board speaks the factory's `locale` (tool descriptions, results, errors, and the
   screen, which gets the language in the `open_board` result). `apply` copies it into
   `.claude/factory/manifest.json`, and `locale` in `factory/local.yaml` still wins for one person. A
@@ -534,7 +534,7 @@ each project's CI, `workcell plan --check` fails if a generated file was edited 
 preset's CI, `workcell preset-check` checks semver rules before publishing.
 
 A factory runs on the published engine, never on a working tree: pin `workcell` with an exact
-version in `devDependencies` (`"workcell": "0.41.0"`, no `^` or `~`) and call it through the
+version in `devDependencies` (`"workcell": "0.42.0"`, no `^` or `~`) and call it through the
 installed package (`npx workcell`). `workcell doctor` warns with `engine-mismatch` when the engine
 running is a working tree (a clone of workcell, even with the same version), is not the copy in the
 project's `node_modules`, or is not the version recorded in the lockfile. Updating the engine is a PR
