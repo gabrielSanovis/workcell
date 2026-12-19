@@ -19,8 +19,8 @@ The engine's in-memory model after reading a plant and a preset of any supported
 
 | Field | Type | From v4 | From v1/v2/v3 |
 |---|---|---|---|
-| `name` | string | block name under `origins` | the source target's name |
-| `target` | target name | `target` | the target with `source: true` |
+| `name` | string | block name under `origins` | the enabled external target's name |
+| `target` | target name | `target` | the enabled external target (`source` does not decide) |
 | `trigger` | `manual` | `trigger` | `manual` |
 
 ### Product

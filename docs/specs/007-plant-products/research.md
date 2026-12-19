@@ -119,8 +119,8 @@ enabled, `github: { enabled: false }`) would get two origins and fail `single-or
 
 **Decision:** one in-memory model (products, lines, origins, targets). Readers convert:
 
-- plant v1/v2/v3 → model: `trackers.*.states` become products by name; `source: true` becomes the
-  origin; `trackers.local.states` become columns;
+- plant v1/v2/v3 → model: `trackers.*.states` become products by name; the enabled external target
+  becomes the origin (`source` does not decide; see R7); `trackers.local.states` become columns;
 - preset v1 → model: `states` become products, `routes` become lines named after the type in lower
   case (`Story` → `story`), `accepts`/`produces` become `receives`/`delivers`.
 
