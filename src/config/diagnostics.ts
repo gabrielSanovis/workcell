@@ -1,5 +1,4 @@
 import { t } from '../i18n/index.js';
-import { canonicalCode, legacyCode } from './codes.js';
 
 export interface Diagnostic {
   file: string;
@@ -19,11 +18,11 @@ export class Diagnostics {
   readonly warnings: Diagnostic[] = [];
 
   error(file: string, field: string, code: string, message: string): void {
-    this.errors.push({ file, field, code: canonicalCode(code), message });
+    this.errors.push({ file, field, code, message });
   }
 
   warn(file: string, field: string, code: string, message: string): void {
-    this.warnings.push({ file, field, code: canonicalCode(code), message });
+    this.warnings.push({ file, field, code, message });
   }
 
   get ok(): boolean {
@@ -31,7 +30,7 @@ export class Diagnostics {
   }
 
   has(code: string): boolean {
-    return this.errors.some((d) => d.code === canonicalCode(code));
+    return this.errors.some((d) => d.code === code);
   }
 
   toJson(extra: Record<string, unknown> = {}): Record<string, unknown> {
@@ -43,13 +42,9 @@ export class Diagnostics {
   }
 }
 
-/**
- * Um diagnóstico no `--json`. Na 0.41.x, o código antigo (em português) segue ao lado como `legacyCode`,
- * para quem automatiza ter uma versão para trocar (issue #53); sai na 0.42.0.
- */
-export function toJson(d: Diagnostic): Diagnostic & { legacyCode?: string } {
-  const legacy = legacyCode(d.code);
-  return legacy ? { ...d, legacyCode: legacy } : d;
+/** A diagnostic in the `--json`, as it is (the `legacyCode` of 0.41.x was removed in 0.42.0). */
+export function toJson(d: Diagnostic): Diagnostic {
+  return d;
 }
 
 function line(d: Diagnostic, prefix: string): string {
