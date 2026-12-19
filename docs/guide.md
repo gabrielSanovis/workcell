@@ -372,10 +372,11 @@ limits:
   ```
 
   `validate` reports a folder without `SKILL.md` (`missing-skill`) and a folder the factory itself
-  writes, such as a `factory-*` skill or a machine's skill copied from a pack or `tooling.local`
-  (`reserved-name`). The lockfile keeps a hash of each folder, counting only the files git tracks or
-  does not ignore, so after editing one of these skills `plan --check` fails until you run `apply`
-  again. `workcell bench` also loads them and copies them into the case folder.
+  writes or that holds what it writes, such as a `factory-*` skill, a machine's skill copied from a
+  pack or `tooling.local`, or `factory/` with the lockfile (`reserved-name`). The lockfile keeps a
+  hash of each folder, counting only the files git tracks or does not ignore, so after editing one
+  of these skills `plan --check` fails until you run `apply` again. `workcell bench` also loads them
+  and copies them into the case folder.
 - Secrets are referenced by environment variable name only. Any value that looks like a literal key
   is rejected.
 

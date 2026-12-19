@@ -156,7 +156,7 @@ test('lockfile: files git ignores in a project skill do not enter its hash', asy
 });
 
 test('validate: projectSkills cannot point at a folder the engine writes', async (t) => {
-  const engine = ['.claude/skills/fatiador', '.claude/skills/factory-tickets', '.claude/skills/factory', '.claude/skills', '.claude'];
+  const engine = ['.claude/skills/fatiador', '.claude/skills/factory-tickets', '.claude/skills/factory', '.claude/skills', '.claude', 'factory', 'docs/agents', 'docs', '.claude/agents/x'];
   for (const dir of engine) {
     const root = await project(t, withStations(`  tickets: { projectSkills: [${dir}] }\n`), { ...SKILL_FILES, [`${dir}/SKILL.md`]: skill('x', 'x') });
     assert.deepEqual(await loadErrors(root), ['stations.tickets.projectSkills|reserved-name'], dir);

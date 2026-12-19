@@ -200,7 +200,7 @@ export function machinePrompt(model: FactoryModel, setup: StationSetup, c: Bench
   const params = Object.entries(setup.params).map(([k, v]) => `${k} = ${String(v)}`).join('; ');
   return `Você está na bancada da estação ${station.id} da fábrica ${model.config.name}. Não há tracker nem pessoa do outro lado: a issue abaixo é uma foto e nada é gravado.
 
-Trabalhe com a máquina ${machine.name}@${machine.version}: leia .claude/skills/${skill}/SKILL.md e siga as instruções dela; se ela pedir outra skill, leia .claude/skills/<nome>/SKILL.md do mesmo jeito. ${projectSkills(setup)} As regras do tracker estão em docs/agents/issue-tracker.md.${params ? ` Parâmetros: ${params}.` : ''}
+Trabalhe com a máquina ${machine.name}@${machine.version}: leia .claude/skills/${skill}/SKILL.md e siga as instruções dela; se ela pedir outra skill, leia .claude/skills/<nome>/SKILL.md do mesmo jeito.${projectSkills(setup)} As regras do tracker estão em docs/agents/issue-tracker.md.${params ? ` Parâmetros: ${params}.` : ''}
 ${machine.body.trim() ? `\nSobre a máquina: ${machine.body.trim()}\n` : ''}
 Contrato da estação:
 ${fillParams(station.body, setup.params).trim()}

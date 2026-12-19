@@ -98,6 +98,7 @@ test('bancada: cada caso N vezes, sem MCP e com as escritas bloqueadas, e o rela
   }
   const machine = calls[0]!.input!;
   assert.match(machine, /leia \.claude\/skills\/entrevista\/SKILL\.md/);
+  assert.match(machine, /do mesmo jeito\. As regras do tracker/, 'without project skills, one space');
   assert.match(machine, /Issue \(Story\): Fechamento de caixa\nO fechamento está ruim\./);
   assert.match(machine, /1\. Quem fecha é o gerente\./);
   assert.match(machine, /não grave nada: escreva o lote que a estação gravaria, entre uma linha <<<LOTE e uma linha LOTE>>>, no envelope da fábrica/);
@@ -167,5 +168,6 @@ test('bench: the station project skills go to the case folder and to the prompt,
   assert.ok(machine.copied, 'a project skill outside .claude/skills reaches the case folder');
   const at = machine.input.indexOf('leia .claude/skills/entrevista/SKILL.md');
   assert.ok(at >= 0 && at < machine.input.indexOf('skills do projeto, nesta ordem'), machine.input);
-  assert.match(machine.input, /skills do projeto, nesta ordem, e siga-as também: .* skills\/rules\/SKILL\.md\. As regras do tracker/);
+  assert.match(machine.input, /do mesmo jeito\. Depois leia as skills do projeto, nesta ordem, e siga-as também: .* skills\/rules\/SKILL\.md\. As regras do tracker/);
+  assert.doesNotMatch(machine.input, / {2}/, 'no double spaces in the prompt');
 });

@@ -9,6 +9,8 @@ import { LocalPresetMissing, resolvePreset, type RemoteFetcher, type ResolvedPre
 import { t } from './i18n/index.js';
 import { insideRoot } from './util/paths.js';
 import { SKILLS_DIR } from './generate/vendor.js';
+import { OWNED_ROOTS } from './generate/lock.js';
+import { LOCK_FILE } from './generate/types.js';
 import { adapterTypes, getAdapter, type TrackerAdapter } from './tracker/registry.js';
 
 /** Tudo que a geração precisa, já validado. */
@@ -95,14 +97,19 @@ async function checkProjectSkills(root: string, config: FactoryConfig, machines:
   }
 }
 
+/** What the engine writes outside the skills folder: whole folders, and the lockfile. */
+const ENGINE_DIRS = OWNED_ROOTS.map((r) => r.replace(/\/$/, '')).filter((r) => r !== SKILLS_DIR);
+
 /**
- * A folder the engine writes, or one that holds them. Everything the engine writes in the skills
- * folder is one level down: the generated `factory` and `factory-<station>` skills and each machine's
- * skill (copied from its pack or from `tooling.local`). Skills a pack only pulls in as dependencies
- * are known after vendoring, and the plan checks them.
+ * A folder the engine writes, or one that holds something it writes: hashing it would never settle,
+ * since every apply changes what is inside (the lockfile itself, for a folder that holds it).
+ * In the skills folder the engine writes one level down: the generated `factory` and
+ * `factory-<station>` skills and each machine's skill (copied from its pack or from `tooling.local`).
+ * Skills a pack only pulls in as dependencies are known after vendoring, and the plan checks them.
  */
 function isEngineSkill(path: string, machines: Machine[]): boolean {
-  if (path === SKILLS_DIR || SKILLS_DIR.startsWith(`${path}/`)) return true;
+  const holds = (written: string) => written === path || written.startsWith(`${path}/`);
+  if ([SKILLS_DIR, LOCK_FILE].some(holds) || ENGINE_DIRS.some((dir) => holds(dir) || path.startsWith(`${dir}/`))) return true;
   if (!path.startsWith(`${SKILLS_DIR}/`)) return false;
   const name = path.slice(SKILLS_DIR.length + 1).split('/')[0]!;
   return /^factory(-.*)?$/.test(name) || machines.some((m) => toolingSkill(m) === name);
