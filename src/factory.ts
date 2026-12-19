@@ -97,8 +97,12 @@ async function checkProjectSkills(root: string, config: FactoryConfig, machines:
   }
 }
 
-/** What the engine writes outside the skills folder: whole folders, and the lockfile. */
-const ENGINE_DIRS = OWNED_ROOTS.map((r) => r.replace(/\/$/, '')).filter((r) => r !== SKILLS_DIR);
+/**
+ * What the engine writes outside the skills folder: whole folders, and the lockfile. A function, not a
+ * constant: the imports of `generate/lock.ts` (through `managed.ts`) load this module before
+ * `OWNED_ROOTS` is set, so it is read only when called.
+ */
+const engineDirs = (): string[] => OWNED_ROOTS.map((r) => r.replace(/\/$/, '')).filter((r) => r !== SKILLS_DIR);
 
 /**
  * A folder the engine writes, or one that holds something it writes: hashing it would never settle,
@@ -109,7 +113,7 @@ const ENGINE_DIRS = OWNED_ROOTS.map((r) => r.replace(/\/$/, '')).filter((r) => r
  */
 function isEngineSkill(path: string, machines: Machine[]): boolean {
   const holds = (written: string) => written === path || written.startsWith(`${path}/`);
-  if ([SKILLS_DIR, LOCK_FILE].some(holds) || ENGINE_DIRS.some((dir) => holds(dir) || path.startsWith(`${dir}/`))) return true;
+  if ([SKILLS_DIR, LOCK_FILE].some(holds) || engineDirs().some((dir) => holds(dir) || path.startsWith(`${dir}/`))) return true;
   if (!path.startsWith(`${SKILLS_DIR}/`)) return false;
   const name = path.slice(SKILLS_DIR.length + 1).split('/')[0]!;
   return /^factory(-.*)?$/.test(name) || machines.some((m) => toolingSkill(m) === name);
