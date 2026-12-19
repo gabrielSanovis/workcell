@@ -211,17 +211,22 @@ test('doctor: a project without a lockfile has nothing to compare → no engine-
   assert.deepEqual((JSON.parse(io.out) as Json).warnings.filter((w) => w.code === 'engine-mismatch'), []);
 });
 
+/** The project's package.json, pinning workcell in devDependencies. */
+async function pin(root: string, version: string) {
+  await writeTree(root, { 'package.json': JSON.stringify({ name: 'project', devDependencies: { workcell: version } }) });
+}
+
 /** A folder that looks like a workcell package: package.json with `version`, and `src/` for a working tree. */
 async function enginePackage(dir: string, version: string, workingTree: boolean) {
   await writeTree(dir, { 'package.json': JSON.stringify({ name: 'workcell', version }), ...(workingTree ? { 'src/cli.ts': '' } : {}) });
   return dir;
 }
 
-async function engineWarnings(root: string, t: Parameters<typeof tempDir>[0], engineRoot: string, motorVersion = '0.1.0') {
+async function engineWarnings(root: string, t: Parameters<typeof tempDir>[0], engineRoot: string, motorVersion = '0.1.0', dir = root) {
   const { io, d } = deps({ ...withKey, LOCALAPPDATA: await tempDir(t) });
   d.engineRoot = engineRoot;
   d.motorVersion = motorVersion;
-  assert.equal(await run(['doctor', '--dir', root, '--json'], d), EXIT.ok, io.err);
+  assert.equal(await run(['doctor', '--dir', dir, '--json'], d), EXIT.ok, io.err);
   return (JSON.parse(io.out) as Json).warnings.filter((w) => w.code === 'engine-mismatch');
 }
 
@@ -246,6 +251,7 @@ test('doctor: the project installs workcell and another engine runs (global, npx
 
 test('doctor: the installed engine is newer than the lockfile (a bot bumped it) → suggests workcell apply', async (t) => {
   const root = await installed(t, 'person: Ana\n');
+  await pin(root, '0.2.0');
   const pkg = await enginePackage(join(root, 'node_modules/workcell'), '0.2.0', false);
   const [w, ...rest] = await engineWarnings(root, t, pkg, '0.2.0');
   assert.deepEqual(rest, []);
@@ -258,4 +264,34 @@ test('doctor: the installed engine, same version as the lockfile → no engine-m
   const root = await installed(t, 'person: Ana\n');
   const pkg = await enginePackage(join(root, 'node_modules/workcell'), '0.1.0', false);
   assert.deepEqual(await engineWarnings(root, t, pkg), []);
+});
+
+test('doctor: the lockfile is ahead of the installed engine (git pull without npm ci) → npm ci, never workcell apply', async (t) => {
+  const root = await installed(t, 'person: Ana\n');
+  await pin(root, '0.2.0');
+  const lockPath = join(root, 'factory/factory.lock.json');
+  await writeTree(root, { 'factory/factory.lock.json': JSON.stringify({ ...JSON.parse(await readFile(lockPath, 'utf8')), motor: '0.2.0' }) });
+  const pkg = await enginePackage(join(root, 'node_modules/workcell'), '0.1.0', false);
+  const [w, ...rest] = await engineWarnings(root, t, pkg);
+  assert.deepEqual(rest, []);
+  assert.match(w!.message, /instalado \(0\.1\.0\).*package\.json \(0\.2\.0\)/);
+  assert.match(w!.message, /npm ci/);
+  assert.match(w!.message, /não rode workcell apply/);
+});
+
+test('doctor: the installed engine without a pin in package.json, another version than the lockfile → both ways', async (t) => {
+  const root = await installed(t, 'person: Ana\n');
+  const pkg = await enginePackage(join(root, 'node_modules/workcell'), '0.2.0', false);
+  const [w, ...rest] = await engineWarnings(root, t, pkg, '0.2.0');
+  assert.deepEqual(rest, []);
+  assert.match(w!.message, /npm ci/);
+  assert.match(w!.message, /workcell apply/);
+});
+
+test('doctor: the installed engine with --dir in another case (Windows) → still the installed one', { skip: process.platform !== 'win32' }, async (t) => {
+  const root = await installed(t, 'person: Ana\n');
+  const pkg = await enginePackage(join(root, 'node_modules/workcell'), '0.1.0', false);
+  const other = root.slice(0, 1) === root.slice(0, 1).toUpperCase() ? root.slice(0, 1).toLowerCase() + root.slice(1) : root.slice(0, 1).toUpperCase() + root.slice(1);
+  assert.deepEqual(await engineWarnings(root, t, pkg, '0.1.0', other), []);
+  assert.deepEqual(await engineWarnings(root, t, pkg.toUpperCase(), '0.1.0', other.toLowerCase()), []);
 });

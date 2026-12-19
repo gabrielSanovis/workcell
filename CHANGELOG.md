@@ -30,8 +30,8 @@ estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração m
 - `workcell doctor` warns with `engine-mismatch` when the engine running is not the project's
   published engine (issue #85): a working tree (even with the same version), another install than
   `node_modules/workcell`, or a version other than the `motor` in `factory/factory.lock.json`. The
-  message says which side to fix: `npm ci` and `npx workcell`, or `workcell apply` when the lockfile is
-  behind. A warning, not an error: `plan --check` already fails on generated files that differ. The
+  message says which side to fix: `npm ci` and `npx workcell` (also when `node_modules` is not the
+  version pinned in `package.json`), or `workcell apply` when the lockfile is behind. A warning, not an error: `plan --check` already fails on generated files that differ. The
   guide's Distribution section now says how to pin the engine.
 - The glossary's "Diagnostic codes" table also lists the codes born in English after 0.4, with no
   legacy code (`engine-mismatch`, `provider-fails-open`, `use-trackers`), and a test checks that

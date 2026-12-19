@@ -66,9 +66,12 @@ export async function runDoctor(opts: CommandOptions, deps: CommandDeps): Promis
  *   through `npm link`: run the installed package.
  * - The project installs workcell and the running engine is another one (a global install, or `npx`
  *   fetching the latest version because of a missing `npm ci`): run the installed one.
+ * - The running engine is the installed one, but not the version the project's package.json pins (a
+ *   `git pull` that bumped it, without `npm ci`): run `npm ci`. `workcell apply` here would regenerate
+ *   the factory with the old engine.
  * - Otherwise the versions are compared with the `motor` in the lockfile. When the running engine is the
- *   installed one, the lockfile is the side that is behind (a bot bumped devDependencies without
- *   `workcell apply`); when the project does not install workcell, the message names both ways.
+ *   installed one at the pinned version, the lockfile is the side that is behind (a bot bumped
+ *   devDependencies without `workcell apply`); in any other case the message names both ways.
  *
  * A warning, not an error: generated files that differ already fail `plan --check`, and an engine
  * developer runs the working tree on purpose. Without a lockfile, or with one that does not read, there
@@ -77,9 +80,15 @@ export async function runDoctor(opts: CommandOptions, deps: CommandDeps): Promis
 type EngineWarning = { key: MessageKey; params: Record<string, string> };
 
 async function checkEngine(dir: string, deps: CommandDeps, diag: Diagnostics): Promise<void> {
+  const running = deps.motorVersion;
   const engine = deps.engineRoot === undefined ? undefined : realPath(deps.engineRoot);
   const installedDir = realPath(join(dir, 'node_modules', 'workcell'));
-  const found = engineOrigin(deps.motorVersion, engine, installedDir) ?? (await engineVersion(dir, deps.motorVersion, engine !== undefined && engine === installedDir));
+  const isInstalled = engine !== undefined && installedDir !== undefined && samePath(engine, installedDir);
+  const pinned = isInstalled ? pinnedVersion(dir) : undefined;
+  const found =
+    engineOrigin(running, engine, installedDir) ??
+    (pinned !== undefined && pinned !== running ? { key: 'commands.doctor.engineInstallStale', params: { running, pinned } } : undefined) ??
+    (await engineVersion(dir, running, pinned === running));
   if (found) diag.warn(LOCK_FILE, 'motor', 'engine-mismatch', t(found.key, found.params));
 }
 
@@ -87,23 +96,42 @@ async function checkEngine(dir: string, deps: CommandDeps, diag: Diagnostics): P
 function engineOrigin(running: string, engine: string | undefined, installedDir: string | undefined): EngineWarning | undefined {
   if (engine === undefined) return undefined;
   if (existsSync(join(engine, 'src'))) return { key: 'commands.doctor.engineWorkingTree', params: { running, path: engine } };
-  if (installedDir === undefined || installedDir === engine) return undefined;
+  if (installedDir === undefined || samePath(installedDir, engine)) return undefined;
   return { key: 'commands.doctor.engineNotInstalled', params: { running, path: engine, installed: packageVersion(installedDir) ?? '?' } };
 }
 
-/** The running engine's version against the lockfile's `motor`; which side to fix depends on whether it is the installed one. */
-async function engineVersion(dir: string, running: string, isInstalled: boolean): Promise<EngineWarning | undefined> {
+/** The running engine's version against the lockfile's `motor`; the lockfile is behind only when the engine is the installed, pinned one. */
+async function engineVersion(dir: string, running: string, installedAsPinned: boolean): Promise<EngineWarning | undefined> {
   const recorded = (await readLock(dir, new Diagnostics()))?.motor;
   if (typeof recorded !== 'string' || recorded === running) return undefined;
-  return { key: isInstalled ? 'commands.doctor.engineLockBehind' : 'commands.doctor.engineMismatch', params: { running, recorded } };
+  return { key: installedAsPinned ? 'commands.doctor.engineLockBehind' : 'commands.doctor.engineMismatch', params: { running, recorded } };
 }
 
-function realPath(path: string): string | undefined {
+/** The exact version of workcell in the project's devDependencies (or dependencies); a range is not a pin. */
+function pinnedVersion(dir: string): string | undefined {
   try {
-    return realpathSync(path);
+    const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as { devDependencies?: Record<string, unknown>; dependencies?: Record<string, unknown> };
+    const spec = pkg.devDependencies?.workcell ?? pkg.dependencies?.workcell;
+    return typeof spec === 'string' && /^=?v?\d+\.\d+\.\d+(?:-[\w.]+)?$/.test(spec.trim()) ? spec.trim().replace(/^=?v?/, '') : undefined;
   } catch {
     return undefined;
   }
+}
+
+/**
+ * The native realpath gives the case the file system keeps, so `c:\proj` and `C:\proj` meet; the
+ * comparison is also case-insensitive on Windows, for paths the native call cannot normalize.
+ */
+function realPath(path: string): string | undefined {
+  try {
+    return realpathSync.native(path);
+  } catch {
+    return undefined;
+  }
+}
+
+function samePath(a: string, b: string): boolean {
+  return process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b;
 }
 
 function packageVersion(dir: string): string | undefined {
