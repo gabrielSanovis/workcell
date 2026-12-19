@@ -31,10 +31,21 @@ estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração m
 
 - **The Portuguese example preset (`presets/exemplo`) is removed.** Only documentation is translated:
   the example preset is `presets/example`, in English. A factory whose `factory/preset` was copied
-  from `presets/exemplo` keeps working as it is; to follow the example from now on, copy
-  `presets/example` and map its station names (`refinar` → `refine`, `mapear` → `map`,
-  `diagnosticar` → `diagnose`) in `stations:` of `factory/factory.yaml`, then run `workcell apply`.
-  The factory's messages still follow `locale: pt-BR`.
+  from `presets/exemplo` keeps working as it is. The factory's messages still follow `locale: pt-BR`.
+
+#### Moving a factory from `presets/exemplo` to `presets/example`
+
+1. Copy `presets/example` over `factory/preset`.
+2. In `factory/factory.yaml`, rename the station ids wherever they are keys: under `stations:` and
+   under `limits.stations:`. `refinar` → `refine`, `mapear` → `map`, `diagnosticar` → `diagnose`;
+   `spec` and `tickets` keep their ids.
+3. Rename the station parameters under `with:`: `perguntasPorRodada` → `questionsPerRound`
+   (`refine`) and `tamanhoMaximo` → `maxSliceSize` (`tickets`, even though its id does not change).
+   The default `uma sessão` is now `one session`.
+4. The English preset is at 1.2.0, so the Bug route is `diagnose` → `decide`: the `decide` station
+   (issue #90) comes with it. It enters and leaves at `ready`, so the tracker needs no new status.
+5. Run `workcell validate` and fix what it reports (`unknown-station`, an unknown parameter), then
+   `workcell apply`, and commit the plant and the generated files together.
 
 ## 0.41.0
 

@@ -77,7 +77,7 @@ estações instaladas. Por exemplo, um preset de SDLC pode ter:
 
 O [preset de exemplo](../presets/example/README.md) incluído neste repositório traz uma linha
 inicial focada nas etapas anteriores à codificação (`refine`, `map`, `spec`, `tickets`,
-`diagnose`). O preset é escrito só em inglês: nomes de estação, textos e bancada.
+`diagnose`, `decide`). O preset é escrito só em inglês: nomes de estação, textos e bancada.
 
 ### O que a fábrica garante
 
