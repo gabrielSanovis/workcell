@@ -62,8 +62,8 @@ ones and is read too):
 ## Diagnostic codes
 
 The `code` of each error and warning in the `--json` of the commands. Up to 0.4 the codes were in
-Portuguese; in 0.41.x the old code is still accepted and goes out next to the new one as
-`legacyCode`. It is removed in 0.42.0. A code born in English after 0.4 has no legacy code (—). Keep
+Portuguese; in 0.41.x the old code was still accepted and went out next to the new one as
+`legacyCode`. 0.42.0 removed both: the old code below is only a record. A code born in English after 0.4 has no legacy code (—). Keep
 this table in step with `src/config/codes.ts` (a test checks it).
 
 | Code | Legacy code (0.4) |

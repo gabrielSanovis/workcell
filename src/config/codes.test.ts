@@ -3,7 +3,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { canonicalCode, CODES_WITHOUT_LEGACY, LEGACY_CODES, legacyCode } from './codes.js';
+import { CODES_WITHOUT_LEGACY, LEGACY_CODES } from './codes.js';
 import { Diagnostics } from './diagnostics.js';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
@@ -15,38 +15,17 @@ test('codes are English kebab-case, one new code per old one', () => {
   for (const code of codes) assert.equal(code in LEGACY_CODES, false, `${code} is also an old code`);
 });
 
-test('the old code is an alias: it becomes the new one and goes out as legacyCode', () => {
-  assert.equal(canonicalCode('hook-nao-bloqueia'), 'hook-not-blocking');
-  assert.equal(canonicalCode('hook-not-blocking'), 'hook-not-blocking');
-  assert.equal(canonicalCode('something-else'), 'something-else');
-  assert.equal(legacyCode('hook-not-blocking'), 'hook-nao-bloqueia');
-  assert.equal(legacyCode('hook-nao-bloqueia'), 'hook-nao-bloqueia');
-  assert.equal(legacyCode('something-else'), undefined);
-  // Nada herdado de Object.prototype vira alias.
-  for (const inherited of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
-    assert.equal(canonicalCode(inherited), inherited);
-    assert.equal(legacyCode(inherited), undefined);
-  }
-  const proto = new Diagnostics();
-  proto.error('f', '', 'constructor', 'm');
-  assert.deepEqual(proto.toJson().errors, [{ file: 'f', field: '', code: 'constructor', message: 'm' }]);
-
-  // O doctor roda o session-start.ps1 que o projeto já tem: até o próximo apply, ele manda o código antigo.
+test('0.42.0: an old code is no longer an alias, and the --json has no legacyCode', () => {
   const d = new Diagnostics();
-  d.error('git', '', 'mudanca-local', 'm');
+  d.error('git', '', 'local-changes', 'm');
   d.warn('git', '', 'node-ausente', 'w');
-  d.warn('x', '', 'no-alias', 'w');
-  assert.equal(d.errors[0]!.code, 'local-changes');
-  assert.equal(d.has('mudanca-local'), true);
+  assert.equal(d.has('mudanca-local'), false);
   assert.equal(d.has('local-changes'), true);
   assert.deepEqual(d.toJson(), {
     formatVersion: 1,
     ok: false,
-    errors: [{ file: 'git', field: '', code: 'local-changes', message: 'm', legacyCode: 'mudanca-local' }],
-    warnings: [
-      { file: 'git', field: '', code: 'node-missing', message: 'w', legacyCode: 'node-ausente' },
-      { file: 'x', field: '', code: 'no-alias', message: 'w' },
-    ],
+    errors: [{ file: 'git', field: '', code: 'local-changes', message: 'm' }],
+    warnings: [{ file: 'git', field: '', code: 'node-ausente', message: 'w' }],
   });
 });
 
