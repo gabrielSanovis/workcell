@@ -6,10 +6,15 @@ import { FileFormatError, parseYamlText } from '../config/files.js';
 import { checkMachineFitsStation, parseMachine, readVersion, readWrites } from '../config/machine.js';
 import { isValidRange, satisfies } from '../config/semver.js';
 import { t } from '../i18n/index.js';
-import type { Deprecation, Machine, PackSource, Param, ParamType, Preset, Station } from './model.js';
+import { type Deprecation, type Line, type Machine, type PackSource, type Param, type ParamType, type Preset, PRESET_SCHEMAS, type PresetSchema, type Station } from './model.js';
+import { checkLineDelivers, linesFromRoutes, readShapeV2, warnUnusedProducts } from './preset-v2.js';
 
-const PRESET_KEYS = ['presetSchema', 'name', 'version', 'motor', 'states', 'routes', 'packs', 'prices'];
-const STATION_KEYS = ['id', 'title', 'issueTypes', 'accepts', 'produces', 'writes', 'defaultMachine', 'params', 'inspection', 'deprecated'];
+const HEAD_KEYS = ['presetSchema', 'name', 'version', 'motor', 'packs', 'prices'];
+/** The keys of the products and lines in each `presetSchema` (spec 007). */
+const SHAPE_KEYS: Record<PresetSchema, string[]> = { 1: ['states', 'routes'], 2: ['products', 'lines'] };
+const STATION_COMMON = ['id', 'title', 'issueTypes', 'writes', 'defaultMachine', 'params', 'inspection', 'deprecated'];
+/** What the station receives and delivers: `accepts`/`produces` in 1, `receives`/`delivers` in 2. */
+const FLOW_KEYS: Record<PresetSchema, { in: string; out: string }> = { 1: { in: 'accepts', out: 'produces' }, 2: { in: 'receives', out: 'delivers' } };
 const PARAM_TYPES: readonly ParamType[] = ['string', 'number', 'boolean'];
 export const STATION_ID = /^[a-z][a-z0-9-]*$/;
 
@@ -31,35 +36,46 @@ export async function loadPreset(dir: string, label: string, motorVersion: strin
   const head = readHead(new Reader(diag, file), raw, motorVersion);
   if (!head) return undefined;
   const beforeParts = diag.errors.length;
-  const stations = await readStations(dir, label, diag);
+  const stations = await readStations(dir, label, head.presetSchema, diag);
   const machines = await readMachines(join(dir, 'machines'), `${label}/machines`, 'preset', diag);
-  const preset: Preset = { dir, ...head, stations, machines };
+  const preset: Preset = { dir, ...head, lines: head.lines ?? linesFromRoutes(head.routes, stations), stations, machines };
   // Com estação ou máquina ilegível, a coerência entre as partes só repetiria o mesmo erro.
   if (diag.errors.length === beforeParts) checkPreset(preset, file, diag);
   return diag.errors.length === before ? preset : undefined;
 }
 
-type Head = Omit<Preset, 'dir' | 'stations' | 'machines'>;
+/** The preset's head; `lines` only when the preset declares them (`presetSchema` 2). */
+type Head = Omit<Preset, 'dir' | 'stations' | 'machines' | 'lines'> & { lines?: Line[] };
+type Shape = Pick<Head, 'states' | 'descriptions' | 'routes' | 'lines'>;
+
+function readSchema(r: Reader, value: unknown): PresetSchema | undefined {
+  if ((PRESET_SCHEMAS as readonly unknown[]).includes(value)) return value as PresetSchema;
+  r.diag.error(r.file, 'presetSchema', UNKNOWN_SCHEMA, t('preset.unknownSchema', { schema: String(value), known: PRESET_SCHEMAS.join(', ') }));
+  return undefined;
+}
+
+function readShapeV1(r: Reader, root: Record<string, unknown>): Shape | undefined {
+  const states = r.stringList(root.states, 'states');
+  const routes = readRoutes(r, root.routes);
+  return states && routes ? { states, routes, descriptions: {} } : undefined;
+}
 
 function readHead(r: Reader, raw: unknown, motorVersion: string): Head | undefined {
   const root = r.record(raw, '');
   if (!root) return undefined;
-  if (root.presetSchema !== 1) {
-    r.diag.error(r.file, 'presetSchema', UNKNOWN_SCHEMA, t('preset.unknownSchema', { schema: String(root.presetSchema) }));
-    return undefined;
-  }
-  r.onlyKeys(root, '', PRESET_KEYS);
+  const presetSchema = readSchema(r, root.presetSchema);
+  if (!presetSchema) return undefined;
+  r.onlyKeys(root, '', [...HEAD_KEYS, ...SHAPE_KEYS[presetSchema]]);
   const head = {
     name: r.string(root.name, 'name'),
     version: readVersion(r, root.version, 'version'),
     motor: readMotor(r, root.motor, motorVersion),
-    states: r.stringList(root.states, 'states'),
-    routes: readRoutes(r, root.routes),
     packs: readPacks(r, root.packs),
     prices: readPrices(r, root.prices),
   };
-  if (!allDefined(...Object.values(head))) return undefined;
-  return { presetSchema: 1, ...(head as Omit<Head, 'presetSchema'>) };
+  const shape = presetSchema === 1 ? readShapeV1(r, root) : readShapeV2(r, root);
+  if (!allDefined(...Object.values(head)) || !shape) return undefined;
+  return { presetSchema, ...(head as Omit<Head, 'presetSchema' | keyof Shape>), ...shape };
 }
 
 function readMotor(r: Reader, value: unknown, motorVersion: string): string | undefined {
@@ -124,11 +140,11 @@ async function mdFiles(dir: string): Promise<string[]> {
   }
 }
 
-async function readStations(dir: string, label: string, diag: Diagnostics): Promise<Station[]> {
+async function readStations(dir: string, label: string, schema: PresetSchema, diag: Diagnostics): Promise<Station[]> {
   const stations: Station[] = [];
   for (const name of await mdFiles(join(dir, 'stations'))) {
     const file = `${label}/stations/${name}`;
-    const station = parseStation(name.slice(0, -3), await readFile(join(dir, 'stations', name), 'utf8'), file, diag);
+    const station = parseStation(name.slice(0, -3), await readFile(join(dir, 'stations', name), 'utf8'), file, diag, schema);
     if (station) stations.push(station);
   }
   return stations;
@@ -143,20 +159,21 @@ export async function readMachines(dir: string, label: string, origin: Machine['
   return machines;
 }
 
-export function parseStation(fileId: string, text: string, file: string, diag: Diagnostics): Station | undefined {
+export function parseStation(fileId: string, text: string, file: string, diag: Diagnostics, schema: PresetSchema = 1): Station | undefined {
   const r = new Reader(diag, file);
   const parsed = readMarkdownHead(text, r);
   if (!parsed) return undefined;
   const { head } = parsed;
   const before = diag.errors.length;
-  r.onlyKeys(head, '', STATION_KEYS);
+  const flow = FLOW_KEYS[schema];
+  r.onlyKeys(head, '', [...STATION_COMMON, flow.in, flow.out]);
   const id = readStationId(r, head.id, fileId);
   const fields = {
     id,
     title: r.string(head.title, 'title', false) ?? id,
     issueTypes: r.stringList(head.issueTypes, 'issueTypes'),
-    accepts: r.stringList(head.accepts ?? [], 'accepts'),
-    produces: r.string(head.produces, 'produces'),
+    accepts: r.stringList(head[flow.in] ?? [], flow.in),
+    produces: r.string(head[flow.out], flow.out),
     writes: readWrites(r, head.writes, 'writes'),
     defaultMachine: r.string(head.defaultMachine, 'defaultMachine'),
     params: readParams(r, head.params),
@@ -234,16 +251,27 @@ function checkPreset(preset: Preset, file: string, diag: Diagnostics): void {
     if (!byId.has(m.station)) diag.error(m.file, 'station', 'unknown-station', t('preset.stationUnknown', { station: m.station }));
     checkTooling(m, preset, diag);
   }
-  for (const [type, ids] of Object.entries(preset.routes)) checkRoute(type, ids, byId, file, diag);
+  checkLines(preset, byId, file, diag);
   const routed = new Set(Object.values(preset.routes).flat());
   for (const s of preset.stations) {
     if (!routed.has(s.id)) diag.warn(s.file, '', 'station-outside-route', t('preset.stationUnrouted', { station: s.id }));
   }
+  if (preset.presetSchema === 2) warnUnusedProducts(preset, file, diag);
+}
+
+/** Each line (route in `presetSchema` 1) is a valid chain; in 2 it also delivers what it declares. */
+function checkLines(preset: Preset, byId: Map<string, Station>, file: string, diag: Diagnostics): void {
+  for (const line of preset.lines) {
+    const field = preset.presetSchema === 1 ? `routes.${line.type}` : `lines.${line.name}`;
+    checkRoute(line.type, line.stations, byId, file, field, diag);
+    if (preset.presetSchema === 2) checkLineDelivers(line, byId, file, diag);
+  }
 }
 
 function checkStation(s: Station, preset: Preset, byId: Map<string, Station>, machines: Map<string, Machine>, diag: Diagnostics): void {
+  const flow = FLOW_KEYS[preset.presetSchema];
   for (const state of [...s.accepts, s.produces]) {
-    if (!preset.states.includes(state)) diag.error(s.file, 'accepts/produces', 'unknown-state', t('preset.stateUnknown', { state }));
+    if (!preset.states.includes(state)) diag.error(s.file, `${flow.in}/${flow.out}`, 'unknown-state', t('preset.stateUnknown', { state }));
   }
   const machine = machines.get(s.defaultMachine);
   if (!machine) diag.error(s.file, 'defaultMachine', 'unknown-machine', t('preset.machineUnknown', { machine: s.defaultMachine }));
@@ -259,8 +287,7 @@ export function checkTooling(m: Machine, preset: Pick<Preset, 'packs'>, diag: Di
   }
 }
 
-function checkRoute(type: string, ids: string[], byId: Map<string, Station>, file: string, diag: Diagnostics): void {
-  const field = `routes.${type}`;
+function checkRoute(type: string, ids: string[], byId: Map<string, Station>, file: string, field: string, diag: Diagnostics): void {
   const stations = ids.map((id) => byId.get(id));
   ids.forEach((id, i) => {
     const s = stations[i];

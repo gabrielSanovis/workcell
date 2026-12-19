@@ -6,6 +6,56 @@ estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração m
 
 ## Unreleased
 
+### Plant `schemaVersion` 4: targets, origins and products (issue #73)
+
+The plant and the preset speak of products and lines instead of tracker states and routes
+([spec 007](docs/specs/007-plant-products/spec.md)). **Nothing in the behaviour changes:** hooks,
+batch, stamp, approval, board and the generated files are the same; every product still lives as a
+Jira status, a GitHub label or a board column.
+
+- **`schemaVersion: 4`** in `factory/factory.yaml`: `trackers` is called `targets` (same keys, without
+  `states`, `statesByType` and `source`); `origins` names where raw material comes from (in this
+  version exactly one, the enabled external target, `trigger: manual`); `products.<p>.lives.<target>`
+  says where each product lives, in the word the target's adapter offers (`status` for Jira, `label`
+  for GitHub, `column` for the local board), with `byType` for today's `statesByType`.
+- **`presetSchema: 2`**: `products` (a map with an optional `description`) instead of `states`,
+  `lines.<name>: { type, stations, delivers }` instead of `routes`, and `receives` / `delivers` in
+  the station front matter instead of `accepts` / `produces`. `presetSchema: 1` is still read, into
+  the same model.
+- **Every older shape is read into one model:** plants on 1, 2 and 3 and presets on 1 keep working,
+  in any combination with the new ones. `schemaVersion` 1, 2 and 3 get the `old-schema` warning.
+- **New diagnostic codes:** `unmapped-product` (today's `unmapped-state`, for v4 plants),
+  `unknown-product`, `unsupported-place`, `unused-product`, `line-delivers-mismatch`, `duplicate-line`
+  and `single-origin`. They are in the glossary.
+- **Lockfile:** from `schemaVersion` 4 on it records the plant's `schemaVersion` and the preset's
+  `presetSchema`. A plant on 1, 2 or 3 writes the same lockfile as 0.41.0.
+- **Example preset 1.3.0** in `presetSchema: 2`, with the same products, lines and stations (a MINOR:
+  `preset-check --previous 1.2.0` passes), and a `compat/1.3.0-products.yaml` in `schemaVersion` 4.
+  The `compat/` plants of 1.0.0 and 1.1.0 stay as they are and still validate.
+- **`workcell migrate`** takes a plant from 1, 2 or 3 to 4, keeping comments and key order. It adds
+  `locale: pt-BR` only to a plant on 1 or 2 without `locale`; a v3 plant without `locale` is an
+  English factory and stays so. `migrate --check` warns (`pending-migration`) on 2 and 3, so a CI
+  that runs it stays green when only the engine is updated; it fails only on 1 and on 2 without
+  `locale`. It never touches the preset.
+
+#### Updating a factory to `schemaVersion` 4
+
+1. Update the engine (`package.json`) and run `npx workcell migrate`. From 3 it rewrites
+   `trackers` as `targets`, writes `origins` with the enabled external target, and moves the states
+   (with `statesByType` and the board's column names) into `products`, in the preset's order when the
+   preset is a local folder.
+2. Run `npx workcell apply`. From 3 only `factory/factory.lock.json` changes (it gains
+   `schemaVersion` and `presetSchema`); from 1 or 2, also what the move to 3 changes (the English
+   generated names and the installer's name).
+3. Commit `factory/factory.yaml` and the lockfile together. `workcell plan --check` passes.
+
+Not migrating is fine until the next MAJOR: `validate` warns, `plan --check` stays green.
+
+A preset author who wants the new vocabulary: rename `states` to `products` (a map), turn each
+`routes.<Type>: [...]` into `lines.<name>: { type: <Type>, stations: [...], delivers: <last product> }`,
+rename `accepts` / `produces` to `receives` / `delivers` in each station, set `presetSchema: 2` and
+bump a MINOR. Keep the `compat/` plants as they are.
+
 ### Example preset 1.2.0
 
 - New `decide` station in `presets/example` on the Bug route, after `diagnose`:

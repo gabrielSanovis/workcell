@@ -129,6 +129,32 @@ trackers:
 /** O `PROJECT_CONFIG_V2` na schemaVersion 3: o mesmo formato, com os nomes gerados em inglês. */
 export const PROJECT_CONFIG_V3 = PROJECT_CONFIG_V2.replace('schemaVersion: 2', 'schemaVersion: 3');
 
+/** The `PROJECT_CONFIG_V3` in `schemaVersion` 4 (spec 007), as `workcell migrate` writes it: targets, the origin and where each product lives. */
+export const PROJECT_CONFIG_V4 = `schemaVersion: 4
+name: exemplo
+locale: pt-BR
+preset:
+  uses: ./factory/preset
+targets:
+  jira:
+    mcpServer: mcp-atlassian
+    mcpUrl: https://example.invalid/mcp
+    project: DEMO
+    keyEnv: TRACKER_MCP_KEY
+    approval: ask
+
+origins:
+  jira: { target: jira, trigger: manual }
+
+products:
+  refined:
+    lives:
+      jira: { status: "Refinada" }
+  ready:
+    lives:
+      jira: { status: "Pronto para dev" }
+`;
+
 /** The same project with GitHub Issues as the external target (issue #83). */
 export const PROJECT_CONFIG_GITHUB = `schemaVersion: 3
 name: exemplo
@@ -146,6 +172,33 @@ trackers:
     states:
       refined: "factory:refined"
       ready: "factory:ready"
+`;
+
+/** The `PROJECT_CONFIG_GITHUB` in `schemaVersion` 4, as `workcell migrate` writes it: the products live as labels (spec 007 R4). */
+export const PROJECT_CONFIG_GITHUB_V4 = `schemaVersion: 4
+name: exemplo
+locale: pt-BR
+preset:
+  uses: ./factory/preset
+targets:
+  github:
+    mcpServer: github
+    mcpUrl: https://api.githubcopilot.com/mcp/x/issues?features=issues_granular,issue_dependencies
+    project: DEMO
+    repository: octo-org/app
+    keyEnv: GITHUB_MCP_TOKEN
+    approval: ask
+
+origins:
+  github: { target: github, trigger: manual }
+
+products:
+  refined:
+    lives:
+      github: { label: "factory:refined" }
+  ready:
+    lives:
+      github: { label: "factory:ready" }
 `;
 
 /** Projeto de exemplo: a configuração e o preset pequeno numa pasta local. */

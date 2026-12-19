@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { EXIT, run } from '../cli.js';
 import { looksLikeSecret } from '../config/check.js';
-import { PROJECT_CONFIG_V2, PROJECT_CONFIG_V3, projectFixture, tempDir, writeTree } from '../testing/fixtures.js';
+import { PROJECT_CONFIG_V2, PROJECT_CONFIG_V4, projectFixture, tempDir, writeTree } from '../testing/fixtures.js';
 import { powershellSkip } from '../testing/powershell.js';
 import { powershell } from '../util/powershell.js';
 import type { CommandDeps } from './context.js';
@@ -13,7 +13,7 @@ import { publicRepoUrl } from './installer.js';
 
 const REMOTE = 'https://usuario@github.com/acme/projeto';
 
-async function project(t: Parameters<typeof tempDir>[0], remote = REMOTE, config = PROJECT_CONFIG_V3) {
+async function project(t: Parameters<typeof tempDir>[0], remote = REMOTE, config = PROJECT_CONFIG_V4) {
   const root = await tempDir(t);
   await writeTree(root, projectFixture(config));
   const io = { out: '', err: '' };

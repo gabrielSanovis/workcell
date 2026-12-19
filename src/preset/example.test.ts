@@ -24,6 +24,11 @@ test('the English example preset (presets/example) passes validation', async () 
   assert.equal(preset.name, 'preset-example');
   assert.deepEqual(preset.routes, { Story: ['refine', 'spec', 'tickets'], Epic: ['map', 'spec', 'tickets'], Bug: ['diagnose', 'decide'] });
   assert.deepEqual(preset.states, ['refined', 'mapped', 'specified', 'ready']);
+  assert.equal(preset.presetSchema, 2);
+  assert.deepEqual(
+    preset.lines.map((l) => `${l.name}:${l.type}:${l.delivers}`),
+    ['story:Story:ready', 'epic:Epic:ready', 'bug:Bug:ready'],
+  );
   assert.deepEqual(preset.packs.mattpocock, { source: 'https://github.com/mattpocock/skills', ref: 'v1.3.2', exclude: ['setup-matt-pocock-skills'] });
   const machines = new Map(preset.machines.map((m) => [m.name, m]));
   for (const s of preset.stations) {
@@ -39,7 +44,7 @@ test('the English example preset (presets/example) passes validation', async () 
 test('the English example preset accepts this CLI version and its compat/ configurations', async () => {
   const preset = await load(presetExampleDir(), VERSION);
   const diag = new Diagnostics();
-  assert.equal(await checkCompatConfigs(preset, 'presets/example', diag), 2);
+  assert.equal(await checkCompatConfigs(preset, 'presets/example', diag), 3);
   assert.deepEqual(diag.errors, []);
   assert.deepEqual(diag.warnings, []);
 });

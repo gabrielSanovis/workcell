@@ -11,4 +11,5 @@ export const local: TargetFormat = {
   renderHtml: (blocks) => ({ text: toHtml(blocks) }),
   keyPattern: '^(?:[a-z][a-z0-9]*-[A-Z][A-Z0-9_]*-\\d+|new-[0-9a-f-]{36})$',
   formatStamp: () => '',
+  place: 'column',
 };

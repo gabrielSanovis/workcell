@@ -2,8 +2,8 @@
 id: decide
 title: decide how to fix a Bug
 issueTypes: [Bug]
-accepts: [ready]
-produces: ready
+receives: [ready]
+delivers: ready
 writes: [add_comment]
 defaultMachine: decide
 params: {}

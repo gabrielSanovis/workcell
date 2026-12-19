@@ -107,17 +107,23 @@ máquinas citam (o do exemplo é o `mattpocock/skills`).
 Um `factory/factory.yaml` mínimo, com o preset de exemplo copiado para o projeto:
 
 ```yaml
-schemaVersion: 3
+schemaVersion: 4
 name: meu-projeto
 locale: pt-BR
 preset:
   uses: ./factory/preset
-trackers:
+targets:            # onde os produtos moram e as escritas vão
   jira:
     mcpServer: mcp-atlassian
     project: DEMO
     approval: ask
-    states: { refined: "Refinada", mapped: "Mapeada", specified: "Especificada", ready: "Pronta para dev" }
+origins:            # de onde vem a matéria-prima: uma, a pessoa rodando uma estação
+  jira: { target: jira, trigger: manual }
+products:           # onde cada produto do preset mora em cada destino
+  refined: { lives: { jira: { status: "Refinada" } } }
+  mapped: { lives: { jira: { status: "Mapeada" } } }
+  specified: { lives: { jira: { status: "Especificada" } } }
+  ready: { lives: { jira: { status: "Pronta para dev" } } }
 ```
 
 O guia completo está em [docs/guide.pt-BR.md](docs/guide.pt-BR.md), e o desenho, em [docs/specs](docs/specs/). Os termos e os
@@ -131,7 +137,7 @@ códigos de diagnóstico estão no [glossário](docs/glossary.md), em inglês.
 | `workcell plan [--check] [--json]` | O que o `apply` mudaria, com a diferença. Com `--check`, sem rede, falha se um gerado não bate com a configuração e o lockfile (pipeline). |
 | `workcell apply` | Gera os arquivos e atualiza `factory/factory.lock.json`. |
 | `workcell doctor [--json]` | O diagnóstico do início de sessão no terminal e as checagens do board. |
-| `workcell migrate [--check] [--json]` | Atualiza o `factory.yaml` (da `schemaVersion` 1 ou 2 para a 3, e `locale: pt-BR` quando não tem `locale`), sem mexer em comentários e ordem. |
+| `workcell migrate [--check] [--json]` | Atualiza o `factory.yaml` (da `schemaVersion` 1, 2 ou 3 para a 4, e `locale: pt-BR` quando uma planta na 1 ou na 2 não tem `locale`), sem mexer em comentários e ordem. |
 | `workcell installer [--out <arquivo>]` | Gera o instalador de primeiro acesso para quem não usa git (produto e QA). |
 | `workcell update <pacote\|preset> [--to <versão>]` | Sobe a versão de um pacote de skills ou do preset e mostra a diferença por skill. |
 | `workcell bench <estação> [--machine <nome>] [--runs <1-10>]` | Roda a bancada da estação com o `claude -p`, sem servidor MCP. |
@@ -144,7 +150,7 @@ externa (rede, feed, git), `4` `schemaVersion` desconhecida.
 |---|---|
 | `LOCALAPPDATA` (Windows), ou `XDG_CACHE_HOME` (padrão `~/.cache`) | cache dos pacotes de skills e dos presets baixados (`workcell/packs/`) |
 | `LOCALAPPDATA` (Windows), ou `XDG_DATA_HOME` (padrão `~/.local/share`) | o board local de cada fábrica (`workcell/boards/<fábrica>/`) |
-| a de `trackers.<nome>.keyEnv` | a chave do servidor MCP do destino, quando ele pede uma: só a referência vai no `.mcp.json`, e o `doctor` e o início de sessão conferem se a variável existe |
+| a de `targets.<nome>.keyEnv` | a chave do servidor MCP do destino, quando ele pede uma: só a referência vai no `.mcp.json`, e o `doctor` e o início de sessão conferem se a variável existe |
 
 ## Código
 

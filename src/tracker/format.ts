@@ -19,6 +19,11 @@ export interface TargetFormat {
   /** Expressão regular de uma chave de item no destino (FR-033). */
   keyPattern: string;
   formatStamp(stamp: string): string;
+  /**
+   * How a factory product lives in this target, the word of `products.<p>.lives.<target>` in
+   * `schemaVersion` 4 (spec 007 R4): a status, a label, a board column.
+   */
+  place: string;
 }
 
 /** Valor de um campo do lote no destino: texto, lista (rótulos) ou o motivo de não cobrir. */

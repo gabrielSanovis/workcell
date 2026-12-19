@@ -14,7 +14,7 @@ export const en = {
                     runs the station's bench with claude -p, without writing to the tracker
   preset-check [--previous <source>]
                     in the preset repository (--dir): validates compat/ and the versioning rules
-  migrate [--check] brings factory/factory.yaml up to date (schemaVersion 3 with the generated names in English, locale), without touching the rest
+  migrate [--check] brings factory/factory.yaml up to date (schemaVersion 4: targets, origins and products), without touching the rest
   --version         CLI version
 
 Exit codes: 0 ok, 1 validation or difference, 2 usage, 3 external dependency, 4 unknown schemaVersion.
@@ -65,7 +65,7 @@ export const ptBR: Record<keyof typeof en, string> = {
                     roda a bancada da estação com o claude -p, sem gravar no tracker
   preset-check [--previous <origem>]
                     no repositório do preset (--dir): valida compat/ e as regras de versão
-  migrate [--check] atualiza o factory/factory.yaml (schemaVersion 3, com os nomes gerados em inglês, e locale), sem mexer no resto
+  migrate [--check] atualiza o factory/factory.yaml (schemaVersion 4: targets, origins e products), sem mexer no resto
   --version         versão do CLI
 
 Códigos de saída: 0 ok, 1 validação ou diferença, 2 uso, 3 dependência externa, 4 schemaVersion desconhecida.

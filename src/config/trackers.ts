@@ -55,6 +55,22 @@ export const LOCAL = 'local';
 const TARGET_NAME = /^[a-z][a-z0-9-]*$/;
 const V1_KEYS = ['type', 'mcpServer', 'mcpUrl', 'project', 'issueTypes', 'states'];
 const V2_KEYS = ['type', 'mcpServer', 'mcpUrl', 'keyEnv', 'keyHeader', 'project', 'repository', 'issueTypes', 'states', 'statesByType', 'approval', 'enabled', 'source'];
+/** What moved out of a target block in `schemaVersion` 4: the states to `products`, `source` to `origins` (spec 007 R3). */
+const MOVED_IN_V4 = ['states', 'statesByType', 'source'];
+
+/**
+ * How the targets block is written: `trackers` with the states inside (`schemaVersion` 2 and 3) or
+ * `targets` without them (4, where the products say where they live).
+ */
+interface Dialect {
+  root: 'trackers' | 'targets';
+  keys: string[];
+  localKeys: string[];
+  states: boolean;
+}
+
+const TRACKERS: Dialect = { root: 'trackers', keys: V2_KEYS, localKeys: ['type', 'states', 'enabled'], states: true };
+const TARGETS: Dialect = { root: 'targets', keys: V2_KEYS.filter((k) => !MOVED_IN_V4.includes(k)), localKeys: ['type', 'enabled'], states: false };
 /** GitHub `owner/name`: the owner has letters, digits and hyphens; the name also dots and underscores. */
 const REPOSITORY = /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\/[A-Za-z0-9._-]+$/;
 /** Chave de projeto do destino: também entra no instalador gerado, que é PowerShell. */
@@ -137,13 +153,13 @@ function checkAdapterUrl(r: Reader, mcpUrl: string | undefined, type: string | u
   if (problem) r.diag.error(r.file, field, 'invalid-url', problem);
 }
 
-function readTargetBase(r: Reader, block: Record<string, unknown>, path: string, type?: string): TargetBase | undefined {
+function readTargetBase(r: Reader, block: Record<string, unknown>, path: string, type?: string, withStates = true): TargetBase | undefined {
   const mcpServer = r.string(block.mcpServer, `${path}.mcpServer`);
   const mcpUrl = readMcpUrl(r, block.mcpUrl, `${path}.mcpUrl`);
   checkAdapterUrl(r, mcpUrl, type, `${path}.mcpUrl`);
   const project = readProject(r, block.project, `${path}.project`);
   const issueTypes = block.issueTypes === undefined ? undefined : readTextMap(r, block.issueTypes, `${path}.issueTypes`);
-  const states = readTextMap(r, block.states, `${path}.states`);
+  const states = withStates ? readTextMap(r, block.states, `${path}.states`) : {};
   const key = readKey(r, block, path);
   if (!mcpServer || !project || !states) return undefined;
   return { mcpServer, project, states, path, ...(mcpUrl ? { mcpUrl } : {}), ...(issueTypes ? { issueTypes } : {}), ...key };
@@ -164,11 +180,11 @@ export function readTrackersV1(r: Reader, value: unknown, keyEnv?: string): Targ
   return { trackers: { [type]: tracker }, local: { states: {} }, tracker };
 }
 
-function readLocal(r: Reader, value: unknown): LocalTarget | undefined {
-  const field = `trackers.${LOCAL}`;
+function readLocal(r: Reader, value: unknown, dialect: Dialect): LocalTarget | undefined {
+  const field = `${dialect.root}.${LOCAL}`;
   const l = r.record(value ?? {}, field);
   if (!l) return undefined;
-  r.onlyKeys(l, field, ['type', 'states', 'enabled']);
+  r.onlyKeys(l, field, dialect.localKeys);
   if (l.type !== undefined && l.type !== LOCAL) r.diag.error(r.file, `${field}.type`, 'invalid-type', t('config.trackers.localType', { local: LOCAL }));
   if (l.enabled === false) r.diag.error(r.file, `${field}.enabled`, 'local-board-required', t('config.trackers.localRequired'));
   const states = l.states === undefined ? {} : readTextMap(r, l.states, `${field}.states`);
@@ -213,23 +229,24 @@ function readApproval(r: Reader, value: unknown, path: string): 'ask' | undefine
   return undefined;
 }
 
-function readExternal(r: Reader, name: string, value: unknown): ExternalTarget | undefined {
-  const path = `trackers.${name}`;
+function readExternal(r: Reader, name: string, value: unknown, dialect: Dialect): ExternalTarget | undefined {
+  const path = `${dialect.root}.${name}`;
   if (!TARGET_NAME.test(name)) r.diag.error(r.file, path, 'invalid-name', t('config.trackers.nameInvalid'));
   const block = r.record(value, path);
   if (!block) return undefined;
-  r.onlyKeys(block, path, V2_KEYS);
+  r.onlyKeys(block, path, dialect.keys);
   const type = readType(r, block.type, name, path);
   const approval = readApproval(r, block.approval, path);
   const enabled = r.boolean(block.enabled, `${path}.enabled`, false) ?? true;
+  // In 4 the origin says which target is the source (src/config/products.ts); every block starts as one.
   const source = r.boolean(block.source, `${path}.source`, false) ?? true;
-  const base = readTargetBase(r, block, path, type);
+  const base = readTargetBase(r, block, path, type, dialect.states);
   const extra = readExtra(r, block, type, path);
   if (!type || !approval || !base || !extra) return undefined;
   return { name, type, enabled, source, approval, ...base, ...extra };
 }
 
-function checkTargets(r: Reader, trackers: Record<string, ExternalTarget>): ExternalTarget | undefined {
+function checkTargets(r: Reader, trackers: Record<string, ExternalTarget>, root: Dialect['root']): ExternalTarget | undefined {
   const servers = new Map<string, string>();
   for (const target of Object.values(trackers)) {
     const other = servers.get(target.mcpServer);
@@ -238,7 +255,7 @@ function checkTargets(r: Reader, trackers: Record<string, ExternalTarget>): Exte
   }
   const enabled = Object.values(trackers).filter((target) => target.enabled);
   if (enabled.length === 1 && enabled[0]!.source) return enabled[0];
-  r.diag.error(r.file, 'trackers', 'single-external-target', notOneTarget(enabled));
+  r.diag.error(r.file, root, 'single-external-target', notOneTarget(enabled));
   return undefined;
 }
 
@@ -249,20 +266,29 @@ function notOneTarget(enabled: ExternalTarget[]): string {
   return t('config.trackers.notSource', { name: enabled[0]!.name });
 }
 
-/** `schemaVersion: 2`: um bloco por destino; o `local` é o board e pode faltar. */
+/** `schemaVersion: 2` e 3: um bloco por destino em `trackers`; o `local` é o board e pode faltar. */
 export function readTrackersV2(r: Reader, value: unknown): Targets | undefined {
-  const blocks = r.record(value, 'trackers');
+  return readBlocks(r, value, TRACKERS);
+}
+
+/** `schemaVersion: 4`: the same blocks under `targets`, without states and source (spec 007 R3). */
+export function readTargetsV4(r: Reader, value: unknown): Targets | undefined {
+  return readBlocks(r, value, TARGETS);
+}
+
+function readBlocks(r: Reader, value: unknown, dialect: Dialect): Targets | undefined {
+  const blocks = r.record(value, dialect.root);
   if (!blocks) return undefined;
   const before = r.diag.errors.length;
-  const local = readLocal(r, blocks[LOCAL]);
+  const local = readLocal(r, blocks[LOCAL], dialect);
   const trackers: Record<string, ExternalTarget> = {};
   for (const [name, block] of Object.entries(blocks)) {
     if (name === LOCAL) continue;
-    const target = readExternal(r, name, block);
+    const target = readExternal(r, name, block, dialect);
     if (target) trackers[name] = target;
   }
   // Com um bloco já recusado, a contagem de destinos habilitados só repetiria o mesmo erro.
-  const tracker = r.diag.errors.length === before ? checkTargets(r, trackers) : undefined;
+  const tracker = r.diag.errors.length === before ? checkTargets(r, trackers, dialect.root) : undefined;
   return local && tracker ? { trackers, local, tracker } : undefined;
 }
 

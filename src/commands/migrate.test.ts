@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { EXIT, run } from '../cli.js';
 import { Diagnostics } from '../config/diagnostics.js';
 import { parseFactoryConfig } from '../config/factory-config.js';
-import { fakeGit, PROJECT_CONFIG, PROJECT_CONFIG_V2, PROJECT_CONFIG_V3, projectFixture, tempDir, writeTree } from '../testing/fixtures.js';
+import { fakeGit, PROJECT_CONFIG, PROJECT_CONFIG_V2, PROJECT_CONFIG_V3, PROJECT_CONFIG_V4, projectFixture, tempDir, writeTree } from '../testing/fixtures.js';
 import { migrateText } from './migrate.js';
 
 const DIR = new URL('../../src/commands/testdata/migrate/', import.meta.url);
@@ -30,30 +30,32 @@ async function cli(t: Parameters<typeof tempDir>[0], config: string, ...args: st
 test('migra o factory.yaml de exemplo: comentários e ordem ficam, approval: ask e a keyEnv entram, access e o bloco local não', async () => {
   const before = await fixture('exemplo-v1.yaml');
   const after = migrateText(before)!;
-  assert.equal(after, await fixture('exemplo-v3.yaml'));
-  assert.match(after, /^schemaVersion: 3$/m);
-  assert.match(after, /^trackers:\n {2}jira:\n {4}approval: ask\n {4}keyEnv: TRACKER_MCP_KEY\n {4}mcpServer: mcp-atlassian\n/m);
-  assert.doesNotMatch(after, /type: jira|^ {2}local:|^access:|apimKeyEnv/m);
+  assert.equal(after, await fixture('exemplo-v4.yaml'));
+  assert.match(after, /^schemaVersion: 4$/m);
+  assert.match(after, /^targets:\n {2}jira:\n {4}approval: ask\n {4}keyEnv: TRACKER_MCP_KEY\n {4}mcpServer: mcp-atlassian\n/m);
+  assert.doesNotMatch(after, /type: jira|^ {2}local:|^access:|apimKeyEnv|^ {4}states:/m);
   assert.equal(after.split('\n').filter((l) => l.trim().startsWith('#')).length, before.split('\n').filter((l) => l.trim().startsWith('#')).length);
   const diag = new Diagnostics();
   const config = parseFactoryConfig(after, diag);
   assert.deepEqual(diag.errors, []);
-  assert.deepEqual([config!.schemaVersion, config!.tracker.name, config!.tracker.approval, config!.tracker.project], [3, 'jira', 'ask', 'DEMO']);
+  assert.deepEqual([config!.schemaVersion, config!.tracker.name, config!.tracker.approval, config!.tracker.project], [4, 'jira', 'ask', 'DEMO']);
   assert.equal(migrateText(after), undefined);
+  // From 3 the same step: 1 → 4 is 1 → 3 and then 3 → 4.
+  assert.equal(migrateText(await fixture('exemplo-v3.yaml')), after);
 });
 
 test('arquivo em CRLF continua em CRLF depois da migração, sem linha em LF no meio', async () => {
   const after = migrateText(crlf(await fixture('exemplo-v1.yaml')))!;
-  assert.equal(after, crlf(await fixture('exemplo-v3.yaml')));
+  assert.equal(after, crlf(await fixture('exemplo-v4.yaml')));
   assert.doesNotMatch(after, /[^\r]\n/);
 });
 
 test('workcell migrate grava, lembra do apply, e rodar de novo não muda nada', async (t) => {
   const p = await cli(t, PROJECT_CONFIG);
   assert.equal(p.code, EXIT.ok, p.err.join(''));
-  assert.match(p.out.join(''), /workcell migrate: factory\.yaml na schemaVersion 3\. Rode workcell apply e commite os dois juntos\.\nO workcell apply renomeia os inspetores factory-inspetor-\* para factory-inspector-\*/);
+  assert.match(p.out.join(''), /workcell migrate: factory\.yaml na schemaVersion 4\. Rode workcell apply e commite os dois juntos\.\nO workcell apply renomeia os inspetores factory-inspetor-\* para factory-inspector-\*/);
   const migrated = await readFile(join(p.root, 'factory/factory.yaml'), 'utf8');
-  assert.match(migrated, /^schemaVersion: 3/m);
+  assert.match(migrated, /^schemaVersion: 4\n[^]*\norigins:\n  jira: { target: jira, trigger: manual }\n/);
   assert.equal(await p.call(), EXIT.ok);
   assert.match(p.out.join(''), /já está atualizado/);
   assert.equal(await readFile(join(p.root, 'factory/factory.yaml'), 'utf8'), migrated);
@@ -61,7 +63,7 @@ test('workcell migrate grava, lembra do apply, e rodar de novo não muda nada', 
   assert.doesNotMatch(p.out.join('') + p.err.join(''), /old-schema|existe a schemaVersion/);
 });
 
-test('--check: 1 com migração pendente, sem gravar; 0 na schemaVersion 3', async (t) => {
+test('--check: 1 com migração pendente na 1, sem gravar; aviso na 2 e na 3; 0 sem nada na 4', async (t) => {
   const pending = await cli(t, PROJECT_CONFIG, '--check', '--json');
   assert.equal(pending.code, EXIT.failed);
   const report = JSON.parse(pending.out.join(''));
@@ -72,7 +74,16 @@ test('--check: 1 com migração pendente, sem gravar; 0 na schemaVersion 3', asy
   const two = await cli(t, PROJECT_CONFIG_V2, '--check', '--json');
   assert.equal(two.code, EXIT.ok, two.out.join(''));
   assert.deepEqual(JSON.parse(two.out.join('')).warnings.map((w: { code: string }) => w.code), ['pending-migration']);
-  assert.equal((await cli(t, PROJECT_CONFIG_V3, '--check')).code, EXIT.ok);
+  // A 3 também (SC-005): com ou sem locale, só o aviso.
+  for (const config of [PROJECT_CONFIG_V3, withoutLocale(PROJECT_CONFIG_V3)]) {
+    const three = await cli(t, config, '--check', '--json');
+    assert.equal(three.code, EXIT.ok, three.out.join(''));
+    assert.deepEqual(JSON.parse(three.out.join('')).warnings.map((w: { field: string; code: string }) => `${w.field}|${w.code}`), ['schemaVersion|pending-migration']);
+    assert.equal(await readFile(join(three.root, 'factory/factory.yaml'), 'utf8'), config);
+  }
+  const four = await cli(t, PROJECT_CONFIG_V4, '--check', '--json');
+  assert.equal(four.code, EXIT.ok);
+  assert.deepEqual(JSON.parse(four.out.join('')).warnings, []);
 });
 
 test('configuração inválida: as mensagens do validate e nada muda; tracker em estilo de fluxo pede a migração à mão', async (t) => {
@@ -86,10 +97,11 @@ test('configuração inválida: as mensagens do validate e nada muda; tracker em
   assert.equal(await readFile(join(manual.root, 'factory/factory.yaml'), 'utf8'), flow);
 });
 
-test('da schemaVersion 2 para a 3 muda só o número', () => {
+test('da schemaVersion 2 para a 4: o número da 3 e depois os produtos, como da 3', () => {
   const v2 = PROJECT_CONFIG_V2.replace('name: exemplo\n', '# comentário\nname: exemplo\n');
-  assert.equal(migrateText(v2), v2.replace('schemaVersion: 2', 'schemaVersion: 3'));
-  assert.equal(migrateText(PROJECT_CONFIG_V3), undefined);
+  assert.equal(migrateText(v2), PROJECT_CONFIG_V4.replace('name: exemplo\n', '# comentário\nname: exemplo\n'));
+  assert.equal(migrateText(PROJECT_CONFIG_V3), PROJECT_CONFIG_V4);
+  assert.equal(migrateText(PROJECT_CONFIG_V4), undefined);
 });
 
 test('o migrate avisa quando o instalador novo já existe ao lado do antigo', async (t) => {
@@ -137,25 +149,24 @@ test('depois do migrate, o plan mostra os inspetores renomeados e o apply troca 
 
 const withoutLocale = (config: string): string => config.replace('locale: pt-BR\n', '');
 
-test('fábrica na schemaVersion 3 sem locale ganha locale: pt-BR depois do name e continua em português', async (t) => {
+test('fábrica na schemaVersion 3 sem locale continua sem locale: é uma fábrica em inglês (spec 007 R10)', async (t) => {
   const before = withoutLocale(PROJECT_CONFIG_V3);
-  assert.equal(migrateText(before), PROJECT_CONFIG_V3);
-  assert.equal(migrateText(crlf(before)), crlf(PROJECT_CONFIG_V3));
-  assert.equal(migrateText(PROJECT_CONFIG_V3), undefined);
+  assert.equal(migrateText(before), withoutLocale(PROJECT_CONFIG_V4));
+  assert.equal(migrateText(crlf(before)), crlf(withoutLocale(PROJECT_CONFIG_V4)));
   const p = await cli(t, before);
   assert.equal(p.code, EXIT.ok, p.err.join(''));
-  assert.match(p.out.join(''), /^workcell migrate: factory\.yaml with locale: pt-BR, so messages stay in Portuguese\./);
-  assert.equal(await readFile(join(p.root, 'factory/factory.yaml'), 'utf8'), PROJECT_CONFIG_V3);
+  assert.match(p.out.join(''), /^workcell migrate: factory\.yaml in schemaVersion 4\. Run workcell apply and commit both together\.\nworkcell apply changes only factory\/factory\.lock\.json/);
+  assert.equal(await readFile(join(p.root, 'factory/factory.yaml'), 'utf8'), withoutLocale(PROJECT_CONFIG_V4));
   assert.equal(await p.call(), EXIT.ok);
-  assert.match(p.out.join(''), /já está atualizado/);
+  assert.match(p.out.join(''), /already up to date/);
 });
 
 test('schemaVersion 1 sem locale: as duas mudanças juntas', async (t) => {
   const p = await cli(t, withoutLocale(PROJECT_CONFIG));
   assert.equal(p.code, EXIT.ok, p.err.join(''));
-  assert.match(p.out.join(''), /schemaVersion 3 and with locale: pt-BR/);
+  assert.match(p.out.join(''), /schemaVersion 4 and with locale: pt-BR/);
   const migrated = await readFile(join(p.root, 'factory/factory.yaml'), 'utf8');
-  assert.match(migrated, /^schemaVersion: 3\nname: exemplo\nlocale: pt-BR\npreset:/);
+  assert.match(migrated, /^schemaVersion: 4\nname: exemplo\nlocale: pt-BR\npreset:/);
 });
 
 test('--check: locale ausente é migração pendente no campo locale, sem gravar', async (t) => {

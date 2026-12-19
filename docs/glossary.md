@@ -14,12 +14,14 @@ with an alias or a new `schemaVersion` and `workcell migrate`.
 | English | Português | What it is |
 |---|---|---|
 | factory | fábrica | the project's configured line: preset, stations, machines, trackers, hooks |
-| line | linha | the order of stations an issue goes through |
-| station | estação | one step of the line: what it accepts, what it produces, its inspection |
+| line | linha, esteira | the order of stations an issue goes through; in the preset, `lines.<name>`: the stations that take one issue type to a final product |
+| station | estação | one step of the line: what it receives, what it delivers, its inspection |
 | machine | máquina | how a station does its work: the skill, model and effort it runs with |
-| route | roteiro | the stations an issue type goes through, in order (`routes.Story`) |
-| state | estado | a factory state a station produces (`refined`, `ready`); a tracker status is mapped to it |
-| status | status | the tracker's own name for a state (`states`, `statesByType`) |
+| route | roteiro | a line in `presetSchema` 1, keyed by the issue type (`routes.Story`) |
+| product | produto | a kind of work output a station delivers (`refined`, `ready`): `products` in the preset, `products.<name>.lives` in the plant |
+| place | lugar | where a product lives in a target, in the adapter's word: a Jira `status`, a GitHub `label`, a board `column` |
+| state | estado | a product, as `presetSchema` 1 and `schemaVersion` 1 to 3 call it (`states`) |
+| status | status | the tracker's own name for a state (`states`, `statesByType`; `lives.<target>.status` in `schemaVersion` 4) |
 | inspection | inspeção | the check of a station's batch before anything is written |
 | inspector | inspetor | the subagent that runs the inspection and returns the verdict |
 | verdict | veredito | the inspector's result: `APPROVED` or `REJECTED` |
@@ -32,8 +34,9 @@ with an alias or a new `schemaVersion` and `workcell migrate`.
 | pack | pacote | an external skill package a machine uses (`packs.<name>`) |
 | engine | motor | the workcell version a preset or factory requires |
 | tracker | tracker | where issues live (Jira, the local board) |
-| target | destino | a tracker the factory writes to (`trackers.<name>`) |
-| source | origem | the tracker issues are read from; also where a preset comes from |
+| target | destino | where products live and writes go (`targets.<name>`; `trackers.<name>` before `schemaVersion` 4) |
+| origin | origem | where raw material comes from and what wakes the factory (`origins.<name>`) |
+| source | origem | the tracker issues are read from (the origin's target); also where a preset comes from |
 | lockfile | lockfile | `factory/factory.lock`: the exact versions and hashes generated |
 | generated files | gerados | what `workcell apply` writes into the project |
 | provider | provedor | the agent runtime the factory generates for (Claude Code today) |
@@ -82,6 +85,7 @@ this table in step with `src/config/codes.ts` (a test checks it).
 | `cost-not-measured` | `custo-sem-medida` |
 | `deprecated-station` | `estacao-depreciada` |
 | `duplicate-file` | `arquivo-repetido` |
+| `duplicate-line` | — |
 | `duplicate-machine` | `maquina-duplicada` |
 | `duplicate-server` | `servidor-repetido` |
 | `empty-bench` | `bancada-vazia` |
@@ -121,6 +125,7 @@ this table in step with `src/config/codes.ts` (a test checks it).
 | `key-env-unset` | `chave-ausente` |
 | `key-header-without-key-env` | `sem-chave` |
 | `limits-disabled` | `limites-desligados` |
+| `line-delivers-mismatch` | — |
 | `local-board-required` | `local-obrigatorio` |
 | `local-changes` | `mudanca-local` |
 | `machine-changed-station` | `maquina-mudou-de-estacao` |
@@ -161,6 +166,7 @@ this table in step with `src/config/codes.ts` (a test checks it).
 | `secret` | `segredo` |
 | `shared-type` | `tipo-compartilhado` |
 | `single-external-target` | `destino-externo` |
+| `single-origin` | — |
 | `skill-missing-from-pack` | `skill-ausente-no-pacote` |
 | `skill-not-installed` | `skill-nao-instalada` |
 | `state-removed` | `estado-removido` |
@@ -173,13 +179,17 @@ this table in step with `src/config/codes.ts` (a test checks it).
 | `unknown-machine` | `maquina-desconhecida` |
 | `unknown-pack` | `pacote-desconhecido` |
 | `unknown-parameter` | `parametro-desconhecido` |
+| `unknown-product` | — |
 | `unknown-schema` | `schema-desconhecida` |
 | `unknown-state` | `estado-desconhecido` |
 | `unknown-station` | `estacao-desconhecida` |
 | `unknown-tracker` | `tracker-desconhecido` |
 | `unknown-type` | `tipo-desconhecido` |
 | `unknown-write` | `escrita-desconhecida` |
+| `unmapped-product` | — |
 | `unmapped-state` | `estado-sem-traducao` |
+| `unsupported-place` | — |
+| `unused-product` | — |
 | `update-failed` | `atualizacao-falhou` |
 | `update-reverted` | `atualizacao-desfeita` |
 | `use-trackers` | — |
