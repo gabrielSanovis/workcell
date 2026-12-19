@@ -95,8 +95,7 @@ npm install --save-dev --save-exact workcell
 ```
 
 Copy [`presets/example`](presets/example/) from this repository into `factory/preset` (the preset
-is not bundled in the npm package; [`presets/exemplo`](presets/exemplo/) is its 1.1.0 line in
-Portuguese, without `decide`) and run:
+is not bundled in the npm package) and run:
 
 ```bash
 npx workcell validate      # checks configuration, preset, machines, and invariants

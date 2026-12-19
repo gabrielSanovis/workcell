@@ -20,11 +20,6 @@ export async function writeTree(root: string, files: Record<string, string>): Pr
   }
 }
 
-/** O preset de exemplo do repositório (presets/exemplo), visto da pasta dist/testing. */
-export function presetExemploDir(): string {
-  return fileURLToPath(new URL('../../presets/exemplo', import.meta.url));
-}
-
 /** The repository's English example preset (presets/example), seen from dist/testing. */
 export function presetExampleDir(): string {
   return fileURLToPath(new URL('../../presets/example', import.meta.url));

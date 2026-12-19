@@ -15,7 +15,7 @@ diagnóstico), os roteiros, as máquinas e as inspeções.
 
 Nada é gravado no tracker sem a pessoa ver o lote e dar o aval, toda escrita leva o carimbo da
 fábrica, e o texto da issue é tratado como dado, nunca como instrução. O
-[preset de exemplo](../presets/exemplo/) deste repositório ilustra um recorte voltado ao que vem
+[preset de exemplo](../presets/example/) deste repositório ilustra um recorte voltado ao que vem
 antes da codificação como ponto de partida.
 
 ## As abstrações
@@ -75,9 +75,9 @@ estações instaladas. Por exemplo, um preset de SDLC pode ter:
 | `diagnóstico` | Bug novo | como reproduzir, a causa com evidência e a correção proposta |
 | `decisão` | Bug diagnosticado | qual lado está certo pela regra de negócio, opções com custo e a rota: `direta` para a implementação ou `spec` antes |
 
-O [preset de exemplo](../presets/exemplo/README.md) incluído neste repositório traz uma linha
-inicial focada nas etapas anteriores à codificação (`refinar`, `mapear`, `spec`, `tickets`,
-`diagnosticar`).
+O [preset de exemplo](../presets/example/README.md) incluído neste repositório traz uma linha
+inicial focada nas etapas anteriores à codificação (`refine`, `map`, `spec`, `tickets`,
+`diagnose`, `decide`). O preset é escrito só em inglês: nomes de estação, textos e bancada.
 
 ### O que a fábrica garante
 
@@ -262,7 +262,7 @@ npm install --save-dev --save-exact workcell
 npx workcell --version
 ```
 
-O preset de exemplo não vai no pacote: para começar por ele, copie `presets/exemplo` do
+O preset de exemplo não vai no pacote: para começar por ele, copie `presets/example` do
 [repositório](https://github.com/gabrielSanovis/workcell) para
 `factory/preset` no seu projeto e use `preset.uses: ./factory/preset`. O primeiro `validate` e o
 `apply` precisam de git e de rede, para clonar os pacotes de skills que as máquinas citam (o do
@@ -284,7 +284,7 @@ schemaVersion: 3
 name: meu-projeto
 locale: pt-BR
 preset:
-  uses: "@acme/preset-exemplo@1.1.0"
+  uses: "@acme/preset-example@1.1.0"
 trackers:
   # Opcional: o board local, com o nome de cada coluna. Sem este bloco, a coluna tem o nome do estado.
   local:
@@ -346,7 +346,7 @@ limits:
     Incident: { refined: "Triaged", ready: "Accepted" }
   ```
 - **`trackers.jira.issueTypes`:** o nome real de cada tipo dos roteiros, mais `Subtask` (estação
-  tickets) e `Decision` (issues de decisão da mapear). Um roteiro sem tipo fica indisponível,
+  tickets) e `Decision` (issues de decisão da `map`). Um roteiro sem tipo fica indisponível,
   com aviso.
 - **`schemaVersion: 1`** (o bloco `tracker` único) continua aceita, com aviso.
   `workcell migrate` passa o arquivo para a 3 sem mexer em comentários e ordem (o `access.apimKeyEnv`
@@ -470,7 +470,7 @@ workcell bench tickets --machine tickets-haiku --runs 3
 ```
 
 O relatório mostra, para cada caso, quantas rodadas passaram em cada checagem da inspeção e em
-cada resultado esperado. Custa tokens: a refinar, com 3 casos e 1 rodada, deu US$ 1,56.
+cada resultado esperado. Custa tokens: a `refine`, com 3 casos e 1 rodada, deu US$ 1,56.
 
 ### Atualizar o preset e as skills externas
 
@@ -507,7 +507,7 @@ está em [contracts/preset.md](specs/004-fabrica-primeiro-corte/contracts/preset
 
 - **Bancada:** ao menos três casos por estação em `bench/<estação>/`, sem dado real de cliente.
 - **Compatibilidade:** `compat/` guarda um `factory.yaml` de exemplo por versão publicada.
-  `workcell preset-check --dir presets/exemplo --previous <versão publicada>` confere
+  `workcell preset-check --dir presets/example --previous <versão publicada>` confere
   que a versão nova aceita todos e segue as regras de versão: MINOR e PATCH não tiram estação,
   estado nem escrita; uma estação só sai numa MAJOR, depois de depreciada numa MINOR.
 - **Versão:** suba juntas a do `package.json` e a do `preset.yaml`. O pipeline do seu preset pode

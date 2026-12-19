@@ -20,7 +20,6 @@ estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração m
   business rule implemented wrong.
 - Machine `decide`: the `grill-me` skill of the pinned `mattpocock` pack, on opus high.
 - MINOR: no new state, so the `compat/` configurations of 1.1.0 stay valid unchanged.
-- `presets/exemplo` stays at 1.1.0: presets are not translated.
 
 ### Engine
 
@@ -61,6 +60,26 @@ GitHub Issues as a tracker (issue #83), next to Jira. Nothing changes for a fact
   the files git tracks or does not ignore, so `plan --check` reports an edited project skill. The
   key is optional: no `schemaVersion` change, and factories without it generate the same files and
   lockfile as before.
+
+### Portuguese example preset removed
+
+- **The Portuguese example preset (`presets/exemplo`) is removed.** Only documentation is translated:
+  the example preset is `presets/example`, in English. A factory whose `factory/preset` was copied
+  from `presets/exemplo` keeps working as it is. The factory's messages still follow `locale: pt-BR`.
+
+#### Moving a factory from `presets/exemplo` to `presets/example`
+
+1. Copy `presets/example` over `factory/preset`.
+2. In `factory/factory.yaml`, rename the station ids wherever they are keys: under `stations:` and
+   under `limits.stations:`. `refinar` → `refine`, `mapear` → `map`, `diagnosticar` → `diagnose`;
+   `spec` and `tickets` keep their ids.
+3. Rename the station parameters under `with:`: `perguntasPorRodada` → `questionsPerRound`
+   (`refine`) and `tamanhoMaximo` → `maxSliceSize` (`tickets`, even though its id does not change).
+   The default `uma sessão` is now `one session`.
+4. The English preset is at 1.2.0, so the Bug route is `diagnose` → `decide`: the `decide` station
+   (issue #90) comes with it. It enters and leaves at `ready`, so the tracker needs no new status.
+5. Run `workcell validate` and fix what it reports (`unknown-station`, an unknown parameter), then
+   `workcell apply`, and commit the plant and the generated files together.
 
 ## 0.41.0
 

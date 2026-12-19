@@ -15,7 +15,7 @@ export const STATION_ID = /^[a-z][a-z0-9-]*$/;
 
 /**
  * Lê e valida um preset num diretório (pacote, fork ou pasta local têm o mesmo formato).
- * `label` é como os arquivos aparecem nas mensagens (ex.: `presets/exemplo`).
+ * `label` is how the files show in messages (e.g. `presets/example`).
  */
 export async function loadPreset(dir: string, label: string, motorVersion: string, diag: Diagnostics): Promise<Preset | undefined> {
   const file = `${label}/preset.yaml`;
