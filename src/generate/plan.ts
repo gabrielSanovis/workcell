@@ -1,6 +1,8 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Diagnostics } from '../config/diagnostics.js';
+import { CONFIG_FILE } from '../config/factory-config.js';
+import type { GitRunner } from '../packs/packs.js';
 import { legacyPath } from '../config/names.js';
 import type { FactoryModel } from '../factory.js';
 import { sha256Text } from '../util/hash.js';
@@ -8,7 +10,7 @@ import { insideRoot } from '../util/paths.js';
 import { generateAgents } from './agents.js';
 import { generateBoard } from './board.js';
 import { generateDocs } from './docs.js';
-import { buildLock, lockText, ownedPaths } from './lock.js';
+import { buildLock, lockText, ownedPaths, projectSkillHashes } from './lock.js';
 import { generateHooks } from './hooks.js';
 import { applyBlock, applyJson, applyLines, BLOCK_KEY, managedOutput, ownedKeys, SharedFileError } from './managed.js';
 import { generateManifest } from './manifest.js';
@@ -41,6 +43,8 @@ export interface PlanInput {
   vendored: Vendored;
   oldLock: Lock | undefined;
   mode: 'apply' | 'check';
+  /** Lists the files git does not ignore in the project skills; without it, every file counts. */
+  git?: GitRunner;
 }
 
 async function readText(root: string, path: string): Promise<string | undefined> {
@@ -58,6 +62,7 @@ function generatedFiles(model: FactoryModel): OwnedFile[] {
 export async function computePlan(input: PlanInput, diag: Diagnostics): Promise<Plan> {
   const { model, vendored, oldLock } = input;
   const owned = uniqueOwned([...generatedFiles(model), ...vendored.files], diag);
+  checkProjectSkillsNotOwned(model, owned, diag);
   const ctx: Ctx = { input, diag, before: ownedPaths(oldLock, SKILLS_DIR), changes: [], writes: [], adopted: {} };
   for (const f of owned) await planOwned(ctx, f);
   await planRemovals(ctx, new Set(owned.map((f) => f.path)));
@@ -66,7 +71,7 @@ export async function computePlan(input: PlanInput, diag: Diagnostics): Promise<
   const keep = new Set(owned.map((f) => f.path));
   const adopted = { ...Object.fromEntries(Object.entries(oldLock?.adopted ?? {}).filter(([p]) => keep.has(p))), ...ctx.adopted };
   const generated = Object.fromEntries(owned.filter((f) => f.origin !== 'pacote').map((f) => [f.path, f.sha256]));
-  const lock = buildLock(model, { packs: vendored.packs, generated, managed, adopted });
+  const lock = buildLock(model, { packs: vendored.packs, generated, managed, adopted, projectSkills: await projectSkillHashes(model, input.git) });
   await planLock(ctx, lock);
   return { changes: ctx.changes, writes: guardWrites(ctx), lock };
 }
@@ -90,6 +95,20 @@ function uniqueOwned(files: OwnedFile[], diag: Diagnostics): OwnedFile[] {
     if (!other) byPath.set(f.path, f);
   }
   return [...byPath.values()].sort((a, b) => (a.path < b.path ? -1 : 1));
+}
+
+/**
+ * A project skill in a folder the engine writes (a pack skill, even one only pulled in as a
+ * dependency, or a `tooling.local` copy) would be hashed before the apply writes it, so the lockfile
+ * would never settle. `loadFactory` refuses the folders it can tell; the pack dependencies are only
+ * known here.
+ */
+function checkProjectSkillsNotOwned(model: FactoryModel, owned: OwnedFile[], diag: Diagnostics): void {
+  for (const { station, projectSkills } of model.setups) {
+    for (const dir of projectSkills.filter((d) => owned.some((f) => f.path.startsWith(`${d}/`)))) {
+      diag.error(CONFIG_FILE, `stations.${station.id}.projectSkills`, 'reserved-name', t('config.projectSkillOwned', { path: dir }));
+    }
+  }
 }
 
 /** Última barreira antes do disco: nada é gravado nem apagado fora da raiz do projeto. */

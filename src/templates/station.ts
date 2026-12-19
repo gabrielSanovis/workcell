@@ -86,6 +86,16 @@ function paramsText(setup: StationSetup, locale: Locale): string {
   return t('generated.params', { params: entries.map(([k, v]) => `${k} = ${String(v)}`).join('; ') }, locale);
 }
 
+/**
+ * The plant's project skills, read after the machine's (issue #84). The folders come from the plant
+ * as the project wrote them; only the skill file name is the provider's.
+ */
+function projectSkillsText(setup: StationSetup, locale: Locale): string {
+  if (setup.projectSkills.length === 0) return '';
+  const files = setup.projectSkills.map((dir) => `\`${dir}/SKILL.md\``).join(', ');
+  return t('generated.step.projectSkills', { files }, locale);
+}
+
 function numbered(steps: string[]): string {
   return steps.map((s, i) => `${i + 1}. ${s}`).join('\n');
 }
@@ -150,7 +160,13 @@ function steps(model: FactoryModel, setup: StationSetup): string[] {
     t('generated.step.read', { getIssue, getItem: mcpToolName(BOARD_SERVER, 'get_item'), tracker }, locale),
     t(
       'generated.step.machine',
-      { skillFile: skillFile(toolingSkill(machine)), otherSkillFile: skillFile(t('generated.step.otherSkill', {}, locale)), params: paramsText(setup, locale), about },
+      {
+        skillFile: skillFile(toolingSkill(machine)),
+        otherSkillFile: skillFile(t('generated.step.otherSkill', {}, locale)),
+        projectSkills: projectSkillsText(setup, locale),
+        params: paramsText(setup, locale),
+        about,
+      },
       locale,
     ),
     t(

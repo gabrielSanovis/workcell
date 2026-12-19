@@ -42,6 +42,16 @@ GitHub Issues as a tracker (issue #83), next to Jira. Nothing changes for a fact
   (labels on a new issue, a comment in a status change or a link, `Relates` links).
 - **Adapters:** reading an issue and the key a creation returns moved from the board into each
   tracker adapter, and an adapter can declare a write with no text (no stamp) and its own key header.
+### Added
+
+- Project skills attached to stations by the plant (issue #84): `stations.<id>.projectSkills` in
+  `factory/factory.yaml` lists folders of the project's own skills. The station skill loads the
+  machine's skill first and then these, in order, and so does `workcell bench`, which copies them
+  into the case folder. `validate` checks that each folder has a `SKILL.md` and is not one the
+  factory writes (`reserved-name`). The lockfile records a hash per folder (`projectSkills`) over
+  the files git tracks or does not ignore, so `plan --check` reports an edited project skill. The
+  key is optional: no `schemaVersion` change, and factories without it generate the same files and
+  lockfile as before.
 
 ## 0.41.0
 
