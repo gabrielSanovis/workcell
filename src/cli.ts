@@ -1,4 +1,5 @@
 import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { Diagnostics, UNKNOWN_SCHEMA } from './config/diagnostics.js';
 import { checkLocalLocale, detectLocale } from './config/locale.js';
@@ -24,6 +25,8 @@ export function defaultDeps(): CommandDeps {
     git: realGit,
     cacheDir: defaultCacheDir(process.env),
     motorVersion: VERSION,
+    // This file is bin/workcell.js in the package and dist/cli.js in a build: the package root is one up.
+    engineRoot: fileURLToPath(new URL('../', import.meta.url)),
   };
 }
 

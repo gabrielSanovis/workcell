@@ -193,11 +193,13 @@ test('doctor: another engine than the lockfile (a working tree, say) → engine-
   assert.match(w.message, /0\.2\.0-dev/);
   assert.match(w.message, /0\.1\.0/);
   assert.match(w.message, /npx workcell/);
+  assert.match(w.message, /workcell apply/, 'the lockfile may be the side that is behind: both ways are named');
 
   const text = deps({ ...withKey, LOCALAPPDATA: await tempDir(t) });
   text.d.motorVersion = '0.2.0-dev';
   assert.equal(await run(['doctor', '--dir', root], text.d), EXIT.ok);
   assert.match(text.io.out + text.io.err, /^aviso: factory\/factory\.lock\.json: motor: o motor que está rodando \(0\.2\.0-dev\)/m);
+  assert.match(text.io.out + text.io.err, /commite a versão e os arquivos juntos/);
 });
 
 test('doctor: a project without a lockfile has nothing to compare → no engine-mismatch', async (t) => {
@@ -207,4 +209,53 @@ test('doctor: a project without a lockfile has nothing to compare → no engine-
   d.motorVersion = '0.2.0-dev';
   await run(['doctor', '--dir', root, '--json'], d);
   assert.deepEqual((JSON.parse(io.out) as Json).warnings.filter((w) => w.code === 'engine-mismatch'), []);
+});
+
+/** A folder that looks like a workcell package: package.json with `version`, and `src/` for a working tree. */
+async function enginePackage(dir: string, version: string, workingTree: boolean) {
+  await writeTree(dir, { 'package.json': JSON.stringify({ name: 'workcell', version }), ...(workingTree ? { 'src/cli.ts': '' } : {}) });
+  return dir;
+}
+
+async function engineWarnings(root: string, t: Parameters<typeof tempDir>[0], engineRoot: string, motorVersion = '0.1.0') {
+  const { io, d } = deps({ ...withKey, LOCALAPPDATA: await tempDir(t) });
+  d.engineRoot = engineRoot;
+  d.motorVersion = motorVersion;
+  assert.equal(await run(['doctor', '--dir', root, '--json'], d), EXIT.ok, io.err);
+  return (JSON.parse(io.out) as Json).warnings.filter((w) => w.code === 'engine-mismatch');
+}
+
+test('doctor: a working tree with the same version as the lockfile → engine-mismatch all the same', async (t) => {
+  const root = await installed(t, 'person: Ana\n');
+  const clone = await enginePackage(await tempDir(t), '0.1.0', true);
+  const [w, ...rest] = await engineWarnings(root, t, clone);
+  assert.deepEqual(rest, []);
+  assert.match(w!.message, /working tree/);
+  assert.match(w!.message, /npm ci/);
+});
+
+test('doctor: the project installs workcell and another engine runs (global, npx without npm ci) → engine-mismatch', async (t) => {
+  const root = await installed(t, 'person: Ana\n');
+  await enginePackage(join(root, 'node_modules/workcell'), '0.1.0', false);
+  const global = await enginePackage(await tempDir(t), '0.1.0', false);
+  const [w, ...rest] = await engineWarnings(root, t, global);
+  assert.deepEqual(rest, []);
+  assert.match(w!.message, /node_modules\/workcell/);
+  assert.match(w!.message, /npx workcell/);
+});
+
+test('doctor: the installed engine is newer than the lockfile (a bot bumped it) → suggests workcell apply', async (t) => {
+  const root = await installed(t, 'person: Ana\n');
+  const pkg = await enginePackage(join(root, 'node_modules/workcell'), '0.2.0', false);
+  const [w, ...rest] = await engineWarnings(root, t, pkg, '0.2.0');
+  assert.deepEqual(rest, []);
+  assert.match(w!.message, /instalado \(0\.2\.0\).*\(0\.1\.0\)/);
+  assert.match(w!.message, /workcell apply/);
+  assert.doesNotMatch(w!.message, /working tree/);
+});
+
+test('doctor: the installed engine, same version as the lockfile → no engine-mismatch', async (t) => {
+  const root = await installed(t, 'person: Ana\n');
+  const pkg = await enginePackage(join(root, 'node_modules/workcell'), '0.1.0', false);
+  assert.deepEqual(await engineWarnings(root, t, pkg), []);
 });

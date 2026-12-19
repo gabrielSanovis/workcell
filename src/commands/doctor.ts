@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { Diagnostics } from '../config/diagnostics.js';
 import { HOOKS_BUNDLE } from '../generate/hooks.js';
@@ -7,7 +7,7 @@ import { checkBoard } from './doctor-board.js';
 import { readLock } from '../generate/lock.js';
 import { MANIFEST } from '../generate/manifest.js';
 import { LOCK_FILE } from '../generate/types.js';
-import { t } from '../i18n/index.js';
+import { type MessageKey, t } from '../i18n/index.js';
 import { ExternalError } from '../preset/resolve.js';
 import { getProvider } from '../provider/registry.js';
 import { type CommandDeps, type CommandOptions, realRun } from './context.js';
@@ -35,7 +35,7 @@ export async function runDoctor(opts: CommandOptions, deps: CommandDeps): Promis
     diag.error(HOOKS_BUNDLE, '', 'factory-not-installed', t('commands.doctor.notInstalled'));
     return { diag };
   }
-  await checkEngineVersion(opts.dir, deps.motorVersion, diag);
+  await checkEngine(opts.dir, deps, diag);
   // TODO(provedor): CLAUDE_PROJECT_DIR is still Claude Code's.
   const env = { ...(deps.env ?? process.env), CLAUDE_PROJECT_DIR: opts.dir };
   const session = provider.sessionHookProbe(opts.dir, 'doctor');
@@ -57,18 +57,54 @@ export async function runDoctor(opts: CommandOptions, deps: CommandDeps): Promis
 }
 
 /**
- * The engine running is the one that generated the files (issue #85). The lockfile records it as
- * `motor`. Another engine usually means the factory runs from a working tree (`node bin/workcell.js`)
- * instead of the installed package, so a broken change to the engine could break the line that fixes
- * it. A warning, not an error: generated files that differ already fail `plan --check`, and an engine
- * developer runs the working tree on purpose. A project without a lockfile, or with one that does not
- * read, has nothing to compare; `plan` reports the lockfile itself.
+ * The factory runs on the published engine pinned by the project, the one that generated its files
+ * (issue #85). The doctor checks where the running engine comes from, not only its version: a clone of
+ * workcell has the last published version in its package.json plus unreleased changes, so a broken
+ * engine change would pass for the published one.
+ *
+ * - The running engine is a working tree (its folder has `src/`, which the package does not ship), even
+ *   through `npm link`: run the installed package.
+ * - The project installs workcell and the running engine is another one (a global install, or `npx`
+ *   fetching the latest version because of a missing `npm ci`): run the installed one.
+ * - Otherwise the versions are compared with the `motor` in the lockfile. When the running engine is the
+ *   installed one, the lockfile is the side that is behind (a bot bumped devDependencies without
+ *   `workcell apply`); when the project does not install workcell, the message names both ways.
+ *
+ * A warning, not an error: generated files that differ already fail `plan --check`, and an engine
+ * developer runs the working tree on purpose. Without a lockfile, or with one that does not read, there
+ * is no version to compare; `plan` reports the lockfile itself.
  */
-async function checkEngineVersion(dir: string, running: string, diag: Diagnostics): Promise<void> {
-  const lock = await readLock(dir, new Diagnostics());
-  const recorded = lock?.motor;
+async function checkEngine(dir: string, deps: CommandDeps, diag: Diagnostics): Promise<void> {
+  const running = deps.motorVersion;
+  const engine = deps.engineRoot === undefined ? undefined : realPath(deps.engineRoot);
+  const installedDir = realPath(join(dir, 'node_modules', 'workcell'));
+  const installed = installedDir === undefined ? undefined : packageVersion(installedDir);
+  const warn = (key: MessageKey, params: Record<string, string>) => diag.warn(LOCK_FILE, 'motor', 'engine-mismatch', t(key, params));
+  if (engine !== undefined) {
+    if (existsSync(join(engine, 'src'))) return warn('commands.doctor.engineWorkingTree', { running, path: engine });
+    if (installedDir !== undefined && installedDir !== engine) return warn('commands.doctor.engineNotInstalled', { running, path: engine, installed: installed ?? '?' });
+  }
+  const recorded = (await readLock(dir, new Diagnostics()))?.motor;
   if (typeof recorded !== 'string' || recorded === running) return;
-  diag.warn(LOCK_FILE, 'motor', 'engine-mismatch', t('commands.doctor.engineMismatch', { running, recorded }));
+  if (engine !== undefined && engine === installedDir) return warn('commands.doctor.engineLockBehind', { running, recorded });
+  warn('commands.doctor.engineMismatch', { running, recorded });
+}
+
+function realPath(path: string): string | undefined {
+  try {
+    return realpathSync(path);
+  } catch {
+    return undefined;
+  }
+}
+
+function packageVersion(dir: string): string | undefined {
+  try {
+    const version = (JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as { version?: unknown }).version;
+    return typeof version === 'string' ? version : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /**

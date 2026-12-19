@@ -465,11 +465,11 @@ preset's CI, `workcell preset-check` checks semver rules before publishing.
 
 A factory runs on the published engine, never on a working tree: pin `workcell` with an exact
 version in `devDependencies` (`"workcell": "0.41.0"`, no `^` or `~`) and call it through the
-installed package (`npx workcell`). The lockfile records the engine that generated the files, and
-`workcell doctor` warns with `engine-mismatch` when the engine running is another one (for example
-`node bin/workcell.js` from a clone of workcell). Updating the engine is a PR like any other: bump the
-version, run `workcell apply`, and commit both. workcell's own factory follows the same rule, so a
-broken engine change cannot break the line that fixes it.
+installed package (`npx workcell`). `workcell doctor` warns with `engine-mismatch` when the engine
+running is a working tree (a clone of workcell, even with the same version), is not the copy in the
+project's `node_modules`, or is not the version recorded in the lockfile. Updating the engine is a PR
+like any other: bump the version, run `workcell apply`, and commit both. workcell's own factory will
+follow the same rule (issue #85), so a broken engine change cannot break the line that fixes it.
 
 ## Accepted risk
 

@@ -453,11 +453,11 @@ no do preset, `workcell preset-check` confere as regras de versão antes de publ
 
 A fábrica roda sobre o motor publicado, nunca sobre um working tree: fixe o `workcell` com versão
 exata no `devDependencies` (`"workcell": "0.41.0"`, sem `^` nem `~`) e chame pelo pacote instalado
-(`npx workcell`). O lockfile registra o motor que gerou os arquivos, e o `workcell doctor` avisa com
-`engine-mismatch` quando o motor que está rodando é outro (por exemplo, `node bin/workcell.js` de um
-clone do workcell). Atualizar o motor é um PR como qualquer outro: suba a versão, rode
-`workcell apply` e commite os dois. A fábrica do próprio workcell segue a mesma regra, para que uma
-mudança quebrada no motor não derrube a linha que a conserta.
+(`npx workcell`). O `workcell doctor` avisa com `engine-mismatch` quando o motor que está rodando é
+um working tree (um clone do workcell, mesmo com a mesma versão), não é a cópia do `node_modules` do
+projeto ou não é a versão registrada no lockfile. Atualizar o motor é um PR como qualquer outro: suba
+a versão, rode `workcell apply` e commite os dois. A fábrica do próprio workcell vai seguir a mesma
+regra (issue #85), para que uma mudança quebrada no motor não derrube a linha que a conserta.
 
 ## Risco aceito
 

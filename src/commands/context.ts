@@ -13,6 +13,12 @@ export interface CommandDeps {
   git: GitRunner;
   cacheDir: string;
   motorVersion: string;
+  /**
+   * Folder of the running engine's package (the one with its package.json). The doctor uses it to tell
+   * a working tree or another install from the project's own `node_modules/workcell`. Without it (tests
+   * that do not care), the doctor compares versions only.
+   */
+  engineRoot?: string;
   /** Ambiente passado aos scripts (doctor); sem ele, o do processo. */
   env?: NodeJS.ProcessEnv;
   /** Outros programas (npm, tar, claude); sem ele, os de verdade. */

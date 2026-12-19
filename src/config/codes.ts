@@ -130,7 +130,8 @@ export const LEGACY_CODES: Readonly<Record<string, string>> = {
 /**
  * Codes born in English, after 0.4: they never had a Portuguese name, so they have no alias. Keep this
  * list in step with the rows of the "Diagnostic codes" table in docs/glossary.md whose legacy code is
- * "—" (a test checks it, and that every code the commands emit is in one of the two tables).
+ * "—" (a test checks it, and that every code the commands and the session-start hook emit is in one of the
+ * two tables).
  */
 export const CODES_WITHOUT_LEGACY: readonly string[] = ['engine-mismatch', 'provider-fails-open', 'use-trackers'];
 

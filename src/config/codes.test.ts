@@ -64,14 +64,18 @@ test('docs/glossary.md lists the codes without a legacy code, and they are not i
   for (const code of CODES_WITHOUT_LEGACY) assert.equal(known.has(code), false, code);
 });
 
-test('every code a command emits with diag.error or diag.warn is in a table', async () => {
+test('every code a command or the session-start hook emits is in a table', async () => {
   const files = (await readdir(join(ROOT, 'src'), { recursive: true })).filter((f) => /\.ts$/.test(f) && !/\.test\.ts$/.test(f));
   const known = new Set([...Object.values(LEGACY_CODES), ...CODES_WITHOUT_LEGACY]);
   const found = new Set<string>();
   for (const f of files) {
-    for (const m of (await readFile(join(ROOT, 'src', f), 'utf8')).matchAll(/\.(?:error|warn)\([^;]*?'([a-z]+(?:-[a-z0-9]+)+)'/g)) found.add(m[1]!);
+    const text = await readFile(join(ROOT, 'src', f), 'utf8');
+    // diag.error/diag.warn in the commands; this.add('error' | 'warn', ...) in the session-start hook, which the doctor passes on.
+    for (const m of text.matchAll(/\.(?:error|warn)\([^;]*?'([a-z]+(?:-[a-z0-9]+)+)'/g)) found.add(m[1]!);
+    for (const m of text.matchAll(/\badd\('(?:warn|error)', '([a-z0-9-]+)'/g)) found.add(m[1]!);
   }
   assert.ok(found.has('engine-mismatch'), 'the scan finds the doctor codes');
+  assert.ok(found.has('generated-mismatch'), 'the scan finds the session-start codes');
   assert.deepEqual([...found].filter((c) => !known.has(c)).sort(), []);
 });
 
