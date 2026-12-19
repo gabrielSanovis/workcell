@@ -43,9 +43,12 @@ export async function listFiles(root: string, sub = ''): Promise<string[]> {
   return out;
 }
 
-/** sha256 estável do conteúdo de uma pasta: independe da ordem do disco e do fim de linha. */
-export async function hashDir(root: string): Promise<string> {
+/**
+ * sha256 estável do conteúdo de uma pasta: independe da ordem do disco e do fim de linha.
+ * With `files`, only those (relative to `root`) count, e.g. the ones git does not ignore.
+ */
+export async function hashDir(root: string, files?: readonly string[]): Promise<string> {
   const h = createHash('sha256');
-  for (const rel of await listFiles(root)) h.update(`${rel}\0${sha256Text(await readFile(join(root, rel)))}\n`);
+  for (const rel of files ? [...files].sort() : await listFiles(root)) h.update(`${rel}\0${sha256Text(await readFile(join(root, rel)))}\n`);
   return h.digest('hex');
 }

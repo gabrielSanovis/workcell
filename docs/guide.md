@@ -359,6 +359,24 @@ limits:
   both together.
 - **`stations.<id>`:** the machine (`machine`) and the parameters the station exposes (`with`). If
   `machine` is omitted, the preset's default machine applies.
+- **`stations.<id>.projectSkills`:** the project's own skills for that station, on top of the
+  machine's skill: folders relative to the project root, each with a `SKILL.md`. The station skill
+  tells the agent to load the machine's skill first and then these, in the order listed. They belong
+  to the project, not to the preset, so a rule like "keep the provider behind its adapter" applies to
+  `implement` and `review` whatever machine each one uses:
+
+  ```yaml
+  stations:
+    implement: { projectSkills: [.claude/skills/provider-adapter] }
+    review:    { projectSkills: [.claude/skills/provider-adapter] }
+  ```
+
+  `validate` reports a folder without `SKILL.md` (`missing-skill`) and a folder the factory itself
+  writes or that holds what it writes, such as a `factory-*` skill, a machine's skill copied from a
+  pack or `tooling.local`, or `factory/` with the lockfile (`reserved-name`). The lockfile keeps a
+  hash of each folder, counting only the files git tracks or does not ignore, so after editing one
+  of these skills `plan --check` fails until you run `apply` again. `workcell bench` also loads them
+  and copies them into the case folder.
 - Secrets are referenced by environment variable name only. Any value that looks like a literal key
   is rejected.
 

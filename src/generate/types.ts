@@ -53,6 +53,11 @@ export interface Lock {
   generated: Record<string, string>;
   managed: Record<string, string[]>;
   adopted: Record<string, string>;
+  /**
+   * Hash of each project skill the plant attaches to a station (issue #84), by folder. Absent when
+   * there is none, so lockfiles from before the field stay the same.
+   */
+  projectSkills?: Record<string, string>;
 }
 
 export const LOCK_FILE = 'factory/factory.lock.json';

@@ -28,6 +28,17 @@ estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração m
   finished, so the router does not run it again (needed by `decide`, which keeps `ready`). Run
   `workcell apply` to regenerate `.claude/skills/factory/SKILL.md`.
 
+### Added
+
+- Project skills attached to stations by the plant (issue #84): `stations.<id>.projectSkills` in
+  `factory/factory.yaml` lists folders of the project's own skills. The station skill loads the
+  machine's skill first and then these, in order, and so does `workcell bench`, which copies them
+  into the case folder. `validate` checks that each folder has a `SKILL.md` and is not one the
+  factory writes (`reserved-name`). The lockfile records a hash per folder (`projectSkills`) over
+  the files git tracks or does not ignore, so `plan --check` reports an edited project skill. The
+  key is optional: no `schemaVersion` change, and factories without it generate the same files and
+  lockfile as before.
+
 ## 0.41.0
 
 Idioma da fábrica (issue #52) e códigos de diagnóstico em inglês (issue #53). Mudança de comportamento: uma fábrica sem `locale` passa a falar

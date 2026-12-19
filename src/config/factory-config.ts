@@ -1,6 +1,7 @@
 import { type Locale, t } from '../i18n/index.js';
 import type { Engine, Machine, Preset, Station } from '../preset/model.js';
 import { parsePresetSource } from '../preset/resolve.js';
+import { isSafeRelative } from '../util/paths.js';
 import { isRecord, Reader, readLocale, rejectSecrets } from './check.js';
 import { type Diagnostics, UNKNOWN_SCHEMA } from './diagnostics.js';
 import { FileFormatError, parseYamlText } from './files.js';
@@ -31,7 +32,8 @@ export interface FactoryConfig {
   trackers: Record<string, ExternalTarget>;
   /** O board local, que recebe toda escrita antes dos destinos externos. */
   local: LocalTarget;
-  stations: Record<string, { machine?: string; with: Record<string, unknown> }>;
+  /** Per station: the machine, its parameters and the project skills the plant adds on top (issue #84). */
+  stations: Record<string, { machine?: string; with: Record<string, unknown>; projectSkills?: string[] }>;
   defaults: { engine?: Engine };
   limits?: Limits & { stations: Record<string, Limits>; enforce: { env?: string; default: boolean } };
 }
@@ -207,12 +209,35 @@ function readStations(r: Reader, value: unknown): FactoryConfig['stations'] | un
     const s = r.record(v ?? {}, field);
     if (!s) continue;
     rejectStructure(r, s, field);
-    r.onlyKeys(withoutStructure(s), field, ['machine', 'with']);
+    r.onlyKeys(withoutStructure(s), field, ['machine', 'with', 'projectSkills']);
     const machine = r.string(s.machine, `${field}.machine`, false);
     const params = r.record(s.with ?? {}, `${field}.with`);
-    out[id] = { with: params ?? {}, ...(machine ? { machine } : {}) };
+    out[id] = { with: params ?? {}, ...(machine ? { machine } : {}), ...readProjectSkills(r, s.projectSkills, `${field}.projectSkills`) };
   }
   return out;
+}
+
+/**
+ * `projectSkills`: folders of the project's own skills, relative to the project root. The plant owns
+ * them, never the preset. Read as written, with a leading `./` and trailing slashes dropped, so the
+ * same skill always has the same key in the lockfile; repeated paths count once.
+ */
+function readProjectSkills(r: Reader, value: unknown, field: string): { projectSkills?: string[] } {
+  const list = r.stringList(value, field, false) ?? [];
+  const out: string[] = [];
+  for (const [i, raw] of list.entries()) {
+    const path = normalizeSkillPath(raw);
+    if (!isSafeRelative(path)) {
+      r.diag.error(r.file, `${field}[${i}]`, 'invalid-path', t('config.projectSkillPath'));
+      continue;
+    }
+    if (!out.includes(path)) out.push(path);
+  }
+  return out.length ? { projectSkills: out } : {};
+}
+
+export function normalizeSkillPath(path: string): string {
+  return path.trim().replace(/^(\.\/)+/, '').replace(/\/+$/, '');
 }
 
 function readDefaults(r: Reader, value: unknown): FactoryConfig['defaults'] | undefined {
@@ -267,6 +292,8 @@ export interface StationSetup {
   machine: Machine;
   engine: Engine;
   params: Record<string, string | number | boolean>;
+  /** The plant's project skills for this station, in the order given; loaded after the machine's. */
+  projectSkills: string[];
 }
 
 /**
@@ -435,8 +462,11 @@ function stationSetup(r: Reader, config: FactoryConfig, station: Station, catalo
   checkMachineFitsStation(machine, station, r.diag, choice);
   const params = readParamValues(r, station, chosen?.with ?? {}, `${field}.with`);
   const engine = engineFor(r, machine, config, field);
-  return r.diag.errors.length === before && engine ? { station, machine, engine, params } : undefined;
+  if (r.diag.errors.length !== before || !engine) return undefined;
+  return { station, machine, engine, params, projectSkills: projectSkillsOf(config, station.id) };
 }
+
+const projectSkillsOf = (config: FactoryConfig, id: string): string[] => config.stations[id]?.projectSkills ?? [];
 
 function engineFor(r: Reader, machine: Machine, config: FactoryConfig, field: string): Engine | undefined {
   const engine = machine.engine ?? config.defaults.engine;

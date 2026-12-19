@@ -116,7 +116,7 @@ async function readCases(dir: string, diag: Diagnostics): Promise<BenchCase[]> {
 async function runCase(model: FactoryModel, setup: StationSetup, c: BenchCase, items: Item[], run: Runner, deps: CommandDeps): Promise<RunResult> {
   const work = await mkdtemp(join(tmpdir(), 'factory-bench-'));
   try {
-    await prepare(model.root, work, c, deps);
+    await prepare(model.root, work, setup, c, deps);
     const env = benchEnv(model);
     const machine = await claude(run, work, machinePrompt(model, setup, c), claudeArgs(model, setup, BENCH_ALLOWED), env);
     if (machine.error) return { ok: items.map(() => false), why: items.map(() => machine.error!), costUsd: machine.costUsd, error: machine.error };
@@ -128,9 +128,12 @@ async function runCase(model: FactoryModel, setup: StationSetup, c: BenchCase, i
   }
 }
 
-/** Pasta do caso: as skills e os agentes do projeto, os arquivos do caso e um git para o `git status`. */
-async function prepare(root: string, work: string, c: BenchCase, deps: CommandDeps): Promise<void> {
-  for (const rel of SHARED) await cp(join(root, rel), join(work, rel), { recursive: true }).catch(() => undefined);
+/**
+ * Pasta do caso: as skills e os agentes do projeto, os arquivos do caso e um git para o `git status`.
+ * The station's project skills go too, wherever they live in the project (issue #84).
+ */
+async function prepare(root: string, work: string, setup: StationSetup, c: BenchCase, deps: CommandDeps): Promise<void> {
+  for (const rel of [...SHARED, ...setup.projectSkills]) await cp(join(root, rel), join(work, rel), { recursive: true }).catch(() => undefined);
   if (!c.repo) return;
   await writeTreeSafe(work, c.repo);
   await deps.git(['init', '--quiet'], work);
@@ -181,13 +184,23 @@ function list(title: string, lines: string[] | undefined): string {
   return lines?.length ? `\n${title}\n${lines.map((l, i) => `${i + 1}. ${l}`).join('\n')}\n` : '';
 }
 
+/**
+ * The station's project skills, after the machine's, as in the generated station skill. The bench
+ * prompt is in Portuguese, so the step comes from the pt-BR catalog.
+ */
+function projectSkills(setup: StationSetup): string {
+  if (setup.projectSkills.length === 0) return '';
+  const files = setup.projectSkills.map((dir) => `${dir}/SKILL.md`).join(', ');
+  return ` ${t('generated.step.projectSkills', { files }, 'pt-BR').replace(/\s+/g, ' ').trim()}`;
+}
+
 export function machinePrompt(model: FactoryModel, setup: StationSetup, c: BenchCase): string {
   const { station, machine } = setup;
   const skill = toolingSkill(machine);
   const params = Object.entries(setup.params).map(([k, v]) => `${k} = ${String(v)}`).join('; ');
   return `Você está na bancada da estação ${station.id} da fábrica ${model.config.name}. Não há tracker nem pessoa do outro lado: a issue abaixo é uma foto e nada é gravado.
 
-Trabalhe com a máquina ${machine.name}@${machine.version}: leia .claude/skills/${skill}/SKILL.md e siga as instruções dela; se ela pedir outra skill, leia .claude/skills/<nome>/SKILL.md do mesmo jeito. As regras do tracker estão em docs/agents/issue-tracker.md.${params ? ` Parâmetros: ${params}.` : ''}
+Trabalhe com a máquina ${machine.name}@${machine.version}: leia .claude/skills/${skill}/SKILL.md e siga as instruções dela; se ela pedir outra skill, leia .claude/skills/<nome>/SKILL.md do mesmo jeito.${projectSkills(setup)} As regras do tracker estão em docs/agents/issue-tracker.md.${params ? ` Parâmetros: ${params}.` : ''}
 ${machine.body.trim() ? `\nSobre a máquina: ${machine.body.trim()}\n` : ''}
 Contrato da estação:
 ${fillParams(station.body, setup.params).trim()}

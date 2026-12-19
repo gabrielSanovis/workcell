@@ -353,6 +353,24 @@ limits:
   da 1 vira o `keyEnv` do destino); rode `workcell apply` depois e commite os dois juntos.
 - **`stations.<id>`:** a máquina (`machine`) e os parâmetros que a estação expõe (`with`). Sem
   `machine`, vale a padrão do preset.
+- **`stations.<id>.projectSkills`:** as skills do próprio projeto para a estação, somadas à skill
+  da máquina: pastas relativas à raiz do projeto, cada uma com um `SKILL.md`. A skill da estação
+  manda o agente carregar primeiro a skill da máquina e depois estas, na ordem da lista. Elas são do
+  projeto, não do preset: uma regra como "o provedor fica atrás do adaptador" vale em `implement` e
+  em `review` qualquer que seja a máquina de cada uma:
+
+  ```yaml
+  stations:
+    implement: { projectSkills: [.claude/skills/adaptador-de-provedor] }
+    review:    { projectSkills: [.claude/skills/adaptador-de-provedor] }
+  ```
+
+  O `validate` acusa pasta sem `SKILL.md` (`missing-skill`) e pasta que a própria fábrica grava ou
+  que guarda o que ela grava, como uma skill `factory-*`, a skill de uma máquina copiada de um
+  pacote ou do `tooling.local`, ou a `factory/` com o lockfile (`reserved-name`). O lockfile guarda
+  um hash de cada pasta, contando só os arquivos que o git versiona ou não ignora: depois de editar
+  uma dessas skills, o `plan --check` falha até um novo `apply`. O `workcell bench` também as
+  carrega e as copia para a pasta do caso.
 - Segredo só pelo nome da variável. Um valor com cara de chave é recusado.
 
 ### Gerar, validar e conferir
