@@ -61,13 +61,16 @@ function probe(hook: Hook | undefined, dir: string, input: Record<string, unknow
 
 /**
  * The forms of a command the deny rules cover: at the start of the command, after a space (`cmd /c`,
- * `npx`, a pipe already split by Claude Code) or after a path (`/usr/bin/gh`), each with and without
- * `.exe` on the program. A word that only ends in the program (`high issue`) does not match.
+ * `npx`), after a path (`/usr/bin/gh`), after a quote (`bash -c "gh issue ..."`), inside a
+ * subcommand (`$(gh ...)`, `` `gh ...` ``) or after `;`, `&` and `|`, each with and without `.exe`
+ * on the program. A word that only ends in the program (`high issue`) does not match.
  */
+const BEFORE = [' ', '/', '\\', '"', "'", '`', '(', ';', '&', '|'];
+
 function commandForms(command: string): string[] {
   const [program = '', ...rest] = command.split(' ');
   const tail = rest.length ? ` ${rest.join(' ')}` : '';
-  return [program, `${program}.exe`].flatMap((p) => [`${p}${tail}*`, `* ${p}${tail}*`, `*/${p}${tail}*`, `*\\${p}${tail}*`]);
+  return [program, `${program}.exe`].flatMap((p) => [`${p}${tail}*`, ...BEFORE.map((c) => `*${c}${p}${tail}*`)]);
 }
 
 /** O Claude Code: hooks no `.claude/settings.json`, na forma exec (`command` e `args`). */
