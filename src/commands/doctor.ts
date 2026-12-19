@@ -74,20 +74,28 @@ export async function runDoctor(opts: CommandOptions, deps: CommandDeps): Promis
  * developer runs the working tree on purpose. Without a lockfile, or with one that does not read, there
  * is no version to compare; `plan` reports the lockfile itself.
  */
+type EngineWarning = { key: MessageKey; params: Record<string, string> };
+
 async function checkEngine(dir: string, deps: CommandDeps, diag: Diagnostics): Promise<void> {
-  const running = deps.motorVersion;
   const engine = deps.engineRoot === undefined ? undefined : realPath(deps.engineRoot);
   const installedDir = realPath(join(dir, 'node_modules', 'workcell'));
-  const installed = installedDir === undefined ? undefined : packageVersion(installedDir);
-  const warn = (key: MessageKey, params: Record<string, string>) => diag.warn(LOCK_FILE, 'motor', 'engine-mismatch', t(key, params));
-  if (engine !== undefined) {
-    if (existsSync(join(engine, 'src'))) return warn('commands.doctor.engineWorkingTree', { running, path: engine });
-    if (installedDir !== undefined && installedDir !== engine) return warn('commands.doctor.engineNotInstalled', { running, path: engine, installed: installed ?? '?' });
-  }
+  const found = engineOrigin(deps.motorVersion, engine, installedDir) ?? (await engineVersion(dir, deps.motorVersion, engine !== undefined && engine === installedDir));
+  if (found) diag.warn(LOCK_FILE, 'motor', 'engine-mismatch', t(found.key, found.params));
+}
+
+/** Where the running engine comes from: a working tree, or another copy than the project's own. */
+function engineOrigin(running: string, engine: string | undefined, installedDir: string | undefined): EngineWarning | undefined {
+  if (engine === undefined) return undefined;
+  if (existsSync(join(engine, 'src'))) return { key: 'commands.doctor.engineWorkingTree', params: { running, path: engine } };
+  if (installedDir === undefined || installedDir === engine) return undefined;
+  return { key: 'commands.doctor.engineNotInstalled', params: { running, path: engine, installed: packageVersion(installedDir) ?? '?' } };
+}
+
+/** The running engine's version against the lockfile's `motor`; which side to fix depends on whether it is the installed one. */
+async function engineVersion(dir: string, running: string, isInstalled: boolean): Promise<EngineWarning | undefined> {
   const recorded = (await readLock(dir, new Diagnostics()))?.motor;
-  if (typeof recorded !== 'string' || recorded === running) return;
-  if (engine !== undefined && engine === installedDir) return warn('commands.doctor.engineLockBehind', { running, recorded });
-  warn('commands.doctor.engineMismatch', { running, recorded });
+  if (typeof recorded !== 'string' || recorded === running) return undefined;
+  return { key: isInstalled ? 'commands.doctor.engineLockBehind' : 'commands.doctor.engineMismatch', params: { running, recorded } };
 }
 
 function realPath(path: string): string | undefined {
