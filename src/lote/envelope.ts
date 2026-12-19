@@ -32,7 +32,7 @@ interface OpRule {
 /** O que cada escrita aceita. Campo ou atributo fora daqui é recusado (fechado por padrão). */
 const OPS: Record<LoteOp, OpRule> = {
   update_issue: { attrs: { required: ['issue'], optional: [] }, fields: { required: [], optional: ['summary', 'description', 'labels'] } },
-  create_issue: { attrs: { required: ['type'], optional: ['ref'] }, fields: { required: ['summary'], optional: ['description', 'labels'] } },
+  create_issue: { attrs: { required: ['type'], optional: ['ref', 'parent'] }, fields: { required: ['summary'], optional: ['description', 'labels'] } },
   create_subtask: { attrs: { required: ['parent'], optional: ['ref'] }, fields: { required: ['summary'], optional: ['description', 'labels'] } },
   link_issues: { attrs: { required: ['type', 'from', 'to'], optional: [] }, fields: { required: [], optional: ['comment'] } },
   add_comment: { attrs: { required: ['issue'], optional: [] }, fields: { required: ['comment'], optional: [] } },

@@ -121,3 +121,23 @@ test('contra o preset: cada destino habilitado traduz todo estado produzido; o l
   const { diag } = await runApply({ dir: root, json: false, check: false }, { out: (s) => out.push(s), err: () => {}, git: fakeGit().git, cacheDir: await tempDir(t), motorVersion: '0.1.0' });
   assert.deepEqual(diag.errors.map((e) => `${e.field}|${e.code}`).sort(), ['trackers.jira.states.ready|unmapped-state', 'trackers.local.states.inventado|unknown-state']);
 });
+
+const GITHUB = '  github:\n    mcpServer: github\n    project: DEMO\n    repository: octo-org/app\n    states: {refined: "factory:refined", ready: "factory:ready"}\n';
+
+test('GitHub: repository is owner/name, required for github and refused elsewhere', () => {
+  const ok = parse(v2(GITHUB));
+  assert.deepEqual(ok.diag.errors, []);
+  assert.equal(ok.config?.tracker.type, 'github');
+  assert.equal(ok.config?.tracker.repository, 'octo-org/app');
+  assert.deepEqual(parse(v2(GITHUB.replace('    repository: octo-org/app\n', ''))).codes, ['trackers.github.repository|required-field']);
+  assert.deepEqual(parse(v2(GITHUB.replace('octo-org/app', 'octo-org'))).codes, ['trackers.github.repository|invalid-value']);
+  assert.deepEqual(parse(v2(GITHUB.replace('octo-org/app', 'https://github.com/octo-org/app'))).codes, ['trackers.github.repository|invalid-value']);
+  assert.deepEqual(parse(v2(JIRA.replace('    project: DEMO\n', '    project: DEMO\n    repository: octo-org/app\n'))).codes, ['trackers.jira.repository|unknown-field']);
+});
+
+test('GitHub: the remote server address must turn on the granular tools', () => {
+  const url = (features: string) => v2(GITHUB.replace('    project: DEMO\n', `    mcpUrl: https://api.githubcopilot.com/mcp/x/issues${features}\n    project: DEMO\n`));
+  assert.deepEqual(parse(url('?features=issues_granular,issue_dependencies')).codes, []);
+  assert.deepEqual(parse(url('')).codes, ['trackers.github.mcpUrl|invalid-url']);
+  assert.match(parse(url('?features=issues_granular')).diag.errors[0]!.message, /issue_dependencies/);
+});

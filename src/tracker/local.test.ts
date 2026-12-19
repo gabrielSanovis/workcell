@@ -21,7 +21,7 @@ test('chave de item do board: origem-chave ou new-uuid', () => {
 });
 
 test('todo tipo de destino tem padrão de texto; só os externos têm adaptador', () => {
-  assert.deepEqual(formatTypes(), ['local', 'jira']);
+  assert.deepEqual(formatTypes(), ['local', 'jira', 'github']);
   assert.equal(getFormat('local'), local);
   assert.equal(getAdapter('local'), undefined);
   assert.equal(getFormat('trello'), undefined);

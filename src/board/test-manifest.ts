@@ -1,4 +1,5 @@
 import { mcpToolName } from '../tracker/adapter.js';
+import { github } from '../tracker/github.js';
 import { jira } from '../tracker/jira.js';
 import { MANIFEST_VERSION, type Manifest, type ManifestStation } from './manifest.js';
 import { BOARD_FORMAT } from './store.js';
@@ -39,6 +40,39 @@ export function testManifest(): Manifest {
         transitionTool: tool(jira.writeTool('transition_issue').tool),
         stampFormat: jira.formatStamp('{stamp}'),
         states: { refined: 'Refinada', ready: 'Pronto para dev' },
+        issueTypes: { Story: 'Story', Subtask: 'Subtask' },
+        subtaskType: 'Subtask',
+      },
+    },
+    stations: { refinar: station('refined', all), tickets: station('ready', all) },
+  };
+}
+
+/** The same manifest with GitHub Issues as the only external target (issue #83). */
+export function githubTestManifest(): Manifest {
+  const server = 'github';
+  const ghTool = (name: string) => mcpToolName(server, name);
+  const ops = Object.fromEntries(OPS.map((op) => [op, ghTool(github.writeTool(op).tool)]));
+  const writeTools = Object.fromEntries(OPS.map((op) => [ghTool(github.writeTool(op).tool), github.writeTool(op)]));
+  const all = [...new Set(Object.values(ops))];
+  return {
+    ...testManifest(),
+    targets: {
+      github: {
+        type: 'github',
+        displayName: 'GitHub',
+        mcpServer: server,
+        project: 'DEMO',
+        repository: 'octo-org/app',
+        source: true,
+        readToolPattern: github.readToolPattern,
+        getIssueTool: ghTool(github.getIssueTool),
+        issueUpdatedField: github.issueUpdatedField,
+        ops,
+        writeTools,
+        transitionTool: ghTool(github.writeTool('transition_issue').tool),
+        stampFormat: github.formatStamp('{stamp}'),
+        states: { refined: 'factory:refined', ready: 'factory:ready' },
         issueTypes: { Story: 'Story', Subtask: 'Subtask' },
         subtaskType: 'Subtask',
       },

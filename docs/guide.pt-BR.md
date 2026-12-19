@@ -373,6 +373,59 @@ limits:
   carrega e as copia para a pasta do caso.
 - Segredo só pelo nome da variável. Um valor com cara de chave é recusado.
 
+### GitHub Issues como tracker
+
+O destino pode ser o GitHub Issues no lugar do Jira, pelo servidor MCP oficial do GitHub
+(`github/github-mcp-server`). Dentro da fábrica a issue continua com uma chave `PROJETO-N` (`APP-83` é a
+issue #83), e o board, o lote e os carimbos funcionam igual; `repository` diz qual é o repositório.
+
+```yaml
+trackers:
+  github:
+    mcpServer: github
+    mcpUrl: "https://api.githubcopilot.com/mcp/x/issues?features=issues_granular,issue_dependencies"
+    keyEnv: GITHUB_MCP_TOKEN
+    project: APP
+    repository: octo-org/app
+    states:
+      refined: "factory:refined"
+      specified: "factory:specified"
+      ready: "factory:ready"
+    issueTypes:
+      Story: Story
+      Bug: Bug
+```
+
+- **O servidor roda com `issues_granular` e `issue_dependencies`.** Elas dão a cada escrita da fábrica
+  uma ferramenta própria (`update_issue_body`, `create_issue`, `issue_dependency_write`,
+  `update_issue_labels`, `add_issue_comment`), e é assim que o hook separa uma mudança de status de
+  uma edição. Com `mcpUrl`, o `validate` recusa um endereço sem `?features=` para as duas; um servidor
+  local precisa de `GITHUB_FEATURES=issues_granular,issue_dependencies` no ambiente.
+- **A chave:** `keyEnv` é a variável com um token do GitHub que pode escrever issues no repositório.
+  Ela vai como `Authorization: Bearer ${GITHUB_MCP_TOKEN}`; não precisa de `keyHeader`.
+- **Os estados são labels.** Cada estado em `states` é um label, e a issue tem um deles por vez. A
+  mudança de status lê os labels da issue e manda a lista inteira com o novo, porque a chamada
+  substitui os labels. Crie os labels no repositório antes da primeira execução.
+- **Os tipos** são o tipo de issue do GitHub ou um label com o nome em `issueTypes`. Uma subtarefa é
+  uma sub-issue.
+- **O que o GitHub não recebe numa chamada fica pendente, com o motivo:** labels numa issue nova,
+  título novo no `update_issue`, comentário numa mudança de status ou num link, e links que não são de
+  bloqueio (`Relates`). Passe o texto para um `add_comment` próprio. Uma issue nova também não ganha
+  tipo; a chamada avisa. O ticket de decisão da `map` é criado com `parent` (o épico) e vira
+  sub-issue dele, no lugar do link `Relates`.
+- O hook confere `owner`, `repo` e `issue_number` contra o `repository`; outro repositório é recusado,
+  e a leitura de outro repositório não mexe no board. Mudança de status e dependência não têm texto,
+  então não levam carimbo: o comentário do lote leva.
+- **Outros caminhos de escrita no GitHub passam por fora da fábrica.** O `settings.json` gerado recusa
+  comandos de shell que rodam `gh issue` ou `gh api` (no começo do comando, depois de um caminho ou de
+  outra palavra, como `cmd /c`, e também como `gh.exe`). O início de sessão avisa sobre outro servidor
+  MCP do GitHub no `.mcp.json`, no escopo de usuário do `~/.claude.json` ou no escopo deste projeto
+  nele: o geral, `https://api.githubcopilot.com/mcp/`, um `github-mcp-server` local ou o de referência,
+  `@modelcontextprotocol/server-github`. **Um servidor que vem de um plugin do Claude Code (o plugin do
+  GitHub, por exemplo) não é visto por esse aviso:** desabilite-o neste projeto. As duas são defesas
+  por padrão de texto (veja [Risco aceito](#risco-aceito)): um comando montado de outro jeito, ou o
+  navegador, ainda chega às issues.
+
 ### Gerar, validar e conferir
 
 ```bash

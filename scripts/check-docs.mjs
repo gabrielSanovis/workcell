@@ -45,6 +45,7 @@ const PAIRS = [
       [2, 'First-time setup (product and QA)', 'Primeiro acesso (produto e QA)'],
       [2, 'Installing workcell', 'Instalar o workcell'],
       [2, "Configuring a project's factory", 'Configurar a fábrica de um projeto'],
+      [3, 'GitHub Issues as the tracker', 'GitHub Issues como tracker'],
       [3, 'Generate, validate, and check', 'Gerar, validar e conferir'],
       [3, "Swapping a station's machine", 'Trocar a máquina de uma estação'],
       [3, 'Updating the preset and external skill packs', 'Atualizar o preset e as skills externas'],

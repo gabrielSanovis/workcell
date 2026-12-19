@@ -9,8 +9,11 @@ import { FACTORY_PATH_MARK, hookSettings } from './hooks.js';
 import { mcpToolName } from '../tracker/registry.js';
 import type { ManagedJsonItem, ManagedOutput } from './types.js';
 import { LOCALES, t } from '../i18n/index.js';
+import { getProvider } from '../provider/registry.js';
 
-export const SETTINGS = '.claude/settings.json';
+import { SETTINGS } from './settings-path.js';
+
+export { SETTINGS };
 export const MCP_JSON = '.mcp.json';
 export const CLAUDE_MD = 'CLAUDE.md';
 export const GITIGNORE = '.gitignore';
@@ -32,12 +35,18 @@ export function managedOutput(model: FactoryModel): ManagedOutput {
     ...reads.map((t) => arrayItem(['permissions', 'allow'], t)),
     ...hookSettings(server, generatedNames(config.schemaVersion).inspectorPrefix),
     ...boardSettings(),
+    // Writes to the tracker by another path (the `gh` CLI on GitHub) would skip station, inspection and stamp.
+    ...getProvider()
+      .shellDenyRules(adapter.shellDenied ?? [])
+      .map((rule) => arrayItem(['permissions', 'deny'], rule)),
   ];
   const servers: ManagedJsonItem[] = [boardMcpServer()];
   if (config.tracker.mcpUrl) {
     // Só a referência à variável vai no .mcp.json; o Claude Code troca pelo valor ao iniciar o servidor.
-    const { keyEnv, keyHeader = DEFAULT_KEY_HEADER } = config.tracker;
-    const headers = keyEnv ? { headers: { [keyHeader]: `\${${keyEnv}}` } } : {};
+    const { keyEnv, keyHeader = adapter.keyHeader ?? DEFAULT_KEY_HEADER } = config.tracker;
+    // A server that wants a scheme before the key (`Authorization: Bearer <token>` on GitHub) gets it from the adapter.
+    const scheme = adapter.keyScheme ? `${adapter.keyScheme} ` : '';
+    const headers = keyEnv ? { headers: { [keyHeader]: `${scheme}\${${keyEnv}}` } } : {};
     const value = { type: 'http', url: config.tracker.mcpUrl, ...headers };
     servers.push({ key: `mcpServers.${server}`, path: ['mcpServers', server], kind: 'set', value });
   }

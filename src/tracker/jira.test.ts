@@ -35,7 +35,7 @@ test('nome completo da ferramenta e registro', () => {
   assert.equal(mcpToolName('mcp-atlassian', 'jira_add_comment'), 'mcp__mcp-atlassian__jira_add_comment');
   assert.equal(getAdapter('jira'), jira);
   assert.equal(getAdapter('trello'), undefined);
-  assert.deepEqual(adapterTypes(), ['jira']);
+  assert.deepEqual(adapterTypes(), ['jira', 'github']);
   assert.ok(jira.readTools.includes(jira.getIssueTool));
   assert.ok(jira.readTools.includes(jira.getTransitionsTool));
 });

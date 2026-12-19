@@ -1,7 +1,7 @@
 import { tBoard } from '../i18n/board.js';
 import { createHash, randomUUID } from 'node:crypto';
 import type { LoteWrite } from '../lote/envelope.js';
-import { getAdapter, type CallContext } from '../tracker/registry.js';
+import { getAdapter, UnsupportedWrite, type CallContext } from '../tracker/registry.js';
 import { sourceItemId, type Item, type ItemWrite, type TargetWrite } from './items.js';
 import { stationStamp, type Manifest, type ManifestTarget } from './manifest.js';
 import { renderLote, type LoteRender } from './render.js';
@@ -180,6 +180,7 @@ function transitionStatus(target: ManifestTarget, state: string, issue: string |
 function callContext(ctx: Ctx, name: string, target: ManifestTarget, created: Set<string>, placeholders: Record<string, string>): CallContext {
   return {
     project: target.project,
+    ...(target.repository ? { repository: target.repository } : {}),
     issueType: (type) => target.issueTypes[type] ?? type,
     subtaskType: target.subtaskType,
     // O tipo é o da issue lida na origem (nome real); o workflow dele pode ter status próprios.
@@ -213,6 +214,8 @@ function targetWrite(ctx: Ctx, name: string, write: LoteWrite, render: LoteRende
     const marks = Object.keys(placeholders).length ? { placeholders } : {};
     return { status: 'to-push', ...base, call: { tool, args: built.args, ...(built.note ? { note: built.note } : {}), ...marks } };
   } catch (e) {
+    // What the target cannot express stays pending with the reason, like a markup it does not cover.
+    if (e instanceof UnsupportedWrite) return { status: 'pending', reason: e.message, ...base };
     if (!(e instanceof WaitingKey)) throw e;
     return { status: 'to-push', reason: e.message, ...base };
   }

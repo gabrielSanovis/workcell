@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isRecord } from '../config/check.js';
 import { FACTORY_PATH_MARK } from '../generate/hooks.js';
-import { SETTINGS } from '../generate/managed.js';
+import { SETTINGS } from '../generate/settings-path.js';
 import { compareVersions, parseVersion, type Version } from '../config/semver.js';
 import { t } from '../i18n/index.js';
 import type { HookProbe, ProviderAdapter } from './adapter.js';
@@ -59,11 +59,27 @@ function probe(hook: Hook | undefined, dir: string, input: Record<string, unknow
   return { command: expand(hook.command), args: (hook.args as unknown[]).map((a) => expand(String(a))), input: JSON.stringify(input) };
 }
 
+/**
+ * The forms of a command the deny rules cover: at the start of the command, after a space (`cmd /c`,
+ * `npx`), after a path (`/usr/bin/gh`), after a quote (`bash -c "gh issue ..."`), inside a
+ * subcommand (`$(gh ...)`, `` `gh ...` ``) or after `;`, `&` and `|`, each with and without `.exe`
+ * on the program. A word that only ends in the program (`high issue`) does not match.
+ */
+const BEFORE = [' ', '/', '\\', '"', "'", '`', '(', ';', '&', '|'];
+
+function commandForms(command: string): string[] {
+  const [program = '', ...rest] = command.split(' ');
+  const tail = rest.length ? ` ${rest.join(' ')}` : '';
+  return [program, `${program}.exe`].flatMap((p) => [`${p}${tail}*`, ...BEFORE.map((c) => `*${c}${p}${tail}*`)]);
+}
+
 /** O Claude Code: hooks no `.claude/settings.json`, na forma exec (`command` e `args`). */
 export const claudeCode: ProviderAdapter = {
   settingsFile: SETTINGS,
 
   agentFile: (name) => `.claude/agents/${name}.md`,
+
+  shellDenyRules: (commands) => ['Bash', 'PowerShell'].flatMap((tool) => commands.flatMap(commandForms).map((form) => `${tool}(${form})`)),
 
   toolHookProbe(dir, tool, session) {
     const hook = factoryHook(dir, 'PreToolUse', (matcher) => covers(matcher, tool));

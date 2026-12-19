@@ -3,6 +3,8 @@ import { normalizeText } from '../lote/normalize.js';
 import { moveTarget, recordSourceRead, type Item, type SourceRead, type TargetWrite } from './items.js';
 import type { Manifest, ManifestTarget } from './manifest.js';
 import type { BoardStore } from './store.js';
+import { getAdapter } from '../tracker/registry.js';
+import type { IssueRead } from '../tracker/adapter.js';
 
 /**
  * `board.mjs result`: o hook depois de uma ferramenta de um destino externo manda a entrada e a
@@ -88,7 +90,8 @@ type KeyOf = (marker: string) => string | undefined;
 function comparePlaceholder(marker: string, actual: unknown, keyOf: KeyOf): Checked {
   const key = keyOf(marker);
   if (key === undefined) return 0;
-  return actual === key ? 1 : undefined;
+  // A target that takes the issue number (GitHub) gets the `N` of the `PROJECT-N` key.
+  return actual === key || String(actual) === /-(\d+)$/.exec(key)?.[1] ? 1 : undefined;
 }
 
 function compareList(expected: unknown[], actual: unknown, keyOf: KeyOf): Checked {
@@ -139,22 +142,24 @@ function targetOf(manifest: Manifest, tool: string): [string, ManifestTarget] | 
   return Object.entries(manifest.targets).find(([, t]) => tool.startsWith(`mcp__${t.mcpServer}__`));
 }
 
-function pick(obj: Record<string, unknown>, ...paths: string[][]): string | undefined {
-  for (const path of paths) {
-    const value = path.reduce<unknown>((cur, p) => (isRecord(cur) ? cur[p] : undefined), obj);
-    if (typeof value === 'string' && value !== '') return value;
-  }
-  return undefined;
-}
-
-/** A issue lida no `mcp-atlassian`: o objeto simplificado dele ou o formato da API do Jira. */
+/** The issue read at the source, as the target's adapter reads it. */
 function sourceRead(name: string, target: ManifestTarget, payload: HookPayload, at: string): SourceRead | undefined {
+  const adapter = getAdapter(target.type);
+  if (!adapter) return undefined;
   const input = isRecord(payload.tool_input) ? payload.tool_input : {};
-  const asked = typeof input.issue_key === 'string' ? input.issue_key : undefined;
+  const asked = adapter.askedKey(input, target.project, target.repository);
   if (payload.hook_event_name === 'PostToolUseFailure') return missingRead(name, asked, payload, at);
   const issue = parseObject(unwrapResult(responseText(payload.tool_response)));
-  const key = (issue && pick(issue, ['key'])) ?? asked;
-  return issue && key ? readFields(issue, { name, key, readAt: at }, target.issueUpdatedField) : undefined;
+  const read = issue && adapter.readIssue(input, issue, { project: target.project, states: target.states, issueTypes: target.issueTypes, updatedField: target.issueUpdatedField, ...(target.repository ? { repository: target.repository } : {}) });
+  return read ? toSourceRead(name, read, asked, at) : undefined;
+}
+
+function toSourceRead(name: string, read: IssueRead, asked: string | undefined, at: string): SourceRead | undefined {
+  const key = read.key ?? asked;
+  if (!key) return undefined;
+  const out: Record<string, unknown> = { name, key, readAt: at };
+  for (const field of ['summary', 'status', 'type', 'description', 'updated'] as const) if (read[field] !== undefined) out[field] = read[field];
+  return out as SourceRead;
 }
 
 /** A leitura falhou porque a issue não existe mais: o item fica, marcado (edge case da spec). */
@@ -163,24 +168,9 @@ function missingRead(name: string, asked: string | undefined, payload: HookPaylo
   return asked && /not found|não encontrad|does not exist|404/i.test(error) ? { name, key: asked, readAt: at, missing: true } : undefined;
 }
 
-function readFields(issue: Record<string, unknown>, read: SourceRead, updated: string): SourceRead {
-  const fields: [string, string | undefined][] = [
-    ['summary', pick(issue, ['summary'], ['fields', 'summary'])],
-    ['status', pick(issue, ['status', 'name'], ['status'], ['fields', 'status', 'name'])],
-    ['type', pick(issue, ['issue_type', 'name'], ['issuetype', 'name'], ['fields', 'issuetype', 'name'])],
-    ['description', pick(issue, ['description'], ['fields', 'description'])],
-    ['updated', pick(issue, [updated], ['fields', updated])],
-  ];
-  for (const [field, value] of fields) if (value !== undefined) (read as Record<string, unknown>)[field] = value;
-  return read;
-}
-
 /** A chave que a criação devolveu, do projeto do destino. */
 function createdKey(target: ManifestTarget, payload: HookPayload): string | undefined {
-  const text = unwrapResult(responseText(payload.tool_response));
-  const project = target.project.replace(/[^A-Za-z0-9_]/g, '');
-  const m = new RegExp(`"key"\\s*:\\s*"(${project}-\\d+)"`).exec(text) ?? new RegExp(`\\b(${project}-\\d+)\\b`).exec(text);
-  return m?.[1];
+  return getAdapter(target.type)?.createdKey(unwrapResult(responseText(payload.tool_response)), target.project);
 }
 
 /**

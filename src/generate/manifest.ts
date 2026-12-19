@@ -32,6 +32,8 @@ function targetManifest(model: FactoryModel): ManifestTarget {
     mcpServer: target.mcpServer,
     ...(target.mcpUrl ? { mcpUrl: target.mcpUrl } : {}),
     project: target.project,
+    ...(target.repository ? { repository: target.repository } : {}),
+    ...(adapter.otherServerPattern ? { otherServerPattern: adapter.otherServerPattern } : {}),
     source: target.source,
     readToolPattern: adapter.readToolPattern,
     getIssueTool: tool(adapter.getIssueTool),

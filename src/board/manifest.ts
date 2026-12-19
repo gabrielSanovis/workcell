@@ -21,6 +21,10 @@ export interface ManifestTarget {
   mcpServer: string;
   mcpUrl?: string;
   project: string;
+  /** The `owner/name` repository of a target that has one (GitHub): the hook checks `owner` and `repo` against it. */
+  repository?: string;
+  /** Another MCP server that reaches this tracker, as a regular expression over its URL or command and arguments. */
+  otherServerPattern?: string;
   /** O destino também é lido como origem: a leitura de issue registra o item no board. */
   source: boolean;
   readToolPattern: string;

@@ -134,6 +134,25 @@ trackers:
 /** O `PROJECT_CONFIG_V2` na schemaVersion 3: o mesmo formato, com os nomes gerados em inglês. */
 export const PROJECT_CONFIG_V3 = PROJECT_CONFIG_V2.replace('schemaVersion: 2', 'schemaVersion: 3');
 
+/** The same project with GitHub Issues as the external target (issue #83). */
+export const PROJECT_CONFIG_GITHUB = `schemaVersion: 3
+name: exemplo
+locale: pt-BR
+preset:
+  uses: ./factory/preset
+trackers:
+  github:
+    mcpServer: github
+    mcpUrl: https://api.githubcopilot.com/mcp/x/issues?features=issues_granular,issue_dependencies
+    project: DEMO
+    repository: octo-org/app
+    keyEnv: GITHUB_MCP_TOKEN
+    approval: ask
+    states:
+      refined: "factory:refined"
+      ready: "factory:ready"
+`;
+
 /** Projeto de exemplo: a configuração e o preset pequeno numa pasta local. */
 export function projectFixture(config = PROJECT_CONFIG, overrides: Record<string, string> = {}): Record<string, string> {
   const preset = Object.fromEntries(Object.entries(miniPreset()).map(([k, v]) => [`factory/preset/${k}`, v]));

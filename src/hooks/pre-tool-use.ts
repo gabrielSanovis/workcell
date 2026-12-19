@@ -74,6 +74,8 @@ function parseInner(value: unknown): Loose {
   }
 }
 
+/** A target that takes the issue number (GitHub) gets the `N` of the `PROJECT-N` key a mark resolved to. */
+const keyNumber = (key: string): string => /-(\d+)$/.exec(key)?.[1] ?? key;
 const isContentRule = (rule: unknown): boolean => rule === 'content' || rule === 'contentList';
 const jsonRule = (rule: Loose): Loose => (isRecord(rule) ? rule.json : undefined);
 
@@ -100,6 +102,7 @@ class PreToolUse {
   /** The approved text, already converted for the target of the current write (inspection.rendered.<target>). */
   private approved = '';
   private targetProject = '';
+  private targetRepository = '';
   private unpinned: string[] = [];
 
   constructor(private readonly io: HookIO) {}
@@ -232,7 +235,17 @@ class PreToolUse {
       return this.msg('hooks.arg.notIssue', { name, value: s(value), project });
     }
     if (rule === 'projectKey') return s(value) === project ? '' : this.msg('hooks.arg.notProject', { name, value: s(value), project });
-    return this.msg('hooks.arg.noRule', { name });
+    return this.checkRepoRule(value, rule, name);
+  }
+
+  /** GitHub: the number of an issue, and the owner and name of the configured repository. */
+  private checkRepoRule(value: unknown, rule: string, name: string): string {
+    if (rule === 'issueNumber') return /^[1-9]\d*$/.test(s(value)) ? '' : this.msg('hooks.arg.notIssueNumber', { name, value: s(value) });
+    if (rule !== 'repoOwner' && rule !== 'repoName') return this.msg('hooks.arg.noRule', { name });
+    const [owner = '', repo = ''] = this.targetRepository.split('/');
+    const want = rule === 'repoOwner' ? owner : repo;
+    if (want !== '' && s(value).toLowerCase() === want.toLowerCase()) return '';
+    return this.msg('hooks.arg.notRepository', { name, value: s(value), repository: this.targetRepository });
   }
 
   /** Checks an argument against the adapter's rule; returns the refusal reason, or ''. */
@@ -367,7 +380,7 @@ class PreToolUse {
       this.unpinned.push(name);
       return true;
     }
-    return s(a) === want;
+    return s(a) === (rule === 'issueNumber' ? keyNumber(want) : want);
   }
 
   private boardItems(): Loose[] {
@@ -536,8 +549,12 @@ class PreToolUse {
 
   /** Appends the stamp to the tool's text field; returns `false` when there is nowhere to put it. */
   private addStamp(toolInput: Loose, write: Loose, stamp: string): boolean {
+    if (!isRecord(toolInput)) return false;
+    // A tool with no text at all (GitHub labels or dependencies) goes without a stamp: the adapter
+    // declares no textField, and the batch's comment carries the stamp.
+    if (write.textField === undefined) return true;
     const field = s(write.textField);
-    if (field === '' || !isRecord(toolInput)) return false;
+    if (field === '') return false;
     if (write.jsonContainer) return this.addStampInJson(toolInput, field, stamp);
     const current = s(toolInput[field]);
     toolInput[field] = current === '' ? stamp.trimStart() : current + stamp;
@@ -571,6 +588,7 @@ class PreToolUse {
       return;
     }
     this.targetProject = s(found.target.project);
+    this.targetRepository = s(found.target.repository);
     const person = s(this.localConfig.person);
     if (person === '' && state !== null) this.deny(this.msg('hooks.write.noPerson'));
     // The write belongs to the active station, or a write already approved by inspection goes up from the board.
