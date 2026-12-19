@@ -2,8 +2,8 @@
 id: tickets
 title: break into tickets
 issueTypes: [Story, Epic]
-accepts: [specified]
-produces: ready
+receives: [specified]
+delivers: ready
 writes: [create_subtask, link_issues, add_comment, transition_issue]
 defaultMachine: tickets-mattpocock
 params:

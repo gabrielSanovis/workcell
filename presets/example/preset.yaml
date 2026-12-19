@@ -1,15 +1,21 @@
-# Example blueprint: states, routes, skill packs and prices.
+# Example blueprint: products, lines, skill packs and prices.
 # Compatibility belongs to this preset (semver): MINOR/PATCH do not break projects; a station only
 # leaves in a MAJOR, after being deprecated in an earlier MINOR (contracts/preset.md).
-presetSchema: 1
+presetSchema: 2
 name: preset-example
-version: 1.2.0
+version: 1.3.0
 motor: ">=0.1.0 <1.0.0"
-states: [refined, mapped, specified, ready]
-routes:
-  Story: [refine, spec, tickets]
-  Epic: [map, spec, tickets]
-  Bug: [diagnose, decide]
+# A product is a kind of work output; the plant says where it lives. The order is the board's columns.
+products:
+  refined: { description: "A story with testable criteria and its open questions listed" }
+  mapped: { description: "An epic with its decisions and their order" }
+  specified: { description: "A story or epic with a spec" }
+  ready: { description: "Work ready for development" }
+# A line takes one issue type through its stations to the product it delivers.
+lines:
+  story: { type: Story, stations: [refine, spec, tickets], delivers: ready }
+  epic: { type: Epic, stations: [map, spec, tickets], delivers: ready }
+  bug: { type: Bug, stations: [diagnose, decide], delivers: ready }
 packs:
   mattpocock:
     source: "https://github.com/mattpocock/skills"

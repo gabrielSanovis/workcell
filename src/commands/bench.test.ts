@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { EXIT, run } from '../cli.js';
 import type { Runner } from '../preset/remote.js';
-import { fakeGit, PROJECT_CONFIG_V3, projectFixture, tempDir, writeTree } from '../testing/fixtures.js';
+import { fakeGit, PROJECT_CONFIG_V4, projectFixture, tempDir, writeTree } from '../testing/fixtures.js';
 import type { CommandDeps } from './context.js';
 import { readVerdict } from './bench.js';
 
@@ -56,7 +56,7 @@ function fakeClaude(verdicts: string[]) {
 
 async function project(t: Parameters<typeof tempDir>[0], runner: Runner, extra: Record<string, string> = {}) {
   const root = await tempDir(t);
-  await writeTree(root, { ...projectFixture(PROJECT_CONFIG_V3), 'factory/preset/bench/refinar/caso-a.yaml': CASE, ...extra });
+  await writeTree(root, { ...projectFixture(PROJECT_CONFIG_V4), 'factory/preset/bench/refinar/caso-a.yaml': CASE, ...extra });
   const io = { out: '', err: '' };
   const git = fakeGit();
   const base = git.git;
@@ -160,7 +160,7 @@ test('bench: the station project skills go to the case folder and to the prompt,
     return runner(cmd, args, cwd, input, env);
   };
   const { root, io, deps } = await project(t, recording, {
-    'factory/factory.yaml': `${PROJECT_CONFIG_V3}stations:\n  refinar: { projectSkills: [skills/rules] }\n`,
+    'factory/factory.yaml': `${PROJECT_CONFIG_V4}stations:\n  refinar: { projectSkills: [skills/rules] }\n`,
     'skills/rules/SKILL.md': '---\nname: rules\ndescription: rules\n---\n\nRules.\n',
   });
   assert.equal(await run(['bench', 'refinar', '--runs', '1', '--dir', root], deps), EXIT.ok, io.err);

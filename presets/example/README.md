@@ -1,6 +1,6 @@
 # Example preset
 
-The blueprint of a complete line for the factory's first cut: states, routes, stations, machines,
+The blueprint of a complete line for the factory's first cut: products, lines, stations, machines,
 inspections and bench. Data only; `workcell` reads this folder. Copy it into your project
 (`preset.uses: ./factory/preset`) or publish your own version on a feed or in a git repository.
 
@@ -9,22 +9,24 @@ The terms follow the [glossary](../../docs/glossary.md).
 
 | Folder or file | What it has |
 |---|---|
-| `preset.yaml` | name, version, engine range, states, routes, external skill packs and prices per model |
-| `stations/` | one station per file: what it accepts, what it produces, the allowed writes, the parameters and the inspection |
+| `preset.yaml` | name, version, engine range, products, lines, external skill packs and prices per model (`presetSchema: 2`) |
+| `stations/` | one station per file: what it receives, what it delivers, the allowed writes, the parameters and the inspection |
 | `machines/` | the machine catalog: skill, model and effort, permissions |
 | `bench/<station>/` | the bench cases, at least three per station, in a fictional domain (an online bookstore) |
 | `compat/` | a minimal `factory.yaml` per version, which every later version must accept |
 
 The format of each file is in
-[contracts/preset.md](../../docs/specs/004-fabrica-primeiro-corte/contracts/preset.md).
+[contracts/preset.md](../../docs/specs/004-fabrica-primeiro-corte/contracts/preset.md), with the
+products and lines of `presetSchema: 2` in
+[007/contracts/preset.md](../../docs/specs/007-plant-products/contracts/preset.md).
 
-## Routes and stations
+## Lines and stations
 
-| Type | Route |
-|---|---|
-| Story | refine → spec → tickets |
-| Epic | map → spec → tickets |
-| Bug | diagnose → decide |
+| Line | Type | Stations | Delivers |
+|---|---|---|---|
+| story | Story | refine → spec → tickets | ready |
+| epic | Epic | map → spec → tickets | ready |
+| bug | Bug | diagnose → decide | ready |
 
 In the Bug route, `decide` recommends the route in its comment and keeps the `ready` status: a Bug
 with the `spec` route stays in "ready for dev" next to Bugs that are only diagnosed, and the
@@ -49,8 +51,8 @@ with restricted HTML, and the engine converts it for each target
 Compatibility is the preset's responsibility, with semantic versioning:
 
 - **MINOR and PATCH** accept every configuration in `compat/` unchanged. A new station comes with a
-  default machine and parameters with default values; no route loses a station; no state goes
-  away; no station loses a write, an accepted state or a parameter, or changes what it produces.
+  default machine and parameters with default values; no line loses a station; no product goes
+  away; no station loses a write, a product it receives or a parameter, or changes what it delivers.
 - **MAJOR** may remove or rename a station, but only one that was deprecated in an earlier MINOR
   (`deprecated` with `since`, `removedIn`, `replacedBy` and `reason`).
 

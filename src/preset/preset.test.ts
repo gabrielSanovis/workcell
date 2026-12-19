@@ -35,7 +35,7 @@ test('lê um preset válido', async (t) => {
 });
 
 test('presetSchema desconhecido para o CLI', async (t) => {
-  const { preset, codes } = await load(t, { 'preset.yaml': 'presetSchema: 2\n' });
+  const { preset, codes } = await load(t, { 'preset.yaml': 'presetSchema: 3\n' });
   assert.equal(preset, undefined);
   assert.deepEqual(codes, ['preset/preset.yaml|presetSchema|unknown-schema']);
 });

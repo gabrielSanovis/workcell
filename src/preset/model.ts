@@ -45,8 +45,12 @@ export interface Station {
   id: string;
   title: string;
   issueTypes: string[];
-  /** Estados em que a issue pode entrar; vazio = issue ainda sem estado da fábrica. */
+  /**
+   * Products the issue can be in when the station takes it (`receives` in `presetSchema` 2, `accepts`
+   * in 1); empty = an issue with no factory product yet.
+   */
   accepts: string[];
+  /** The product the station delivers (`delivers` in `presetSchema` 2, `produces` in 1). */
   produces: string;
   writes: Write[];
   defaultMachine: string;
@@ -64,14 +68,39 @@ export interface PackSource {
   exclude: string[];
 }
 
+/**
+ * A line (spec 007): the chain of stations that takes one issue type to a final product. In
+ * `presetSchema` 1 each route is a line named after its type in lower case (`Story` → `story`).
+ */
+export interface Line {
+  name: string;
+  /** The issue type the line takes. */
+  type: string;
+  stations: string[];
+  /** The product of the last station. */
+  delivers: string;
+}
+
+export const PRESET_SCHEMAS = [1, 2] as const;
+export type PresetSchema = (typeof PRESET_SCHEMAS)[number];
+
+/**
+ * The preset, read into one model whatever its `presetSchema` (spec 007 R8): `states` are the
+ * products in board order and `routes` the lines by issue type, as the generators read them.
+ */
 export interface Preset {
   dir: string;
-  presetSchema: 1;
+  presetSchema: PresetSchema;
   name: string;
   version: string;
   motor: string;
+  /** The products, in the order of the board columns (`products` in 2, `states` in 1). */
   states: string[];
+  /** Product → its description (`presetSchema` 2 only). */
+  descriptions: Record<string, string>;
+  /** Issue type → the stations of its line. */
   routes: Record<string, string[]>;
+  lines: Line[];
   packs: Record<string, PackSource>;
   prices: Record<string, { input: number; output: number }>;
   stations: Station[];

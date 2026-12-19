@@ -109,17 +109,23 @@ referenced by machines (the example preset uses `mattpocock/skills`).
 A minimal `factory/factory.yaml`, using the example preset copied into the project:
 
 ```yaml
-schemaVersion: 3
+schemaVersion: 4
 name: my-project
 locale: en
 preset:
   uses: ./factory/preset
-trackers:
+targets:            # where products live and writes go
   jira:
     mcpServer: mcp-atlassian
     project: DEMO
     approval: ask
-    states: { refined: "Refined", mapped: "Mapped", specified: "Specified", ready: "Ready for dev" }
+origins:            # where raw material comes from: one, a person running a station
+  jira: { target: jira, trigger: manual }
+products:           # where each product of the preset lives in each target
+  refined: { lives: { jira: { status: "Refined" } } }
+  mapped: { lives: { jira: { status: "Mapped" } } }
+  specified: { lives: { jira: { status: "Specified" } } }
+  ready: { lives: { jira: { status: "Ready for dev" } } }
 ```
 
 The full guide is in [docs/guide.md](docs/guide.md), and the design specs are in
@@ -134,7 +140,7 @@ The full guide is in [docs/guide.md](docs/guide.md), and the design specs are in
 | `workcell plan [--check] [--json]` | Shows what `apply` would change, with a diff. With `--check`, offline, fails if any generated file does not match config and lockfile (CI). |
 | `workcell apply` | Generates the files and updates `factory/factory.lock.json`. |
 | `workcell doctor [--json]` | Runs the session-start diagnostics in the terminal plus local board checks. |
-| `workcell migrate [--check] [--json]` | Brings `factory.yaml` up to date (`schemaVersion` 1 or 2 to 3, and `locale: pt-BR` when it has no `locale`), preserving comments and key order. |
+| `workcell migrate [--check] [--json]` | Brings `factory.yaml` up to date (`schemaVersion` 1, 2 or 3 to 4, and `locale: pt-BR` when a plant on 1 or 2 has no `locale`), preserving comments and key order. |
 | `workcell installer [--out <file>]` | Generates the first-time setup script for people who don't use git (product and QA). |
 | `workcell update <pack\|preset> [--to <version>]` | Bumps the version of a skill pack or preset and shows the diff per skill. |
 | `workcell bench <station> [--machine <name>] [--runs <1-10>]` | Runs the station's bench with `claude -p`, with no MCP server. |
@@ -147,7 +153,7 @@ All commands accept `--dir <folder>`. Exit codes: `0` ok, `1` validation error o
 |---|---|
 | `LOCALAPPDATA` (Windows), or `XDG_CACHE_HOME` (default `~/.cache`) | cache for cloned skill packs and downloaded presets (`workcell/packs/`) |
 | `LOCALAPPDATA` (Windows), or `XDG_DATA_HOME` (default `~/.local/share`) | each factory's local board (`workcell/boards/<factory>/`) |
-| the env var in `trackers.<name>.keyEnv` | the target MCP server key, when it requires one: only the reference goes into `.mcp.json`, and `doctor` and session start verify the variable exists |
+| the env var in `targets.<name>.keyEnv` | the target MCP server key, when it requires one: only the reference goes into `.mcp.json`, and `doctor` and session start verify the variable exists |
 
 ## Codebase
 

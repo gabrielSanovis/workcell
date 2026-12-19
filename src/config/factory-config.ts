@@ -1,19 +1,20 @@
 import { type Locale, t } from '../i18n/index.js';
 import type { Engine, Machine, Preset, Station } from '../preset/model.js';
 import { parsePresetSource } from '../preset/resolve.js';
+import { getFormat } from '../tracker/registry.js';
 import { isSafeRelative } from '../util/paths.js';
 import { isRecord, Reader, readLocale, rejectSecrets } from './check.js';
 import { type Diagnostics, UNKNOWN_SCHEMA } from './diagnostics.js';
 import { FileFormatError, parseYamlText } from './files.js';
 import { checkMachineFitsStation, readEngine } from './machine.js';
-import { type ExternalTarget, type LocalTarget, readTrackersV1, readTrackersV2, type Targets } from './trackers.js';
+import { LATEST_SCHEMA, PRODUCTS_SCHEMA, SCHEMA_VERSIONS, type SchemaVersion } from './schema-version.js';
+import { type Origin, originOf, readOrigins, readProducts } from './products.js';
+import { type ExternalTarget, type LocalTarget, readTargetsV4, readTrackersV1, readTrackersV2, type Targets } from './trackers.js';
 
 export const CONFIG_FILE = 'factory/factory.yaml';
-/** Aviso das `schemaVersion` antigas: continuam aceitas até a próxima MAJOR, mas existe a 3 (`workcell migrate`). */
+/** Aviso das `schemaVersion` antigas: continuam aceitas até a próxima MAJOR, mas existe a 4 (`workcell migrate`). */
 export const SCHEMA_OLD = 'old-schema';
-export const SCHEMA_VERSIONS: readonly number[] = [1, 2, 3];
-export type SchemaVersion = 1 | 2 | 3;
-export const LATEST_SCHEMA: SchemaVersion = 3;
+export { LATEST_SCHEMA, PRODUCTS_SCHEMA, SCHEMA_VERSIONS, type SchemaVersion };
 
 export interface Limits {
   usdPerRun?: number;
@@ -32,6 +33,10 @@ export interface FactoryConfig {
   trackers: Record<string, ExternalTarget>;
   /** O board local, que recebe toda escrita antes dos destinos externos. */
   local: LocalTarget;
+  /** Where raw material comes from: `origins` in 4; the enabled external target before it (spec 007 R7). */
+  origin: Origin;
+  /** The product names the plant gives a place, as written (`schemaVersion` 4 only). */
+  products?: string[];
   /** Per station: the machine, its parameters and the project skills the plant adds on top (issue #84). */
   stations: Record<string, { machine?: string; with: Record<string, unknown>; projectSkills?: string[] }>;
   defaults: { engine?: Engine };
@@ -43,9 +48,10 @@ const ROOT_KEYS = ['schemaVersion', 'name', 'locale', 'preset', 'stations', 'def
  * A chave dos destinos muda na schemaVersion 2: `tracker` (um só) vira `trackers` (um bloco por destino).
  * A 3 tem o mesmo formato da 2; muda só o que a fábrica gera, com os nomes em inglês (src/config/names.ts).
  */
-const TARGETS_KEY: Record<number, string> = { 1: 'tracker', 2: 'trackers', 3: 'trackers' };
+const TARGETS_KEY: Record<SchemaVersion, string[]> = { 1: ['tracker'], 2: ['trackers'], 3: ['trackers'], 4: ['targets', 'origins', 'products'] };
 /** Campos de estrutura: são do preset (blueprint), nunca do projeto (FR-002, FR-002a). */
-const STRUCTURE_KEYS = new Set(['routes', 'inspection', 'accepts', 'produces', 'writes', 'issueTypes', 'states', 'params']);
+const STRUCTURE_KEYS = new Set(['routes', 'lines', 'inspection', 'accepts', 'produces', 'receives', 'delivers', 'writes', 'issueTypes', 'states', 'params']);
+const OLD_SCHEMA_MESSAGE = { 1: 'config.schemaOld', 2: 'config.schemaOldNames', 3: 'config.schemaOldProducts' } as const;
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
 /** Como mudar as estações, no idioma do processo (função: o idioma só é escolhido em tempo de execução). */
@@ -66,17 +72,22 @@ function readRoot(text: string, diag: Diagnostics): { value: unknown } | undefin
 
 /** Chaves da raiz: a dos destinos depende da versão; `tracker` na 2 ganha uma mensagem própria. */
 function checkRootKeys(r: Reader, root: Record<string, unknown>, schemaVersion: SchemaVersion): void {
-  if (schemaVersion < LATEST_SCHEMA) r.diag.warn(CONFIG_FILE, 'schemaVersion', SCHEMA_OLD, t(schemaVersion === 1 ? 'config.schemaOld' : 'config.schemaOldNames'));
+  if (schemaVersion !== PRODUCTS_SCHEMA) r.diag.warn(CONFIG_FILE, 'schemaVersion', SCHEMA_OLD, t(OLD_SCHEMA_MESSAGE[schemaVersion]));
   rejectStructure(r, root, '');
-  if (schemaVersion >= 2 && root.tracker !== undefined) {
-    r.diag.error(CONFIG_FILE, 'tracker', 'use-trackers', t('config.useTrackers', { version: schemaVersion }));
-  }
-  if (schemaVersion >= 2 && root.access !== undefined) {
-    r.diag.error(CONFIG_FILE, 'access', 'field-moved', t('config.accessMoved', { version: schemaVersion }));
-  }
-  const extra = schemaVersion >= 2 ? ['tracker', 'access'] : ['access'];
-  r.onlyKeys(withoutStructure(root), '', [...ROOT_KEYS, TARGETS_KEY[schemaVersion]!, ...extra]);
+  const moved = movedKeys(r, root, schemaVersion);
+  r.onlyKeys(withoutStructure(root), '', [...ROOT_KEYS, ...TARGETS_KEY[schemaVersion], ...moved]);
   rejectSecrets(r.diag, CONFIG_FILE, root);
+}
+
+/** The root keys of an older version, each with a message of its own; returns them, so they are not also unknown. */
+function movedKeys(r: Reader, root: Record<string, unknown>, schemaVersion: SchemaVersion): string[] {
+  if (schemaVersion === 1) return ['access'];
+  const target = schemaVersion === PRODUCTS_SCHEMA ? 'targets' : 'trackers';
+  if (root.tracker !== undefined) r.diag.error(CONFIG_FILE, 'tracker', 'use-trackers', t('config.useTrackers', { version: schemaVersion, key: target }));
+  if (root.access !== undefined) r.diag.error(CONFIG_FILE, 'access', 'field-moved', t('config.accessMoved', { version: schemaVersion, key: target }));
+  if (schemaVersion !== PRODUCTS_SCHEMA) return ['tracker', 'access'];
+  if (root.trackers !== undefined) r.diag.error(CONFIG_FILE, 'trackers', 'field-moved', t('config.trackersRenamed'));
+  return ['tracker', 'access', 'trackers'];
 }
 
 export function parseFactoryConfig(text: string, diag: Diagnostics): FactoryConfig | undefined {
@@ -92,7 +103,7 @@ export function parseFactoryConfig(text: string, diag: Diagnostics): FactoryConf
   const locale = readLocale(r, root.locale);
   const parts = {
     preset: readPresetRef(r, root.preset),
-    targets: schemaVersion === 1 ? readTrackersV1(r, root.tracker, readAccessV1(r, root.access)) : readTrackersV2(r, root.trackers),
+    targets: readTargets(r, root, schemaVersion),
     stations: readStations(r, root.stations),
     defaults: readDefaults(r, root.defaults),
     limits: readLimits(r, root.limits),
@@ -102,10 +113,26 @@ export function parseFactoryConfig(text: string, diag: Diagnostics): FactoryConf
   return { schemaVersion, name, locale, ...required, ...targets, ...(limits ? { limits } : {}) };
 }
 
-type Parts = Omit<FactoryConfig, 'schemaVersion' | 'name' | 'locale' | keyof Targets> & { targets: Targets };
+type PlantTargets = Targets & Pick<FactoryConfig, 'origin' | 'products'>;
+type Parts = Omit<FactoryConfig, 'schemaVersion' | 'name' | 'locale' | keyof PlantTargets> & { targets: PlantTargets };
 
 function complete(parts: { [K in keyof Parts]: Parts[K] | undefined }): parts is Parts {
   return [parts.preset, parts.targets, parts.stations, parts.defaults].every((p) => p !== undefined);
+}
+
+/** The targets, the origin and the products, read into one model from any version (spec 007 R8). */
+function readTargets(r: Reader, root: Record<string, unknown>, schemaVersion: SchemaVersion): PlantTargets | undefined {
+  if (schemaVersion === PRODUCTS_SCHEMA) return readTargetsWithProducts(r, root);
+  const targets = schemaVersion === 1 ? readTrackersV1(r, root.tracker, readAccessV1(r, root.access)) : readTrackersV2(r, root.trackers);
+  return targets && { ...targets, origin: originOf(targets.tracker) };
+}
+
+function readTargetsWithProducts(r: Reader, root: Record<string, unknown>): PlantTargets | undefined {
+  const targets = readTargetsV4(r, root.targets);
+  if (!targets) return undefined;
+  const origin = readOrigins(r, root.origins, targets);
+  const products = readProducts(r, root.products, targets);
+  return origin && products ? { ...targets, origin, products } : undefined;
 }
 
 function readName(r: Reader, value: unknown): string | undefined {
@@ -364,6 +391,25 @@ function checkIssueTypes(target: ExternalTarget, preset: Preset, diag: Diagnosti
   }
 }
 
+/** `schemaVersion` 4: a product of the plant that the preset does not have (`unknown-product`). */
+function checkUnknownProducts(products: string[], preset: Preset, diag: Diagnostics): void {
+  for (const product of products.filter((p) => !preset.states.includes(p))) {
+    diag.error(CONFIG_FILE, `products.${product}`, 'unknown-product', t('config.productUnknown', { product, known: preset.states.join(', ') }));
+  }
+}
+
+const hasProducts = (config: FactoryConfig): boolean => config.schemaVersion >= PRODUCTS_SCHEMA;
+
+/**
+ * Where a target's states by type are written: `trackers.<t>.statesByType.<type>` before 4, the
+ * product's place in 4 (the first product with a status for that type, for what is about the type).
+ */
+function byTypeField(config: FactoryConfig, target: ExternalTarget, type: string, state?: string): string {
+  if (!hasProducts(config)) return `${target.path}.statesByType.${type}${state === undefined ? '' : `.${state}`}`;
+  const product = state ?? Object.keys(target.statesByType?.[type] ?? {})[0];
+  return `products.${product}.lives.${target.name}.byType.${type}`;
+}
+
 function checkUnknownStates(states: Record<string, string>, path: string, preset: Preset, diag: Diagnostics): void {
   for (const key of Object.keys(states)) {
     if (!preset.states.includes(key)) {
@@ -377,16 +423,17 @@ function checkUnknownStates(states: Record<string, string>, path: string, preset
  * próprio (o board acha o status pelo nome real: dois tipos com o mesmo nome dividiriam o mapa).
  * Um estado que o roteiro do tipo produz e que falta no mapa dele usa o status geral: avisa.
  */
-function checkStatesByType(target: ExternalTarget, preset: Preset, diag: Diagnostics): void {
+function checkStatesByType(config: FactoryConfig, target: ExternalTarget, preset: Preset, diag: Diagnostics): void {
   const known = Object.keys(preset.routes);
   for (const [type, states] of Object.entries(target.statesByType ?? {})) {
-    const field = `${target.path}.statesByType.${type}`;
+    const field = byTypeField(config, target, type);
     if (!known.includes(type)) diag.error(CONFIG_FILE, field, 'unknown-type', t('config.issueTypeUnknown', { type, known: known.join(', ') }));
-    for (const state of Object.keys(states).filter((s) => !preset.states.includes(s))) {
+    // In 4 the states by type come from the products, which `unknown-product` already checks.
+    for (const state of Object.keys(states).filter((s) => !hasProducts(config) && !preset.states.includes(s))) {
       diag.error(CONFIG_FILE, `${field}.${state}`, 'unknown-state', t('config.stateUnknown', { state, known: preset.states.join(', ') }));
     }
     checkSharedType(target, known, type, field, diag);
-    if (known.includes(type) && isTypeAvailable(target, type)) checkMissingByType(target, preset, type, states, diag);
+    if (known.includes(type) && isTypeAvailable(target, type)) checkMissingByType(config, target, preset, type, states, diag);
   }
 }
 
@@ -402,11 +449,11 @@ function checkSharedType(target: ExternalTarget, known: string[], type: string, 
 }
 
 /** Estado do roteiro do tipo que falta no mapa dele: usa o status geral, com aviso. */
-function checkMissingByType(target: ExternalTarget, preset: Preset, type: string, states: Record<string, string>, diag: Diagnostics): void {
+function checkMissingByType(config: FactoryConfig, target: ExternalTarget, preset: Preset, type: string, states: Record<string, string>, diag: Diagnostics): void {
   for (const state of routeStates(preset, type)) {
     const general = target.states[state];
     if (states[state] !== undefined || general === undefined) continue;
-    const field = `${target.path}.statesByType.${type}.${state}`;
+    const field = byTypeField(config, target, type, state);
     diag.warn(CONFIG_FILE, field, 'general-status-for-type', t('config.generalStatusForType', { type: realTypeName(target, type), general, state }));
   }
 }
@@ -432,20 +479,34 @@ function typesProducing(target: ExternalTarget, preset: Preset, state: string, a
  */
 function checkStates(config: FactoryConfig, preset: Preset, diag: Diagnostics): void {
   const produced = [...new Set(preset.stations.map((s) => s.produces))];
-  checkUnknownStates(config.local.states, 'trackers.local', preset, diag);
+  if (config.products) checkUnknownProducts(config.products, preset, diag);
+  else checkUnknownStates(config.local.states, 'trackers.local', preset, diag);
   for (const target of Object.values(config.trackers).filter((t) => t.enabled)) {
-    checkUnknownStates(target.states, target.path, preset, diag);
-    checkStatesByType(target, preset, diag);
-    for (const state of produced) {
-      if (target.states[state] !== undefined) continue;
-      // Estação fora de roteiro: roda com qualquer tipo, então precisa do status geral.
-      const routed = typesProducing(target, preset, state, false).length > 0;
-      const types = typesProducing(target, preset, state);
-      // Só roteiros indisponíveis produzem o estado (o tipo deles não está em issueTypes): nada a traduzir.
-      if (routed && types.every((t) => target.statesByType?.[t]?.[state] !== undefined)) continue;
-      diag.error(CONFIG_FILE, `${target.path}.states.${state}`, 'unmapped-state', t('config.stateUntranslated', { tracker: target.type, state }));
-    }
+    if (!config.products) checkUnknownStates(target.states, target.path, preset, diag);
+    checkStatesByType(config, target, preset, diag);
+    for (const state of produced.filter((s) => !isMapped(target, preset, s))) reportUnmapped(config, target, state, diag);
   }
+}
+
+/**
+ * The state has a status in the target: a general one, or one by type for every available route that
+ * produces it. A station outside every route runs with any type, so it needs the general one.
+ */
+function isMapped(target: ExternalTarget, preset: Preset, state: string): boolean {
+  if (target.states[state] !== undefined) return true;
+  const routed = typesProducing(target, preset, state, false).length > 0;
+  // Só roteiros indisponíveis produzem o estado (o tipo deles não está em issueTypes): nada a traduzir.
+  return routed && typesProducing(target, preset, state).every((t) => target.statesByType?.[t]?.[state] !== undefined);
+}
+
+/** `unmapped-state` before 4; `unmapped-product` in 4, at the product's place (spec 007 R5). */
+function reportUnmapped(config: FactoryConfig, target: ExternalTarget, state: string, diag: Diagnostics): void {
+  if (!config.products) {
+    diag.error(CONFIG_FILE, `${target.path}.states.${state}`, 'unmapped-state', t('config.stateUntranslated', { tracker: target.type, state }));
+    return;
+  }
+  const word = getFormat(target.type)?.place ?? '';
+  diag.error(CONFIG_FILE, `products.${state}.lives.${target.name}`, 'unmapped-product', t('config.productUnmapped', { product: state, target: target.name, word }));
 }
 
 function stationSetup(r: Reader, config: FactoryConfig, station: Station, catalog: Map<string, Machine>): StationSetup | undefined {

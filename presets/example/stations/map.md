@@ -2,8 +2,8 @@
 id: map
 title: map an Epic
 issueTypes: [Epic]
-accepts: []
-produces: mapped
+receives: []
+delivers: mapped
 writes: [update_issue, create_issue, link_issues, add_comment, transition_issue]
 defaultMachine: wayfinder
 params: {}

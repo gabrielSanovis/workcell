@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { isRecord } from '../config/check.js';
 import type { Diagnostics } from '../config/diagnostics.js';
+import { PRODUCTS_SCHEMA } from '../config/schema-version.js';
 import type { FactoryModel } from '../factory.js';
 import { stableJson } from './text.js';
 import { isSafeRelative } from '../util/paths.js';
@@ -74,6 +75,7 @@ export function buildLock(model: FactoryModel, { projectSkills, ...parts }: Lock
   const { presetRef, preset } = model;
   return {
     ...(projectSkills && Object.keys(projectSkills).length > 0 ? { projectSkills } : {}),
+    ...(model.config.schemaVersion >= PRODUCTS_SCHEMA ? { schemaVersion: model.config.schemaVersion, presetSchema: preset.presetSchema } : {}),
     lockVersion: 1,
     motor: model.motorVersion,
     locale: model.config.locale,

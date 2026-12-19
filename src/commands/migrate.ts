@@ -1,47 +1,33 @@
 import { readFile, rename, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
-import { isMap, isScalar, parseDocument, type Pair, type YAMLMap } from 'yaml';
+import { join, resolve } from 'node:path';
+import { isMap, isScalar, parseDocument, type Pair } from 'yaml';
 import { Diagnostics } from '../config/diagnostics.js';
 import { CONFIG_FILE, type FactoryConfig, LATEST_SCHEMA, parseFactoryConfig } from '../config/factory-config.js';
-import { installerFile } from '../config/names.js';
+import { ENGLISH_NAMES_SCHEMA, installerFile } from '../config/names.js';
 import { t } from '../i18n/index.js';
+import { loadPreset } from '../preset/preset.js';
+import { parsePresetSource } from '../preset/resolve.js';
+import { VERSION } from '../version.js';
 import type { CommandOptions } from './context.js';
+import { migrateToProducts } from './migrate-products.js';
 import type { Outcome } from './run.js';
+import { applyEdits, type Edit, eolOf, lineEnd, lineStart, MigrateError, rangeOf, replaceRange, rootPair } from './yaml-edit.js';
 
 /**
- * `workcell migrate` (docs/specs/005-board-local/contracts/configuracao.md#migração-factory-migrate): o
- * `factory.yaml` da `schemaVersion` 1 ou 2 para a 3 (da 2 muda só o número: os nomes em inglês, de
- * src/config/names.ts, vêm do `workcell apply` que segue) e, sem `locale`, com `locale: pt-BR`, para a fábrica que
- * já existia continuar em português (issue #52). É uma edição no texto, nas posições que a biblioteca
- * `yaml` informa: comentários, ordem das chaves e o resto do arquivo ficam como estavam.
+ * `workcell migrate` (docs/specs/005-board-local/contracts/configuracao.md#migração-factory-migrate and
+ * docs/specs/007-plant-products/contracts/cli.md): o `factory.yaml` da `schemaVersion` 1, 2 ou 3 para a 4,
+ * em passos. Da 1 ou 2 primeiro para a 3 (da 2 muda só o número: os nomes em inglês, de
+ * src/config/names.ts, vêm do `workcell apply` que segue) e, sem `locale`, com `locale: pt-BR`, para a
+ * fábrica que já existia continuar em português (issue #52). Da 3 para a 4, `targets`, `origins` e
+ * `products` (src/commands/migrate-products.ts); o `locale` de uma planta na 3 fica como está. É uma
+ * edição no texto, nas posições que a biblioteca `yaml` informa: comentários, ordem das chaves e o resto
+ * do arquivo ficam como estavam.
  */
 
 /** O idioma que o migrate grava: o das fábricas de antes do `locale`. */
 export const MIGRATED_LOCALE = 'pt-BR';
 
-export class MigrateError extends Error {}
-
-interface Range {
-  start: number;
-  end: number;
-}
-
-function rangeOf(node: unknown): Range {
-  const r = (node as { range?: [number, number, number] }).range;
-  if (!r) throw new MigrateError(t('migrate.nodeRange'));
-  return { start: r[0], end: r[1] };
-}
-
-const lineStart = (text: string, index: number): number => text.lastIndexOf('\n', index - 1) + 1;
-const lineEnd = (text: string, index: number): number => {
-  const end = text.indexOf('\n', index);
-  return end === -1 ? text.length : end + 1;
-};
-
-function rootPair(doc: ReturnType<typeof parseDocument>, key: string): Pair | undefined {
-  if (!isMap(doc.contents)) return undefined;
-  return (doc.contents as YAMLMap).items.find((p) => isScalar(p.key) && p.key.value === key);
-}
+export { MigrateError };
 
 /**
  * O bloco `tracker:` vira `trackers:` com um bloco `<tipo>:` dentro, sem `type`, com `approval: ask` e,
@@ -68,15 +54,10 @@ function migrateTracker(text: string, pair: Pair, keyEnv: string | undefined): s
   const pad = ' '.repeat(indent);
   const indented = block.replace(/^(?=.)/gm, '  ');
   // Num clone do Windows com core.autocrlf o arquivo vem em CRLF: as linhas novas seguem o arquivo.
-  const eol = text.includes('\r\n') ? '\r\n' : '\n';
+  const eol = eolOf(text);
   const header = `${pad}${type}:${eol}${pad}  approval: ask${eol}${keyEnv ? `${pad}  keyEnv: ${keyEnv}${eol}` : ''}`;
   const keyLine = text.slice(key.start, lineEnd(text, key.end)).replace(/^tracker(\s*):/, 'trackers$1:');
   return text.slice(0, key.start) + keyLine + header + indented + text.slice(blockEnd);
-}
-
-interface Edit {
-  at: number;
-  apply: (text: string) => string;
 }
 
 /** O que falta no arquivo: a última `schemaVersion`, o `locale`, os dois ou nada. */
@@ -92,22 +73,29 @@ export function pendingOf(text: string): Pending {
   const version = rootPair(doc, 'schemaVersion');
   if (!version || !isScalar(version.value)) throw new MigrateError(t('migrate.noSchema'));
   const from = Number(version.value.value);
-  return { schema: from !== LATEST_SCHEMA, locale: !rootPair(doc, 'locale'), from };
+  // `locale` came with 3 (0.41.0): only a plant written before it means pt-BR without it (spec 007 R10).
+  return { schema: from !== LATEST_SCHEMA, locale: from < ENGLISH_NAMES_SCHEMA && !rootPair(doc, 'locale'), from };
 }
 
-/** O texto migrado, ou `undefined` quando o arquivo já está na última `schemaVersion` e tem `locale`. */
-export function migrateText(text: string): string | undefined {
+/**
+ * O texto migrado, ou `undefined` quando o arquivo já está na última `schemaVersion`. `order` são os
+ * produtos do preset, quando ele pode ser lido sem rede, para `products` sair na ordem dele.
+ */
+export function migrateText(text: string, order: readonly string[] = []): string | undefined {
   const pending = pendingOf(text);
+  if (!pending.schema) return undefined;
+  return migrateToProducts(pending.from < ENGLISH_NAMES_SCHEMA ? toEnglishNames(text, pending) : text, order);
+}
+
+/** Da 1 ou 2 para a 3, como antes da 4: o formato dos destinos, o número e o `locale`. */
+function toEnglishNames(text: string, pending: Pending): string {
   const doc = parseDocument(text);
-  const edits = [...(pending.schema ? schemaEdits(doc) : []), ...(pending.locale ? [localeEdit(text, doc)] : [])];
-  if (edits.length === 0) return undefined;
-  // Primeiro o que vem depois no arquivo, para as posições do que vem antes continuarem valendo.
-  return edits.sort((a, b) => b.at - a.at).reduce((acc, e) => e.apply(acc), text);
+  return applyEdits(text, [...schemaEdits(doc), ...(pending.locale ? [localeEdit(text, doc)] : [])]);
 }
 
 function schemaEdits(doc: ReturnType<typeof parseDocument>): Edit[] {
   const version = rootPair(doc, 'schemaVersion')!;
-  const latest = String(LATEST_SCHEMA);
+  const latest = String(ENGLISH_NAMES_SCHEMA);
   const number = { at: rangeOf(version.value).start, apply: (text: string) => replaceRange(text, rangeOf(version.value), latest) };
   if (isScalar(version.value) && version.value.value === 2) return [number];
   const tracker = rootPair(doc, 'tracker');
@@ -128,7 +116,7 @@ function schemaEdits(doc: ReturnType<typeof parseDocument>): Edit[] {
 function localeEdit(text: string, doc: ReturnType<typeof parseDocument>): Edit {
   const after = rootPair(doc, 'name') ?? rootPair(doc, 'schemaVersion')!;
   const at = lineEnd(text, rangeOf(after.value).end - 1);
-  const eol = text.includes('\r\n') ? '\r\n' : '\n';
+  const eol = eolOf(text);
   const line = `locale: ${MIGRATED_LOCALE}${eol}`;
   return { at: at - 0.5, apply: (t2) => t2.slice(0, at) + (at > 0 && t2[at - 1] !== '\n' ? eol : '') + line + t2.slice(at) };
 }
@@ -151,10 +139,6 @@ function removeBlock(text: string, pair: Pair): string {
   return before + text.slice(end);
 }
 
-function replaceRange(text: string, range: Range, value: string): string {
-  return text.slice(0, range.start) + value + text.slice(range.end);
-}
-
 export async function runMigrate(opts: CommandOptions): Promise<Outcome> {
   const diag = new Diagnostics();
   const file = join(opts.dir, CONFIG_FILE);
@@ -164,10 +148,12 @@ export async function runMigrate(opts: CommandOptions): Promise<Outcome> {
     return { diag };
   }
   const before = new Diagnostics();
-  if (!parseFactoryConfig(text, before) || !before.ok) return { diag: before };
+  const config = parseFactoryConfig(text, before);
+  if (!config || !before.ok) return { diag: before };
   let migrated: { text: string; pending: Pending } | undefined;
+  const order = await presetProducts(opts.dir, config);
   try {
-    const result = migrateText(text);
+    const result = migrateText(text, order);
     migrated = result === undefined ? undefined : { text: result, pending: pendingOf(text) };
   } catch (e) {
     if (!(e instanceof MigrateError)) throw e;
@@ -176,6 +162,17 @@ export async function runMigrate(opts: CommandOptions): Promise<Outcome> {
   }
   if (migrated === undefined) return { diag, summary: t('migrate.upToDate') };
   return finish(opts, file, migrated, diag);
+}
+
+/**
+ * The preset's products, to write `products` in its order: only for a preset in a local folder, read
+ * without the network. Any problem reading it leaves the order of the file, which `validate` does not mind.
+ */
+async function presetProducts(dir: string, config: FactoryConfig): Promise<string[]> {
+  const source = parsePresetSource(config.preset.uses);
+  if (source?.kind !== 'local') return [];
+  const preset = await loadPreset(resolve(dir, source.path), source.path, VERSION, new Diagnostics()).catch(() => undefined);
+  return preset?.states ?? [];
 }
 
 const DONE = { both: 'migrate.doneBoth', schema: 'migrate.doneSchema', locale: 'migrate.doneLocale' } as const;
@@ -203,13 +200,15 @@ async function finish(opts: CommandOptions, file: string, { text, pending }: { t
  * gerados mudam na 3, então é aviso: o CI de quem atualizou só o motor não quebra.
  */
 function pendingMigration(diag: Diagnostics, pending: Pending): void {
-  if (pending.schema && pending.from >= 2) diag.warn(CONFIG_FILE, 'schemaVersion', 'pending-migration', t('migrate.pendingNames', { from: pending.from }));
+  if (pending.schema && pending.from >= ENGLISH_NAMES_SCHEMA) diag.warn(CONFIG_FILE, 'schemaVersion', 'pending-migration', t('migrate.pendingProducts', { from: pending.from }));
+  else if (pending.schema && pending.from >= 2) diag.warn(CONFIG_FILE, 'schemaVersion', 'pending-migration', t('migrate.pendingNames', { from: pending.from }));
   else if (pending.schema) diag.error(CONFIG_FILE, 'schemaVersion', 'pending-migration', t('migrate.pendingSchema'));
   if (pending.locale) diag.error(CONFIG_FILE, 'locale', 'pending-migration', t('migrate.pendingLocale', { locale: MIGRATED_LOCALE }));
 }
 
 /** Depois de chegar à 3: o instalador renomeado e o que o apply e o board fazem com os nomes novos. */
 async function namesSummary(dir: string, config: FactoryConfig, from: number): Promise<string> {
+  if (from >= ENGLISH_NAMES_SCHEMA) return t('migrate.productsNext');
   return (await renameInstaller(dir, config, from)) + t('migrate.namesNext');
 }
 

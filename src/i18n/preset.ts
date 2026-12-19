@@ -1,7 +1,12 @@
 /** Mensagens de preset: leitura e validação, regras de versão (compat/) e origens remotas. */
 export const en = {
   'preset.unreadable': 'could not read the preset: {detail}',
-  'preset.unknownSchema': 'this CLI only knows presetSchema 1 (the preset declares {schema}); update workcell',
+  'preset.unknownSchema': 'this CLI knows presetSchema {known} (the preset declares {schema}); update workcell',
+  'preset.lineNameInvalid': 'the line name uses lowercase letters, digits and hyphens',
+  'preset.lineKeyReserved': '{key} is reserved for a later version of the preset; a line has only type, stations and delivers',
+  'preset.lineDuplicate': 'another line ({other}) already takes issues of type {type}; a type has one line',
+  'preset.lineDeliversMismatch': 'line {line} delivers {delivers}, but its last station, {station}, delivers {produces}',
+  'preset.productUnused': 'product {product} is not delivered or received by any station',
   'preset.motorRange': 'use space-separated comparators (e.g. ">=0.1.0 <1.0.0")',
   'preset.motorIncompatible': 'the preset requires motor {motor} and this CLI is {version}; update workcell or use another preset version',
   'preset.routeEmpty': 'the route needs at least one station',
@@ -44,7 +49,12 @@ export const en = {
 
 export const ptBR: Record<keyof typeof en, string> = {
   'preset.unreadable': 'não foi possível ler o preset: {detail}',
-  'preset.unknownSchema': 'este CLI conhece só presetSchema 1 (o preset declara {schema}); atualize o workcell',
+  'preset.unknownSchema': 'este CLI conhece presetSchema {known} (o preset declara {schema}); atualize o workcell',
+  'preset.lineNameInvalid': 'o nome da esteira usa letras minúsculas, dígitos e hífens',
+  'preset.lineKeyReserved': '{key} fica reservado para uma versão futura do preset; uma esteira tem só type, stations e delivers',
+  'preset.lineDuplicate': 'outra esteira ({other}) já recebe issues do tipo {type}; um tipo tem uma esteira só',
+  'preset.lineDeliversMismatch': 'a esteira {line} entrega {delivers}, mas a última estação dela, {station}, entrega {produces}',
+  'preset.productUnused': 'nenhuma estação entrega nem recebe o produto {product}',
   'preset.motorRange': 'use comparadores separados por espaço (ex.: ">=0.1.0 <1.0.0")',
   'preset.motorIncompatible': 'o preset pede o motor {motor} e este CLI é {version}; atualize o workcell ou use outra versão do preset',
   'preset.routeEmpty': 'o roteiro precisa de ao menos uma estação',

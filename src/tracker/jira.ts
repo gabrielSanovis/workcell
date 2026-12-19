@@ -110,6 +110,7 @@ const READ_TOOLS = ['jira_get_issue', 'jira_search', 'jira_get_transitions', 'ji
 export const jira: TrackerAdapter = {
   type: 'jira',
   displayName: 'Jira',
+  place: 'status',
   writeTool: (write) => WRITE_TOOLS[write],
   buildCall,
   readTools: READ_TOOLS,
