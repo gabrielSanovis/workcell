@@ -175,5 +175,6 @@ test('the gh CLI and other GitHub MCP servers are declared as paths that skip th
   const other = new RegExp(github.otherServerPattern!, 'i');
   assert.match('https://api.githubcopilot.com/mcp/', other);
   assert.match('docker run -i --rm ghcr.io/github/github-mcp-server', other);
+  assert.match('npx -y @modelcontextprotocol/server-github', other);
   assert.doesNotMatch('https://mcp.example.com/jira-mcp/mcp', other);
 });

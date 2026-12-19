@@ -406,8 +406,12 @@ trackers:
   refused, and a read of another repository does not touch the board. Status changes and
   dependencies have no text, so they carry no stamp: the batch's comment does.
 - **Other ways to write to GitHub skip the factory.** The generated `settings.json` denies shell
-  commands with `gh issue` or `gh api`, and the session start warns about another GitHub MCP server
-  (the general `https://api.githubcopilot.com/mcp/`, or a local `github-mcp-server`). Both are
+  commands that run `gh issue` or `gh api` (at the start of the command, after a path or after
+  another word such as `cmd /c`, also as `gh.exe`). The session start warns about another GitHub MCP
+  server in `.mcp.json`, in the user scope of `~/.claude.json` or in this project's scope there: the
+  general `https://api.githubcopilot.com/mcp/`, a local `github-mcp-server`, or the reference
+  `@modelcontextprotocol/server-github`. **A server that comes from a Claude Code plugin (the GitHub
+  plugin, for example) is not seen by that warning:** disable it in this project. Both are
   text-pattern defenses (see [Accepted risk](#accepted-risk)): a command built another way, or a
   browser, still reaches the issues.
 

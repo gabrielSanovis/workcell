@@ -59,14 +59,24 @@ function probe(hook: Hook | undefined, dir: string, input: Record<string, unknow
   return { command: expand(hook.command), args: (hook.args as unknown[]).map((a) => expand(String(a))), input: JSON.stringify(input) };
 }
 
+/**
+ * The forms of a command the deny rules cover: at the start of the command, after a space (`cmd /c`,
+ * `npx`, a pipe already split by Claude Code) or after a path (`/usr/bin/gh`), each with and without
+ * `.exe` on the program. A word that only ends in the program (`high issue`) does not match.
+ */
+function commandForms(command: string): string[] {
+  const [program = '', ...rest] = command.split(' ');
+  const tail = rest.length ? ` ${rest.join(' ')}` : '';
+  return [program, `${program}.exe`].flatMap((p) => [`${p}${tail}*`, `* ${p}${tail}*`, `*/${p}${tail}*`, `*\\${p}${tail}*`]);
+}
+
 /** O Claude Code: hooks no `.claude/settings.json`, na forma exec (`command` e `args`). */
 export const claudeCode: ProviderAdapter = {
   settingsFile: SETTINGS,
 
   agentFile: (name) => `.claude/agents/${name}.md`,
 
-  // Bash (Git Bash on Windows) and PowerShell; the wildcards around catch quotes and `cmd /c`.
-  shellDenyRules: (texts) => ['Bash', 'PowerShell'].flatMap((tool) => texts.map((text) => `${tool}(*${text}*)`)),
+  shellDenyRules: (commands) => ['Bash', 'PowerShell'].flatMap((tool) => commands.flatMap(commandForms).map((form) => `${tool}(${form})`)),
 
   toolHookProbe(dir, tool, session) {
     const hook = factoryHook(dir, 'PreToolUse', (matcher) => covers(matcher, tool));

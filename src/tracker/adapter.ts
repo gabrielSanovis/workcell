@@ -166,8 +166,9 @@ export interface TrackerAdapter extends TargetFormat {
    */
   mcpUrlProblem?(url: URL): string | undefined;
   /**
-   * Texts a shell command must not contain, because they write to this tracker without going through
-   * its MCP server and the factory hook (the `gh` CLI on GitHub). A text-pattern defense, not a boundary.
+   * Shell commands (program and subcommand) that write to this tracker without going through its MCP
+   * server and the factory hook (the `gh` CLI on GitHub). The provider refuses them by text pattern: a
+   * defense in depth, not a boundary.
    */
   shellDenied?: readonly string[];
   /**

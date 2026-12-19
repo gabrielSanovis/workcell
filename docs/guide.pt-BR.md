@@ -399,10 +399,14 @@ trackers:
   e a leitura de outro repositório não mexe no board. Mudança de status e dependência não têm texto,
   então não levam carimbo: o comentário do lote leva.
 - **Outros caminhos de escrita no GitHub passam por fora da fábrica.** O `settings.json` gerado recusa
-  comandos de shell com `gh issue` ou `gh api`, e o início de sessão avisa sobre outro servidor MCP do
-  GitHub (o geral, `https://api.githubcopilot.com/mcp/`, ou um `github-mcp-server` local). As duas
-  são defesas por padrão de texto (veja [Risco aceito](#risco-aceito)): um comando montado de outro
-  jeito, ou o navegador, ainda chega às issues.
+  comandos de shell que rodam `gh issue` ou `gh api` (no começo do comando, depois de um caminho ou de
+  outra palavra, como `cmd /c`, e também como `gh.exe`). O início de sessão avisa sobre outro servidor
+  MCP do GitHub no `.mcp.json`, no escopo de usuário do `~/.claude.json` ou no escopo deste projeto
+  nele: o geral, `https://api.githubcopilot.com/mcp/`, um `github-mcp-server` local ou o de referência,
+  `@modelcontextprotocol/server-github`. **Um servidor que vem de um plugin do Claude Code (o plugin do
+  GitHub, por exemplo) não é visto por esse aviso:** desabilite-o neste projeto. As duas são defesas
+  por padrão de texto (veja [Risco aceito](#risco-aceito)): um comando montado de outro jeito, ou o
+  navegador, ainda chega às issues.
 
 ### Gerar, validar e conferir
 

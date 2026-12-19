@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { runApply } from '../commands/run.js';
-import { fakeGit, PROJECT_CONFIG_GITHUB, projectFixture, tempDir, writeTree } from '../testing/fixtures.js';
+import { fakeGit, PROJECT_CONFIG_GITHUB, PROJECT_CONFIG_V3, projectFixture, tempDir, writeTree } from '../testing/fixtures.js';
 import { runHook } from '../testing/hooks.js';
 
 /**
@@ -115,7 +115,14 @@ test('a GitHub tool that is neither a read nor a factory write is refused; a rea
 test('settings deny the gh CLI paths that write to issues; a Jira factory does not get them', async (t) => {
   const root = await project(t);
   const settings = JSON.parse(await readFile(join(root, '.claude/settings.json'), 'utf8'));
-  for (const rule of ['Bash(*gh issue*)', 'Bash(*gh api*)', 'PowerShell(*gh issue*)', 'PowerShell(*gh api*)']) assert.ok(settings.permissions.deny.includes(rule), rule);
+  for (const rule of ['Bash(gh issue*)', 'Bash(* gh api*)', 'Bash(*/gh.exe issue*)', 'PowerShell(gh.exe api*)']) assert.ok(settings.permissions.deny.includes(rule), rule);
+  assert.ok(!settings.permissions.deny.some((r: string) => r.includes('*gh issue') && !/\(\*[ /\\]gh/.test(r)), 'no rule matches gh issue in the middle of a word');
+  const jira = await tempDir(t);
+  await writeTree(jira, { ...projectFixture(PROJECT_CONFIG_V3), 'factory/local.yaml': 'person: "Ana Souza"\n' });
+  const { diag } = await runApply({ dir: jira, json: false, check: false }, { out: () => {}, err: () => {}, git: fakeGit().git, cacheDir: await tempDir(t), motorVersion: '0.1.0' });
+  assert.deepEqual(diag.errors, []);
+  const jiraSettings = JSON.parse(await readFile(join(jira, '.claude/settings.json'), 'utf8'));
+  assert.deepEqual(jiraSettings.permissions.deny.filter((r: string) => /\bgh(\.exe)? /.test(r)), []);
 });
 
 test('session start warns about the general GitHub MCP server, which writes to the same issues', async (t) => {
@@ -128,4 +135,19 @@ test('session start warns about the general GitHub MCP server, which writes to t
   const check = checks.find((c) => c.code === 'other-tracker-server');
   assert.ok(check, JSON.stringify(checks));
   assert.match(check.message, /github-all/);
+});
+
+test('a GitHub server in another project of ~/.claude.json is not active here: no warning; one in this project is', async (t) => {
+  const root = await project(t);
+  const home = await tempDir(t);
+  const server = { type: 'stdio', command: 'npx', args: ['-y', '@modelcontextprotocol/server-github'] };
+  const write = (projects: Record<string, unknown>) => writeTree(home, { '.claude.json': JSON.stringify({ projects }) });
+  const codes = () => {
+    const run = runHook(root, 'session-start', { session_id: SESSION, hook_event_name: 'SessionStart', cwd: root, source: 'startup' }, { GITHUB_MCP_TOKEN: 'x', FACTORY_DOCTOR: '1', HOME: home, USERPROFILE: home });
+    return (run.json as { checks: { code: string }[] }).checks.map((c) => c.code);
+  };
+  await write({ [join(home, 'other-project')]: { mcpServers: { gh: server } } });
+  assert.ok(!codes().includes('other-tracker-server'));
+  await write({ [root.replaceAll('\\', '/')]: { mcpServers: { gh: server } } });
+  assert.ok(codes().includes('other-tracker-server'));
 });

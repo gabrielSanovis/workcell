@@ -220,7 +220,7 @@ export const github: TrackerAdapter = {
   // The `gh` CLI is usually installed and signed in: an issue edit or comment through it would skip the hook.
   shellDenied: ['gh issue', 'gh api'],
   // The general GitHub MCP server, remote or local, writes to the same issues by another name.
-  otherServerPattern: 'api\\.githubcopilot\\.com|github-mcp-server',
+  otherServerPattern: 'api\\.githubcopilot\\.com|github-mcp-server|server-github',
   keyScheme: 'Bearer',
   keyHeader: 'Authorization',
   requiredKeys: ['repository'],

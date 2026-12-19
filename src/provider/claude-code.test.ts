@@ -78,3 +78,12 @@ test('Claude Code: before 2.1.295, a hook that cannot start does not block (fail
     setLocale('en');
   }
 });
+
+test('Claude Code: a denied command matches at the start of a word, after a path, and with .exe; not inside another word', () => {
+  const rules = getProvider().shellDenyRules(['gh issue']);
+  const bash = rules.filter((r) => r.startsWith('Bash(')).map((r) => r.slice(5, -1));
+  const matches = (cmd: string) => bash.some((glob) => new RegExp(`^${glob.replace(/[.\\/]/g, (c) => `\\${c}`).replaceAll('*', '.*')}$`).test(cmd));
+  for (const cmd of ['gh issue edit 83 --body x', 'cmd /c gh issue list', '/usr/bin/gh issue comment 1', 'gh.exe issue edit 1', 'C:\\tools\\gh.exe issue edit 1']) assert.ok(matches(cmd), cmd);
+  for (const cmd of ['git commit -m "high issue count"', 'echo laugh issue']) assert.ok(!matches(cmd), cmd);
+  assert.ok(rules.some((r) => r.startsWith('PowerShell(')));
+});
