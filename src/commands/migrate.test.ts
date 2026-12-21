@@ -130,7 +130,9 @@ test('depois do migrate, o plan mostra os inspetores renomeados e o apply troca 
   const changes = JSON.parse(p.out.join('')).changes as { kind: string; path: string; from?: string }[];
   const renamed = changes.find((c) => c.kind === 'renomear');
   assert.deepEqual(renamed && { path: renamed.path, from: renamed.from }, { path: '.claude/agents/factory-inspector-refinar.md', from: '.claude/agents/factory-inspetor-refinar.md' });
-  assert.ok(!changes.some((c) => c.kind === 'remover' || c.kind === 'criar'), JSON.stringify(changes));
+  // The only new file is the plant graph, which a plant on 4 gets (spec 007 R14).
+  assert.ok(!changes.some((c) => c.kind === 'remover' || (c.kind === 'criar' && c.path !== 'docs/agents/factory-graph.md')), JSON.stringify(changes));
+  assert.ok(changes.some((c) => c.kind === 'criar' && c.path === 'docs/agents/factory-graph.md'), JSON.stringify(changes));
   p.out.length = 0;
   assert.equal(await run(['plan', '--dir', p.root], p.deps, p.root), EXIT.ok);
   assert.match(p.out.join(''), /a renomear\n[^]*renomear +\.claude\/agents\/factory-inspector-refinar\.md \(era \.claude\/agents\/factory-inspetor-refinar\.md\)/);

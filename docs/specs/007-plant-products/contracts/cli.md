@@ -1,8 +1,10 @@
 # Contract: CLI
 
-Only `workcell migrate` changes. `validate`, `plan`, `apply`, `doctor` and the rest keep their
-options; they accept `schemaVersion` 4 and report the new codes of
-[research R11](../research.md#r11-new-diagnostic-codes).
+Only `workcell migrate` changes its options. `validate`, `plan`, `apply`, `doctor` and the rest keep
+theirs; they accept `schemaVersion` 4 and report the new codes of
+[research R11](../research.md#r11-new-diagnostic-codes) and
+[R12](../research.md#r12-the-chain-validate-checks-issue-105). `plan` also draws the plant graph
+(issue #105), below.
 
 ## `workcell migrate`
 
@@ -47,3 +49,16 @@ comments and the order of the keys that survive, as it does today from 1 to 3.
 
 Unchanged: `--json` lists the changes with codes; the exit status is 0 when the plant is already at 4
 or was migrated.
+
+## `workcell plan`: the plant graph (issue #105)
+
+- **Terminal:** after the changes, `plan` prints the plant graph in Mermaid
+  ([research R15](../research.md#r15-how-the-graph-is-drawn)), for a plant of any version.
+  `plan --check` does not print it.
+- **`--json`:** `plan` and `plan --check` add `graph: { nodes, edges }`
+  ([research R13](../research.md#r13-the-graph-nodes-and-edges)). `apply` does not.
+- **File:** from `schemaVersion` 4, `apply` writes the graph to `docs/agents/factory-graph.md`, a
+  generated file in the lockfile and in `plan --check`
+  ([research R14](../research.md#r14-the-graph-file-docsagentsfactory-graphmd-from-schemaversion-4)).
+- **`validate`:** on a plant on 4, the chain checks of
+  [research R12](../research.md#r12-the-chain-validate-checks-issue-105).

@@ -18,6 +18,7 @@ import {
   tempDir,
   writeTree,
 } from '../testing/fixtures.js';
+import { GRAPH_DOC } from '../generate/graph.js';
 import { readLock } from '../generate/lock.js';
 import { listFiles } from '../util/hash.js';
 import { checkAgainstPreset, parseFactoryConfig } from './factory-config.js';
@@ -109,17 +110,20 @@ const CASES: [string, string, Record<string, string>][] = [
 ];
 
 for (const [name, v3, preset] of CASES) {
-  test(`migrate + apply from 3 changes only the lockfile: ${name} (SC-001, FR-009)`, async (t) => {
+  test(`migrate + apply from 3 changes only the lockfile and adds the plant graph: ${name} (SC-001, FR-009, R14)`, async (t) => {
     const v4 = migrateText(v3)!;
     assert.match(v4, /^schemaVersion: 4$/m);
     const before = await applied(t, { 'factory/factory.yaml': v3, ...inPreset(preset) });
     const after = await applied(t, { 'factory/factory.yaml': v4, ...inPreset(preset) });
-    assert.deepEqual(Object.keys(after), Object.keys(before));
+    assert.deepEqual(Object.keys(after), [...Object.keys(before), GRAPH_DOC].sort());
+    assert.match(after[GRAPH_DOC]!, /```mermaid\nflowchart LR\n/);
     for (const path of Object.keys(before).filter((p) => p !== LOCK)) assert.equal(after[path], before[path], path);
-    // The lockfile of 3 is the one 0.41.0 wrote; the one of 4 adds the two versions and nothing else (R10).
+    // The lockfile of 3 is the one 0.41.0 wrote; the one of 4 adds the two versions and the graph's hash (R10, R14).
     assert.deepEqual(lockOf(before).extra, {});
     assert.deepEqual(lockOf(after).extra, { schemaVersion: 4, presetSchema: 1 });
-    assert.deepEqual(lockOf(after).lock, lockOf(before).lock);
+    const { [GRAPH_DOC]: graph, ...generated } = lockOf(after).lock.generated as Record<string, string>;
+    assert.match(graph!, /^[0-9a-f]{64}$/);
+    assert.deepEqual({ ...lockOf(after).lock, generated }, lockOf(before).lock);
   });
 }
 

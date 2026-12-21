@@ -7,6 +7,14 @@ export const en = {
   'preset.lineDuplicate': 'another line ({other}) already takes issues of type {type}; a type has one line',
   'preset.lineDeliversMismatch': 'line {line} delivers {delivers}, but its last station, {station}, delivers {produces}',
   'preset.productUnused': 'product {product} is not delivered or received by any station',
+  'preset.chainNoOrigin':
+    'line {line} starts at {station}, which receives {products}; origin {origin} brings an issue with no product yet, and no station outside the line delivers {products}: nothing starts the line',
+  'preset.chainLineDependency':
+    'line {line} starts at {station}, which receives {product} from line {other}; a line that takes the product of another line has to declare it, which a later version of the plant brings',
+  'preset.chainNoFinalProduct':
+    'line {line} delivers {product}, but {earlier} takes {product} back after {later} delivers it: the line never ends in its final product',
+  'preset.chainCycle':
+    '{later} delivers {product}, which {earlier} receives earlier in line {line}: the issue can go back, and a loop has to be declared, which a later version of the plant brings',
   'preset.motorRange': 'use space-separated comparators (e.g. ">=0.1.0 <1.0.0")',
   'preset.motorIncompatible': 'the preset requires motor {motor} and this CLI is {version}; update workcell or use another preset version',
   'preset.routeEmpty': 'the route needs at least one station',
@@ -55,6 +63,14 @@ export const ptBR: Record<keyof typeof en, string> = {
   'preset.lineDuplicate': 'outra esteira ({other}) já recebe issues do tipo {type}; um tipo tem uma esteira só',
   'preset.lineDeliversMismatch': 'a esteira {line} entrega {delivers}, mas a última estação dela, {station}, entrega {produces}',
   'preset.productUnused': 'nenhuma estação entrega nem recebe o produto {product}',
+  'preset.chainNoOrigin':
+    'a esteira {line} começa em {station}, que recebe {products}; a origem {origin} traz uma issue ainda sem produto, e nenhuma estação fora da esteira entrega {products}: nada começa a esteira',
+  'preset.chainLineDependency':
+    'a esteira {line} começa em {station}, que recebe {product} da esteira {other}; uma esteira que recebe o produto de outra precisa declarar isso, o que uma versão futura da planta traz',
+  'preset.chainNoFinalProduct':
+    'a esteira {line} entrega {product}, mas {earlier} pega {product} de volta depois que {later} o entrega: a esteira nunca termina no produto final',
+  'preset.chainCycle':
+    '{later} entrega {product}, que {earlier} recebe antes na esteira {line}: a issue pode voltar, e uma volta precisa ser declarada, o que uma versão futura da planta traz',
   'preset.motorRange': 'use comparadores separados por espaço (ex.: ">=0.1.0 <1.0.0")',
   'preset.motorIncompatible': 'o preset pede o motor {motor} e este CLI é {version}; atualize o workcell ou use outra versão do preset',
   'preset.routeEmpty': 'o roteiro precisa de ao menos uma estação',

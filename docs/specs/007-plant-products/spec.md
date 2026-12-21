@@ -80,8 +80,10 @@ plant produces today.
 
 A project on `schemaVersion` 1, 2 or 3 runs `workcell migrate`. The plant goes to version 4 with its
 comments and key order kept where the key still exists. From 3, `workcell apply` afterwards changes
-only the lockfile. From 1 or 2, it changes what the move to 3 changes today (the English generated
-names of 0.41.0 and the installer's name) and nothing more.
+only the lockfile, and adds the plant graph, `docs/agents/factory-graph.md` (issue #105,
+[research R14](research.md#r14-the-graph-file-docsagentsfactory-graphmd-from-schemaversion-4)).
+From 1 or 2, it changes what the move to 3 changes today (the English generated
+names of 0.41.0 and the installer's name), plus the graph, and nothing more.
 
 **Why this priority**: every factory in use goes through it; a migration that changes generated files
 would change behaviour.
@@ -97,7 +99,7 @@ and 2) and the fixtures of 1 and 2, compare `migrate` + `apply` on the new engin
    engineer runs `workcell migrate`, **Then** the plant has `targets`, `origins` and `products` with
    the same statuses, and `migrate --check` passes.
 2. **Given** the migrated plant, **When** the engineer runs `workcell apply`, **Then** only
-   `factory/factory.lock.json` changes.
+   `factory/factory.lock.json` changes, and `docs/agents/factory-graph.md` is created (R14).
 3. **Given** a `schemaVersion: 3` plant that was not migrated, **When** the engineer runs `validate`,
    **Then** it passes with the `old-schema` warning, which points to `workcell migrate`.
 4. **Given** a `schemaVersion: 3` plant that was not migrated and a CI that runs `migrate --check`,
@@ -206,7 +208,8 @@ See [data-model.md](data-model.md).
 ### Measurable Outcomes
 
 - **SC-001**: For every `schemaVersion: 3` plant fixture in the tests, one of them without `locale`,
-  `migrate` + `apply` changes no generated file other than the lockfile (the plant without `locale`
+  `migrate` + `apply` changes no generated file other than the lockfile, and adds only the plant
+  graph (R14; the plant without `locale`
   stays in English). For the plants on 1 and 2 (the `compat/` plants of the
   example preset and the fixtures), `migrate` + `apply` gives the same generated files, except the
   lockfile, as `migrate` + `apply` on 0.41.0.
@@ -222,8 +225,9 @@ See [data-model.md](data-model.md).
 ## Out of scope
 
 - Products that live outside a status, label or column (#74, #76); events and schedules as origins
-  (#78); watchers (#79); lines that receive another line's product and `when` triggers (#80); the
-  graph in `plan` (#75). This spec reserves their keys (see the contract) and refuses them.
+  (#78); watchers (#79); lines that receive another line's product and `when` triggers (#80). This
+  spec reserves their keys (see the contract) and refuses them.
+- The graph in `plan` and the chain in `validate` (#75) came later, with #105: research R12 to R15.
 
 ## Assumptions
 

@@ -6,6 +6,27 @@ estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração m
 
 ## Unreleased
 
+### The plant graph: the chain in `validate`, the drawing in `plan` (issue #105)
+
+Part 1 of #75, on the `schemaVersion` 4 plant
+([spec 007, research R12 to R15](docs/specs/007-plant-products/research.md#r12-the-chain-validate-checks-issue-105)).
+
+- **`workcell plan` draws the plant** after the changes: the origin, each line with its stations and
+  the product each one delivers, in Mermaid. `plan --json` (and `plan --check --json`) gains
+  `graph: { nodes, edges }`. Plants on any version get it; `plan --check` does not print it.
+- **`docs/agents/factory-graph.md`**: from `schemaVersion` 4, `apply` writes the same graph to this
+  file, which goes into the lockfile and `plan --check` like every generated file. Plants on 1, 2
+  and 3 do not get the file, so their `plan --check` stays green after an engine update; `migrate`
+  from 3 + `apply` now changes the lockfile and adds this file.
+- **`validate` checks the chain** on a plant on 4, with four new diagnostic codes, in the glossary:
+  `product-without-origin` (a line's first station receives a product nothing outside the line
+  delivers), `implicit-line-dependency` (it receives the product of another line, which cannot be
+  declared yet), `line-without-final-product` (a station takes the line's product back) and
+  `undeclared-cycle` (a station takes back what a later station of its line delivers). A station that
+  receives what it delivers itself, like the example's `decide`, is not a loop. The example preset
+  passes; plants on 1, 2 and 3 keep the `validate` they had.
+- The guide shows the graph of the example preset.
+
 ### Plant `schemaVersion` 4: targets, origins and products (issue #73)
 
 The plant and the preset speak of products and lines instead of tracker states and routes
@@ -50,9 +71,10 @@ Jira status, a GitHub label or a board column.
    (with `statesByType` and the board's column names) into `products`, in the preset's order when the
    preset is a local folder.
 2. Run `npx workcell apply`. From 3 only `factory/factory.lock.json` changes (it gains
-   `schemaVersion` and `presetSchema`); from 1 or 2, also what the move to 3 changes (the English
-   generated names and the installer's name).
-3. Commit `factory/factory.yaml` and the lockfile together. `workcell plan --check` passes.
+   `schemaVersion` and `presetSchema`), and the plant graph `docs/agents/factory-graph.md` is created;
+   from 1 or 2, also what the move to 3 changes (the English generated names and the installer's
+   name).
+3. Commit `factory/factory.yaml`, the lockfile and the graph together. `workcell plan --check` passes.
 
 Not migrating is fine until the next MAJOR: `validate` warns, `plan --check` stays green.
 
