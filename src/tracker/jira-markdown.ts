@@ -256,8 +256,8 @@ export function jiraMarkdown(blocks: Block[]): Rendered {
 }
 
 /**
- * Para campos que o `mcp-atlassian` grava sem converter (o `comment` do `jira_create_issue_link`):
- * só parágrafos de texto, com o escape do wiki do Jira. Formatação ali sairia como Markdown literal.
+ * Para campos que o `mcp-atlassian` grava sem converter (o `comment` de um link, que o adaptador do
+ * Jira manda para o conversor `jira-wiki`): só parágrafos de texto, com o escape do wiki do Jira. Formatação ali sairia como Markdown literal.
  */
 export function jiraPlainWiki(blocks: Block[]): Rendered {
   return render(() =>

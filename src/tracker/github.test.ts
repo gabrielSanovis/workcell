@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { WRITES } from '../preset/model.js';
 import { type CallContext, UnsupportedWrite } from './adapter.js';
-import { github, GITHUB_FEATURES, issueNumber } from './github.js';
+import { github, issueNumber } from './github.js';
 import { getAdapter, getFormat } from './registry.js';
 import { setLocale } from '../i18n/locale.js';
 
@@ -33,7 +33,8 @@ test('each factory write has its own granular tool, so the hook tells a transiti
     add_comment: 'add_issue_comment',
   });
   assert.equal(new Set([tools.update_issue, tools.transition_issue, tools.add_comment, tools.link_issues]).size, 4);
-  assert.deepEqual(GITHUB_FEATURES, ['issues_granular', 'issue_dependencies']);
+  assert.equal(github.mcpUrlProblem!(new URL('https://api.example.com/mcp?features=issues_granular,issue_dependencies')), undefined);
+  assert.match(github.mcpUrlProblem!(new URL('https://api.example.com/mcp?features=issues_granular')) ?? '', /features=issues_granular,issue_dependencies.*missing: issue_dependencies/);
 });
 
 test('the stamp goes in the body; labels and dependencies have no text and no stamp', () => {

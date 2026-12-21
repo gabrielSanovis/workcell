@@ -6,6 +6,28 @@ estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração m
 
 ## Unreleased
 
+### Jira and GitHub as declarative adapters (issue #111)
+
+Part 2a of #108, on [spec 008](docs/specs/008-declarative-adapter/spec.md). Nothing changes for a
+factory in use.
+
+- **The adapter is data.** Jira and GitHub are now `src/tracker/adapters/<type>/adapter.yaml`, with
+  the document templates `doc.en.md` and `doc.pt-BR.md`, in the format of
+  [contracts/adapter.md](docs/specs/008-declarative-adapter/contracts/adapter.md)
+  (`adapterSchema: 1`): each write is an operation with its tool, argument rules, class, call template
+  and refusals; the reads, the created key and the document are declared too. `src/tracker/declarative/`
+  reads and checks the file and turns it into the same `TrackerAdapter` the rest of the engine uses.
+  What stays code is the converters from the batch's HTML (`jira-markdown`, `jira-wiki`,
+  `github-markdown`) and the check of each argument rule
+  ([R4](docs/specs/008-declarative-adapter/research.md#r4-what-stays-code-and-the-decision-for-each-case)).
+- **The same files.** For Jira and GitHub plants, `apply` writes the same skills, agents, settings,
+  manifest and documents as 0.42.0. Only the engine's bundles (`.claude/factory/hooks.mjs`,
+  `.claude/factory/board.mjs`) change, and the lockfile in their two hashes.
+- The texts of the GitHub refusals and notes, and the two `issue-tracker.md` documents, moved from the
+  engine's catalog into the adapters, unchanged.
+- Operation classes do not drive the guards yet (#112), and a preset cannot bring its own adapter yet
+  (#113).
+
 ### The plant graph, part 2: routes and loops (issue #106)
 
 On top of part 1 ([spec 007, research R16 to R19](docs/specs/007-plant-products/research.md#r16-routes-chosen-by-the-route-field-of-the-product)).

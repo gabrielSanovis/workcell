@@ -1,0 +1,50 @@
+import { readFileSync } from 'node:fs';
+import type { TrackerAdapter } from './adapter.js';
+import { tGenerated } from '../i18n/generated.js';
+import { declarativeAdapter } from './declarative/adapter.js';
+import { AdapterError, parseAdapter } from './declarative/spec.js';
+
+/**
+ * The built-in adapters (spec 008, R1): `src/tracker/adapters/<type>/adapter.yaml` and its document
+ * templates. The build reads them once (scripts/adapters.mjs): esbuild puts them in every bundle, and
+ * the tests read the copy the build writes next to this module, so no YAML parser runs here.
+ */
+
+/** One adapter folder: the parsed `adapter.yaml` and the `doc.<locale>.md` templates. */
+export interface AdapterSource {
+  adapter: unknown;
+  docs: Record<string, string>;
+}
+
+/** In the bundles, esbuild replaces this with the built-in adapters (scripts/bundle.mjs). */
+declare const FACTORY_BUILTIN_ADAPTERS: Record<string, AdapterSource> | undefined;
+
+function sources(): Record<string, AdapterSource> {
+  if (typeof FACTORY_BUILTIN_ADAPTERS === 'object') return FACTORY_BUILTIN_ADAPTERS;
+  return JSON.parse(readFileSync(new URL('./adapters.json', import.meta.url), 'utf8')) as Record<string, AdapterSource>;
+}
+
+function load(type: string, source: AdapterSource): TrackerAdapter {
+  try {
+    const spec = parseAdapter(source.adapter, source.docs);
+    if (spec.type !== type) throw new AdapterError('adapter-schema', tGenerated('generated.adapter.problem', { where: 'type', problem: tGenerated('generated.adapter.wrongType', { type }) }));
+    return declarativeAdapter(spec);
+  } catch (e) {
+    if (e instanceof AdapterError) throw new AdapterError(e.code, tGenerated('generated.adapter.builtinBroken', { type, detail: e.message }));
+    throw e;
+  }
+}
+
+let cache: Record<string, TrackerAdapter> | undefined;
+
+/** The built-in adapters by type, in the order of their folders. A broken one is an engine bug: it throws. */
+export function builtinAdapters(): Record<string, TrackerAdapter> {
+  cache ??= Object.fromEntries(Object.entries(sources()).map(([type, source]) => [type, load(type, source)]));
+  return cache;
+}
+
+export function builtinAdapter(type: string): TrackerAdapter {
+  const adapter = builtinAdapters()[type];
+  if (!adapter) throw new Error(tGenerated('generated.adapter.noBuiltin', { type }));
+  return adapter;
+}

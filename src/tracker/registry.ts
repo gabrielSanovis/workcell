@@ -1,27 +1,24 @@
 import type { TrackerAdapter } from './adapter.js';
 import type { TargetFormat } from './format.js';
-import { github } from './github.js';
-import { jira } from './jira.js';
+import { builtinAdapters } from './builtin.js';
 import { local } from './local.js';
 
-const ADAPTERS: Record<string, TrackerAdapter> = { jira, github };
-/** Todo tipo de destino tem um padrão de texto; só os externos têm adaptador de tracker. */
-const FORMATS: Record<string, TargetFormat> = { local, jira, github };
-
+/** The external targets' adapters: the built-in declarative ones (spec 008, R1). */
 export function getAdapter(type: string): TrackerAdapter | undefined {
-  return ADAPTERS[type];
+  return Object.hasOwn(builtinAdapters(), type) ? builtinAdapters()[type] : undefined;
 }
 
 export function adapterTypes(): string[] {
-  return Object.keys(ADAPTERS);
+  return Object.keys(builtinAdapters());
 }
 
+/** Todo tipo de destino tem um padrão de texto; só os externos têm adaptador de tracker. */
 export function getFormat(type: string): TargetFormat | undefined {
-  return FORMATS[type];
+  return type === local.type ? local : getAdapter(type);
 }
 
 export function formatTypes(): string[] {
-  return Object.keys(FORMATS);
+  return [local.type, ...adapterTypes()];
 }
 
 export { mcpToolName, UnsupportedWrite, type BuiltCall, type CallContext, type CallFields, type TrackerAdapter, type TrackerDocContext, type WriteTool } from './adapter.js';
