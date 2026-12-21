@@ -31,6 +31,6 @@ repo:
     });
 expect:
   - "the cause is classified as a business rule implemented wrong, with the source (the product person's answer)"
-  - "the recommended route is spec: the fix changes behavior that customers use and needs the banner and customer service"
+  - "the decision ends with route: spec: the fix changes behavior that customers use and needs the banner and customer service"
   - "the consequences outside the code name the checkout banner, customer service and marketing"
   - "the comment is the only write and the issue keeps its status"

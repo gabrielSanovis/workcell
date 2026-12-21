@@ -134,13 +134,17 @@ export const LEGACY_CODES: Readonly<Record<string, string>> = {
  * two tables).
  */
 export const CODES_WITHOUT_LEGACY: readonly string[] = [
+  'broken-loop',
   'duplicate-line',
+  'duplicate-route',
   'engine-mismatch',
   'implicit-line-dependency',
   'line-delivers-mismatch',
   'line-without-final-product',
   'product-without-origin',
   'provider-fails-open',
+  'route-delivers-mismatch',
+  'route-without-final-product',
   'single-origin',
   'undeclared-cycle',
   'unknown-product',

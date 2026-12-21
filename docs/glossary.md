@@ -79,6 +79,7 @@ this table in step with `src/config/codes.ts` (a test checks it).
 | `board-outdated` | `board-desatualizado` |
 | `board-read-only` | `board-so-leitura` |
 | `board-unavailable` | `board-indisponivel` |
+| `broken-loop` | — |
 | `broken-route` | `roteiro-quebrado` |
 | `conflicts-with-manual-file` | `conflito-com-arquivo-manual` |
 | `conversion-mismatch` | `conversao-falha` |
@@ -87,6 +88,7 @@ this table in step with `src/config/codes.ts` (a test checks it).
 | `duplicate-file` | `arquivo-repetido` |
 | `duplicate-line` | — |
 | `duplicate-machine` | `maquina-duplicada` |
+| `duplicate-route` | — |
 | `duplicate-server` | `servidor-repetido` |
 | `empty-bench` | `bancada-vazia` |
 | `empty-compat` | `compat-vazio` |
@@ -163,7 +165,9 @@ this table in step with `src/config/codes.ts` (a test checks it).
 | `repository-without-https` | `repositorio-sem-https` |
 | `required-field` | `campo-obrigatorio` |
 | `reserved-name` | `nome-reservado` |
+| `route-delivers-mismatch` | — |
 | `route-lost-station` | `roteiro-perdeu-estacao` |
+| `route-without-final-product` | — |
 | `route-without-type` | `roteiro-sem-tipo` |
 | `secret-in-generated` | `segredo-no-gerado` |
 | `secret` | `segredo` |

@@ -1,5 +1,5 @@
 import { type Locale, t } from '../i18n/index.js';
-import type { Engine, Machine, Preset, Station } from '../preset/model.js';
+import { type Engine, lineStations, type Machine, type Preset, type Station } from '../preset/model.js';
 import { parsePresetSource } from '../preset/resolve.js';
 import { getFormat } from '../tracker/registry.js';
 import { isSafeRelative } from '../util/paths.js';
@@ -465,9 +465,12 @@ function isTypeAvailable(target: ExternalTarget, type: string): boolean {
 }
 
 /** Os estados que as estações do roteiro de um tipo produzem. */
+/** The products the stations of a type's line deliver, its routes included (issue #106). */
 function routeStates(preset: Preset, type: string): string[] {
   const produces = new Map(preset.stations.map((s) => [s.id, s.produces]));
-  return [...new Set((preset.routes[type] ?? []).map((id) => produces.get(id)).filter((s): s is string => s !== undefined))];
+  const line = preset.lines.find((l) => l.type === type);
+  const ids = line ? lineStations(line) : (preset.routes[type] ?? []);
+  return [...new Set(ids.map((id) => produces.get(id)).filter((s): s is string => s !== undefined))];
 }
 
 /** Os tipos cujo roteiro tem uma estação que produz o estado; com `available`, só os de roteiro disponível no destino. */

@@ -1,7 +1,7 @@
 import type { Reader } from '../config/check.js';
 import type { Diagnostics } from '../config/diagnostics.js';
 import { t } from '../i18n/index.js';
-import type { Line, Preset, Station } from './model.js';
+import { type Line, linePaths, type Loop, type Preset, type Route, type Station } from './model.js';
 
 /**
  * `presetSchema` 2 (docs/specs/007-plant-products/contracts/preset.md): `products` instead of
@@ -10,7 +10,7 @@ import type { Line, Preset, Station } from './model.js';
  */
 
 const LINE_NAME = /^[a-z][a-z0-9-]*$/;
-const LINE_KEYS = ['type', 'stations', 'delivers'];
+const LINE_KEYS = ['type', 'stations', 'delivers', 'routes', 'loops'];
 /** Keys a later spec gives a meaning to (#78, #80): refused now, so no preset relies on them early. */
 const RESERVED_LINE_KEYS = ['receives', 'when', 'origin'];
 
@@ -51,7 +51,53 @@ function readLine(r: Reader, name: string, value: unknown): Line | undefined {
   const delivers = r.string(line.delivers, `${field}.delivers`);
   if (stations?.length === 0) r.diag.error(r.file, `${field}.stations`, 'empty-route', t('preset.routeEmpty'));
   if (!type || !stations?.length || !delivers) return undefined;
-  return { name, type, stations, delivers };
+  return { name, type, stations, delivers, ...readSplit(r, line, field) };
+}
+
+/** The routes and loops of a line, only the keys it declares (R16, R17). */
+function readSplit(r: Reader, line: Record<string, unknown>, field: string): Pick<Line, 'routes' | 'loops'> {
+  const routes = line.routes === undefined ? undefined : readRoutes(r, line.routes, field);
+  const loops = line.loops === undefined ? undefined : readLoops(r, line.loops, field);
+  checkNames(r, field, routes ?? [], loops ?? []);
+  return { ...(routes ? { routes } : {}), ...(loops ? { loops } : {}) };
+}
+
+/** `lines.<name>.routes`: route name → `{ stations, delivers }` (issue #106, spec 007 R16). */
+function readRoutes(r: Reader, value: unknown, line: string): Route[] {
+  const map = r.record(value, `${line}.routes`);
+  return Object.entries(map ?? {}).flatMap(([name, v]) => {
+    const field = `${line}.routes.${name}`;
+    const route = r.record(v, field);
+    if (!route) return [];
+    r.onlyKeys(route, field, ['stations', 'delivers']);
+    const stations = r.stringList(route.stations ?? [], `${field}.stations`);
+    const delivers = r.string(route.delivers, `${field}.delivers`);
+    return stations && delivers ? [{ name, stations, delivers }] : [];
+  });
+}
+
+/** `lines.<name>.loops`: loop name → `{ from, to }`, a declared way back (R17). */
+function readLoops(r: Reader, value: unknown, line: string): Loop[] {
+  const map = r.record(value, `${line}.loops`);
+  return Object.entries(map ?? {}).flatMap(([name, v]) => {
+    const field = `${line}.loops.${name}`;
+    const loop = r.record(v, field);
+    if (!loop) return [];
+    r.onlyKeys(loop, field, ['from', 'to']);
+    const from = r.string(loop.from, `${field}.from`);
+    const to = r.string(loop.to, `${field}.to`);
+    return from && to ? [{ name, from, to }] : [];
+  });
+}
+
+/** Route and loop names are values of the product's `route` field: one name, one meaning (`duplicate-route`). */
+function checkNames(r: Reader, line: string, routes: Route[], loops: Loop[]): void {
+  const seen = new Set<string>();
+  for (const [kind, name] of [...routes.map((x) => ['routes', x.name] as const), ...loops.map((x) => ['loops', x.name] as const)]) {
+    if (!LINE_NAME.test(name)) r.diag.error(r.file, `${line}.${kind}.${name}`, 'invalid-name', t('preset.lineNameInvalid'));
+    if (seen.has(name)) r.diag.error(r.file, `${line}.${kind}.${name}`, 'duplicate-route', t('preset.routeDuplicate', { name }));
+    seen.add(name);
+  }
 }
 
 /** `lines`: one per issue type (`duplicate-line`), each with its stations and final product. */
@@ -87,6 +133,43 @@ export function checkLineDelivers(line: Line, byId: Map<string, Station>, file: 
   const last = byId.get(line.stations[line.stations.length - 1]!);
   if (!last || last.produces === line.delivers) return;
   diag.error(file, `lines.${line.name}.delivers`, 'line-delivers-mismatch', t('preset.lineDeliversMismatch', { line: line.name, delivers: line.delivers, station: last.id, produces: last.produces }));
+}
+
+/**
+ * Each route adds stations the line does not have, in a chain of their own (`broken-route`,
+ * `type-not-accepted`), and delivers what its last station delivers (`route-delivers-mismatch`). Its
+ * first station enters through the route, chosen by the `route` field (R16): it does not have to
+ * receive the product the line splits on, and listing it in `receives` would let the station take
+ * any issue in that product.
+ */
+export function checkRoutes(line: Line, byId: Map<string, Station>, file: string, diag: Diagnostics, checkChain: (ids: string[], field: string) => void): void {
+  const last = byId.get(line.stations[line.stations.length - 1]!);
+  for (const route of line.routes ?? []) {
+    const field = `lines.${line.name}.routes.${route.name}`;
+    const twice = route.stations.filter((id) => line.stations.includes(id));
+    if (twice.length) diag.error(file, `${field}.stations`, 'broken-route', t('preset.routeStationInLine', { stations: twice.join(', '), line: line.name }));
+    if (route.stations.length) checkChain(route.stations, field);
+    const end = route.stations.length ? byId.get(route.stations[route.stations.length - 1]!) : last;
+    if (end && end.produces !== route.delivers) {
+      diag.error(file, `${field}.delivers`, 'route-delivers-mismatch', t('preset.routeDeliversMismatch', { route: route.name, line: line.name, delivers: route.delivers, station: end.id, produces: end.produces }));
+    }
+  }
+}
+
+/**
+ * A loop goes from a station of the line back to an earlier one on the same path, which takes what
+ * the later one delivers (`broken-loop`).
+ */
+export function checkLoops(line: Line, byId: Map<string, Station>, file: string, diag: Diagnostics): void {
+  for (const loop of line.loops ?? []) {
+    const field = `lines.${line.name}.loops.${loop.name}`;
+    const [from, to] = [byId.get(loop.from), byId.get(loop.to)];
+    const back = linePaths(line).some((p) => p.stations.indexOf(loop.to) >= 0 && p.stations.indexOf(loop.to) < p.stations.indexOf(loop.from));
+    if (!back) diag.error(file, field, 'broken-loop', t('preset.loopNotBack', { loop: loop.name, from: loop.from, to: loop.to, line: line.name }));
+    else if (from && to && !to.accepts.includes(from.produces)) {
+      diag.error(file, field, 'broken-loop', t('preset.loopNotReceived', { loop: loop.name, from: from.id, produces: from.produces, to: to.id }));
+    }
+  }
 }
 
 /** A product no station delivers or receives: a warning, as it changes nothing in the factory. */

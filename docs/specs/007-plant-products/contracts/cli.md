@@ -61,4 +61,9 @@ or was migrated.
   generated file in the lockfile and in `plan --check`
   ([research R14](../research.md#r14-the-graph-file-docsagentsfactory-graphmd-from-schemaversion-4)).
 - **`validate`:** on a plant on 4, the chain checks of
-  [research R12](../research.md#r12-the-chain-validate-checks-issue-105).
+  [research R12](../research.md#r12-the-chain-validate-checks-issue-105), on every path of a line
+  with routes ([R18](../research.md#r18-every-route-ends-in-its-final-product)).
+- **Routes and loops (issue #106):** edges of kind `route` and `loop`, and the `ends` of each route,
+  carry `route`, the value of the field that chooses them; in Mermaid a route is an arrow labelled
+  with its name and a loop a dotted one
+  ([research R19](../research.md#r19-routes-and-loops-in-the-graph-and-the-generated-texts)).

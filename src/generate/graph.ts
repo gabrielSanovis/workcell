@@ -1,7 +1,7 @@
 import { type FactoryConfig, isRouteAvailable, PRODUCTS_SCHEMA } from '../config/factory-config.js';
 import type { FactoryModel } from '../factory.js';
 import { tGenerated } from '../i18n/generated.js';
-import type { Line, Preset, Station } from '../preset/model.js';
+import { type Line, linePaths, type Preset, type Station } from '../preset/model.js';
 import type { TextFile } from './skills.js';
 import { generatedMd } from './types.js';
 
@@ -22,12 +22,16 @@ export type GraphNode =
 /**
  * `feeds`: the origin brings raw material to the line; `starts`: the line's first station; `delivers`:
  * a station delivers a product; `receives`: the next station of the line takes it; `ends`: the line's
- * final product.
+ * final product. With routes (issue #106, spec 007 R18): `route` goes from the station where the line
+ * splits to the first station of a route (or to its final product, for a route with no stations), and
+ * `loop` from a station back to an earlier one; both, and the `ends` of each route, carry `route`, the
+ * value of the product's `route` field that chooses them.
  */
 export interface GraphEdge {
   from: string;
   to: string;
-  kind: 'feeds' | 'starts' | 'delivers' | 'receives' | 'ends';
+  kind: 'feeds' | 'starts' | 'delivers' | 'receives' | 'ends' | 'route' | 'loop';
+  route?: string;
 }
 
 export interface PlantGraph {
@@ -50,28 +54,53 @@ export function buildGraph(config: Pick<FactoryConfig, 'origin' | 'tracker'>, pr
     const available = isRouteAvailable(config, line.type);
     nodes.push({ id: lineId(line.name), kind: 'line', name: line.name, type: line.type, delivers: line.delivers, available });
     if (available) edges.push({ from: originId(origin.name), to: lineId(line.name), kind: 'feeds' });
-    lineChain(line, byId, nodes, edges);
+    lineGraph(line, byId, nodes, edges);
   }
   const used = new Set(edges.filter((e) => e.kind === 'delivers').map((e) => e.to));
-  const finals = new Set(preset.lines.map((l) => l.delivers));
+  const finals = new Set(preset.lines.flatMap((l) => linePaths(l).map((p) => p.delivers)));
   for (const product of preset.states.filter((p) => used.has(productId(p)))) {
     nodes.push({ id: productId(product), kind: 'product', name: product, final: finals.has(product) });
   }
   return { nodes, edges };
 }
 
-/** The stations of one line, each delivering its product to the next one. */
-function lineChain(line: Line, byId: Map<string, Station>, nodes: GraphNode[], edges: GraphEdge[]): void {
+/** One line: its stations, then each route after the split and each loop back. A station two routes share is one node. */
+function lineGraph(line: Line, byId: Map<string, Station>, nodes: GraphNode[], edges: GraphEdge[]): void {
+  const seen = new Set(edges.map(edgeKey));
+  const add = (e: GraphEdge) => {
+    if (!seen.has(edgeKey(e))) edges.push(e);
+    seen.add(edgeKey(e));
+  };
+  const station = (id: string) => stationId(line.name, id);
+  chain(line, line.stations, byId, nodes, add, { from: lineId(line.name), kind: 'starts' });
+  const split = station(line.stations[line.stations.length - 1]!);
+  for (const route of line.routes ?? []) {
+    const [first] = route.stations;
+    add({ from: split, to: first === undefined ? productId(route.delivers) : station(first), kind: 'route', route: route.name });
+    chain(line, route.stations, byId, nodes, add);
+    add({ from: lineId(line.name), to: productId(route.delivers), kind: 'ends', route: route.name });
+  }
+  if (!line.routes?.length) add({ from: lineId(line.name), to: productId(line.delivers), kind: 'ends' });
+  for (const loop of line.loops ?? []) add({ from: station(loop.from), to: station(loop.to), kind: 'loop', route: loop.name });
+}
+
+const edgeKey = (e: GraphEdge) => `${e.from} ${e.kind} ${e.to} ${e.route ?? ''}`;
+
+/**
+ * Stations in a row, each delivering its product to the next one. The first one comes from `start`
+ * (the line's `starts`), or, for a route, from the `route` edge already drawn.
+ */
+function chain(line: Line, ids: string[], byId: Map<string, Station>, nodes: GraphNode[], add: (e: GraphEdge) => void, start?: Pick<GraphEdge, 'from' | 'kind'>): void {
   let previous: string | undefined;
-  line.stations.forEach((id, i) => {
+  ids.forEach((id, i) => {
     const node = stationId(line.name, id);
     const product = byId.get(id)?.produces ?? '';
-    nodes.push({ id: node, kind: 'station', name: id, line: line.name });
-    edges.push(i === 0 ? { from: lineId(line.name), to: node, kind: 'starts' } : { from: productId(previous!), to: node, kind: 'receives' });
-    edges.push({ from: node, to: productId(product), kind: 'delivers' });
+    if (!nodes.some((n) => n.id === node)) nodes.push({ id: node, kind: 'station', name: id, line: line.name });
+    if (i > 0) add({ from: productId(previous!), to: node, kind: 'receives' });
+    else if (start) add({ ...start, to: node });
+    add({ from: node, to: productId(product), kind: 'delivers' });
     previous = product;
   });
-  edges.push({ from: lineId(line.name), to: productId(line.delivers), kind: 'ends' });
 }
 
 const PREFIX: Record<string, string> = { origin: 'o', line: 'l', station: 's', product: 'p' };
@@ -88,6 +117,8 @@ function mermaidId(id: string): string {
   return `${PREFIX[id.slice(0, at)]}_${names.join('__')}`;
 }
 
+/** An edge label: the route's name, which the preset keeps to `[a-z0-9-]`. */
+const routeLabel = (name: string) => name.replace(/[^a-z0-9-]/g, '');
 const label = (text: string) => `"${text.replace(/"/g, '#quot;')}"`;
 
 function nodeLine(node: GraphNode): string {
@@ -109,13 +140,16 @@ function lineBlocks(graph: PlantGraph): string[] {
 /**
  * The edges Mermaid draws: the origin goes straight to the first station of each line it feeds (an
  * edge into a subgraph's own node is not drawn well), then each station's product and the station
- * that takes it. `starts` and `ends` stay in the `--json`.
+ * that takes it; a route is an arrow labelled with its name, a loop a dotted one. `starts` and `ends`
+ * stay in the `--json`.
  */
 function mermaidEdges(graph: PlantGraph): string[] {
   const first = new Map(graph.edges.filter((e) => e.kind === 'starts').map((e) => [e.from, e.to]));
   return graph.edges.flatMap((e) => {
     if (e.kind === 'feeds') return [`  ${mermaidId(e.from)} --> ${mermaidId(first.get(e.to)!)}`];
     if (e.kind === 'delivers' || e.kind === 'receives') return [`  ${mermaidId(e.from)} --> ${mermaidId(e.to)}`];
+    if (e.kind === 'route') return [`  ${mermaidId(e.from)} -->|${routeLabel(e.route!)}| ${mermaidId(e.to)}`];
+    if (e.kind === 'loop') return [`  ${mermaidId(e.from)} -.->|${routeLabel(e.route!)}| ${mermaidId(e.to)}`];
     return [];
   });
 }

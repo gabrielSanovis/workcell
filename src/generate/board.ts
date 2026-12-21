@@ -6,6 +6,7 @@ import { generatedNames } from '../config/names.js';
 import { isRouteAvailable, issueTypeName, statusName } from '../config/factory-config.js';
 import { localStateName } from '../config/trackers.js';
 import type { FactoryModel } from '../factory.js';
+import type { Line } from '../preset/model.js';
 import { entrySkillName } from '../templates/station.js';
 import { mcpToolName } from '../tracker/registry.js';
 import type { TextFile } from './skills.js';
@@ -65,9 +66,29 @@ function routesTable(model: FactoryModel): string {
     .map(([type, ids]) => {
       const name = issueTypeName(model.config, type);
       if (!isRouteAvailable(model.config, type)) return t('generated.board.routeUnavailable', { name, tracker: model.adapter.displayName }, model.config.locale);
-      return `- ${name}:\n${ids.map((id, i) => `   ${i + 1}. ${stationStep(model, id, type, ids[i - 1])}`).join('\n')}`;
+      const line = model.preset.lines.find((l) => l.type === type);
+      return [`- ${name}:\n${ids.map((id, i) => `   ${i + 1}. ${stationStep(model, id, type, ids[i - 1])}`).join('\n')}`, ...(line ? splitSteps(model, line) : [])].join('\n');
     })
     .join('\n');
+}
+
+/**
+ * After the steps of a line that splits (issue #106): which `route` value leads where, numbered on
+ * from the line, and the declared ways back. Nothing for a line without routes or loops, so the
+ * router of every other factory stays the same.
+ */
+function splitSteps(model: FactoryModel, line: Line): string[] {
+  const locale = model.config.locale;
+  const last = line.stations[line.stations.length - 1]!;
+  const routes = (line.routes ?? []).map((r) => {
+    if (r.stations.length === 0) return t('generated.board.routeEnds', { route: r.name }, locale);
+    const ids = [last, ...r.stations];
+    const steps = r.stations.map((id, i) => `      ${line.stations.length + i + 1}. ${stationStep(model, id, line.type, ids[i])}`).join('\n');
+    return t('generated.board.routeGoes', { route: r.name, steps }, locale);
+  });
+  const split = routes.length ? [t('generated.board.split', { skill: entrySkillName(last) }, locale), ...routes] : [];
+  const loops = (line.loops ?? []).map((l) => t('generated.board.loop', { route: l.name, from: entrySkillName(l.from), to: entrySkillName(l.to) }, locale));
+  return [...split, ...loops];
 }
 
 /**

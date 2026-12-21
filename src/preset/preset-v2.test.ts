@@ -59,12 +59,12 @@ async function load(dir: string): Promise<Preset> {
   return preset;
 }
 
-/** What the engine reads of a preset, without where it came from. */
+/** What the engine reads of a preset, without where it came from, nor the routes 1 cannot say (issue #106). */
 function shape(p: Preset) {
   return {
     states: p.states,
     routes: p.routes,
-    lines: p.lines,
+    lines: p.lines.map((l) => ({ name: l.name, type: l.type, stations: l.stations, delivers: l.delivers })),
     stations: p.stations.map((s) => ({ ...s, file: '' })),
     machines: p.machines.map((m) => ({ ...m, file: '' })),
     packs: p.packs,
@@ -80,6 +80,7 @@ test('the example preset reads the same in presetSchema 1 and 2 (US3, R8)', asyn
   assert.equal(v1.presetSchema, 1);
   assert.equal(v2.presetSchema, 2);
   assert.deepEqual(shape(v2), shape(v1));
+  assert.deepEqual(v2.lines.find((l) => l.name === 'bug')?.routes?.map((r) => r.name), ['direct', 'spec']);
   // In 1 the lines are the routes, named after the type in lower case.
   assert.deepEqual(v1.lines[0], { name: 'story', type: 'Story', stations: ['refine', 'spec', 'tickets'], delivers: 'ready' });
 });
@@ -125,6 +126,9 @@ test('a v3 plant on the preset in 1 and the migrated v4 plant on the preset in 2
   await writeTree(old, { 'factory/factory.yaml': PLANT_V3.replace('Incident: Incident ', '').replace(', Incident: Incident', '') });
   const now = await tempDir(t);
   await cp(presetExampleDir(), join(now, 'factory/preset'), { recursive: true, filter: (src) => !src.includes('node_modules') });
+  // The routes of the bug line (issue #106) have no shape in 1: without them, the two read the same.
+  const yaml = join(now, 'factory/preset/preset.yaml');
+  await writeFile(yaml, (await readFile(yaml, 'utf8')).replace(/\r\n/g, '\n').replace(/ {4}routes:\n( {6}.*\n)+/, ''));
   const v4 = migrateText(PLANT_V3.replace(', Incident: Incident', ''), ['refined', 'mapped', 'specified', 'ready'])!;
   assert.match(v4, /products:\n {2}refined:\n/);
   assert.match(v4, / {6}jira: \{ status: "Ready for dev", byType: \{ Bug: "Triaged" \} \}\n {6}local: \{ column: "Ready" \}\n/);

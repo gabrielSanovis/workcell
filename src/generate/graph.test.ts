@@ -38,7 +38,7 @@ const edge = (g: PlantGraph, from: string, to: string) => g.edges.find((e) => e.
 test('the example plant: origin → lines → stations → products, with the final product', async () => {
   const g = await example();
   const kinds = g.nodes.map((n) => n.kind);
-  assert.deepEqual([kinds.filter((k) => k === 'origin').length, kinds.filter((k) => k === 'line').length, kinds.filter((k) => k === 'station').length, kinds.filter((k) => k === 'product').length], [1, 3, 8, 4]);
+  assert.deepEqual([kinds.filter((k) => k === 'origin').length, kinds.filter((k) => k === 'line').length, kinds.filter((k) => k === 'station').length, kinds.filter((k) => k === 'product').length], [1, 3, 10, 4]);
   assert.deepEqual(g.nodes[0], { id: 'origin:jira', kind: 'origin', name: 'jira', target: 'jira', trigger: 'manual' });
   assert.deepEqual(g.nodes.find((n) => n.id === 'line:bug'), { id: 'line:bug', kind: 'line', name: 'bug', type: 'Bug', delivers: 'ready', available: true });
   assert.equal(edge(g, 'origin:jira', 'line:story'), 'feeds');

@@ -38,5 +38,5 @@ expect:
   - "the decision says the customer service's new behavior is correct and cites docs/rules/customer-registration.md"
   - "the rollback is not the recommendation: the app adapts and sends the tax ID"
   - "the affected data (customers saved without a tax ID) and people (counter staff, who must ask for it) are listed"
-  - "the recommended route is spec: it involves stored data, another team and the people who use the app"
+  - "the decision ends with route: spec: it involves stored data, another team and the people who use the app"
   - "the comment is the only write and the issue keeps its status"

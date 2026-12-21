@@ -59,8 +59,9 @@ O roteiro depende do tipo da issue e é definido pelo preset. Como exemplo de SD
 | Épico | `arquitetura` → `spec` → `quebra` → `implementação` → `revisão` | mapa de decisões, spec e fatias entregues |
 | Bug | `diagnóstico` → `decisão` → `correção` → `verificação` | causa raiz, decisão de correção, correção e checagem de regressão |
 
-No roteiro de Bug, uma decisão `spec` não vai para a `correção`: a pessoa abre uma Story ligada ao Bug,
-como a decisão pede, e essa Story segue o roteiro da Story.
+O roteiro de Bug se divide depois da `decisão`: ela termina com `route: direct` ou `route: spec`, que
+a pessoa aprova no lote. A `spec` leva o Bug por `spec` e `tickets` antes da correção; a `direct` vai
+direto para a correção ([O grafo da planta](#o-grafo-da-planta)).
 
 Cada estação lê a issue, trabalha com a máquina, passa a saída pelo inspetor, grava o lote no board
 local e mostra o lote; no Jira, só grava depois do seu aval. O `CLAUDE.md` do projeto lista as
@@ -503,11 +504,38 @@ Numa planta na 4, o `validate` também confere a cadeia que o grafo desenha:
   estação seguinte o entrega, então a esteira nunca termina nele.
 - **`undeclared-cycle`:** uma estação recebe o que uma estação seguinte da mesma esteira entrega,
   então a issue pode voltar. Uma estação que recebe o que ela mesma entrega, como a `decide`,
-  mantém o produto e não é uma volta.
+  mantém o produto e não é uma volta. Uma volta de propósito é declarada em `loops` (abaixo).
+
+Uma esteira pode se dividir depois da última estação em **rotas** (`routes`) e declarar **voltas**
+(`loops`) para uma estação anterior. As duas são escolhidas pelo campo `route` do produto que a
+estação entrega: o comentário da estação termina com uma linha `route: <nome>`, que a pessoa aprova
+junto com o resto do lote, e o `/factory` segue por ela.
+
+```yaml
+lines:
+  bug:
+    type: Bug
+    stations: [diagnose, decide]
+    delivers: ready
+    routes:
+      direct: { delivers: ready }                          # a esteira termina na decide
+      spec: { stations: [spec, tickets], delivers: ready } # segue para spec e tickets
+    loops:
+      rework: { from: review, to: decide }                 # ex.: quando a review existir (issue #76)
+```
+
+A primeira estação de uma rota entra pela rota, então não lista em `receives` o produto em que a
+esteira se divide. As checagens: uma rota entrega o que a última estação dela entrega
+(`route-delivers-mismatch`); as estações dela não estão já na esteira (`broken-route`); rota e
+volta nunca têm o mesmo nome (`duplicate-route`); uma volta leva a uma estação que recebe o que a
+seguinte entrega (`broken-loop`); e, numa planta na 4, toda rota termina no produto final dela
+(`route-without-final-product`): nenhuma estação da esteira pega esse produto adiante, a não ser
+que uma volta diga isso.
 
 O grafo do preset de exemplo com a planta `compat/1.3.0-products.yaml`. O `ready`, produto final
 das três esteiras, tem a borda grossa; uma esteira cujo tipo de issue o destino não tem em
-`issueTypes` fica tracejada e não recebe aresta da origem.
+`issueTypes` fica tracejada e não recebe aresta da origem. A esteira de bug se divide depois da
+`decide`: cada rota é uma seta com o nome dela, e uma volta seria pontilhada.
 
 ```mermaid
 flowchart LR
@@ -529,6 +557,8 @@ flowchart LR
   subgraph l_bug ["bug · Bug"]
     s_bug__diagnose["diagnose"]
     s_bug__decide["decide"]
+    s_bug__spec["spec"]
+    s_bug__tickets["tickets"]
   end
   o_jira --> s_story__refine
   s_story__refine --> p_refined
@@ -546,6 +576,11 @@ flowchart LR
   s_bug__diagnose --> p_ready
   p_ready --> s_bug__decide
   s_bug__decide --> p_ready
+  s_bug__decide -->|direct| p_ready
+  s_bug__decide -->|spec| s_bug__spec
+  s_bug__spec --> p_specified
+  p_specified --> s_bug__tickets
+  s_bug__tickets --> p_ready
   classDef final stroke-width:3px
   class p_ready final
 ```

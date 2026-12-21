@@ -77,8 +77,48 @@ export interface Line {
   /** The issue type the line takes. */
   type: string;
   stations: string[];
-  /** The product of the last station. */
+  /** The product of the last station (with `routes`, the product where the line splits). */
   delivers: string;
+  /**
+   * Where the line goes after its last station, chosen by the `route` field of the product that
+   * station delivers (issue #106, spec 007 R16). Absent: the line ends at its last station.
+   */
+  routes?: Route[];
+  /** Declared ways back to an earlier station, chosen by the same field (R17). */
+  loops?: Loop[];
+}
+
+/** A route of a line: the stations it adds after the split (none: the line ends there) and its final product. */
+export interface Route {
+  name: string;
+  stations: string[];
+  delivers: string;
+}
+
+/** A declared way back: after `from`, the issue can go back to `to`, an earlier station of the line. */
+export interface Loop {
+  name: string;
+  from: string;
+  to: string;
+}
+
+/** One way an issue can go through a line, from its first station to a final product. */
+export interface LinePath {
+  /** The route taken after the split; absent on a line without routes. */
+  route?: string;
+  stations: string[];
+  delivers: string;
+}
+
+/** Every path of a line: the line itself, or the line followed by each of its routes. */
+export function linePaths(line: Line): LinePath[] {
+  if (!line.routes?.length) return [{ stations: line.stations, delivers: line.delivers }];
+  return line.routes.map((r) => ({ route: r.name, stations: [...line.stations, ...r.stations], delivers: r.delivers }));
+}
+
+/** Every station of a line, its routes included, once, in order. */
+export function lineStations(line: Line): string[] {
+  return [...new Set(linePaths(line).flatMap((p) => p.stations))];
 }
 
 export const PRESET_SCHEMAS = [1, 2] as const;

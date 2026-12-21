@@ -59,8 +59,9 @@ The route depends on the issue type and is defined by your preset. As an SDLC ex
 | Epic | `architecture` → `spec` → `breakdown` → `implement` → `review` | decision map, spec, and delivered slices |
 | Bug | `diagnose` → `decide` → `fix` → `verify` | root cause analysis, fix decision, fix, and regression check |
 
-In the Bug route, a `spec` decision does not go to `fix`: the person opens a Story linked to the
-Bug, as the decision asks, and that Story follows the Story route.
+The Bug route splits after `decide`: the decision ends with `route: direct` or `route: spec`, which
+the person approves in the batch. `spec` takes the Bug through `spec` and `tickets` before the fix;
+`direct` goes straight to the fix ([The plant graph](#the-plant-graph)).
 
 Each station reads the issue, works with its machine, sends the output through the inspector, saves
 the batch on the local board, and displays the batch; it only writes to Jira after your approval.
@@ -509,11 +510,38 @@ On a plant on 4, `validate` also checks the chain the graph draws:
   delivers it, so the line never ends in it.
 - **`undeclared-cycle`:** a station receives what a later station of the same line delivers, so the
   issue can go back. A station that receives what it delivers itself, like `decide`, keeps the
-  product and is not a loop.
+  product and is not a loop. A way back that is meant is declared as a loop (below).
+
+A line can split after its last station into **routes**, and declare **loops** back to an earlier
+station. Both are chosen by the `route` field of the product the station delivers: the station's
+comment ends with a `route: <name>` line, which the person approves with the rest of the batch, and
+`/factory` follows it.
+
+```yaml
+lines:
+  bug:
+    type: Bug
+    stations: [diagnose, decide]
+    delivers: ready
+    routes:
+      direct: { delivers: ready }                          # the line ends at decide
+      spec: { stations: [spec, tickets], delivers: ready } # goes on to spec and tickets
+    loops:
+      rework: { from: review, to: decide }                 # e.g., when review exists (issue #76)
+```
+
+A route's first station enters through the route, so it does not list the product the line splits
+on in `receives`. The checks: a route delivers what its last station does
+(`route-delivers-mismatch`); its stations are not already in the line (`broken-route`); a route
+and a loop never share a name (`duplicate-route`); a loop goes back to a station that takes what
+the later one delivers (`broken-loop`); and, on a plant on 4, every route ends in its final product
+(`route-without-final-product`): no station of the line takes that product on, unless a loop says
+so.
 
 The graph of the example preset with its `compat/1.3.0-products.yaml` plant. `ready`, the final
 product of the three lines, has the thick border; a line whose issue type the target does not
-have in `issueTypes` is dashed and gets no edge from the origin.
+have in `issueTypes` is dashed and gets no edge from the origin. The bug line splits after
+`decide`: each route is an arrow with its name, and a loop would be a dotted one.
 
 ```mermaid
 flowchart LR
@@ -535,6 +563,8 @@ flowchart LR
   subgraph l_bug ["bug · Bug"]
     s_bug__diagnose["diagnose"]
     s_bug__decide["decide"]
+    s_bug__spec["spec"]
+    s_bug__tickets["tickets"]
   end
   o_jira --> s_story__refine
   s_story__refine --> p_refined
@@ -552,6 +582,11 @@ flowchart LR
   s_bug__diagnose --> p_ready
   p_ready --> s_bug__decide
   s_bug__decide --> p_ready
+  s_bug__decide -->|direct| p_ready
+  s_bug__decide -->|spec| s_bug__spec
+  s_bug__spec --> p_specified
+  p_specified --> s_bug__tickets
+  s_bug__tickets --> p_ready
   classDef final stroke-width:3px
   class p_ready final
 ```
