@@ -136,9 +136,13 @@ export const LEGACY_CODES: Readonly<Record<string, string>> = {
 export const CODES_WITHOUT_LEGACY: readonly string[] = [
   'duplicate-line',
   'engine-mismatch',
+  'implicit-line-dependency',
   'line-delivers-mismatch',
+  'line-without-final-product',
+  'product-without-origin',
   'provider-fails-open',
   'single-origin',
+  'undeclared-cycle',
   'unknown-product',
   'unmapped-product',
   'unsupported-place',

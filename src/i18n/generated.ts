@@ -518,6 +518,17 @@ reason. The factory stamp closes each recorded text; it is added in the confirma
   2. Choose the folder {PASTA}.
   3. Ask, for example: /factory-__FIRST_STATION__ __PROJECT__-123
 At each session, the factory checks whether it is up to date and downloads the new version from main by itself.`,
+  'generated.graph.doc': `{generatedMd}
+# Plant graph: {factory}
+
+Where the raw material comes from (the origin), which line takes each issue type, the stations it
+goes through and the product each one delivers. Final products have a thick border; a line whose
+issue type the target does not have is dashed. \`workcell plan\` shows the same graph, and
+\`workcell plan --json\` gives its nodes and edges.
+
+\`\`\`mermaid
+{mermaid}\`\`\`
+`,
 } as const satisfies Record<string, string>;
 
 export const ptBR: Record<keyof typeof en, string> = {
@@ -1032,6 +1043,17 @@ motivo. O carimbo da fábrica fecha cada texto gravado; ele é acrescentado na c
   2. Escolha a pasta {PASTA}.
   3. Peça, por exemplo: /factory-__FIRST_STATION__ __PROJECT__-123
 A cada sessão, a fábrica confere se está atualizada e baixa a versão nova da main sozinha.`,
+  'generated.graph.doc': `{generatedMd}
+# Grafo da planta: {factory}
+
+De onde vem a matéria-prima (a origem), qual esteira recebe cada tipo de issue, as estações por onde
+ela passa e o produto que cada uma entrega. Os produtos finais têm a borda grossa; uma esteira cujo
+tipo de issue o destino não tem fica tracejada. O \`workcell plan\` mostra o mesmo grafo, e o
+\`workcell plan --json\` traz os nós e as arestas dele.
+
+\`\`\`mermaid
+{mermaid}\`\`\`
+`,
 };
 
 /** O `t` dos gerados, só desta área: o adaptador do Jira vai no bundle do board, que não leva o catálogo do CLI. */

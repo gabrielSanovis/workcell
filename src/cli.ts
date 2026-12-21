@@ -12,6 +12,7 @@ import { runPresetCheck } from './commands/preset-check.js';
 import { runUpdate } from './commands/update.js';
 import { formatChanges, type Outcome, runApply, runPlan, runValidate } from './commands/run.js';
 import type { Change } from './generate/plan.js';
+import { graphMermaid } from './generate/graph.js';
 import { setLocale, t } from './i18n/index.js';
 import { ExternalError } from './preset/resolve.js';
 import { VERSION } from './version.js';
@@ -152,14 +153,19 @@ function report(name: string, opts: CommandOptions, outcome: Outcome, deps: Comm
     return code;
   }
   if (diag.errors.length > 0 || diag.warnings.length > 0) (diag.ok ? deps.out : deps.err)(diag.toText());
-  if (diag.ok) deps.out(summary(name, opts, outcome, changes));
+  if (diag.ok) deps.out(summary(name, opts, outcome, changes) + graphText(opts, outcome));
   return code;
 }
 
+/** `plan` draws the plant after the changes; `plan --check` stays a pass or fail for the CI. */
+function graphText(opts: CommandOptions, { graph }: Outcome): string {
+  return graph && !opts.check ? t('cli.planGraph', { mermaid: graphMermaid(graph) }) : '';
+}
+
 /** Formato do `--json` (contracts/cli.md): só cresce. */
-function jsonReport({ diag, plan, file, extra }: Outcome, changes: Change[], code: number): Record<string, unknown> {
+function jsonReport({ diag, plan, file, extra, graph }: Outcome, changes: Change[], code: number): Record<string, unknown> {
   const listed = plan ? { changes: changes.map((c): Omit<Change, 'diff'> => ({ kind: c.kind, path: c.path, ...(c.from ? { from: c.from } : {}), ...(c.detail ? { detail: c.detail } : {}) })) } : {};
-  return { ...diag.toJson(listed), ...(file ? { file } : {}), ...extra, ok: code === EXIT.ok };
+  return { ...diag.toJson(listed), ...(file ? { file } : {}), ...(graph ? { graph } : {}), ...extra, ok: code === EXIT.ok };
 }
 
 function summary(name: string, opts: CommandOptions, { model, file, summary: ready }: Outcome, changes: Change[]): string {

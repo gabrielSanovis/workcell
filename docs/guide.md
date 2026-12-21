@@ -386,7 +386,8 @@ limits:
   enabled external target becomes the origin, and the states (with `statesByType` and the board's
   column names) become `products`, in the preset's order when the preset is a local folder. From 3,
   `workcell apply` afterwards changes only `factory/factory.lock.json`, which then records the
-  `schemaVersion` and the preset's `presetSchema`. Commit both together. `migrate --check` fails only
+  `schemaVersion` and the preset's `presetSchema`, and adds the plant graph
+  ([The plant graph](#the-plant-graph)). Commit them together. `migrate --check` fails only
   for 1 (and for 2 without `locale`); for 2 and 3 it warns, so a CI that runs it stays green when only
   the engine is updated.
 - **`stations.<id>`:** the machine (`machine`) and the parameters the station exposes (`with`). If
@@ -478,7 +479,8 @@ workcell plan --check # in CI: fails if a generated file was edited by hand
 
 `apply` generates `.claude/skills/factory-*` and `/factory`, the inspectors in `.claude/agents/`,
 the hooks and the board server (`.claude/factory/board.mjs`) in `.claude/factory/`,
-`docs/agents/issue-tracker.md`, the vendored external skills, and `factory/factory.lock.json`. In
+`docs/agents/issue-tracker.md`, the plant graph in `docs/agents/factory-graph.md` (from `schemaVersion` 4), the
+vendored external skills, and `factory/factory.lock.json`. In
 files that also contain hand-written content (`.claude/settings.json`, `.mcp.json`, `CLAUDE.md`,
 `.gitignore`), it only touches its own keys or block. Commit everything: people who only use the
 factory do not need the CLI.
@@ -486,6 +488,73 @@ factory do not need the CLI.
 Do not edit generated files. To change an inspector, edit the station in the preset
 (`inspection.checks` and its contract) or swap the machine; the next `apply` regenerates them, and
 session start warns if anything was edited by hand.
+
+### The plant graph
+
+`workcell plan` ends with the plant drawn as a Mermaid graph: the origin, each line with its
+stations in order, and the product each station delivers. `workcell plan --json` gives the same
+graph as `graph.nodes` (kinds `origin`, `line`, `station`, `product`) and `graph.edges` (`feeds`,
+`starts`, `delivers`, `receives`, `ends`). From `schemaVersion` 4, `apply` also writes it to
+`docs/agents/factory-graph.md`, which goes into the lockfile and `plan --check` like every
+generated file; plants on 1, 2 and 3 get the graph from `plan` only, so their files do not change.
+
+On a plant on 4, `validate` also checks the chain the graph draws:
+
+- **`product-without-origin`:** a line's first station receives a product that nothing outside the
+  line delivers. The origin brings an issue with no product yet (`receives: []`), so nothing starts
+  the line.
+- **`implicit-line-dependency`:** a line's first station receives the product of another line. A
+  line that takes another line's product has to declare it, which a later version brings.
+- **`line-without-final-product`:** a station takes the line's product back after a later station
+  delivers it, so the line never ends in it.
+- **`undeclared-cycle`:** a station receives what a later station of the same line delivers, so the
+  issue can go back. A station that receives what it delivers itself, like `decide`, keeps the
+  product and is not a loop.
+
+The graph of the example preset with its `compat/1.3.0-products.yaml` plant. `ready`, the final
+product of the three lines, has the thick border; a line whose issue type the target does not
+have in `issueTypes` is dashed and gets no edge from the origin.
+
+```mermaid
+flowchart LR
+  o_jira(["jira · manual"])
+  p_refined[/"refined"/]
+  p_mapped[/"mapped"/]
+  p_specified[/"specified"/]
+  p_ready[/"ready"/]
+  subgraph l_story ["story · Story"]
+    s_story__refine["refine"]
+    s_story__spec["spec"]
+    s_story__tickets["tickets"]
+  end
+  subgraph l_epic ["epic · Epic"]
+    s_epic__map["map"]
+    s_epic__spec["spec"]
+    s_epic__tickets["tickets"]
+  end
+  subgraph l_bug ["bug · Bug"]
+    s_bug__diagnose["diagnose"]
+    s_bug__decide["decide"]
+  end
+  o_jira --> s_story__refine
+  s_story__refine --> p_refined
+  p_refined --> s_story__spec
+  s_story__spec --> p_specified
+  p_specified --> s_story__tickets
+  s_story__tickets --> p_ready
+  o_jira --> s_epic__map
+  s_epic__map --> p_mapped
+  p_mapped --> s_epic__spec
+  s_epic__spec --> p_specified
+  p_specified --> s_epic__tickets
+  s_epic__tickets --> p_ready
+  o_jira --> s_bug__diagnose
+  s_bug__diagnose --> p_ready
+  p_ready --> s_bug__decide
+  s_bug__decide --> p_ready
+  classDef final stroke-width:3px
+  class p_ready final
+```
 
 ### Swapping a station's machine
 

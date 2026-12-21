@@ -103,6 +103,7 @@ this table in step with `src/config/codes.ts` (a test checks it).
 | `git-not-logged-in` | `sem-login` |
 | `hook-not-blocking` | `hook-nao-bloqueia` |
 | `hooks-windows-only` | `hooks-so-windows` |
+| `implicit-line-dependency` | — |
 | `incompatible-contract` | `contrato-incompativel` |
 | `incompatible-engine` | `motor-incompativel` |
 | `internal-error` | `erro-interno` |
@@ -126,6 +127,7 @@ this table in step with `src/config/codes.ts` (a test checks it).
 | `key-header-without-key-env` | `sem-chave` |
 | `limits-disabled` | `limites-desligados` |
 | `line-delivers-mismatch` | — |
+| `line-without-final-product` | — |
 | `local-board-required` | `local-obrigatorio` |
 | `local-changes` | `mudanca-local` |
 | `machine-changed-station` | `maquina-mudou-de-estacao` |
@@ -155,6 +157,7 @@ this table in step with `src/config/codes.ts` (a test checks it).
 | `preset-pack` | `pacote-do-preset` |
 | `preset-structure` | `estrutura-do-preset` |
 | `preset-without-version` | `preset-sem-versao` |
+| `product-without-origin` | — |
 | `provider-fails-open` | — |
 | `removal-without-deprecation` | `remocao-sem-depreciacao` |
 | `repository-without-https` | `repositorio-sem-https` |
@@ -175,6 +178,7 @@ this table in step with `src/config/codes.ts` (a test checks it).
 | `syntax-error` | `sintaxe` |
 | `target-without-server` | `destino-sem-servidor` |
 | `type-not-accepted` | `tipo-nao-aceito` |
+| `undeclared-cycle` | — |
 | `unknown-field` | `campo-desconhecido` |
 | `unknown-machine` | `maquina-desconhecida` |
 | `unknown-pack` | `pacote-desconhecido` |

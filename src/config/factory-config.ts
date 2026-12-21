@@ -6,6 +6,7 @@ import { isSafeRelative } from '../util/paths.js';
 import { isRecord, Reader, readLocale, rejectSecrets } from './check.js';
 import { type Diagnostics, UNKNOWN_SCHEMA } from './diagnostics.js';
 import { FileFormatError, parseYamlText } from './files.js';
+import { checkChain } from './chain.js';
 import { checkMachineFitsStation, readEngine } from './machine.js';
 import { LATEST_SCHEMA, PRODUCTS_SCHEMA, SCHEMA_VERSIONS, type SchemaVersion } from './schema-version.js';
 import { type Origin, originOf, readOrigins, readProducts } from './products.js';
@@ -223,7 +224,7 @@ export function statusText(config: FactoryConfig, state: string, types: readonly
 }
 
 /** Com tradução de tipos, um roteiro cujo tipo não foi traduzido não tem issue no tracker. */
-export function isRouteAvailable(config: FactoryConfig, type: string): boolean {
+export function isRouteAvailable(config: Pick<FactoryConfig, 'tracker'>, type: string): boolean {
   return config.tracker.issueTypes === undefined || config.tracker.issueTypes[type] !== undefined;
 }
 
@@ -338,6 +339,7 @@ export function checkAgainstPreset(
   const catalog = machineCatalog(preset, projectMachines, diag);
   checkStationIds(config, preset, presetLabel, diag);
   checkStates(config, preset, diag);
+  if (config.schemaVersion === PRODUCTS_SCHEMA) checkChain(preset, config.origin, presetLabel, diag);
   for (const target of Object.values(config.trackers).filter((t) => t.enabled)) checkIssueTypes(target, preset, diag);
   const setups: StationSetup[] = [];
   for (const station of preset.stations) {

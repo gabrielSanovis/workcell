@@ -383,7 +383,7 @@ limits:
   habilitado vira a origem, e os estados (com o `statesByType` e os nomes das colunas do board) viram
   `products`, na ordem do preset quando ele é uma pasta local. Da 3, o `workcell apply` que segue muda
   só o `factory/factory.lock.json`, que passa a registrar a `schemaVersion` e o `presetSchema` do
-  preset. Commite os dois juntos. O `migrate --check` só falha na 1 (e na 2 sem `locale`); na 2 e na
+  preset, e adiciona o grafo da planta ([O grafo da planta](#o-grafo-da-planta)). Commite tudo junto. O `migrate --check` só falha na 1 (e na 2 sem `locale`); na 2 e na
   3 ele avisa, para o CI de quem atualizou só o motor continuar verde.
 - **`stations.<id>`:** a máquina (`machine`) e os parâmetros que a estação expõe (`with`). Sem
   `machine`, vale a padrão do preset.
@@ -473,13 +473,82 @@ workcell plan --check # no pipeline: falha se um gerado foi editado à mão
 
 O `apply` gera `.claude/skills/factory-*` e a skill `/factory`, os inspetores em `.claude/agents/`,
 os hooks e o servidor do board (`.claude/factory/board.mjs`) em `.claude/factory/`,
-`docs/agents/issue-tracker.md`, as skills externas copiadas e `factory/factory.lock.json`. Em arquivos com conteúdo escrito à mão (`.claude/settings.json`,
+`docs/agents/issue-tracker.md`, o grafo da planta em `docs/agents/factory-graph.md` (a partir da
+`schemaVersion` 4), as skills externas copiadas e `factory/factory.lock.json`. Em arquivos com conteúdo escrito à mão (`.claude/settings.json`,
 `.mcp.json`, `CLAUDE.md`, `.gitignore`), ele mexe só nas chaves ou no bloco dele. Commite tudo:
 quem só usa a fábrica não precisa do CLI.
 
 Não edite os gerados. Para mudar um inspetor, mude a estação no preset (`inspection.checks` e o
 contrato) ou troque a máquina; o próximo `apply` regera, e o início de sessão avisa quem editou à
 mão.
+
+### O grafo da planta
+
+O `workcell plan` termina com a planta desenhada num grafo Mermaid: a origem, cada esteira com as
+estações em ordem e o produto que cada estação entrega. O `workcell plan --json` traz o mesmo grafo
+em `graph.nodes` (tipos `origin`, `line`, `station`, `product`) e `graph.edges` (`feeds`, `starts`,
+`delivers`, `receives`, `ends`). A partir da `schemaVersion` 4, o `apply` também grava o grafo em
+`docs/agents/factory-graph.md`, que entra no lockfile e no `plan --check` como todo gerado; as
+plantas na 1, 2 e 3 têm o grafo só no `plan`, para os arquivos delas não mudarem.
+
+Numa planta na 4, o `validate` também confere a cadeia que o grafo desenha:
+
+- **`product-without-origin`:** a primeira estação de uma esteira recebe um produto que nada fora
+  da esteira entrega. A origem traz uma issue ainda sem produto (`receives: []`), então nada começa
+  a esteira.
+- **`implicit-line-dependency`:** a primeira estação de uma esteira recebe o produto de outra
+  esteira. Uma esteira que recebe o produto de outra precisa declarar isso, o que uma versão futura
+  traz.
+- **`line-without-final-product`:** uma estação pega de volta o produto da esteira depois que uma
+  estação seguinte o entrega, então a esteira nunca termina nele.
+- **`undeclared-cycle`:** uma estação recebe o que uma estação seguinte da mesma esteira entrega,
+  então a issue pode voltar. Uma estação que recebe o que ela mesma entrega, como a `decide`,
+  mantém o produto e não é uma volta.
+
+O grafo do preset de exemplo com a planta `compat/1.3.0-products.yaml`. O `ready`, produto final
+das três esteiras, tem a borda grossa; uma esteira cujo tipo de issue o destino não tem em
+`issueTypes` fica tracejada e não recebe aresta da origem.
+
+```mermaid
+flowchart LR
+  o_jira(["jira · manual"])
+  p_refined[/"refined"/]
+  p_mapped[/"mapped"/]
+  p_specified[/"specified"/]
+  p_ready[/"ready"/]
+  subgraph l_story ["story · Story"]
+    s_story__refine["refine"]
+    s_story__spec["spec"]
+    s_story__tickets["tickets"]
+  end
+  subgraph l_epic ["epic · Epic"]
+    s_epic__map["map"]
+    s_epic__spec["spec"]
+    s_epic__tickets["tickets"]
+  end
+  subgraph l_bug ["bug · Bug"]
+    s_bug__diagnose["diagnose"]
+    s_bug__decide["decide"]
+  end
+  o_jira --> s_story__refine
+  s_story__refine --> p_refined
+  p_refined --> s_story__spec
+  s_story__spec --> p_specified
+  p_specified --> s_story__tickets
+  s_story__tickets --> p_ready
+  o_jira --> s_epic__map
+  s_epic__map --> p_mapped
+  p_mapped --> s_epic__spec
+  s_epic__spec --> p_specified
+  p_specified --> s_epic__tickets
+  s_epic__tickets --> p_ready
+  o_jira --> s_bug__diagnose
+  s_bug__diagnose --> p_ready
+  p_ready --> s_bug__decide
+  s_bug__decide --> p_ready
+  classDef final stroke-width:3px
+  class p_ready final
+```
 
 ### Trocar a máquina de uma estação
 

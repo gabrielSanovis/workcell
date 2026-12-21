@@ -65,6 +65,11 @@ state); see [contracts/configuration.md](contracts/configuration.md#rules).
    [contracts/configuration.md](contracts/configuration.md#rules)); a place uses only words the adapter
    offers (`unsupported-place`).
 5. Exactly one origin, on the enabled external target, with `trigger: manual` (`single-origin`).
+6. On a plant on 4 (issue #105, [research R12](research.md#r12-the-chain-validate-checks-issue-105)):
+   a line's first station that receives products gets them from outside the line
+   (`product-without-origin`), never from another line (`implicit-line-dependency`); no station takes
+   back what a later station of its line delivers (`line-without-final-product` for the line's own
+   product, `undeclared-cycle` for any other).
 
 ## Where the generators read
 
@@ -75,6 +80,7 @@ state); see [contracts/configuration.md](contracts/configuration.md#rules).
 | board columns | `Product.lives.local.column` | `trackers.local.states` |
 | `CLAUDE.md` block, `/factory` router | `Line` | `routes` |
 | `docs/agents/issue-tracker.md` | `Product.lives[target]` | `trackers.*.states` |
+| `docs/agents/factory-graph.md` (from 4, issue #105) | `Origin`, `Line`, `Station.delivers` | — |
 
 The manifest keeps its current shape (`states`, `statesByType`): the hooks and the board do not
 change in this cut.

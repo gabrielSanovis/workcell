@@ -6,6 +6,7 @@ import { looksLikeSecret } from '../config/check.js';
 import { Diagnostics } from '../config/diagnostics.js';
 import { type FactoryModel, loadFactory } from '../factory.js';
 import { readLock } from '../generate/lock.js';
+import { buildGraph, type PlantGraph } from '../generate/graph.js';
 import { type Change, computePlan, type Plan } from '../generate/plan.js';
 import { LOCK_FILE } from '../generate/types.js';
 import { vendorFromLock, vendorOnline } from '../generate/vendor.js';
@@ -24,6 +25,8 @@ export interface Outcome {
   summary?: string;
   /** Campos a mais no --json (bench). */
   extra?: Record<string, unknown>;
+  /** The plant graph (`plan` only): Mermaid in the terminal, nodes and edges in the `--json` (issue #105). */
+  graph?: PlantGraph;
 }
 
 function packDeps(opts: CommandOptions, deps: CommandDeps): PackDeps {
@@ -50,12 +53,13 @@ export async function runPlan(opts: CommandOptions, deps: CommandDeps): Promise<
   if (!diag.ok) return { diag, model };
   const plan = await computePlan({ model, vendored, oldLock, mode: opts.check ? 'check' : 'apply', git: deps.git }, diag);
   scanSecrets(plan, diag);
-  return { diag, model, plan };
+  return { diag, model, plan, graph: buildGraph(model.config, model.preset) };
 }
 
 /** apply: grava o plano; o lockfile por último. */
 export async function runApply(opts: CommandOptions, deps: CommandDeps): Promise<Outcome> {
   const outcome = await runPlan({ ...opts, check: false }, deps);
+  delete outcome.graph;
   if (!outcome.plan || !outcome.diag.ok) return outcome;
   // O plano já barra caminho fora do projeto; aqui, de novo, antes de gravar ou apagar qualquer coisa.
   const outside = outcome.plan.writes.filter((w) => !insideRoot(opts.dir, w.path));

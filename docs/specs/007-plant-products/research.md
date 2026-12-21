@@ -168,3 +168,103 @@ user did not write; leaving the key absent keeps the diff of `migrate` to what t
 `unmapped-product` (replaces `unmapped-state` for v4 plants; v3 plants keep `unmapped-state`), `unknown-product`,
 `unsupported-place`, `unused-product`, `line-delivers-mismatch`, `duplicate-line`, `single-origin`.
 All go in the glossary table (FR-012).
+
+## R12. The chain `validate` checks (issue #105)
+
+**Decision:** on a plant on `schemaVersion` 4, `validate` looks at each line as a whole, on top of the
+checks between two stations (`broken-route`) and of the line's `delivers` (`line-delivers-mismatch`):
+
+- **`product-without-origin`:** the first station of a line receives products (`receives` not empty)
+  and no station outside the line delivers any of them. The origin brings an issue with no product
+  yet, so nothing starts the line. A station outside every line counts as a source: a person runs it
+  on any issue (`station-outside-route` already warns about it).
+- **`implicit-line-dependency`:** the first station of a line receives a product a station of another
+  line delivers. A line that takes the product of another line is #80's `lines.<name>.receives`,
+  reserved and refused today, so in this version the dependency cannot be declared and is an error.
+- **`line-without-final-product`:** a station takes back the line's own product after a later station
+  delivers it, so the line never ends in its final product.
+- **`undeclared-cycle`:** a station receives what a later station of the same line delivers (any other
+  product): the issue can go back. Declared loops are #106.
+
+A station that receives what it delivers itself (the example's `decide`, `receives: [ready]`,
+`delivers: ready`) keeps the product: that is not a loop, and neither is a later station that delivers
+the same product (`decide`, then `approve`, both `ready → ready`). "Every product cited is declared" is
+already `unknown-state` in the preset and `unknown-product` in the plant, so it needs no new code.
+
+**Why only on 4:** the checks can refuse a preset that validates today (a third-party
+`presetSchema: 1` whose route starts with a station that receives a product). A plant that did not
+migrate keeps the `validate` it had, as principle VIII asks; moving to 4 is the moment to take the
+new rules.
+
+**Why no cycle between lines:** every edge between two lines is already `implicit-line-dependency`, so
+a valid plant has no such cycle to report.
+
+**Rejected:** `line-without-final-product` as "the line's product is received by another station".
+The bug line's `decide` receives `ready` and the story and epic lines deliver it, so the rule would
+refuse the example preset.
+
+## R13. The graph: nodes and edges
+
+**Decision:** `workcell plan --json` gains `graph: { nodes, edges }` (the `--json` only grows):
+
+| Node `kind` | `id` | Other fields |
+|---|---|---|
+| `origin` | `origin:<name>` | `name`, `target`, `trigger` |
+| `line` | `line:<name>` | `name`, `type`, `delivers`, `available` (the target has the line's issue type) |
+| `station` | `station:<line>/<station>` | `name`, `line` |
+| `product` | `product:<name>` | `name`, `final` (some line delivers it) |
+
+| Edge `kind` | From → to |
+|---|---|
+| `feeds` | origin → line, only when the line is available |
+| `starts` | line → its first station |
+| `delivers` | station → the product it delivers |
+| `receives` | product → the next station of the line, which takes it |
+| `ends` | line → its final product |
+
+Nodes come in the order origin, then each line followed by its stations (in the preset's line
+order), then the products in the preset's order, only the ones a line's station delivers.
+
+**Why a station node per line:** `spec` and `tickets` are in the story and the epic lines. One node
+per line keeps each line a chain you can follow; the products are shared, which is where two lines
+meet.
+
+**Why `receives` from the previous station's product, not from every product in `receives`:** the
+graph draws the path an issue of that line takes. `spec` also receives `mapped`, but a story never
+reaches it with `mapped`.
+
+**Rejected:** `plan --check` and `apply` with the graph in their `--json`. `--check` is a pass or fail
+for the CI; it keeps the graph in `--json` (same command), but does not print it in the terminal.
+`apply` does not carry it.
+
+## R14. The graph file: `docs/agents/factory-graph.md`, from `schemaVersion` 4
+
+**Decision:** `apply` writes the graph, in Mermaid inside a Markdown file in the factory's `locale`, to
+`docs/agents/factory-graph.md`, only for a plant on 4. It is a generated file like
+`docs/agents/issue-tracker.md`: it goes into the lockfile's `generated`, `plan --check` fails when it
+was edited by hand, and session start warns. `plan` prints the graph for a plant of any version.
+
+**Why `docs/agents/`:** it is already a folder the engine owns (`OWNED_ROOTS`), outside the provider's
+folder, so the file needs no adapter, and the agents that read `issue-tracker.md` there find it.
+`factory/` belongs to the project (the plant, local machines, the lockfile), so the engine does not
+write a whole file there.
+
+**Why only from 4:** a new generated file in a plant on 1, 2 or 3 would turn `plan --check` red on the
+day the project only updates the engine (SC-002). It changes one promise of this spec: from 3,
+`migrate` + `apply` changes the lockfile **and adds the graph file** (US2, SC-001). No plant on 4 runs
+on a released engine yet (4 and the graph ship in the same release), so no CI turns red.
+
+**Rejected:** the graph file for every version, read as absent by an old lockfile. That is what
+`checkLocale` does for one field, but for a whole file it would hide a real difference in `plan
+--check`.
+
+## R15. How the graph is drawn
+
+**Decision:** `flowchart LR`. The origin is a stadium (`jira · manual`); each line is a subgraph
+(`story · Story`) with its stations; products are parallelograms outside the subgraphs, shared by the
+lines. The origin points straight at the first station of each line it feeds (Mermaid draws an edge
+into a subgraph's own node badly), so `starts` and `ends` are in the `--json` only. Final products get
+the class `final` (thick border); lines that are not available, the class `unavailable` (dashed). Mermaid
+ids are a letter for the kind and the names, every character outside `[A-Za-z0-9]` written as
+`_` and its code point in six hex digits, and `__` between line and station (`s_story__refine`): the
+escape has a fixed width and never yields `__`, so two nodes never share an id. The labels carry names only, so the drawing is the same in every `locale`.

@@ -134,7 +134,7 @@ códigos de diagnóstico estão no [glossário](docs/glossary.md), em inglês.
 | Comando | O que faz |
 |---|---|
 | `workcell validate [--json]` | Valida configuração, preset, máquinas, roteiros, permissões e invariantes. |
-| `workcell plan [--check] [--json]` | O que o `apply` mudaria, com a diferença. Com `--check`, sem rede, falha se um gerado não bate com a configuração e o lockfile (pipeline). |
+| `workcell plan [--check] [--json]` | O que o `apply` mudaria, com a diferença, e o grafo da planta em Mermaid (nós e arestas no `--json`). Com `--check`, sem rede, falha se um gerado não bate com a configuração e o lockfile (pipeline). |
 | `workcell apply` | Gera os arquivos e atualiza `factory/factory.lock.json`. |
 | `workcell doctor [--json]` | O diagnóstico do início de sessão no terminal e as checagens do board. |
 | `workcell migrate [--check] [--json]` | Atualiza o `factory.yaml` (da `schemaVersion` 1, 2 ou 3 para a 4, e `locale: pt-BR` quando uma planta na 1 ou na 2 não tem `locale`), sem mexer em comentários e ordem. |
