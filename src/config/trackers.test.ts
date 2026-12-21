@@ -107,7 +107,8 @@ test('local Ã© reservado ao board; a schemaVersion 1 passa com o aviso de migraÃ
   assert.deepEqual(old.codes, []);
   assert.deepEqual(old.diag.warnings.map((w) => `${w.field}|${w.code}`), ['schemaVersion|old-schema']);
   assert.match(old.diag.warnings[0]!.message, /rode workcell migrate/);
-  assert.deepEqual(parse(v2(JIRA)).diag.warnings, []);
+  // 3 also gets the warning: 4 has targets, origins and products (spec 007).
+  assert.deepEqual(parse(v2(JIRA)).diag.warnings.map((w) => `${w.field}|${w.code}`), ['schemaVersion|old-schema']);
   const two = parse(v2(JIRA).replace('schemaVersion: 3', 'schemaVersion: 2'));
   assert.deepEqual(two.diag.warnings.map((w) => `${w.field}|${w.code}`), ['schemaVersion|old-schema']);
   assert.match(two.diag.warnings[0]!.message, /factory-inspector-/);

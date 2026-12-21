@@ -66,6 +66,7 @@ test('configuração mínima válida', () => {
     tracker,
     trackers: { jira: tracker },
     local: { states: {} },
+    origin: { name: 'jira', target: 'jira', trigger: 'manual' },
     stations: {},
     defaults: {},
   });

@@ -58,6 +58,13 @@ export interface Lock {
    * there is none, so lockfiles from before the field stay the same.
    */
   projectSkills?: Record<string, string>;
+  /**
+   * The plant's `schemaVersion` and the preset's `presetSchema`, from `schemaVersion` 4 on (spec 007
+   * R10). A lockfile without them is one of a plant below 4, so an engine update alone writes the
+   * same lockfile as before.
+   */
+  schemaVersion?: number;
+  presetSchema?: number;
 }
 
 export const LOCK_FILE = 'factory/factory.lock.json';

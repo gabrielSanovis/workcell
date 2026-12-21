@@ -71,7 +71,8 @@ async function apply(t: Parameters<typeof tempDir>[0], factoryYaml: string, pres
     diag,
     read,
     codes: diag.errors.map((e) => `${e.field}|${e.code}`).sort(),
-    warnings: diag.warnings.map((w) => `${w.field}|${w.code}`).sort(),
+    // The plants here are on 3 on purpose (the shape of statesByType): the migration warning is not what they test.
+    warnings: diag.warnings.filter((w) => w.code !== 'old-schema').map((w) => `${w.field}|${w.code}`).sort(),
   };
 }
 
@@ -120,9 +121,9 @@ test('statesByType parcial: o estado do roteiro do tipo que falta no mapa usa o 
 });
 
 test('os textos gerados e o manifest levam o status de cada tipo', async (t) => {
-  const { diag, read } = await apply(t, config(BY_TYPE));
+  const { diag, read, warnings } = await apply(t, config(BY_TYPE));
   assert.ok(diag.ok, JSON.stringify(diag.errors));
-  assert.deepEqual(diag.warnings, []);
+  assert.deepEqual(warnings, []);
   const routes = await read('.claude/skills/factory/SKILL.md');
   assert.match(routes, /- História:\n {3}1\. `factory-refinar` \(entra sem carimbo da fábrica; termina em `refined` \(status "Refinada"\)\)/);
   assert.match(routes, /- Incidente:\n {3}1\. `factory-refinar` \(entra sem carimbo da fábrica; termina em `refined` \(status "Triaged"\)\)/);

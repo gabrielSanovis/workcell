@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -24,6 +25,18 @@ export async function writeTree(root: string, files: Record<string, string>): Pr
 /** The repository's English example preset (presets/example), seen from dist/testing. */
 export function presetExampleDir(): string {
   return fileURLToPath(new URL('../../presets/example', import.meta.url));
+}
+
+/**
+ * The lowest engine the example preset's `motor` range allows (its `>=` bound). The tests load the
+ * example as that engine, not as the package version: a preset that needs the next engine (1.3.0 and
+ * `presetSchema` 2 need 0.43.0) is testable before the release bumps `package.json`.
+ */
+export function exampleEngine(): string {
+  const text = readFileSync(join(presetExampleDir(), 'preset.yaml'), 'utf8');
+  const bound = /^motor:\s*["']?[^"'\n]*?>=\s*(\d+\.\d+\.\d+)/m.exec(text)?.[1];
+  if (!bound) throw new Error('presets/example/preset.yaml has no >= bound in motor');
+  return bound;
 }
 
 const station = (id: string, head: string, body = 'Contrato.\n'): string => `---\nid: ${id}\n${head}---\n${body}`;
@@ -130,6 +143,32 @@ trackers:
 /** O `PROJECT_CONFIG_V2` na schemaVersion 3: o mesmo formato, com os nomes gerados em inglês. */
 export const PROJECT_CONFIG_V3 = PROJECT_CONFIG_V2.replace('schemaVersion: 2', 'schemaVersion: 3');
 
+/** The `PROJECT_CONFIG_V3` in `schemaVersion` 4 (spec 007), as `workcell migrate` writes it: targets, the origin and where each product lives. */
+export const PROJECT_CONFIG_V4 = `schemaVersion: 4
+name: exemplo
+locale: pt-BR
+preset:
+  uses: ./factory/preset
+targets:
+  jira:
+    mcpServer: mcp-atlassian
+    mcpUrl: https://example.invalid/mcp
+    project: DEMO
+    keyEnv: TRACKER_MCP_KEY
+    approval: ask
+
+origins:
+  jira: { target: jira, trigger: manual }
+
+products:
+  refined:
+    lives:
+      jira: { status: "Refinada" }
+  ready:
+    lives:
+      jira: { status: "Pronto para dev" }
+`;
+
 /** The same project with GitHub Issues as the external target (issue #83). */
 export const PROJECT_CONFIG_GITHUB = `schemaVersion: 3
 name: exemplo
@@ -149,6 +188,33 @@ trackers:
       ready: "factory:ready"
 `;
 
+/** The `PROJECT_CONFIG_GITHUB` in `schemaVersion` 4, as `workcell migrate` writes it: the products live as labels (spec 007 R4). */
+export const PROJECT_CONFIG_GITHUB_V4 = `schemaVersion: 4
+name: exemplo
+locale: pt-BR
+preset:
+  uses: ./factory/preset
+targets:
+  github:
+    mcpServer: github
+    mcpUrl: https://api.githubcopilot.com/mcp/x/issues?features=issues_granular,issue_dependencies
+    project: DEMO
+    repository: octo-org/app
+    keyEnv: GITHUB_MCP_TOKEN
+    approval: ask
+
+origins:
+  github: { target: github, trigger: manual }
+
+products:
+  refined:
+    lives:
+      github: { label: "factory:refined" }
+  ready:
+    lives:
+      github: { label: "factory:ready" }
+`;
+
 /** Projeto de exemplo: a configuração e o preset pequeno numa pasta local. */
 export function projectFixture(config = PROJECT_CONFIG, overrides: Record<string, string> = {}): Record<string, string> {
   const preset = Object.fromEntries(Object.entries(miniPreset()).map(([k, v]) => [`factory/preset/${k}`, v]));
@@ -156,9 +222,9 @@ export function projectFixture(config = PROJECT_CONFIG, overrides: Record<string
 }
 
 /** Monta a fábrica de um projeto de exemplo já gravado em `root`; falha o teste se não validar. */
-export async function loadModel(root: string): Promise<FactoryModel> {
+export async function loadModel(root: string, motorVersion = VERSION): Promise<FactoryModel> {
   const diag = new Diagnostics();
-  const model = await loadFactory(root, { motorVersion: VERSION }, diag);
+  const model = await loadFactory(root, { motorVersion }, diag);
   if (!model) throw new Error(diag.toText());
   return model;
 }

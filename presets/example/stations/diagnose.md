@@ -2,8 +2,8 @@
 id: diagnose
 title: diagnose a Bug
 issueTypes: [Bug]
-accepts: []
-produces: ready
+receives: []
+delivers: ready
 writes: [update_issue, add_comment, transition_issue]
 defaultMachine: diagnose
 params: {}

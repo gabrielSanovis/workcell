@@ -125,7 +125,7 @@ A aplicação dos limites liga e desliga, nesta ordem de precedência:
 Com os limites desligados, o consumo continua medido e o início de sessão avisa.
 
 Quando o servidor MCP do tracker pede uma chave, ela fica na variável citada em
-`trackers.<nome>.keyEnv` (no exemplo abaixo, `TRACKER_MCP_KEY`). A chave nunca vai em arquivo; peça o
+`targets.<nome>.keyEnv` (no exemplo abaixo, `TRACKER_MCP_KEY`). A chave nunca vai em arquivo; peça o
 valor a quem configura e defina a variável nas variáveis de ambiente do seu usuário.
 
 ### Início de sessão
@@ -272,23 +272,26 @@ exemplo é o `mattpocock/skills`).
 
 Quem configura escreve `factory/factory.yaml`. O formato completo está em
 [contracts/configuracao.md](specs/004-fabrica-primeiro-corte/contracts/configuracao.md), com as
-mudanças da [schemaVersion 2](specs/005-board-local/contracts/configuracao.md). A `schemaVersion` 3
-tem o formato da 2 e gera os nomes em inglês (`factory-inspector-<estação>`,
-`install-<fábrica>.ps1`); o `workcell migrate` leva um projeto da 1 ou da 2 para a 3.
+mudanças da [schemaVersion 2](specs/005-board-local/contracts/configuracao.md) e da
+[schemaVersion 4](specs/007-plant-products/contracts/configuration.md). A `schemaVersion` 3 tem o
+formato da 2 e gera os nomes em inglês (`factory-inspector-<estação>`, `install-<fábrica>.ps1`). A
+`schemaVersion` 4 gera os mesmos arquivos que a 3 e escreve a planta como destinos, origens e
+produtos: `trackers` passa a se chamar `targets`, e os estados saem dos blocos dos destinos para
+`products`, que dizem onde cada produto mora em cada destino. O `workcell migrate` leva um projeto da
+1, da 2 ou da 3 para a 4; a 1, a 2 e a 3 continuam aceitas, com aviso, até a próxima MAJOR.
 O board local fica numa pasta por fábrica em cada computador, não por branch: depois que uma branch
 migrada o converte para o formato 2, uma branch com um workcell anterior ao 0.41.0 o abre só para
 leitura até a migração chegar nela.
 
 ```yaml
-schemaVersion: 3
+schemaVersion: 4
 name: meu-projeto
 locale: pt-BR
 preset:
-  uses: "@acme/preset-example@1.1.0"
-trackers:
-  # Opcional: o board local, com o nome de cada coluna. Sem este bloco, a coluna tem o nome do estado.
-  local:
-    states: { refined: "Refinada", mapped: "Mapeada", specified: "Especificada", ready: "Pronta para dev" }
+  uses: "@acme/preset-example@1.3.0"
+# Onde os produtos moram e as escritas vão.
+targets:
+  local: {}          # o board local; opcional
   jira:
     approval: ask
     mcpServer: mcp-atlassian
@@ -296,7 +299,24 @@ trackers:
     keyEnv: TRACKER_MCP_KEY
     project: DEMO
     issueTypes: { Story: "História", Epic: "Épico", Bug: "Bug", Subtask: "Subtarefa", Decision: "Tarefa" }
-    states: { refined: "Analysis", mapped: "Analysis", specified: "Analysis", ready: "To Dev" }
+# De onde vem a matéria-prima: nesta versão uma, a pessoa rodando uma estação numa issue do Jira.
+origins:
+  jira: { target: jira, trigger: manual }
+# Onde cada produto do preset mora em cada destino.
+products:
+  refined:
+    lives:
+      jira: { status: "Analysis" }
+      local: { column: "Refinada" }   # opcional: sem ela, a coluna tem o nome do produto
+  mapped:
+    lives:
+      jira: { status: "Analysis" }
+  specified:
+    lives:
+      jira: { status: "Analysis" }
+  ready:
+    lives:
+      jira: { status: "To Dev" }
 limits:
   usdPerRun: 5
   minutesPerRun: 45
@@ -320,10 +340,13 @@ limits:
   `workcell plan --check` falha até você rodar o `workcell apply` e commitar o resultado. O
   conteúdo do preset (o texto das estações e das máquinas, as checagens) é de quem escreve o preset
   e não é traduzido.
-- **`trackers.<nome>`:** um bloco por destino, sem ordem; o nome do bloco é o tipo (`jira`), a
-  menos que ele diga `type`. Nesta versão há exatamente um destino externo habilitado, que também é
-  a origem das issues; `approval` só aceita `ask` (o aval pode ser dado pela conversa ou pelo
-  board). `enabled: false` desliga um destino sem apagar o bloco.
+- **`targets.<nome>`** (`trackers.<nome>` antes da 4): um bloco por destino, sem ordem; o nome do
+  bloco é o tipo (`jira`), a menos que ele diga `type`. Nesta versão há exatamente um destino externo
+  habilitado; `approval` só aceita `ask` (o aval pode ser dado pela conversa ou pelo board).
+  `enabled: false` desliga um destino sem apagar o bloco.
+- **`origins.<nome>`:** de onde vêm as issues e o que acorda a fábrica. Nesta versão há exatamente
+  uma, o `target` dela é o destino externo habilitado e o `trigger` é `manual` (a pessoa roda
+  `/factory-<estação> CHAVE`); qualquer outra coisa é `single-origin`.
 - **O servidor MCP do tracker:** há dois caminhos.
   - **Sem `mcpUrl`:** o projeto configura o próprio servidor no `.mcp.json` (por exemplo, o
     `mcp-atlassian` por stdio, com `JIRA_URL` e o token nas variáveis dele), e a fábrica só confere
@@ -332,25 +355,36 @@ limits:
     pede chave, `keyEnv` diz a variável com a chave e `keyHeader` o cabeçalho em que ela vai (o
     padrão é `Ocp-Apim-Subscription-Key`, do Azure API Management; use `Authorization`, por exemplo,
     em outro gateway). No `.mcp.json` vai só a referência `${VARIAVEL}`, nunca o valor.
-- **`trackers.jira.states`:** o status real do seu workflow para cada estado da fábrica. Preencha
-  com os status do projeto; a fábrica não chama o Jira para descobrir.
-- **`trackers.jira.statesByType`** (opcional): para um tipo cujo workflow tem outros status, o
-  status de cada estado só para as issues desse tipo, pelo nome do tipo no preset. Vale antes de
-  `states`; o board resolve pelo tipo da issue lida na origem e recusa o lote quando não sabe o
-  tipo. Um estado que só roteiros com status próprio produzem dispensa `states`, e um estado que só
-  roteiros indisponíveis produzem não precisa de tradução. Um estado do roteiro do tipo que falta no
-  mapa usa o status geral, com aviso: preencha todos os do roteiro.
+- **`products.<nome>.lives.<destino>`:** o lugar do produto em cada destino, na palavra que esse
+  destino oferece: um `status` do Jira, um `label` do GitHub, uma `column` do board
+  (`trackers.<d>.states` antes da 4). Preencha com os status do projeto; a fábrica não chama o Jira
+  para descobrir. Todo produto que uma estação entrega precisa de um lugar no destino externo
+  habilitado (`unmapped-product`); um lugar em outra palavra é `unsupported-place`, e um produto que
+  o preset não tem é `unknown-product`.
+- **`byType`** (opcional, dentro de um lugar; `statesByType` antes da 4): para um tipo cujo workflow
+  tem outros status, o status só para as issues desse tipo, pelo nome do tipo no preset. Vale antes
+  do status geral; o board resolve pelo tipo da issue lida na origem e recusa o lote quando não sabe
+  o tipo. Um produto que só esteiras com status próprio entregam dispensa o status geral, e um
+  produto que só esteiras indisponíveis entregam não precisa de lugar. Um produto da esteira do tipo
+  que falta no `byType` usa o status geral, com aviso: preencha todos os da esteira.
 
   ```yaml
-  statesByType:
-    Incident: { refined: "Triaged", ready: "Accepted" }
+  products:
+    ready:
+      lives:
+        jira: { status: "To Dev", byType: { Incident: "Accepted" } }
   ```
-- **`trackers.jira.issueTypes`:** o nome real de cada tipo dos roteiros, mais `Subtask` (estação
-  tickets) e `Decision` (issues de decisão da `map`). Um roteiro sem tipo fica indisponível,
+- **`targets.jira.issueTypes`:** o nome real de cada tipo das esteiras, mais `Subtask` (estação
+  tickets) e `Decision` (issues de decisão da `map`). Uma esteira sem tipo fica indisponível,
   com aviso.
-- **`schemaVersion: 1`** (o bloco `tracker` único) continua aceita, com aviso.
-  `workcell migrate` passa o arquivo para a 3 sem mexer em comentários e ordem (o `access.apimKeyEnv`
-  da 1 vira o `keyEnv` do destino); rode `workcell apply` depois e commite os dois juntos.
+- **As `schemaVersion` 1, 2 e 3** continuam aceitas, com o aviso `old-schema`.
+  `workcell migrate` passa o arquivo para a 4 sem mexer em comentários e ordem: da 1, o
+  `access.apimKeyEnv` vira o `keyEnv` do destino; da 3, `trackers` vira `targets`, o destino externo
+  habilitado vira a origem, e os estados (com o `statesByType` e os nomes das colunas do board) viram
+  `products`, na ordem do preset quando ele é uma pasta local. Da 3, o `workcell apply` que segue muda
+  só o `factory/factory.lock.json`, que passa a registrar a `schemaVersion` e o `presetSchema` do
+  preset. Commite os dois juntos. O `migrate --check` só falha na 1 (e na 2 sem `locale`); na 2 e na
+  3 ele avisa, para o CI de quem atualizou só o motor continuar verde.
 - **`stations.<id>`:** a máquina (`machine`) e os parâmetros que a estação expõe (`with`). Sem
   `machine`, vale a padrão do preset.
 - **`stations.<id>.projectSkills`:** as skills do próprio projeto para a estação, somadas à skill
@@ -380,20 +414,22 @@ O destino pode ser o GitHub Issues no lugar do Jira, pelo servidor MCP oficial d
 issue #83), e o board, o lote e os carimbos funcionam igual; `repository` diz qual é o repositório.
 
 ```yaml
-trackers:
+targets:
   github:
     mcpServer: github
     mcpUrl: "https://api.githubcopilot.com/mcp/x/issues?features=issues_granular,issue_dependencies"
     keyEnv: GITHUB_MCP_TOKEN
     project: APP
     repository: octo-org/app
-    states:
-      refined: "factory:refined"
-      specified: "factory:specified"
-      ready: "factory:ready"
     issueTypes:
       Story: Story
       Bug: Bug
+origins:
+  github: { target: github, trigger: manual }
+products:
+  refined: { lives: { github: { label: "factory:refined" } } }
+  specified: { lives: { github: { label: "factory:specified" } } }
+  ready: { lives: { github: { label: "factory:ready" } } }
 ```
 
 - **O servidor roda com `issues_granular` e `issue_dependencies`.** Elas dão a cada escrita da fábrica
@@ -403,7 +439,7 @@ trackers:
   local precisa de `GITHUB_FEATURES=issues_granular,issue_dependencies` no ambiente.
 - **A chave:** `keyEnv` é a variável com um token do GitHub que pode escrever issues no repositório.
   Ela vai como `Authorization: Bearer ${GITHUB_MCP_TOKEN}`; não precisa de `keyHeader`.
-- **Os estados são labels.** Cada estado em `states` é um label, e a issue tem um deles por vez. A
+- **Os produtos moram como labels.** O lugar de cada produto é um `label`, e a issue tem um deles por vez. A
   mudança de status lê os labels da issue e manda a lista inteira com o novo, porque a chamada
   substitui os labels. Crie os labels no repositório antes da primeira execução.
 - **Os tipos** são o tipo de issue do GitHub ou um label com o nome em `issueTypes`. Uma subtarefa é
@@ -489,10 +525,10 @@ depreciada continua funcionando, com aviso de em que versão sai e qual a substi
 
 ## Mudar a linha
 
-O preset é o blueprint: ele dita as estações, os roteiros, as inspeções e o contrato de cada
-estação. O `factory.yaml` não muda nada disso (a validação recusa `routes`, `inspection`,
-`accepts`, `produces`, `writes` e estação que o preset não tem). Para mudar a estrutura, há três
-caminhos:
+O preset é o blueprint: ele dita os produtos, as esteiras, as estações, as inspeções e o contrato
+de cada estação. O `factory.yaml` não muda nada disso (a validação recusa `lines`, `routes`,
+`inspection`, `receives`, `delivers`, `accepts`, `produces`, `writes` e estação que o preset não
+tem). Para mudar a estrutura, há três caminhos:
 
 1. **Pedir a quem mantém o preset:** PR no repositório do preset do seu time. Vale para todos os
    projetos que usam o preset, na próxima versão.
@@ -503,13 +539,31 @@ caminhos:
 ## Manter o preset
 
 O preset é só dados: `preset.yaml`, `stations/`, `machines/`, `bench/` e `compat/`. O formato
-está em [contracts/preset.md](specs/004-fabrica-primeiro-corte/contracts/preset.md).
+está em [contracts/preset.md](specs/004-fabrica-primeiro-corte/contracts/preset.md), com os
+produtos e as esteiras do `presetSchema: 2` em
+[007/contracts/preset.md](specs/007-plant-products/contracts/preset.md):
+
+```yaml
+presetSchema: 2
+products:            # a ordem é a das colunas do board
+  refined: { description: "A story with testable criteria" }
+  ready: { description: "Work ready for development" }
+lines:               # uma por tipo de issue; delivers é o produto da última estação
+  story: { type: Story, stations: [refine, tickets], delivers: ready }
+```
+
+A estação declara `receives` e `delivers` (`accepts` e `produces` no `presetSchema: 1`, que
+continua sendo lido). O `validate` recusa uma esteira cuja última estação entrega outro produto
+(`line-delivers-mismatch`) e duas esteiras para um tipo (`duplicate-line`), e avisa de um produto que
+nenhuma estação entrega nem recebe (`unused-product`). Passar um preset da 1 para a 2 com os mesmos
+produtos e estações é uma MINOR: o `preset-check` compara o que o motor lê, não os arquivos, e toda
+planta da `schemaVersion` 1 à 4 funciona com qualquer um dos dois.
 
 - **Bancada:** ao menos três casos por estação em `bench/<estação>/`, sem dado real de cliente.
 - **Compatibilidade:** `compat/` guarda um `factory.yaml` de exemplo por versão publicada.
   `workcell preset-check --dir presets/example --previous <versão publicada>` confere
   que a versão nova aceita todos e segue as regras de versão: MINOR e PATCH não tiram estação,
-  estado nem escrita; uma estação só sai numa MAJOR, depois de depreciada numa MINOR.
+  produto nem escrita; uma estação só sai numa MAJOR, depois de depreciada numa MINOR.
 - **Versão:** suba juntas a do `package.json` e a do `preset.yaml`. O pipeline do seu preset pode
   publicar no feed quando a versão é nova; rode `workcell preset-check` antes, contra a anterior.
 

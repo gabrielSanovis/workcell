@@ -133,4 +133,15 @@ export const LEGACY_CODES: Readonly<Record<string, string>> = {
  * "—" (a test checks it, and that every code the commands and the session-start hook emit is in one of the
  * two tables).
  */
-export const CODES_WITHOUT_LEGACY: readonly string[] = ['engine-mismatch', 'provider-fails-open', 'use-trackers'];
+export const CODES_WITHOUT_LEGACY: readonly string[] = [
+  'duplicate-line',
+  'engine-mismatch',
+  'line-delivers-mismatch',
+  'provider-fails-open',
+  'single-origin',
+  'unknown-product',
+  'unmapped-product',
+  'unsupported-place',
+  'unused-product',
+  'use-trackers',
+];

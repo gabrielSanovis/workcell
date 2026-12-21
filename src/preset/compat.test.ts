@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Diagnostics } from '../config/diagnostics.js';
-import { miniPreset, presetExampleDir, tempDir, writeTree } from '../testing/fixtures.js';
+import { exampleEngine, miniPreset, presetExampleDir, tempDir, writeTree } from '../testing/fixtures.js';
 import { VERSION } from '../version.js';
 import { checkAgainstPrevious, checkCompatConfigs } from './compat.js';
 import type { Preset } from './model.js';
@@ -51,8 +51,8 @@ const codes = (diag: Diagnostics) => diag.errors.map((e) => e.code);
 
 test('as configurações de compat/ do preset de exemplo validam contra a versão atual (FR-002g)', async () => {
   const diag = new Diagnostics();
-  const preset = await loadPreset(presetExampleDir(), 'example', VERSION, diag);
-  assert.equal(await checkCompatConfigs(preset!, 'example', diag), 2);
+  const preset = await loadPreset(presetExampleDir(), 'example', exampleEngine(), diag);
+  assert.equal(await checkCompatConfigs(preset!, 'example', diag), 3);
   assert.deepEqual(diag.errors, []);
 });
 
