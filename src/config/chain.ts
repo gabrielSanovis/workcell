@@ -61,16 +61,23 @@ function checkStart(ctx: Ctx, line: Line, stations: Station[]): void {
   }
 }
 
+/** `earlier` keeps the product `later` delivers: it receives and delivers that same product. */
+function keeps(earlier: Station, later: Station): boolean {
+  return earlier.produces === later.produces && earlier.accepts.includes(earlier.produces);
+}
+
 /**
  * A station that receives what a later station of the same line delivers takes the issue back. When
  * that product is the line's own, the line never ends in it (`line-without-final-product`); otherwise
  * it is a loop nobody declared (`undeclared-cycle`). A station that receives what it delivers itself
- * (the bug line's `decide`) keeps the product and is not a loop.
+ * (the bug line's `decide`) keeps the product and is not a loop, and neither is a later station that
+ * delivers that same product: two checks in a row (`decide`, then `approve`, both `ready → ready`)
+ * only keep it.
  */
 function checkBackEdges(ctx: Ctx, line: Line, stations: Station[]): void {
   const field = lineField(ctx.preset, line);
   stations.forEach((later, i) => {
-    for (const earlier of stations.slice(0, i).filter((s) => s.accepts.includes(later.produces) && s.id !== later.id)) {
+    for (const earlier of stations.slice(0, i).filter((s) => s.accepts.includes(later.produces) && s.id !== later.id && !keeps(s, later))) {
       const params = { line: line.name, product: later.produces, earlier: earlier.id, later: later.id };
       if (later.produces === line.delivers) ctx.diag.error(ctx.file, field, 'line-without-final-product', t('preset.chainNoFinalProduct', params));
       else ctx.diag.error(ctx.file, field, 'undeclared-cycle', t('preset.chainCycle', params));

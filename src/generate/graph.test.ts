@@ -70,8 +70,11 @@ test('Mermaid ids: a letter per kind, names escaped, and never the same for two 
     edges: [{ from: 'station:a-b/c', to: 'product:x"y', kind: 'delivers' }],
   };
   const mermaid = graphMermaid(graph);
-  assert.match(mermaid, /\n {2}p_x_22y\[\/"x#quot;y"\/\]\n/);
-  assert.match(mermaid, /\n {2}s_a_2db__c --> p_x_22y\n/);
+  assert.match(mermaid, /\n {2}p_x_000022y\[\/"x#quot;y"\/\]\n/);
+  assert.match(mermaid, /\n {2}s_a_00002db__c --> p_x_000022y\n/);
+  // Fixed width: `a-b` and `a˛` (U+02DB), or a character outside the BMP, never meet.
+  const ids = ['product:a-b', 'product:a\u02db', 'product:a\u{1f600}'].map((id) => graphMermaid({ nodes: [{ id, kind: 'product', name: id, final: false }], edges: [] }).split('\n')[1]!.trim().split('[')[0]);
+  assert.deepEqual(ids, ['p_a_00002db', 'p_a_0002db', 'p_a_01f600']);
 });
 
 /** The Mermaid block of the "plant graph" section of a guide. */

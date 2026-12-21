@@ -80,7 +80,6 @@ state); see [contracts/configuration.md](contracts/configuration.md#rules).
 | board columns | `Product.lives.local.column` | `trackers.local.states` |
 | `CLAUDE.md` block, `/factory` router | `Line` | `routes` |
 | `docs/agents/issue-tracker.md` | `Product.lives[target]` | `trackers.*.states` |
-
 | `docs/agents/factory-graph.md` (from 4, issue #105) | `Origin`, `Line`, `Station.delivers` | — |
 
 The manifest keeps its current shape (`states`, `statesByType`): the hooks and the board do not

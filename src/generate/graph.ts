@@ -78,12 +78,13 @@ const PREFIX: Record<string, string> = { origin: 'o', line: 'l', station: 's', p
 
 /**
  * A Mermaid id: a letter for the kind, then the names, with every character outside [A-Za-z0-9]
- * written as `_<hex>` and `__` between the line and the station. An escape never gives `__`, so two
- * nodes never get the same id.
+ * written as `_` and its code point in six hex digits, and `__` between the line and the station.
+ * The escape has a fixed width and never gives `__`, so two nodes never get the same id.
  */
 function mermaidId(id: string): string {
   const at = id.indexOf(':');
-  const names = id.slice(at + 1).split('/').map((n) => n.replace(/[^A-Za-z0-9]/g, (c) => `_${c.charCodeAt(0).toString(16)}`));
+  const escape = (c: string) => `_${c.codePointAt(0)!.toString(16).padStart(6, '0')}`;
+  const names = id.slice(at + 1).split('/').map((n) => n.replace(/[^A-Za-z0-9]/gu, escape));
   return `${PREFIX[id.slice(0, at)]}_${names.join('__')}`;
 }
 

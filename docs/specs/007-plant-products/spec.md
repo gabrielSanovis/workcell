@@ -209,10 +209,9 @@ See [data-model.md](data-model.md).
 
 - **SC-001**: For every `schemaVersion: 3` plant fixture in the tests, one of them without `locale`,
   `migrate` + `apply` changes no generated file other than the lockfile, and adds only the plant
-  graph (R14; the plant without `locale`
-  stays in English). For the plants on 1 and 2 (the `compat/` plants of the
-  example preset and the fixtures), `migrate` + `apply` gives the same generated files, except the
-  lockfile, as `migrate` + `apply` on 0.41.0.
+  graph (R14; the plant without `locale` stays in English). For the plants on 1 and 2 (the `compat/`
+  plants of the example preset and the fixtures), `migrate` + `apply` gives the same generated files,
+  except the lockfile, as `migrate` + `apply` on 0.41.0, and the plant graph (R14).
 - **SC-002**: `workcell plan --check` of a factory that has not migrated stays green on the new engine,
   with the lockfile 0.41.0 wrote (a test keeps one such lockfile as a fixture).
 - **SC-003**: The example preset in `presetSchema: 2` passes `preset-check --previous` against 1.2.0 as

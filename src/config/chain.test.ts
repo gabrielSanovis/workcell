@@ -80,6 +80,14 @@ test('a station that receives what it delivers keeps the product: not a loop (th
   assert.deepEqual(await chainErrors(t, files), []);
 });
 
+test('two checks in a row that keep the product (decide, then approve): not a loop, the line ends in it', async (t) => {
+  const files = preset('refined, ready', '  Story: [refinar, tickets, conferir, aprovar]\n', [
+    ['conferir', 'Story', 'ready', 'ready'],
+    ['aprovar', 'Story', 'ready', 'ready'],
+  ]);
+  assert.deepEqual(await chainErrors(t, files), []);
+});
+
 test('a plant on 3 keeps the validate it had: no chain check (R12)', async (t) => {
   const files = preset('triaged, refined, ready', '  Story: [refinar, tickets]\n  Bug: [corrigir]\n', [
     ['refinar', 'Story', 'triaged', 'refined'],

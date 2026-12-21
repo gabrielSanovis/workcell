@@ -187,7 +187,8 @@ checks between two stations (`broken-route`) and of the line's `delivers` (`line
   product): the issue can go back. Declared loops are #106.
 
 A station that receives what it delivers itself (the example's `decide`, `receives: [ready]`,
-`delivers: ready`) keeps the product: that is not a loop. "Every product cited is declared" is
+`delivers: ready`) keeps the product: that is not a loop, and neither is a later station that delivers
+the same product (`decide`, then `approve`, both `ready → ready`). "Every product cited is declared" is
 already `unknown-state` in the preset and `unknown-product` in the plant, so it needs no new code.
 
 **Why only on 4:** the checks can refuse a preset that validates today (a third-party
@@ -265,5 +266,5 @@ lines. The origin points straight at the first station of each line it feeds (Me
 into a subgraph's own node badly), so `starts` and `ends` are in the `--json` only. Final products get
 the class `final` (thick border); lines that are not available, the class `unavailable` (dashed). Mermaid
 ids are a letter for the kind and the names, every character outside `[A-Za-z0-9]` written as
-`_<hex>`, and `__` between line and station (`s_story__refine`): an escape never yields `__`, so two
-nodes never share an id. The labels carry names only, so the drawing is the same in every `locale`.
+`_` and its code point in six hex digits, and `__` between line and station (`s_story__refine`): the
+escape has a fixed width and never yields `__`, so two nodes never share an id. The labels carry names only, so the drawing is the same in every `locale`.
