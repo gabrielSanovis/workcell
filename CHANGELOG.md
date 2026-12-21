@@ -31,6 +31,8 @@ Jira status, a GitHub label or a board column.
   `presetSchema`. A plant on 1, 2 or 3 writes the same lockfile as 0.41.0.
 - **Example preset 1.3.0** in `presetSchema: 2`, with the same products, lines and stations (a MINOR:
   `preset-check --previous 1.2.0` passes), and a `compat/1.3.0-products.yaml` in `schemaVersion` 4.
+  It needs engine 0.43.0 (`motor: ">=0.43.0 <1.0.0"`): 0.42.0 reads only `presetSchema: 1`, so a
+  factory on 0.42.0 stays on preset 1.2.0 until it updates the engine.
   The `compat/` plants of 1.0.0 and 1.1.0 stay as they are and still validate.
 - **`workcell migrate`** takes a plant from 1, 2 or 3 to 4, keeping comments and key order. It adds
   `locale: pt-BR` only to a plant on 1 or 2 without `locale`; a v3 plant without `locale` is an

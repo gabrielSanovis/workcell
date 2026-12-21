@@ -20,6 +20,13 @@ const npm = (args, cwd) => {
   if (process.platform !== 'win32') return execFileSync('npm', args, { cwd, encoding: 'utf8' });
   return execFileSync(`npm ${args.map((a) => `"${a}"`).join(' ')}`, { cwd, encoding: 'utf8', shell: true });
 };
+/** O limite `>=` da faixa `motor` do preset, ou undefined sem ele. */
+const minimumEngine = (presetYaml) => /^motor:\s*["']?[^"'\n]*?>=\s*(\d+\.\d+\.\d+)/m.exec(presetYaml)?.[1];
+const older = (a, b) => {
+  const [x, y] = [a, b].map((v) => v.split('-')[0].split('.').map(Number));
+  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] < y[i];
+  return false;
+};
 const fail = (message) => {
   console.error(`smoke-pack: ${message}`);
   process.exit(1);
@@ -40,10 +47,27 @@ try {
   const shim = join(app, 'node_modules', '.bin', process.platform === 'win32' ? 'workcell.cmd' : 'workcell');
   if (!existsSync(shim)) fail(`o npm não criou o comando ${shim}`);
   const run = (...args) => execFileSync(process.execPath, [join(installed, 'bin', 'workcell.js'), ...args], { cwd: app, encoding: 'utf8' });
+  const runFailing = (...args) => {
+    try {
+      return `saiu com 0: ${run(...args)}`;
+    } catch (e) {
+      return `${e.stdout ?? ''}${e.stderr ?? ''}`;
+    }
+  };
   const reported = run('--version').trim();
   if (reported !== version) fail(`--version diz ${reported}; o package.json diz ${version}`);
   for (const preset of ['example']) {
-    const check = run('preset-check', '--dir', join(root, 'presets', preset));
+    const dir = join(root, 'presets', preset);
+    const needs = minimumEngine(readFileSync(join(dir, 'preset.yaml'), 'utf8'));
+    // Um preset que pede o motor da próxima versão (o 1.3.0 do exemplo pede o 0.43.0) entra antes do
+    // release que sobe o package.json: até lá, o pacote tem de recusá-lo pela faixa do motor, e só por ela.
+    if (needs && older(version, needs)) {
+      const refused = runFailing('preset-check', '--dir', dir);
+      if (!refused.includes(`requires motor >=${needs}`)) fail(`preset-check de presets/${preset} no ${version}, que o preset não aceita: ${refused}`);
+      console.log(`smoke-pack: presets/${preset} pede o motor ${needs}; o ${version} o recusa pela faixa, como deve`);
+      continue;
+    }
+    const check = run('preset-check', '--dir', dir);
     if (!check.includes('workcell preset-check: ok')) fail(`preset-check de presets/${preset}: ${check}`);
   }
   console.log(`smoke-pack: ok (${packed.filename}, ${files.length} arquivos, ${(packed.size / 1024).toFixed(0)} kB)`);

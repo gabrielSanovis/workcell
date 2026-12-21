@@ -6,6 +6,7 @@ import { run } from '../cli.js';
 import { migrateText } from '../commands/migrate.js';
 import { runApply } from '../commands/run.js';
 import {
+  exampleEngine,
   fakeGit,
   miniPreset,
   PROJECT_CONFIG_GITHUB,
@@ -23,7 +24,6 @@ import { checkAgainstPreset, parseFactoryConfig } from './factory-config.js';
 import { Diagnostics } from './diagnostics.js';
 import { loadPreset } from '../preset/preset.js';
 import { setLocale } from '../i18n/index.js';
-import { VERSION } from '../version.js';
 
 /** `schemaVersion` 4 (docs/specs/007-plant-products): targets, origins and products, read into the model of 3. */
 
@@ -192,7 +192,7 @@ function parse(text: string) {
 async function check(text: string, presetDir: string) {
   const { config, diag } = parse(text);
   assert.ok(config, diag.toText());
-  const preset = await loadPreset(presetDir, 'factory/preset', VERSION, diag);
+  const preset = await loadPreset(presetDir, 'factory/preset', exampleEngine(), diag);
   assert.ok(preset, diag.toText());
   checkAgainstPreset(config, preset, 'factory/preset', [], diag);
   return { diag, codes: diag.errors.map((e) => `${e.field}|${e.code}`).sort(), warnings: diag.warnings.map((w) => `${w.field}|${w.code}`).sort() };

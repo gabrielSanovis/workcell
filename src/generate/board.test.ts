@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { parseBoardConfig } from '../board/config.js';
 import { runApply, runPlan } from '../commands/run.js';
-import { fakeGit, loadModel, presetExampleDir, PROJECT_CONFIG, PROJECT_CONFIG_V3, projectFixture, tempDir, writeTree } from '../testing/fixtures.js';
+import { exampleEngine, fakeGit, loadModel, presetExampleDir, PROJECT_CONFIG, PROJECT_CONFIG_V3, projectFixture, tempDir, writeTree } from '../testing/fixtures.js';
 import { sha256Text } from '../util/hash.js';
 import { generateBoard } from './board.js';
 import { generateManifest } from './manifest.js';
@@ -75,7 +75,7 @@ test('/factory sem nada que indique o roteiro: infere pela dimensão, defeito, d
     '  project: DEMO\n  issueTypes:\n    Story: "História"\n    Epic: "Épico"\n    Decision: "Tarefa"\n',
   );
   await writeTree(root, { 'factory/factory.yaml': config.replace('    ready: "Pronto para dev"\n', '    ready: "Pronto para dev"\n    mapped: "Analysis"\n    specified: "Analysis"\n') });
-  const skill = generateBoard(await loadModel(root)).find((f) => f.path === '.claude/skills/factory/SKILL.md')!.content;
+  const skill = generateBoard(await loadModel(root, exampleEngine())).find((f) => f.path === '.claude/skills/factory/SKILL.md')!.content;
   const inference = skill.slice(skill.indexOf('### Inferir o roteiro'), skill.indexOf('## Board'));
   const lines = inference.split('\n').filter((l) => l.startsWith('- '));
   assert.equal(lines.length, 3);

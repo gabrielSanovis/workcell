@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -24,6 +25,18 @@ export async function writeTree(root: string, files: Record<string, string>): Pr
 /** The repository's English example preset (presets/example), seen from dist/testing. */
 export function presetExampleDir(): string {
   return fileURLToPath(new URL('../../presets/example', import.meta.url));
+}
+
+/**
+ * The lowest engine the example preset's `motor` range allows (its `>=` bound). The tests load the
+ * example as that engine, not as the package version: a preset that needs the next engine (1.3.0 and
+ * `presetSchema` 2 need 0.43.0) is testable before the release bumps `package.json`.
+ */
+export function exampleEngine(): string {
+  const text = readFileSync(join(presetExampleDir(), 'preset.yaml'), 'utf8');
+  const bound = /^motor:\s*["']?[^"'\n]*?>=\s*(\d+\.\d+\.\d+)/m.exec(text)?.[1];
+  if (!bound) throw new Error('presets/example/preset.yaml has no >= bound in motor');
+  return bound;
 }
 
 const station = (id: string, head: string, body = 'Contrato.\n'): string => `---\nid: ${id}\n${head}---\n${body}`;
@@ -209,9 +222,9 @@ export function projectFixture(config = PROJECT_CONFIG, overrides: Record<string
 }
 
 /** Monta a fábrica de um projeto de exemplo já gravado em `root`; falha o teste se não validar. */
-export async function loadModel(root: string): Promise<FactoryModel> {
+export async function loadModel(root: string, motorVersion = VERSION): Promise<FactoryModel> {
   const diag = new Diagnostics();
-  const model = await loadFactory(root, { motorVersion: VERSION }, diag);
+  const model = await loadFactory(root, { motorVersion }, diag);
   if (!model) throw new Error(diag.toText());
   return model;
 }

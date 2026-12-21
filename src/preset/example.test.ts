@@ -4,13 +4,12 @@ import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Diagnostics } from '../config/diagnostics.js';
 import { parseYamlText } from '../config/files.js';
-import { presetExampleDir } from '../testing/fixtures.js';
-import { VERSION } from '../version.js';
+import { exampleEngine, presetExampleDir } from '../testing/fixtures.js';
 import { checkCompatConfigs } from './compat.js';
 import { loadPreset } from './preset.js';
 import type { Preset } from './model.js';
 
-async function load(dir: string, version = VERSION): Promise<Preset> {
+async function load(dir: string, version = exampleEngine()): Promise<Preset> {
   const diag = new Diagnostics();
   const preset = await loadPreset(dir, '@acme/preset-example', version, diag);
   assert.deepEqual(diag.errors, []);
@@ -42,7 +41,7 @@ test('the English example preset (presets/example) passes validation', async () 
 });
 
 test('the English example preset accepts this CLI version and its compat/ configurations', async () => {
-  const preset = await load(presetExampleDir(), VERSION);
+  const preset = await load(presetExampleDir());
   const diag = new Diagnostics();
   assert.equal(await checkCompatConfigs(preset, 'presets/example', diag), 3);
   assert.deepEqual(diag.errors, []);
