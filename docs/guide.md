@@ -60,8 +60,8 @@ The route depends on the issue type and is defined by your preset. As an SDLC ex
 | Bug | `diagnose` → `decide` → `fix` → `verify` | root cause analysis, fix decision, fix, and regression check |
 
 The Bug route splits after `decide`: the decision ends with `route: direct` or `route: spec`, which
-the person approves in the batch. `spec` takes the Bug through `spec` and `tickets` before the fix;
-`direct` goes straight to the fix ([The plant graph](#the-plant-graph)).
+the person approves in the batch. `spec` takes the Bug through `spec` before the fix; `direct` goes
+straight to the fix ([The plant graph](#the-plant-graph)).
 
 Each station reads the issue, works with its machine, sends the output through the inspector, saves
 the batch on the local board, and displays the batch; it only writes to Jira after your approval.
@@ -525,7 +525,7 @@ lines:
     delivers: ready
     routes:
       direct: { delivers: ready }                          # the line ends at decide
-      spec: { stations: [spec, tickets], delivers: ready } # goes on to spec and tickets
+      spec: { stations: [spec], delivers: specified }      # goes on to spec
     loops:
       rework: { from: review, to: decide }                 # e.g., when review exists (issue #76)
 ```
@@ -538,8 +538,8 @@ the later one delivers (`broken-loop`); and, on a plant on 4, every route ends i
 (`route-without-final-product`): no station of the line takes that product on, unless a loop says
 so.
 
-The graph of the example preset with its `compat/1.3.0-products.yaml` plant. `ready`, the final
-product of the three lines, has the thick border; a line whose issue type the target does not
+The graph of the example preset with its `compat/1.3.0-products.yaml` plant. The final products,
+`ready` and `specified` (where the bug line's `spec` route ends), have the thick border; a line whose issue type the target does not
 have in `issueTypes` is dashed and gets no edge from the origin. The bug line splits after
 `decide`: each route is an arrow with its name, and a loop would be a dotted one.
 
@@ -564,7 +564,6 @@ flowchart LR
     s_bug__diagnose["diagnose"]
     s_bug__decide["decide"]
     s_bug__spec["spec"]
-    s_bug__tickets["tickets"]
   end
   o_jira --> s_story__refine
   s_story__refine --> p_refined
@@ -585,10 +584,8 @@ flowchart LR
   s_bug__decide -->|direct| p_ready
   s_bug__decide -->|spec| s_bug__spec
   s_bug__spec --> p_specified
-  p_specified --> s_bug__tickets
-  s_bug__tickets --> p_ready
   classDef final stroke-width:3px
-  class p_ready final
+  class p_specified,p_ready final
 ```
 
 ### Swapping a station's machine

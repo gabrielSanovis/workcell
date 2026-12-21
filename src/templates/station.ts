@@ -73,17 +73,21 @@ function entries(model: FactoryModel, setup: StationSetup): { opens: string[]; a
 }
 
 /**
- * The station opens a route of an available line (issue #106, spec 007 R16): the issue comes in the
- * product the line splits on, and only when the decision of the line's last station picked that route.
+ * Where the issue comes in by a `route` value (issue #106, spec 007 R16, R17): at the first station of
+ * a route, in the product the line splits on, when the decision of the line's last station picked
+ * it; at the end of a loop, in the product its `from` delivers, when the comment of `from` picked it.
  */
 function routeEntries(model: FactoryModel, id: string): string[] {
   const locale = model.config.locale;
+  const produces = new Map(model.preset.stations.map((s) => [s.id, s.produces]));
+  const text = (key: 'generated.entry.byRoute' | 'generated.entry.byLoop', line: Line, state: string, station: string, route: string) =>
+    t(key, { state, status: statusText(model.config, state, [line.type]), station, route }, locale);
   return model.preset.lines
     .filter((l) => isRouteAvailable(model.config, l.type))
-    .flatMap((l) => (l.routes ?? []).filter((r) => r.stations[0] === id).map((r) => ({ line: l, route: r.name })))
-    .map(({ line, route }) =>
-      t('generated.entry.byRoute', { state: line.delivers, status: statusText(model.config, line.delivers, [line.type]), station: line.stations[line.stations.length - 1]!, route }, locale),
-    );
+    .flatMap((l) => [
+      ...(l.routes ?? []).filter((r) => r.stations[0] === id).map((r) => text('generated.entry.byRoute', l, l.delivers, l.stations[l.stations.length - 1]!, r.name)),
+      ...(l.loops ?? []).filter((loop) => loop.to === id).map((loop) => text('generated.entry.byLoop', l, produces.get(loop.from) ?? '', loop.from, loop.name)),
+    ]);
 }
 
 /**

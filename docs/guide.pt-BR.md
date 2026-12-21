@@ -60,8 +60,8 @@ O roteiro depende do tipo da issue e é definido pelo preset. Como exemplo de SD
 | Bug | `diagnóstico` → `decisão` → `correção` → `verificação` | causa raiz, decisão de correção, correção e checagem de regressão |
 
 O roteiro de Bug se divide depois da `decisão`: ela termina com `route: direct` ou `route: spec`, que
-a pessoa aprova no lote. A `spec` leva o Bug por `spec` e `tickets` antes da correção; a `direct` vai
-direto para a correção ([O grafo da planta](#o-grafo-da-planta)).
+a pessoa aprova no lote. A `spec` leva o Bug pela `spec` antes da correção; a `direct` vai direto
+para a correção ([O grafo da planta](#o-grafo-da-planta)).
 
 Cada estação lê a issue, trabalha com a máquina, passa a saída pelo inspetor, grava o lote no board
 local e mostra o lote; no Jira, só grava depois do seu aval. O `CLAUDE.md` do projeto lista as
@@ -519,7 +519,7 @@ lines:
     delivers: ready
     routes:
       direct: { delivers: ready }                          # a esteira termina na decide
-      spec: { stations: [spec, tickets], delivers: ready } # segue para spec e tickets
+      spec: { stations: [spec], delivers: specified }      # segue para a spec
     loops:
       rework: { from: review, to: decide }                 # ex.: quando a review existir (issue #76)
 ```
@@ -532,8 +532,8 @@ seguinte entrega (`broken-loop`); e, numa planta na 4, toda rota termina no prod
 (`route-without-final-product`): nenhuma estação da esteira pega esse produto adiante, a não ser
 que uma volta diga isso.
 
-O grafo do preset de exemplo com a planta `compat/1.3.0-products.yaml`. O `ready`, produto final
-das três esteiras, tem a borda grossa; uma esteira cujo tipo de issue o destino não tem em
+O grafo do preset de exemplo com a planta `compat/1.3.0-products.yaml`. Os produtos finais, `ready`
+e `specified` (onde termina a rota `spec` da esteira de bug), têm a borda grossa; uma esteira cujo tipo de issue o destino não tem em
 `issueTypes` fica tracejada e não recebe aresta da origem. A esteira de bug se divide depois da
 `decide`: cada rota é uma seta com o nome dela, e uma volta seria pontilhada.
 
@@ -558,7 +558,6 @@ flowchart LR
     s_bug__diagnose["diagnose"]
     s_bug__decide["decide"]
     s_bug__spec["spec"]
-    s_bug__tickets["tickets"]
   end
   o_jira --> s_story__refine
   s_story__refine --> p_refined
@@ -579,10 +578,8 @@ flowchart LR
   s_bug__decide -->|direct| p_ready
   s_bug__decide -->|spec| s_bug__spec
   s_bug__spec --> p_specified
-  p_specified --> s_bug__tickets
-  s_bug__tickets --> p_ready
   classDef final stroke-width:3px
-  class p_ready final
+  class p_specified,p_ready final
 ```
 
 ### Trocar a máquina de uma estação

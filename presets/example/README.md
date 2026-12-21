@@ -26,13 +26,15 @@ products and lines of `presetSchema: 2` in
 |---|---|---|---|
 | story | Story | refine → spec → tickets | ready |
 | epic | Epic | map → spec → tickets | ready |
-| bug | Bug | diagnose → decide, then by route: `direct` (ends) or `spec` → spec → tickets | ready |
+| bug | Bug | diagnose → decide, then by route: `direct` (ends) or `spec` → spec | `direct`: ready; `spec`: specified |
 
 The Bug line splits after `decide` (`lines.bug.routes`): its decision comment ends with
-`route: direct` or `route: spec`, approved in the batch. `spec` takes the Bug through `spec` and
-`tickets`; `direct` ends the line, and the fix is implemented outside the factory until
-implementation joins it (issue #76). The Bug keeps the `ready` status after `decide`: the route is
-in the decision, not in the status. No loop back to `decide` is declared yet: the stations that
+`route: direct` or `route: spec`, approved in the batch. `spec` takes the Bug through `spec`, which
+ends the line in `specified`; `direct` ends the line, and the fix is implemented outside the factory
+until implementation joins it (issue #76). The Bug keeps the `ready` status after `decide`: the
+route is in the decision, not in the status. The `spec` route does not go on to `tickets` yet:
+`tickets` delivers `ready`, which `decide` takes, so the Bug would come back to `decide`. It goes on
+when the Bug line gets a product of its own after `decide`. No loop back to `decide` is declared yet: the stations that
 would send a Bug back (`implement`, `review`, `qa`) come with issues #76 and #92.
 
 | Station | Default machine | Skill ([mattpocock/skills](https://github.com/mattpocock/skills) v1.3.2) | Engine |

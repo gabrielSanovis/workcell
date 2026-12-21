@@ -73,7 +73,7 @@ lines:
     delivers: ready                 # the product the line splits on: decide's
     routes:
       direct: { delivers: ready }                          # no stations: the line ends at decide
-      spec: { stations: [spec, tickets], delivers: ready }
+      spec: { stations: [spec], delivers: specified }
     loops:
       rework: { from: review, to: decide }
 ```

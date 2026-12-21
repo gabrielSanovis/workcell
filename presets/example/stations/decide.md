@@ -41,10 +41,10 @@ adapts, not only what broke:
 
 The comment ends with one line, `route: direct` or `route: spec`: the field of the decision that
 picks how the Bug line goes on, declared in the preset (`lines.bug.routes`). The person approves it
-with the rest of the batch. With `spec`, the Bug goes on to `spec` and `tickets`; with `direct`, the
-line ends here, and the fix is implemented outside the factory until implementation joins it (issue
-#76). The issue keeps its status (`ready`) either way: the route is in the decision, not in the
-status.
+with the rest of the batch. With `spec`, the Bug goes on to `spec`, which ends the line in
+`specified`; with `direct`, the line ends here, and the fix is implemented outside the factory until
+implementation joins it (issue #76). The issue keeps its status (`ready`) after this station: the
+route is in the decision, not in the status.
 
 **How it works**: reads the diagnosis comment and the repository; looks for the business rule in
 the repository and in the issue before asking, and asks the person only what the sources do not

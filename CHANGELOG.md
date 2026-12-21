@@ -25,7 +25,8 @@ On top of part 1 ([spec 007, research R16 to R19](docs/specs/007-plant-products/
   station that opens a route say which `route` value leads where. A line without routes generates the
   same text as before.
 - **Example preset 1.3.0:** the bug line splits after `decide`: `direct` ends the line (implementation
-  joins the factory with issue #76) and `spec` goes on to `spec` and `tickets`, which now take Bugs.
+  joins the factory with issue #76) and `spec` goes on to `spec`, which now takes Bugs, and ends in
+  `specified`. It does not go on to `tickets` yet: `tickets` delivers `ready`, which `decide` takes.
   `decide` ends its comment with the `route` line; the Story linked to a Bug is no longer needed. No
   loop is declared yet: `implement`, `review` and `qa` come with issues #76 and #92. Still a MINOR of
   1.2.0, and the `compat/` plants validate unchanged.

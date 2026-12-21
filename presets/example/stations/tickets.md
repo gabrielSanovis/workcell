@@ -1,7 +1,7 @@
 ---
 id: tickets
 title: break into tickets
-issueTypes: [Story, Epic, Bug]
+issueTypes: [Story, Epic]
 receives: [specified]
 delivers: ready
 writes: [create_subtask, link_issues, add_comment, transition_issue]

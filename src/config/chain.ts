@@ -59,9 +59,14 @@ function checkStart(ctx: Ctx, line: Line, first: Station): void {
   }
 }
 
-/** `earlier` keeps the product `later` delivers: it receives and delivers that same product. */
+/**
+ * Both stations keep the same product: each receives and delivers it (`decide`, then `approve`, both
+ * `ready → ready`). A later station that makes the product out of another one (`tickets`,
+ * `specified → ready`) does not: an earlier station that keeps it would take the issue again.
+ */
 function keeps(earlier: Station, later: Station): boolean {
-  return earlier.produces === later.produces && earlier.accepts.includes(earlier.produces);
+  const own = (s: Station) => s.accepts.includes(s.produces);
+  return earlier.produces === later.produces && own(earlier) && own(later);
 }
 
 /**
@@ -69,8 +74,8 @@ function keeps(earlier: Station, later: Station): boolean {
  * that product is the path's final one, the line (`line-without-final-product`) or the route
  * (`route-without-final-product`) never ends in it; otherwise it is a loop nobody declared
  * (`undeclared-cycle`). Not a way back:
- * - a station that receives what it delivers itself (the bug line's `decide`) keeps the product, and so
- *   does a later station that delivers that same product (`decide`, then `approve`, both `ready → ready`);
+ * - a station that receives what it delivers itself (the bug line's `decide`) keeps the product, and
+ *   two such stations in a row with the same product (`decide`, then `approve`) only keep it;
  * - a loop declared under `loops` (R17).
  * A route's first station enters through the route (R16), so it needs no product of the line in
  * `receives`; one that lists the split product could take the issue again once the route delivers
@@ -94,7 +99,7 @@ function checkBackEdges(ctx: Ctx, line: Line): void {
 /**
  * A route ends in its final product only if no station of another route of the line takes that
  * product on: one that does would pick up an issue that already ended (R18). The first station of
- * `completo` receiving `refined` takes an issue the route `rapido` ended in `refined`.
+ * `full` receiving `refined` takes an issue the route `quick` ended in `refined`.
  */
 function checkOtherRoutes(ctx: Ctx, line: Line, reported: Set<string>): void {
   const field = lineField(ctx.preset, line);

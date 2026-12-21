@@ -464,7 +464,6 @@ function isTypeAvailable(target: ExternalTarget, type: string): boolean {
   return target.issueTypes === undefined || target.issueTypes[type] !== undefined;
 }
 
-/** Os estados que as estações do roteiro de um tipo produzem. */
 /** The products the stations of a type's line deliver, its routes included (issue #106). */
 function routeStates(preset: Preset, type: string): string[] {
   const produces = new Map(preset.stations.map((s) => [s.id, s.produces]));

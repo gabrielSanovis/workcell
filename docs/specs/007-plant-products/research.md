@@ -187,8 +187,9 @@ checks between two stations (`broken-route`) and of the line's `delivers` (`line
   product): the issue can go back. Declared loops are #106.
 
 A station that receives what it delivers itself (the example's `decide`, `receives: [ready]`,
-`delivers: ready`) keeps the product: that is not a loop, and neither is a later station that delivers
-the same product (`decide`, then `approve`, both `ready → ready`). "Every product cited is declared" is
+`delivers: ready`) keeps the product: that is not a loop, and neither are two such stations in a row
+with the same product (`decide`, then `approve`, both `ready → ready`). A later station that makes
+that product out of another one (`tickets`, `specified → ready`) is a way back to it (issue #106). "Every product cited is declared" is
 already `unknown-state` in the preset and `unknown-product` in the plant, so it needs no new code.
 
 **Why only on 4:** the checks can refuse a preset that validates today (a third-party
@@ -311,6 +312,12 @@ route), with the route's `delivers` as the final product, so a route that takes 
 is `route-without-final-product` (the line, `line-without-final-product`). A station of another route
 of the same line that receives a route's final product also is: it would take an issue that already
 ended there. A back edge two routes share is reported once; a declared loop is never one.
+
+**In the example preset:** the `spec` route ends at `spec`, in `specified`. Going on to `tickets` would
+end it in `ready`, which `decide` takes: a Bug out of `tickets` looks like one just diagnosed, and
+with the old `route: spec` still in its comments it could go round again. A product of its own for a
+decided Bug would fix it, but `decide` delivering a new product is a MAJOR (R16); so `tickets` for
+Bugs waits for the Bug line to get one, with `implement` (#76).
 
 ## R19. Routes and loops in the graph and the generated texts
 
