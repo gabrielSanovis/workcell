@@ -10,6 +10,7 @@ Os documentos de desenho das duas primeiras versões do workcell, escritos com o
 | 0.2.0 | [005-board-local](005-board-local/) | o board local, o lote em envelope com HTML restrito, o aval pelo board, a `schemaVersion` 2 |
 | 0.41.0 | [006-multiplataforma](006-multiplataforma/) | hooks and status line in Node on Windows, macOS, and Linux, failing closed without Node (`research.md` only) |
 | next | [007-plant-products](007-plant-products/) | plant `schemaVersion` 4 and preset `presetSchema` 2: targets, origins, products and lines in place of tracker states and routes (draft, issue #73) |
+| next | [008-declarative-adapter](008-declarative-adapter/) | the target adapter as data in the preset, with operation classes (read, local, external, irreversible) that generate the guards; Jira and GitHub as built-in declarative adapters (draft, issue #107) |
 
 Cada pasta tem a `spec.md` (o que e por quê), a `research.md` (as decisões), o `data-model.md` e os
 `contracts/` (os formatos: configuração, CLI, hooks, gerados, preset, board e lote).
