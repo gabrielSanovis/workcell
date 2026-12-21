@@ -205,6 +205,12 @@ test('--check com trackers em estilo de fluxo na 2 e na 3: aviso, não erro; sem
     assert.deepEqual(report.warnings.map((w: { field: string; code: string }) => `${w.field}|${w.code}`), ['schemaVersion|pending-migration']);
     assert.match(report.warnings[0].message, /estilo de bloco/);
   }
+  // Na 2 sem locale, o erro do locale continua: o formato do bloco não decide se o CI acusa a falta dele.
+  const noLocale = await cli(t, withoutLocale(flow.replace('schemaVersion: 3', 'schemaVersion: 2')), '--check', '--json');
+  assert.equal(noLocale.code, EXIT.failed, noLocale.out.join(''));
+  const both = JSON.parse(noLocale.out.join(''));
+  assert.deepEqual(both.errors.map((e: { field: string; code: string }) => `${e.field}|${e.code}`), ['locale|pending-migration']);
+  assert.deepEqual(both.warnings.map((w: { field: string; code: string }) => `${w.field}|${w.code}`), ['schemaVersion|pending-migration']);
   const write = await cli(t, flow, '--json');
   assert.equal(write.code, EXIT.failed);
   assert.deepEqual(JSON.parse(write.out.join('')).errors.map((e: { field: string; code: string }) => `${e.field}|${e.code}`), ['trackers|manual-migration']);

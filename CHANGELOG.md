@@ -4,39 +4,7 @@ As versões seguem o [versionamento semântico](https://semver.org/lang/pt-BR/).
 estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração muda só com uma
 `schemaVersion` nova e o `workcell migrate`.
 
-## 0.42.0
-
-GitHub Issues as a tracker (issue #83), project skills on stations (issue #84), the `decide` station
-in the example preset (issue #90), the `engine-mismatch` warning in `doctor` (issue #85), and the
-removals announced in 0.41.0. The Portuguese example preset (`presets/exemplo`) is removed from
-the repository. No `schemaVersion` change: a factory on 0.41.0 keeps its `factory/factory.yaml` as
-it is.
-
-### To update an existing factory
-
-These steps start from 0.41.0. A factory still on 0.4 follows the 0.41.0 steps first
-(`workcell migrate`, then `workcell apply`).
-
-1. If something you automate reads `legacyCode` in the `--json`, or passes the Portuguese statuses
-   (`a-subir`, `pendente`...) to the board tools, switch to the English names (see "Removed").
-2. Pin the new engine: `"workcell": "0.42.0"` in `devDependencies` (no `^` or `~`), then `npm ci`.
-3. Run `workcell apply` and commit the generated files with the lockfile. It regenerates
-   `.claude/skills/factory/SKILL.md` (the router fix below) and records the new engine.
-4. Optional: a factory whose `factory/preset` came from `presets/example` 1.1.0 can copy 1.2.0 to
-   get the `decide` station. The 1.2.0 preset needs engine 0.42.0 and no new tracker status. A
-   factory whose preset came from `presets/exemplo` follows "Moving a factory from
-   `presets/exemplo` to `presets/example`" below.
-
-### Removed (announced in 0.41.0)
-
-- **`legacyCode` in the `--json`:** diagnostics carry only the English `code`, and an old
-  Portuguese code is no longer read as its English name. The glossary keeps the old names as a record.
-  A project still running the hooks of 0.4 (`session-start.ps1`) follows the 0.41.0 steps:
-  `workcell migrate`, then `workcell apply`.
-- **Portuguese statuses in the board tools:** the `filter.status` of `open_board` takes only
-  `to-push`, `pushed`, `pending` and `synced-manually`, and the `status` of `pending` only `to-push`
-  and `pending`. A board written in format 1 is still read as before.
-- **The Portuguese example preset (`presets/exemplo`):** see "Portuguese example preset removed".
+## Unreleased
 
 ### Plant `schemaVersion` 4: targets, origins and products (issue #73)
 
@@ -90,6 +58,40 @@ A preset author who wants the new vocabulary: rename `states` to `products` (a m
 `routes.<Type>: [...]` into `lines.<name>: { type: <Type>, stations: [...], delivers: <last product> }`,
 rename `accepts` / `produces` to `receives` / `delivers` in each station, set `presetSchema: 2` and
 bump a MINOR. Keep the `compat/` plants as they are.
+
+## 0.42.0
+
+GitHub Issues as a tracker (issue #83), project skills on stations (issue #84), the `decide` station
+in the example preset (issue #90), the `engine-mismatch` warning in `doctor` (issue #85), and the
+removals announced in 0.41.0. The Portuguese example preset (`presets/exemplo`) is removed from
+the repository. No `schemaVersion` change: a factory on 0.41.0 keeps its `factory/factory.yaml` as
+it is.
+
+### To update an existing factory
+
+These steps start from 0.41.0. A factory still on 0.4 follows the 0.41.0 steps first
+(`workcell migrate`, then `workcell apply`).
+
+1. If something you automate reads `legacyCode` in the `--json`, or passes the Portuguese statuses
+   (`a-subir`, `pendente`...) to the board tools, switch to the English names (see "Removed").
+2. Pin the new engine: `"workcell": "0.42.0"` in `devDependencies` (no `^` or `~`), then `npm ci`.
+3. Run `workcell apply` and commit the generated files with the lockfile. It regenerates
+   `.claude/skills/factory/SKILL.md` (the router fix below) and records the new engine.
+4. Optional: a factory whose `factory/preset` came from `presets/example` 1.1.0 can copy 1.2.0 to
+   get the `decide` station. The 1.2.0 preset needs engine 0.42.0 and no new tracker status. A
+   factory whose preset came from `presets/exemplo` follows "Moving a factory from
+   `presets/exemplo` to `presets/example`" below.
+
+### Removed (announced in 0.41.0)
+
+- **`legacyCode` in the `--json`:** diagnostics carry only the English `code`, and an old
+  Portuguese code is no longer read as its English name. The glossary keeps the old names as a record.
+  A project still running the hooks of 0.4 (`session-start.ps1`) follows the 0.41.0 steps:
+  `workcell migrate`, then `workcell apply`.
+- **Portuguese statuses in the board tools:** the `filter.status` of `open_board` takes only
+  `to-push`, `pushed`, `pending` and `synced-manually`, and the `status` of `pending` only `to-push`
+  and `pending`. A board written in format 1 is still read as before.
+- **The Portuguese example preset (`presets/exemplo`):** see "Portuguese example preset removed".
 
 ### Example preset 1.2.0
 

@@ -15,6 +15,7 @@ import { loadModel, miniPreset, presetExampleDir, tempDir, writeTree } from '../
 import { checkAgainstPrevious } from './compat.js';
 import type { Preset } from './model.js';
 import { loadPreset } from './preset.js';
+import { VERSION } from '../version.js';
 
 /** `presetSchema` 2 (docs/specs/007-plant-products/contracts/preset.md): products and lines. */
 
@@ -54,7 +55,7 @@ async function exampleV1(dir: string, version = '1.2.0'): Promise<void> {
 
 async function load(dir: string): Promise<Preset> {
   const diag = new Diagnostics();
-  const preset = await loadPreset(dir, 'preset', '0.1.0', diag);
+  const preset = await loadPreset(dir, 'preset', VERSION, diag);
   assert.ok(preset, diag.toText());
   return preset;
 }

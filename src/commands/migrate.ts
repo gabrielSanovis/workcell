@@ -175,6 +175,8 @@ export async function runMigrate(opts: CommandOptions): Promise<Outcome> {
 function cannotMigrate(opts: CommandOptions, pending: Pending, code: string, reason: string, diag: Diagnostics): Outcome {
   if (opts.check && pending.from >= 2) {
     diag.warn(CONFIG_FILE, 'schemaVersion', 'pending-migration', t('migrate.pendingManual', { from: pending.from, reason }));
+    // A 2 sem `locale` continua sendo erro, como no `pendingMigration`, qualquer que seja a forma do bloco.
+    pendingLocale(diag, pending);
   } else {
     diag.error(CONFIG_FILE, pending.from === 1 ? 'tracker' : 'trackers', code, reason);
   }
@@ -220,6 +222,11 @@ function pendingMigration(diag: Diagnostics, pending: Pending): void {
   if (pending.schema && pending.from >= ENGLISH_NAMES_SCHEMA) diag.warn(CONFIG_FILE, 'schemaVersion', 'pending-migration', t('migrate.pendingProducts', { from: pending.from }));
   else if (pending.schema && pending.from >= 2) diag.warn(CONFIG_FILE, 'schemaVersion', 'pending-migration', t('migrate.pendingNames', { from: pending.from }));
   else if (pending.schema) diag.error(CONFIG_FILE, 'schemaVersion', 'pending-migration', t('migrate.pendingSchema'));
+  pendingLocale(diag, pending);
+}
+
+/** Sem `locale` numa planta na 1 ou na 2: erro no `--check`, porque o `apply` mudaria o idioma da fábrica. */
+function pendingLocale(diag: Diagnostics, pending: Pending): void {
   if (pending.locale) diag.error(CONFIG_FILE, 'locale', 'pending-migration', t('migrate.pendingLocale', { locale: MIGRATED_LOCALE }));
 }
 
