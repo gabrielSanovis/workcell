@@ -53,6 +53,11 @@ state); see [contracts/configuration.md](contracts/configuration.md#rules).
 | `stations` | `stations` | the route's list |
 | `delivers` | `delivers` | the last station's `produces` |
 | `origin` | the plant's single origin (not a preset key) | the plant's single origin |
+| `routes` | `routes` (issue #106): name → `{ stations, delivers }` | — |
+| `loops` | `loops` (issue #106): name → `{ from, to }` | — |
+
+A line with routes has one **path** per route: the line's stations followed by the route's, ending in
+the route's `delivers`. A line without routes has one path, itself.
 
 ## Rules `validate` checks
 
@@ -70,6 +75,10 @@ state); see [contracts/configuration.md](contracts/configuration.md#rules).
    (`product-without-origin`), never from another line (`implicit-line-dependency`); no station takes
    back what a later station of its line delivers (`line-without-final-product` for the line's own
    product, `undeclared-cycle` for any other).
+7. Routes and loops (issue #106, [research R16 to R19](research.md#r16-routes-chosen-by-the-route-field-of-the-product)):
+   `route-delivers-mismatch`, `broken-route`, `duplicate-route`, `broken-loop` in the preset; on a
+   plant on 4, rule 6 runs on every path, a declared loop is not a way back, and every route ends in
+   its final product (`route-without-final-product`).
 
 ## Where the generators read
 

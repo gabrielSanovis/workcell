@@ -6,8 +6,8 @@ import { FileFormatError, parseYamlText } from '../config/files.js';
 import { checkMachineFitsStation, parseMachine, readVersion, readWrites } from '../config/machine.js';
 import { isValidRange, satisfies } from '../config/semver.js';
 import { t } from '../i18n/index.js';
-import { type Deprecation, type Line, type Machine, type PackSource, type Param, type ParamType, type Preset, PRESET_SCHEMAS, type PresetSchema, type Station } from './model.js';
-import { checkLineDelivers, linesFromRoutes, readShapeV2, warnUnusedProducts } from './preset-v2.js';
+import { type Deprecation, type Line, lineStations, type Machine, type PackSource, type Param, type ParamType, type Preset, PRESET_SCHEMAS, type PresetSchema, type Station } from './model.js';
+import { checkLineDelivers, checkLoops, checkRoutes, linesFromRoutes, readShapeV2, warnUnusedProducts } from './preset-v2.js';
 
 const HEAD_KEYS = ['presetSchema', 'name', 'version', 'motor', 'packs', 'prices'];
 /** The keys of the products and lines in each `presetSchema` (spec 007). */
@@ -252,7 +252,7 @@ function checkPreset(preset: Preset, file: string, diag: Diagnostics): void {
     checkTooling(m, preset, diag);
   }
   checkLines(preset, byId, file, diag);
-  const routed = new Set(Object.values(preset.routes).flat());
+  const routed = new Set(preset.lines.flatMap(lineStations));
   for (const s of preset.stations) {
     if (!routed.has(s.id)) diag.warn(s.file, '', 'station-outside-route', t('preset.stationUnrouted', { station: s.id }));
   }
@@ -263,8 +263,13 @@ function checkPreset(preset: Preset, file: string, diag: Diagnostics): void {
 function checkLines(preset: Preset, byId: Map<string, Station>, file: string, diag: Diagnostics): void {
   for (const line of preset.lines) {
     const field = preset.presetSchema === 1 ? `routes.${line.type}` : `lines.${line.name}`;
+    const before = diag.errors.length;
     checkRoute(line.type, line.stations, byId, file, field, diag);
     if (preset.presetSchema === 2) checkLineDelivers(line, byId, file, diag);
+    // A line with an unknown station would repeat its errors in every route.
+    if (diag.errors.length !== before) continue;
+    checkRoutes(line, byId, file, diag, (ids, at) => checkRoute(line.type, ids, byId, file, at, diag));
+    checkLoops(line, byId, file, diag);
   }
 }
 

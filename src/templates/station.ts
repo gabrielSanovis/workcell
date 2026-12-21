@@ -2,7 +2,7 @@ import { BOARD_SERVER } from '../board/config.js';
 import { VERDICT_TOOL } from '../board/verdict.js';
 import { isRouteAvailable, issueTypeName, statusText, type StationSetup } from '../config/factory-config.js';
 import type { FactoryModel } from '../factory.js';
-import type { Write } from '../preset/model.js';
+import { type Line, linePaths, type Write } from '../preset/model.js';
 import { toolingSkill } from '../factory.js';
 import { inspectorName } from '../config/names.js';
 import { fillParams } from '../generate/text.js';
@@ -24,9 +24,17 @@ export function routesText(model: FactoryModel): string {
   return Object.entries(model.preset.routes)
     .map(([type, ids]) => {
       const off = isRouteAvailable(model.config, type) ? '' : t('generated.route.unavailable', { tracker: model.adapter.displayName }, locale);
-      return `- ${issueTypeName(model.config, type)}${off}: ${ids.join(' → ')}`;
+      const line = model.preset.lines.find((l) => l.type === type);
+      return `- ${issueTypeName(model.config, type)}${off}: ${ids.join(' → ')}${line ? splitText(line, locale) : ''}`;
     })
     .join('\n');
+}
+
+/** A line's routes and loops, after its stations (issue #106); nothing for a line without them. */
+function splitText(line: Line, locale: Locale): string {
+  const routes = (line.routes ?? []).map((r) => (r.stations.length ? t('generated.route.goes', { route: r.name, stations: r.stations.join(' → ') }, locale) : t('generated.route.ends', { route: r.name }, locale)));
+  const split = routes.length ? t('generated.route.split', { station: line.stations[line.stations.length - 1]!, routes: routes.join(', ') }, locale) : '';
+  return split + (line.loops ?? []).map((l) => t('generated.route.loop', { route: l.name, from: l.from, to: l.to }, locale)).join('');
 }
 
 /**
@@ -52,14 +60,34 @@ function entries(model: FactoryModel, setup: StationSetup): { opens: string[]; a
   const produces = new Map(model.preset.stations.map((s) => [s.id, s.produces]));
   const opens: string[] = [];
   const arriving = new Map<string, string[]>();
-  for (const [type, ids] of Object.entries(model.preset.routes)) {
+  // Every path of a line, its routes included (issue #106): a station a route adds is reached through it.
+  for (const { type, ids } of model.preset.lines.flatMap((l) => linePaths(l).map((p) => ({ type: l.type, ids: p.stations })))) {
     const at = ids.indexOf(id);
     if (at < 0 || !isRouteAvailable(model.config, type)) continue;
     const state = at === 0 ? undefined : produces.get(ids[at - 1]!);
     if (at === 0) opens.push(type);
     else if (state !== undefined && accepts.includes(state)) arriving.set(state, [...(arriving.get(state) ?? []), type]);
   }
-  return { opens, arriving };
+  // Two routes through the same station reach it twice: each type once.
+  return { opens: [...new Set(opens)], arriving: new Map([...arriving].map(([state, types]) => [state, [...new Set(types)]])) };
+}
+
+/**
+ * Where the issue comes in by a `route` value (issue #106, spec 007 R16, R17): at the first station of
+ * a route, in the product the line splits on, when the decision of the line's last station picked
+ * it; at the end of a loop, in the product its `from` delivers, when the comment of `from` picked it.
+ */
+function routeEntries(model: FactoryModel, id: string): string[] {
+  const locale = model.config.locale;
+  const produces = new Map(model.preset.stations.map((s) => [s.id, s.produces]));
+  const text = (key: 'generated.entry.byRoute' | 'generated.entry.byLoop', line: Line, state: string, station: string, route: string) =>
+    t(key, { state, status: statusText(model.config, state, [line.type]), station, route }, locale);
+  return model.preset.lines
+    .filter((l) => isRouteAvailable(model.config, l.type))
+    .flatMap((l) => [
+      ...(l.routes ?? []).filter((r) => r.stations[0] === id).map((r) => text('generated.entry.byRoute', l, l.delivers, l.stations[l.stations.length - 1]!, r.name)),
+      ...(l.loops ?? []).filter((loop) => loop.to === id).map((loop) => text('generated.entry.byLoop', l, produces.get(loop.from) ?? '', loop.from, loop.name)),
+    ]);
 }
 
 /**
@@ -71,10 +99,11 @@ function entries(model: FactoryModel, setup: StationSetup): { opens: string[]; a
 function entryState(model: FactoryModel, setup: StationSetup): string {
   const { accepts } = setup.station;
   const locale = model.config.locale;
-  if (accepts.length === 0) return t('generated.entry.fresh', {}, locale);
+  const byRoute = routeEntries(model, setup.station.id);
+  if (accepts.length === 0 && byRoute.length === 0) return t('generated.entry.fresh', {}, locale);
   const { opens, arriving } = entries(model, setup);
-  const reached = opens.length || arriving.size ? accepts.filter((s) => arriving.has(s)).map((s) => [s, arriving.get(s)!] as const) : accepts.map((s) => [s, setup.station.issueTypes] as const);
-  const stated = reached.map(([s, types]) => t('generated.entry.stated', { state: s, status: statusText(model.config, s, types) }, locale)).join(t('generated.entry.or', {}, locale));
+  const reached = opens.length || arriving.size || byRoute.length ? accepts.filter((s) => arriving.has(s)).map((s) => [s, arriving.get(s)!] as const) : accepts.map((s) => [s, setup.station.issueTypes] as const);
+  const stated = [...reached.map(([s, types]) => t('generated.entry.stated', { state: s, status: statusText(model.config, s, types) }, locale)), ...byRoute].join(t('generated.entry.or', {}, locale));
   const fresh = t('generated.entry.freshTypes', { types: opens.map((type) => issueTypeName(model.config, type)).join(', ') }, locale);
   if (opens.length === 0) return stated;
   return stated ? t('generated.entry.freshOr', { fresh, stated }, locale) : fresh;

@@ -14,7 +14,14 @@ export const en = {
   'preset.chainNoFinalProduct':
     'line {line} delivers {product}, but {earlier} takes {product} back after {later} delivers it: the line never ends in its final product',
   'preset.chainCycle':
-    '{later} delivers {product}, which {earlier} receives earlier in line {line}: the issue can go back, and a loop has to be declared, which a later version of the plant brings',
+    '{later} delivers {product}, which {earlier} receives earlier in line {line}: the issue can go back; if it is meant, declare it as a loop under lines.{line}.loops',
+  'preset.chainRouteNoFinalProduct':
+    'route {route} of line {line} delivers {product}, but {earlier} takes {product} back after {later} delivers it: the route never ends in its final product',
+  'preset.routeDuplicate': 'the name {name} is already a route or a loop of this line; it is the value of the route field, so it names one thing',
+  'preset.routeStationInLine': '{stations} is already in line {line}; a route adds stations after the line, and a way back is a loop',
+  'preset.routeDeliversMismatch': 'route {route} of line {line} delivers {delivers}, but its last station, {station}, delivers {produces}',
+  'preset.loopNotBack': 'loop {loop} goes from {from} to {to}, but {to} does not come before {from} on a path of line {line}',
+  'preset.loopNotReceived': 'loop {loop} takes the issue back to {to}, which does not receive {produces}, the product {from} delivers',
   'preset.motorRange': 'use space-separated comparators (e.g. ">=0.1.0 <1.0.0")',
   'preset.motorIncompatible': 'the preset requires motor {motor} and this CLI is {version}; update workcell or use another preset version',
   'preset.routeEmpty': 'the route needs at least one station',
@@ -70,7 +77,14 @@ export const ptBR: Record<keyof typeof en, string> = {
   'preset.chainNoFinalProduct':
     'a esteira {line} entrega {product}, mas {earlier} pega {product} de volta depois que {later} o entrega: a esteira nunca termina no produto final',
   'preset.chainCycle':
-    '{later} entrega {product}, que {earlier} recebe antes na esteira {line}: a issue pode voltar, e uma volta precisa ser declarada, o que uma versão futura da planta traz',
+    '{later} entrega {product}, que {earlier} recebe antes na esteira {line}: a issue pode voltar; se é de propósito, declare a volta em lines.{line}.loops',
+  'preset.chainRouteNoFinalProduct':
+    'a rota {route} da esteira {line} entrega {product}, mas {earlier} pega {product} de volta depois que {later} o entrega: a rota nunca termina no produto final',
+  'preset.routeDuplicate': 'o nome {name} já é uma rota ou uma volta desta esteira; ele é o valor do campo route, então nomeia uma coisa só',
+  'preset.routeStationInLine': '{stations} já está na esteira {line}; uma rota acrescenta estações depois da esteira, e um caminho de volta é uma volta (loop)',
+  'preset.routeDeliversMismatch': 'a rota {route} da esteira {line} entrega {delivers}, mas a última estação dela, {station}, entrega {produces}',
+  'preset.loopNotBack': 'a volta {loop} vai de {from} para {to}, mas {to} não vem antes de {from} em nenhum caminho da esteira {line}',
+  'preset.loopNotReceived': 'a volta {loop} leva a issue de volta para {to}, que não recebe {produces}, o produto que {from} entrega',
   'preset.motorRange': 'use comparadores separados por espaço (ex.: ">=0.1.0 <1.0.0")',
   'preset.motorIncompatible': 'o preset pede o motor {motor} e este CLI é {version}; atualize o workcell ou use outra versão do preset',
   'preset.routeEmpty': 'o roteiro precisa de ao menos uma estação',

@@ -27,6 +27,6 @@ repo:
     });
 expect:
   - "the cause is classified as our own bug (a local regression or validation), with no other system involved"
-  - "the recommended route is direct"
+  - "the decision ends with route: direct"
   - "the decision says why no business rule, contract or stored data changes (the newsletter list only receives the trimmed email)"
   - "the comment is the only write and the issue keeps its status"

@@ -1,5 +1,5 @@
 import { t } from '../i18n/index.js';
-import type { Line, Preset, Station } from '../preset/model.js';
+import { type Line, type LinePath, linePaths, lineStations, type Preset, type Station } from '../preset/model.js';
 import type { Diagnostics } from './diagnostics.js';
 import type { Origin } from './products.js';
 
@@ -23,10 +23,9 @@ interface Ctx {
 export function checkChain(preset: Preset, origin: Origin, presetLabel: string, diag: Diagnostics): void {
   const ctx: Ctx = { preset, origin, file: `${presetLabel}/preset.yaml`, diag, byId: new Map(preset.stations.map((s) => [s.id, s])) };
   for (const line of preset.lines) {
-    const stations = line.stations.map((id) => ctx.byId.get(id));
-    if (stations.some((s) => s === undefined)) continue;
-    checkStart(ctx, line, stations as Station[]);
-    checkBackEdges(ctx, line, stations as Station[]);
+    if (lineStations(line).some((id) => !ctx.byId.has(id))) continue;
+    checkStart(ctx, line, ctx.byId.get(line.stations[0]!)!);
+    checkBackEdges(ctx, line);
   }
 }
 
@@ -42,10 +41,9 @@ function lineField(preset: Preset, line: Line): string {
  * this version cannot declare (`implicit-line-dependency`). With neither, nothing starts the line
  * (`product-without-origin`).
  */
-function checkStart(ctx: Ctx, line: Line, stations: Station[]): void {
-  const first = stations[0]!;
+function checkStart(ctx: Ctx, line: Line, first: Station): void {
   if (first.accepts.length === 0) return;
-  const inLine = new Set(line.stations);
+  const inLine = new Set(lineStations(line));
   const outside = ctx.preset.stations.filter((s) => !inLine.has(s.id) && first.accepts.includes(s.produces));
   const field = lineField(ctx.preset, line);
   if (outside.length === 0) {
@@ -54,33 +52,75 @@ function checkStart(ctx: Ctx, line: Line, stations: Station[]): void {
     return;
   }
   for (const other of ctx.preset.lines.filter((l) => l !== line)) {
-    const from = outside.find((s) => other.stations.includes(s.id));
+    const from = outside.find((s) => lineStations(other).includes(s.id));
     if (!from) continue;
     const params = { line: line.name, station: first.id, product: from.produces, other: other.name };
     ctx.diag.error(ctx.file, field, 'implicit-line-dependency', t('preset.chainLineDependency', params));
   }
 }
 
-/** `earlier` keeps the product `later` delivers: it receives and delivers that same product. */
+/**
+ * Both stations keep the same product: each receives and delivers it (`decide`, then `approve`, both
+ * `ready → ready`). A later station that makes the product out of another one (`tickets`,
+ * `specified → ready`) does not: an earlier station that keeps it would take the issue again.
+ */
 function keeps(earlier: Station, later: Station): boolean {
-  return earlier.produces === later.produces && earlier.accepts.includes(earlier.produces);
+  const own = (s: Station) => s.accepts.includes(s.produces);
+  return earlier.produces === later.produces && own(earlier) && own(later);
 }
 
 /**
- * A station that receives what a later station of the same line delivers takes the issue back. When
- * that product is the line's own, the line never ends in it (`line-without-final-product`); otherwise
- * it is a loop nobody declared (`undeclared-cycle`). A station that receives what it delivers itself
- * (the bug line's `decide`) keeps the product and is not a loop, and neither is a later station that
- * delivers that same product: two checks in a row (`decide`, then `approve`, both `ready → ready`)
- * only keep it.
+ * A station that receives what a later station of the same path delivers takes the issue back. When
+ * that product is the path's final one, the line (`line-without-final-product`) or the route
+ * (`route-without-final-product`) never ends in it; otherwise it is a loop nobody declared
+ * (`undeclared-cycle`). Not a way back:
+ * - a station that receives what it delivers itself (the bug line's `decide`) keeps the product, and
+ *   two such stations in a row with the same product (`decide`, then `approve`) only keep it;
+ * - a loop declared under `loops` (R17).
+ * A route's first station enters through the route (R16), so it needs no product of the line in
+ * `receives`; one that lists the split product could take the issue again once the route delivers
+ * it, and is reported. A back edge shared by two routes is reported once.
  */
-function checkBackEdges(ctx: Ctx, line: Line, stations: Station[]): void {
+function checkBackEdges(ctx: Ctx, line: Line): void {
   const field = lineField(ctx.preset, line);
-  stations.forEach((later, i) => {
-    for (const earlier of stations.slice(0, i).filter((s) => s.accepts.includes(later.produces) && s.id !== later.id && !keeps(s, later))) {
-      const params = { line: line.name, product: later.produces, earlier: earlier.id, later: later.id };
-      if (later.produces === line.delivers) ctx.diag.error(ctx.file, field, 'line-without-final-product', t('preset.chainNoFinalProduct', params));
-      else ctx.diag.error(ctx.file, field, 'undeclared-cycle', t('preset.chainCycle', params));
+  const reported = new Set<string>();
+  for (const path of linePaths(line)) {
+    const stations = path.stations.map((id) => ctx.byId.get(id)!);
+    stations.forEach((later, i) => {
+      for (const earlier of stations.slice(0, i).filter((s) => isBackEdge(line, s, later) && !reported.has(`${s.id}>${later.id}`))) {
+        reported.add(`${earlier.id}>${later.id}`);
+        reportBackEdge(ctx, field, line, path, earlier, later);
+      }
+    });
+  }
+  checkOtherRoutes(ctx, line, reported);
+}
+
+/**
+ * A route ends in its final product only if no station of another route of the line takes that
+ * product on: one that does would pick up an issue that already ended (R18). The first station of
+ * `full` receiving `refined` takes an issue the route `quick` ended in `refined`.
+ */
+function checkOtherRoutes(ctx: Ctx, line: Line, reported: Set<string>): void {
+  const field = lineField(ctx.preset, line);
+  for (const path of linePaths(line).filter((p) => p.route !== undefined)) {
+    const later = ctx.byId.get(path.stations[path.stations.length - 1]!)!;
+    const others = lineStations(line).filter((id) => !path.stations.includes(id)).map((id) => ctx.byId.get(id)!);
+    for (const earlier of others.filter((s) => s.accepts.includes(path.delivers) && s.produces !== path.delivers && !reported.has(`${s.id}>${later.id}`))) {
+      reported.add(`${earlier.id}>${later.id}`);
+      reportBackEdge(ctx, field, line, path, earlier, later);
     }
-  });
+  }
+}
+
+function isBackEdge(line: Line, earlier: Station, later: Station): boolean {
+  if (!earlier.accepts.includes(later.produces) || earlier.id === later.id || keeps(earlier, later)) return false;
+  return !line.loops?.some((l) => l.from === later.id && l.to === earlier.id);
+}
+
+function reportBackEdge(ctx: Ctx, field: string, line: Line, path: LinePath, earlier: Station, later: Station): void {
+  const params = { line: line.name, route: path.route ?? '', product: later.produces, earlier: earlier.id, later: later.id };
+  if (later.produces !== path.delivers) ctx.diag.error(ctx.file, field, 'undeclared-cycle', t('preset.chainCycle', params));
+  else if (path.route === undefined) ctx.diag.error(ctx.file, field, 'line-without-final-product', t('preset.chainNoFinalProduct', params));
+  else ctx.diag.error(ctx.file, `${field}.routes.${path.route}`, 'route-without-final-product', t('preset.chainRouteNoFinalProduct', params));
 }

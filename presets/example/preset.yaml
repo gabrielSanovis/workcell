@@ -15,7 +15,17 @@ products:
 lines:
   story: { type: Story, stations: [refine, spec, tickets], delivers: ready }
   epic: { type: Epic, stations: [map, spec, tickets], delivers: ready }
-  bug: { type: Bug, stations: [diagnose, decide], delivers: ready }
+  # After decide, the `route` its decision ends with picks the way on, approved in the batch: `direct`
+  # ends the line here (implementation joins the factory with issue #76), `spec` writes the spec and
+  # ends in `specified`. It cannot go on to tickets yet: tickets delivers `ready`, which decide takes,
+  # so the Bug would come back to decide (spec 007 R18).
+  bug:
+    type: Bug
+    stations: [diagnose, decide]
+    delivers: ready
+    routes:
+      direct: { delivers: ready }
+      spec: { stations: [spec], delivers: specified }
 packs:
   mattpocock:
     source: "https://github.com/mattpocock/skills"

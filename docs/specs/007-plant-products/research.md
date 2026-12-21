@@ -187,8 +187,9 @@ checks between two stations (`broken-route`) and of the line's `delivers` (`line
   product): the issue can go back. Declared loops are #106.
 
 A station that receives what it delivers itself (the example's `decide`, `receives: [ready]`,
-`delivers: ready`) keeps the product: that is not a loop, and neither is a later station that delivers
-the same product (`decide`, then `approve`, both `ready → ready`). "Every product cited is declared" is
+`delivers: ready`) keeps the product: that is not a loop, and neither are two such stations in a row
+with the same product (`decide`, then `approve`, both `ready → ready`). A later station that makes
+that product out of another one (`tickets`, `specified → ready`) is a way back to it (issue #106). "Every product cited is declared" is
 already `unknown-state` in the preset and `unknown-product` in the plant, so it needs no new code.
 
 **Why only on 4:** the checks can refuse a preset that validates today (a third-party
@@ -268,3 +269,66 @@ the class `final` (thick border); lines that are not available, the class `unava
 ids are a letter for the kind and the names, every character outside `[A-Za-z0-9]` written as
 `_` and its code point in six hex digits, and `__` between line and station (`s_story__refine`): the
 escape has a fixed width and never yields `__`, so two nodes never share an id. The labels carry names only, so the drawing is the same in every `locale`.
+
+## R16. Routes chosen by the `route` field of the product
+
+**Decision (issue #106):** a line of a `presetSchema: 2` preset can split after its last station into
+`routes.<name>: { stations, delivers }`. The station before the split chooses one with the `route`
+field of the product it delivers: its comment ends with a `route: <name>` line. The person approves it
+with the rest of the batch, as every write, and `/factory` follows it. A route with no stations ends
+the line there. The line's `delivers` stays the product it splits on (the last station's), so
+`line-delivers-mismatch` and the routes table (`preset.routes`) do not change, and adding routes to a
+line is a MINOR of the preset (`route-lost-station` compares the line's own stations).
+
+**Why a field and not a product:** a product is a status (or a label, or a column). A new product for
+"decided Bug, route spec" needs a place in every plant, so every existing plant (the example's
+`compat/` ones included) would fail `unmapped-product`, and `decide` changing what it delivers is an
+`incompatible-contract`: a MAJOR. The field rides on the decision the person already approves, and
+needs nothing new from the tracker.
+
+**Why the route's first station does not receive the split product:** `receives` is not per issue
+type. With `ready` in `spec`'s `receives`, `spec` could take a Story that `tickets` already left in
+`ready`. The first station of a route enters through the route; listing the split product is
+reported by R18.
+
+**Rejected:** `lines.<name>.by: <field>`, a field name per line. One field, `route`, is enough for the
+example and for #88's lines; a second one can come when a line needs it.
+
+## R17. Loops: a declared way back
+
+**Decision:** `loops.<name>: { from, to }`: after `from`, when its comment ends with `route: <name>`,
+the issue goes back to `to`, which comes earlier on a path of the line and receives what `from`
+delivers (`broken-loop`). A declared loop is not `undeclared-cycle`. Route and loop names share the
+field, so they are unique in a line (`duplicate-route`).
+
+**In the example preset:** none. The loops #90 asks for start at `implement`, `review` and `qa`, which
+come with #76 and #92; declaring one from a station the preset has (`tickets` → `decide`) would be a
+loop nobody asked for.
+
+## R18. Every route ends in its final product
+
+**Decision:** on a plant on 4, the checks of R12 run on every path of a line (the line followed by one
+route), with the route's `delivers` as the final product, so a route that takes back its own product
+is `route-without-final-product` (the line, `line-without-final-product`). A station of another route
+of the same line that receives a route's final product also is: it would take an issue that already
+ended there. A back edge two routes share is reported once; a declared loop is never one.
+
+**In the example preset:** the `spec` route ends at `spec`, in `specified`. Going on to `tickets` would
+end it in `ready`, which `decide` takes: a Bug out of `tickets` looks like one just diagnosed, and
+with the old `route: spec` still in its comments it could go round again. A product of its own for a
+decided Bug would fix it, but `decide` delivering a new product is a MAJOR (R16); so `tickets` for
+Bugs waits for the Bug line to get one, with `implement` (#76).
+
+## R19. Routes and loops in the graph and the generated texts
+
+**Decision:** in the graph (R13), a station a route adds is a node of the line; a `route` edge goes
+from the station where the line splits to the route's first station (or to its final product, for a
+route with no stations), a `loop` edge from `from` to `to`, and each route has its own `ends`; all
+three carry `route`. Mermaid draws `-->|name|` and `-.->|name|`. The `CLAUDE.md` block names the
+routes and loops after the line's stations; the `/factory` router lists, after the line's steps, what
+each `route` value leads to, numbered on from the line, and the loops; a station that opens a route
+says it enters when the decision ends with `route: <name>`. A line without routes or loops generates
+the same text as before.
+
+New diagnostic codes, in the glossary: `route-delivers-mismatch`, `route-without-final-product`,
+`duplicate-route`, `broken-loop`.

@@ -6,6 +6,31 @@ estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração m
 
 ## Unreleased
 
+### The plant graph, part 2: routes and loops (issue #106)
+
+On top of part 1 ([spec 007, research R16 to R19](docs/specs/007-plant-products/research.md#r16-routes-chosen-by-the-route-field-of-the-product)).
+
+- **Routes:** a line of a `presetSchema: 2` preset can split after its last station into
+  `routes.<name>: { stations, delivers }`. The station before the split picks one with the `route`
+  field of what it delivers: its comment ends with `route: <name>`, which the person approves with
+  the rest of the batch, and `/factory` follows it. A route's first station enters through the route,
+  so it does not list the product the line splits on in `receives`.
+- **Loops:** `loops.<name>: { from, to }` declares a way back to an earlier station, chosen by the same
+  field. A way back that is not declared is still `undeclared-cycle`.
+- **`validate`:** new codes, in the glossary: `route-delivers-mismatch`, `duplicate-route` and
+  `broken-loop` for every preset, and, on a plant on 4, `route-without-final-product` (a route whose
+  final product a station of the line takes on). The chain checks of part 1 run on every path.
+- **The graph** draws each route as an arrow with its name and each loop as a dotted one; `--json`
+  edges of kind `route` and `loop` carry `route`. The `/factory` router, the `CLAUDE.md` block and the
+  station that opens a route say which `route` value leads where. A line without routes generates the
+  same text as before.
+- **Example preset 1.3.0:** the bug line splits after `decide`: `direct` ends the line (implementation
+  joins the factory with issue #76) and `spec` goes on to `spec`, which now takes Bugs, and ends in
+  `specified`. It does not go on to `tickets` yet: `tickets` delivers `ready`, which `decide` takes.
+  `decide` ends its comment with the `route` line; the Story linked to a Bug is no longer needed. No
+  loop is declared yet: `implement`, `review` and `qa` come with issues #76 and #92. Still a MINOR of
+  1.2.0, and the `compat/` plants validate unchanged.
+
 ### The plant graph: the chain in `validate`, the drawing in `plan` (issue #105)
 
 Part 1 of #75, on the `schemaVersion` 4 plant
