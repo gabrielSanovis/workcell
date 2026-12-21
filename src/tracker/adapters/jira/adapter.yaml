@@ -1,0 +1,135 @@
+# Jira through mcp-atlassian 0.24.8 or newer (spec 008, contracts/jira-github.md). The arguments of
+# each tool are the ones the stations use; the rest (attachments, which reads files from the server's
+# disk, assignee, the transition's fields) is refused by the hook.
+adapterSchema: 1
+type: jira
+kind: tracker
+displayName: Jira
+place: status
+keyPattern: '^[A-Z][A-Z0-9_]*-\d+$'
+
+text:
+  converter: jira-markdown
+  stamp: "\n\n----\n_{stamp}_"
+  format: HTML restrito do lote, que a fábrica converte para o Jira
+
+operations:
+  update_issue:
+    tool: jira_update_issue
+    class: external
+    textField: fields.description
+    jsonContainer: true
+    args:
+      issue_key: issueKey
+      fields: { json: { summary: content, description: content, labels: contentList } }
+    call:
+      issue_key: '{key:issue}'
+      fields:
+        summary: '{field:summary}'
+        description: '{field:description}'
+        labels: '{field:labels}'
+        encode: json-text
+        keepEmpty: true
+  # Title, description and labels must be in the batch; the parent is an issue of the project.
+  # assignee, components and the rest of additional_fields are not accepted.
+  create_issue:
+    tool: jira_create_issue
+    class: external
+    textField: description
+    args: &create-args
+      project_key: projectKey
+      summary: content
+      issue_type: free
+      description: content
+      additional_fields: { json: { parent: issueKey, labels: contentList } }
+    call:
+      project_key: '{project}'
+      summary: '{field:summary}'
+      issue_type: '{type:type}'
+      description: '{field:description}'
+      # A parent on a new issue is Jira's `parent` field (an epic's child in team-managed projects).
+      # mcp-atlassian takes additional_fields as JSON text.
+      additional_fields: { parent: '{key:parent}', labels: '{field:labels}', encode: json-text }
+  # The real subtask type comes from issueTypes.Subtask; docs/agents/issue-tracker.md tells the skills.
+  create_subtask:
+    tool: jira_create_issue
+    class: external
+    textField: description
+    args: *create-args
+    call:
+      project_key: '{project}'
+      summary: '{field:summary}'
+      issue_type: '{subtaskType}'
+      description: '{field:description}'
+      additional_fields: { parent: '{key:parent}', labels: '{field:labels}', encode: json-text }
+  # `from Blocks to`: from goes in inward_issue_key and to in outward_issue_key (from blocks to).
+  # jira_create_issue_link writes the comment without the server's Markdown converter, unlike the other
+  # writes: the field goes straight to wiki markup.
+  link_issues:
+    tool: jira_create_issue_link
+    class: external
+    textField: comment
+    converters: { comment: jira-wiki }
+    args:
+      link_type: { oneOf: [Blocks, Relates] }
+      inward_issue_key: issueKey
+      outward_issue_key: issueKey
+      comment: content
+    call:
+      link_type: '{attr:type}'
+      inward_issue_key: '{key:from}'
+      outward_issue_key: '{key:to}'
+      comment: '{field:comment}'
+  # The transition needs the id read in jira_get_transitions, which only exists at the time.
+  transition_issue:
+    tool: jira_transition_issue
+    class: external
+    textField: comment
+    args: { issue_key: issueKey, transition_id: free, comment: content }
+    call:
+      issue_key: '{key:issue}'
+      transition_id: '<id da transição para "{status:state}">'
+      comment: '{field:comment}'
+    note: transitionNote
+  add_comment:
+    tool: jira_add_comment
+    class: external
+    textField: comment
+    args: { issue_key: issueKey, comment: content }
+    call: { issue_key: '{key:issue}', comment: '{field:comment}' }
+
+reads:
+  tools: [jira_get_issue, jira_search, jira_get_transitions, jira_get_link_types, jira_get_project_issues]
+  # In mcp-atlassian the reads are jira_get_* and jira_search*; the writes have other names.
+  pattern: '^jira_(get_|search)'
+  # Its simplified object or the Jira API format.
+  issue:
+    tool: jira_get_issue
+    updatedField: updated
+    fields:
+      key: [[key], { arg: issue_key }]
+      summary: [[summary], [fields, summary]]
+      status: [[status, name], [status], [fields, status, name]]
+      type: [[issue_type, name], [issuetype, name], [fields, issuetype, name]]
+      description: [[description], [fields, description]]
+      updated: [['{updatedField}'], [fields, '{updatedField}']]
+  transitions: { tool: jira_get_transitions }
+  listSubtasks: { tool: jira_search, how: subtasksHow }
+  askedKey: { arg: issue_key }
+
+# The key of the created issue, in the target's project: in the JSON key field or anywhere in the text.
+createdKey:
+  patterns: ['"key"\s*:\s*"({project}-\d+)"', '\b({project}-\d+)\b']
+
+doc:
+  rows:
+    states: '| `{state}` | {status} |'
+    issueTypes: '- {type}'
+    tags: '`<{tag}>`'
+
+messages:
+  subtasksHow:
+    en: JQL `parent = <key>`
+    pt-BR: JQL `parent = <chave>`
+  # Portuguese in every locale, as before 008; translating it is a change of its own.
+  transitionNote: 'leia as transições com jira_get_transitions e troque o marcador pelo id da que leva a "{status:state}"; se não houver, avise a pessoa'

@@ -163,7 +163,7 @@ externa (rede, feed, git), `4` `schemaVersion` desconhecida.
    pelo board), num bundle só, o `.claude/factory/hooks.mjs`. Leem só o `manifest.json` gerado, o
    `factory/local.yaml` e o board, nunca o YAML da fábrica, e chamam os comandos do board no mesmo
    processo.
-6. `tracker/`: a interface do adaptador e o adaptador do Jira (`mcp-atlassian`).
+6. `tracker/`: a interface do adaptador, os adaptadores declarativos como dado (`adapters/jira/` e `adapters/github/`, lidos por `declarative/`) e os conversores do HTML do lote para o markup de cada destino.
 7. `lote/`: o parser do envelope e do HTML restrito, a normalização e o hash do texto.
 8. `board/`: o servidor MCP do board, a tela (MCP App), o armazenamento em JSON e os comandos que
    os hooks chamam.

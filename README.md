@@ -162,7 +162,7 @@ All commands accept `--dir <folder>`. Exit codes: `0` ok, `1` validation error o
 3. `packs/` and `generate/vendor.ts`: copies external skills from a shallow tag clone in the cache.
 4. `generate/`: entry skills, inspectors, hooks, manifest, and the factory's entries in shared files; `plan.ts` diffs against disk and the lockfile.
 5. `hooks/`: the hooks and the status line (approval, stamp, inspection, limits, session start, board approval), bundled into `.claude/factory/hooks.mjs`. They only read the generated `manifest.json`, `factory/local.yaml`, and the board, never the factory YAML, and call the board commands in the same process.
-6. `tracker/`: the adapter interface and the Jira adapter (`mcp-atlassian`).
+6. `tracker/`: the adapter interface, the declarative adapters as data (`adapters/jira/` and `adapters/github/`, read by `declarative/`), and the converters from the batch's HTML to each target's markup.
 7. `lote/`: the batch envelope and restricted-HTML parser, normalization, and text hashing.
 8. `board/`: the board MCP server, the UI (MCP App), JSON storage, and the commands invoked by hooks.
 

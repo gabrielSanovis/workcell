@@ -1,0 +1,200 @@
+# GitHub Issues through the official GitHub MCP server (github/github-mcp-server), with the
+# issues_granular and issue_dependencies features on (spec 008, contracts/jira-github.md). The granular
+# tools give each factory write its own tool, which is what the hook relies on to tell a transition from
+# an edit: with the default issue_write, editing the body and changing the labels would be one tool.
+#
+# Inside the factory a GitHub issue keeps the PROJECT-N key every target uses (WORKCELL-83): the board,
+# the batch and the stamps do not change. Only this adapter and the hook know that GitHub wants owner,
+# repo and the number N.
+adapterSchema: 1
+type: github
+kind: tracker
+displayName: GitHub
+place: label
+keyPattern: '^[A-Z][A-Z0-9_]*-\d+$'
+
+server:
+  keyScheme: Bearer
+  keyHeader: Authorization
+  requiredKeys: [repository]
+  # The remote server takes the features in ?features= (the X-MCP-Features header would win over it).
+  urlQuery: { features: [issues_granular, issue_dependencies] }
+  # The general GitHub MCP server, remote or local, writes to the same issues by another name.
+  otherServers: 'api\.githubcopilot\.com|github-mcp-server|server-github'
+
+# The gh CLI is usually installed and signed in: an issue edit or comment through it would skip the hook.
+shellDenied: [gh issue, gh api]
+
+text:
+  converter: github-markdown
+  stamp: "\n\n----\n_{stamp}_"
+  format: HTML restrito do lote, que a fábrica converte para o Markdown do GitHub
+
+# What GitHub cannot take in the same call (a link comment, a transition comment, a new title) is
+# refused, so the person moves it to its own write instead of losing it. Arguments not listed
+# (assignees, milestone, state) are refused by the hook.
+operations:
+  update_issue:
+    tool: update_issue_body
+    class: external
+    textField: body
+    args: { owner: repoOwner, repo: repoName, issue_number: issueNumber, body: content }
+    refuse:
+      - { when: { field: summary }, message: unsupported.updateTitle }
+      - { when: { field: labels }, message: unsupported.updateLabels }
+      - { when: { noField: description }, message: unsupported.updateNoBody }
+    call:
+      owner: '{repository.owner}'
+      repo: '{repository.name}'
+      issue_number: '{number:issue}'
+      body: '{field:description}'
+  # With a parent, the new issue is a sub-issue of it (a decision ticket under its epic, station map).
+  create_issue:
+    tool: create_issue
+    class: external
+    textField: body
+    args: &create-args { owner: repoOwner, repo: repoName, title: content, body: content, parent_issue_number: issueNumber }
+    refuse:
+      - { when: { field: labels }, message: unsupported.newLabels }
+    call:
+      owner: '{repository.owner}'
+      repo: '{repository.name}'
+      title: '{field:summary}'
+      body: '{field:description}'
+      parent_issue_number: '{number:parent}'
+    # The granular create tool takes no type and no labels: say so in the call instead of losing it quietly.
+    note: typeNote
+  # A subtask is a sub-issue: the same creation with parent_issue_number.
+  create_subtask:
+    tool: create_issue
+    class: external
+    textField: body
+    args: *create-args
+    refuse:
+      - { when: { field: labels }, message: unsupported.newLabels }
+    call:
+      owner: '{repository.owner}'
+      repo: '{repository.name}'
+      title: '{field:summary}'
+      body: '{field:description}'
+      parent_issue_number: '{number:parent}'
+  # `from Blocks to` is the dependency "from is blocking to". No text: the batch's comment carries the stamp.
+  link_issues:
+    tool: issue_dependency_write
+    class: external
+    args:
+      owner: repoOwner
+      repo: repoName
+      method: { oneOf: [add] }
+      type: { oneOf: [blocking] }
+      issue_number: issueNumber
+      related_issue_number: issueNumber
+    refuse:
+      - { when: { attr: type, notIn: [Blocks] }, message: unsupported.linkType }
+      - { when: { field: comment }, message: unsupported.linkComment }
+    call:
+      owner: '{repository.owner}'
+      repo: '{repository.name}'
+      method: add
+      type: blocking
+      issue_number: '{number:from}'
+      related_issue_number: '{number:to}'
+  # The factory state is a label. The labels the issue already has are read first and kept: the call
+  # replaces the whole list. Labels carry no batch text, so the rule is free, and the person still
+  # confirms the call.
+  transition_issue:
+    tool: update_issue_labels
+    class: external
+    args: { owner: repoOwner, repo: repoName, issue_number: issueNumber, labels: free }
+    refuse:
+      - { when: { field: comment }, message: unsupported.transitionComment }
+    call:
+      owner: '{repository.owner}'
+      repo: '{repository.name}'
+      issue_number: '{number:issue}'
+      labels: '<issue labels with "{status:state}">'
+    note: transitionNote
+  add_comment:
+    tool: add_issue_comment
+    class: external
+    textField: body
+    args: { owner: repoOwner, repo: repoName, issue_number: issueNumber, body: content }
+    call:
+      owner: '{repository.owner}'
+      repo: '{repository.name}'
+      issue_number: '{number:issue}'
+      body: '{field:comment}'
+
+reads:
+  tools: [issue_read, search_issues, list_issues, list_issue_types, get_label, list_label]
+  pattern: '^(issue_read|search_issues|list_issues|list_issue_types|get_label|list_label)$'
+  # issue_read with method get. The status is the label of a factory state, and the type is the issue
+  # type or the label of a preset type. Other methods (comments, sub-issues, labels) are reads too, but
+  # not of the issue itself; a read of another repository is not the source.
+  issue:
+    tool: issue_read
+    only: { arg: method, in: [get], orAbsent: true }
+    sameRepository: true
+    updatedField: updated_at
+    fields:
+      key: [{ from: [[number], { arg: issue_number }], positiveInt: true, format: '{project}-{value}' }]
+      summary: [[title]]
+      status: [{ labelIn: products }]
+      type: [[type, name], [type], { labelIn: issueTypes }]
+      description: [[body]]
+      updated: [['{updatedField}']]
+  # There are no transitions: the station reads the labels the issue has before replacing them.
+  transitions: { tool: issue_read }
+  listSubtasks: { tool: issue_read, how: subtasksHow }
+  askedKey: { arg: issue_number, positiveInt: true, format: '{project}-{value}', sameRepository: true }
+
+# The new issue's number, from the JSON number field or the issue URL in the response.
+createdKey:
+  patterns: ['"number"\s*:\s*(\d+)', '/issues/(\d+)\b']
+  format: '{project}-{1}'
+
+doc:
+  rows:
+    states: '| `{state}` | `{status}` |'
+    issueTypes: '- {type}'
+    tags: '`<{tag}>`'
+
+messages:
+  unsupported.newLabels:
+    en: 'GitHub takes no labels on a new issue: leave labels out of create_issue'
+    pt-BR: 'o GitHub não recebe labels numa issue nova: tire os labels do create_issue'
+  unsupported.updateTitle:
+    en: 'GitHub does not change the title in update_issue: leave summary out'
+    pt-BR: 'o GitHub não muda o título no update_issue: tire o summary'
+  unsupported.updateLabels:
+    en: 'GitHub does not change labels in update_issue: leave labels out'
+    pt-BR: 'o GitHub não muda labels no update_issue: tire os labels'
+  unsupported.updateNoBody:
+    en: update_issue on GitHub needs the description
+    pt-BR: o update_issue no GitHub precisa da descrição
+  unsupported.linkType:
+    en: 'GitHub has no link of type {attr:type}: only Blocks (a dependency); a sub-issue comes from the parent of a create'
+    pt-BR: 'o GitHub não tem link do tipo {attr:type}: só Blocks (uma dependência); sub-issue vem do parent de uma criação'
+  unsupported.linkComment:
+    en: 'GitHub takes no comment in link_issues: put the text in an add_comment of its own'
+    pt-BR: 'o GitHub não recebe comentário no link_issues: passe o texto para um add_comment próprio'
+  unsupported.transitionComment:
+    en: 'GitHub takes no comment in transition_issue: put the text in an add_comment of its own'
+    pt-BR: 'o GitHub não recebe comentário no transition_issue: passe o texto para um add_comment próprio'
+  typeNote:
+    en: 'GitHub sets no type on a new issue: the issue is created without the type {type:type}'
+    pt-BR: 'o GitHub não define tipo numa issue nova: a issue é criada sem o tipo {type:type}'
+  transitionNote:
+    en: 'read the labels the issue has with issue_read (method get_labels), remove the labels of other factory states, add "{status:state}" and send the whole list: the call replaces the labels'
+    pt-BR: 'leia os labels da issue com issue_read (method get_labels), tire os labels de outros estados da fábrica, acrescente "{status:state}" e mande a lista inteira: a chamada substitui os labels'
+  # A call that waits for an issue created in the same batch carries its marker in a number argument:
+  # the note says it takes the number, not the PROJECT-N key the station's text talks about.
+  markerNote:
+    en: 'replace the <...> marker with the number of the created issue (84 for {project}-84), not with its key'
+    pt-BR: 'troque o marcador <...> pelo número da issue criada (84 para {project}-84), não pela chave'
+  subtasksHow:
+    en: 'issue_read with `method: get_sub_issues`'
+    pt-BR: 'issue_read com `method: get_sub_issues`'
+  urlQueryMissing:
+    en: 'the GitHub MCP server needs ?features={features} in the address (missing: {missing}): without them each write has no tool of its own'
+    pt-BR: 'o servidor MCP do GitHub precisa de ?features={features} no endereço (falta: {missing}): sem elas cada escrita não tem ferramenta própria'
