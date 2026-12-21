@@ -141,14 +141,16 @@ than what it does, is an external write without the guard it needs (Principle II
 
 A project with a plant on `schemaVersion` 1 to 4, using Jira or GitHub, updates the engine. Jira and
 GitHub are now declarative adapters shipped with the engine. `workcell apply` rewrites only the
-engine's bundles (`hooks.mjs`, `board.mjs`, which change with every engine release that touches them)
-and the lockfile; `plan --check` stays green after it.
+engine's bundles (`hooks.mjs`, `board.mjs`, which change with every engine release that touches them),
+the `messages` of `manifest.json` (the hook's texts, which change with every engine release that adds
+one) and the lockfile; `plan --check` stays green after it.
 
 **Why this priority**: every factory in use goes through it.
 
 **Independent Test**: for each plant fixture, generate with the engine before and after #108 and
-diff: the generated files other than the engine's bundles are byte-identical, and the lockfile
-differs only in `motor` and in the hashes of `hooks.mjs` and `board.mjs`. The unit tests of `jira.test.ts`, `github.test.ts` and of
+diff: the generated files other than the engine's bundles are byte-identical, `manifest.json` differs
+only in `messages`, and the lockfile differs only in `motor` and in the hashes of `hooks.mjs`,
+`board.mjs` and `manifest.json`. The unit tests of `jira.test.ts`, `github.test.ts` and of
 the batch, run against the declarative adapters, keep their expected output.
 
 **Acceptance Scenarios**:
@@ -222,9 +224,11 @@ the batch, run against the declarative adapters, keep their expected output.
   [contracts/jira-github.md](contracts/jira-github.md), and `src/tracker/jira.ts` and
   `src/tracker/github.ts` MUST stop implementing `TrackerAdapter` by hand.
 - **FR-014**: For every plant that uses only built-in adapters, the generated files other than the
-  lockfile and the engine's bundles (`.claude/factory/hooks.mjs`, `.claude/factory/board.mjs`) MUST be byte-identical to the ones of the engine
-  before #108; the lockfile MUST differ only in `motor` and in the hashes of those two bundles. The
-  bundles are copies of the engine's code, so they change with #108 like with any engine release that
+  lockfile, the engine's bundles (`.claude/factory/hooks.mjs`, `.claude/factory/board.mjs`) and
+  `.claude/factory/manifest.json` MUST be byte-identical to the ones of the engine before #108;
+  `manifest.json` MUST differ only in `messages` (the hook's texts, engine text like the bundles: #112
+  adds those of the new guards), and the lockfile only in `motor` and in the hashes of the two bundles
+  and of `manifest.json`. The bundles are copies of the engine's code, so they change with #108 like with any engine release that
   touches the hooks or the board.
 - **FR-015**: A plant whose target uses a preset adapter MUST record that adapter's path and content
   hash in the lockfile, so `plan --check` sees a change in it.
@@ -251,8 +255,9 @@ See [data-model.md](data-model.md).
 ### Measurable Outcomes
 
 - **SC-001**: With Jira and GitHub as declarative adapters, every plant fixture in the tests generates
-  the same files as before #108 except the engine's bundles (`hooks.mjs`, `board.mjs`) and, in the
-  lockfile, `motor` and the hashes of those two bundles (a test diffs them). The fixtures include at
+  the same files as before #108 except the engine's bundles (`hooks.mjs`, `board.mjs`), the `messages`
+  of `manifest.json` and, in the lockfile, `motor` and the hashes of those three files (a test diffs
+  them). The fixtures include at
   least one Jira and one GitHub plant, so `docs/agents/issue-tracker.md` is compared for each type.
 - **SC-002**: `src/tracker/jira.test.ts`, `src/tracker/github.test.ts`, the batch tests and the hook
   tests pass against the declarative adapters with no change in their expected output.

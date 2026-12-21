@@ -15,11 +15,12 @@ approval, which is what the hook already did.
 - **The hook decides by the class** that `writeTools[tool]` carries in the manifest:
   - `local`: allowed when a station is active, its machine can do the operation and every argument
     passes its rule, closed by default; no inspection, stamp or person's approval, and never from the
-    board.
+    board. A station halted by inspection rejections is denied them too.
   - `external`: unchanged.
   - `irreversible`: as `external`, but never `allow`. A board approval is named in the reason and in
     the stamp (`aval de <person> (conversa) · aval do board de <by>`), not reserved, so a refused
-    confirmation leaves it unused. An `external` operation with `approval: ask` gets the same.
+    confirmation leaves it unused; with an argument the hook cannot check (the transition id), it is
+    not named. An `external` operation with `approval: ask` gets the same.
   - A class the hook does not know is denied, not taken as `external`.
 - **Generated:** an `irreversible` operation's tool goes in `permissions.ask` of `settings.json`. The
   manifest writes `class` only when it is not `external`, and `approval` only when it is not the class
@@ -27,10 +28,11 @@ approval, which is what the hook already did.
 - **The adapter is refused** with `operation-without-class`, `unknown-operation-class`,
   `class-below-floor` (every tracker write has the floor `external`), `irreversible-needs-approval`,
   `unknown-approval`, `tool-class-conflict` (two operations on one tool with another class, approval,
-  `textField`, `jsonContainer` or `args`) and `content-rule-on-local`. The first two were
-  `adapter-schema` before.
+  `textField`, `jsonContainer` or `args`, whatever the order of their keys) and
+  `content-rule-on-local`. The first two were `adapter-schema` before.
 - The manifest's `messages` gain the new hook texts, so `apply` rewrites `manifest.json` besides the
-  two bundles.
+  two bundles. Spec 008 (FR-014, SC-001, R9) now lists them as engine text that may change, like the
+  bundles.
 
 ### Jira and GitHub as declarative adapters (issue #111)
 

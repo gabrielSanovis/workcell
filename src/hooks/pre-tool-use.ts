@@ -474,7 +474,8 @@ class PreToolUse {
   private async boardDecision(found: BoardWrite, toolInput: Loose, write: Loose): Promise<{ byBoard: boolean; cited: boolean }> {
     const approved = this.boardApproval(found, toolInput, write);
     const confirm = s(write.class) === 'irreversible' || s(write.approval) === 'ask';
-    if (confirm) return { byBoard: false, cited: approved };
+    // The approval is named only when it covers the whole call: an argument the hook cannot check is not in it.
+    if (confirm) return { byBoard: false, cited: approved && found.unpinned.length === 0 };
     return { byBoard: approved && found.unpinned.length === 0 && (await this.reserve(found)), cited: false };
   }
 
@@ -637,11 +638,13 @@ class PreToolUse {
   /**
    * A `local` operation (spec 008, contracts/guards.md): the active station's machine can do it and its
    * arguments pass their rules, closed by default; no inspection, no stamp, no person's approval. It
-   * never goes up from the board: with no station, it is refused.
+   * never goes up from the board: with no station, it is refused. A station halted by rejections does
+   * nothing until the person starts it again, local operations included.
    */
   private localWrite(state: Loose, toolInput: Loose, write: Loose): never {
     if (state === null) this.deny(this.msg('hooks.local.noStation', { tool: this.tool }));
     const id = s(state.station);
+    if (state.halted) this.deny(this.msg('hooks.verdict.halted', { station: id, rejections: state.rejections }));
     const why = this.toolRefusal(id, this.manifest.stations?.[id]);
     if (why !== '') this.deny(why);
     this.approved = '';

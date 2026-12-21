@@ -72,12 +72,12 @@ function approveAndRecord(p: P): void {
 }
 
 /** A write left on the board by an earlier session, and its call. */
-async function boardWrite(p: P) {
+async function boardWrite(p: P, lote = LOTE) {
   const { recordBatch } = await import('../board/batch.js');
   const { readBoardConfig } = await import('../board/config.js');
   const { BoardStore } = await import('../board/store.js');
   const store = await BoardStore.open(boardDir('exemplo', p.env), 'exemplo');
-  const batch = await recordBatch(store, (await readBoardConfig(p.root)).manifest, { station: 'refinar', issue: 'DEMO-1', lote: LOTE, at: '2026-12-21T10:00:00.000Z' });
+  const batch = await recordBatch(store, (await readBoardConfig(p.root)).manifest, { station: 'refinar', issue: 'DEMO-1', lote, at: '2026-12-21T10:00:00.000Z' });
   return batch.calls[0]!;
 }
 
@@ -122,6 +122,14 @@ test('local: denied with no station or when the machine cannot; allowed by the o
   assert.equal(allowed.permissionDecision, 'allow');
   assert.match(allowed.permissionDecisionReason, /operação local .*jira_update_issue da estação refinar/);
   assert.equal(allowed.updatedInput, undefined, 'no stamp');
+  // A station halted by inspection rejections does nothing until the person starts it again.
+  const statePath = join(p.root, '.claude/factory/state', `${SESSION}.json`);
+  const running = await readFile(statePath, 'utf8');
+  await writeFile(statePath, JSON.stringify({ ...JSON.parse(running), halted: true, rejections: 3 }));
+  const halted = decision(pre(p, WRITE, { issue_key: 'DEMO-1' }));
+  assert.equal(halted.permissionDecision, 'deny');
+  assert.match(halted.permissionDecisionReason, /reprovou 3 vezes: a estação para sem gravar/);
+  await writeFile(statePath, running);
   // Station, machine cannot: deny.
   await withoutTool(p);
   assert.match(decision(pre(p, WRITE, { issue_key: 'DEMO-1' })).permissionDecisionReason, /não pode usar/);
@@ -181,6 +189,21 @@ test('irreversible from the board: the approval is named, not reserved, and the 
   const target = (await boardItem(p)).writes[0]!.targets.jira!;
   assert.notEqual(target.approval?.used, true);
   assert.equal(target.status, 'to-push');
+});
+
+test('irreversible from the board with an argument the factory cannot check: the board approval is not named', async (t) => {
+  const p = await project(t);
+  const TRANSITION = 'mcp__mcp-atlassian__jira_transition_issue';
+  await editManifest(p, (m) => {
+    m.targets.jira.writeTools[TRANSITION].class = 'irreversible';
+  });
+  const call = await boardWrite(p, '<write op="transition_issue" issue="DEMO-1" state="refined" />');
+  await approveOnBoard(p);
+  const asked = decision(pre(p, call.tool, { ...call.args, transition_id: '31' }));
+  assert.equal(asked.permissionDecision, 'ask');
+  assert.match(asked.permissionDecisionReason, /A fábrica não confere transition_id desta chamada/);
+  assert.doesNotMatch(asked.permissionDecisionReason, /aprovou no board/);
+  assert.notEqual((await boardItem(p)).writes[0]!.targets.jira!.approval?.used, true);
 });
 
 test('irreversible with no person in factory/local.yaml: denied, from the board too', async (t) => {

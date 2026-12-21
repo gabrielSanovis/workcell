@@ -30,7 +30,7 @@ export function manifestWriteTool(write: WriteTool): ManifestWriteTool {
     ...(textField ? { textField } : {}),
     ...(jsonContainer ? { jsonContainer } : {}),
     args,
-    ...(cls === 'local' || cls === 'irreversible' ? { class: cls } : {}),
+    ...(cls === 'external' ? {} : { class: cls }),
     ...(approval && approval !== defaultApproval ? { approval } : {}),
   };
 }

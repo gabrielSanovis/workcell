@@ -38,13 +38,22 @@ the `content` rules do not apply to it (`validate` refuses a `content` or `conte
 an argument with no rule, or one that fails its key rule (`issue_key: OTHER-1`), is denied, inspection
 or not. #76 adds the item-branch rule.
 
+**`local` on a halted station:** a station that stopped because of inspection rejections (`halted`)
+does nothing until the person starts it again, so its `local` operations are denied too
+(`hooks.verdict.halted`), as in the "Station, machine cannot" column.
+
 **`irreversible` with a board approval:** the hook does **not** reserve the board approval (today's
 `reserve`, which spends it before the decision for an `external` write). It names it in the reason,
 and the person confirms in the conversation. The stamp is the conversation's,
 `aval de <person> (conversa)`, followed by `· aval do board de <by>`: the person who confirms the call
 is the one who authorizes it. If the person refuses, the board approval stays unused and the write
 stays to push; if the call goes up, `PostToolUse` records it as it records any write today. With no
-person name (`factory/local.yaml`), the call is denied, as an external one is today.
+person name (`factory/local.yaml`), the call is denied, as an external one is today. The board approval
+is named only when it covers the whole call: with an argument the hook cannot check (`unpinned`, the
+transition id), the reason lists it and the stamp is the conversation's alone.
+
+**`external` with `approval: ask`:** the person confirms every call (FR-007), so it is decided as an
+`irreversible` one: `ask` + stamp, and a board approval is named, never reserved.
 
 **Stamp:** every `external` and `irreversible` call gets the stamp in `textField`, as today; an
 operation without `textField` goes unstamped, and the batch's comment carries it.

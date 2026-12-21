@@ -2,6 +2,7 @@ import type { ArgRule } from '../adapter.js';
 import { WRITES, type Write } from '../../preset/model.js';
 import { isRecord } from '../read.js';
 import { tGenerated } from '../../i18n/generated.js';
+import { stableJson } from '../../generate/text.js';
 import { CONVERTERS } from './converters.js';
 import { EXPRESSIONS, type Expression, expressionsIn } from './template.js';
 
@@ -336,10 +337,13 @@ function operations(value: unknown, kind: Kind, messages: Record<string, unknown
   return ops;
 }
 
-/** What the hook reads of a tool (`writeTools[tool]`): operations on the same tool must agree on all of it. */
+/**
+ * What the hook reads of a tool (`writeTools[tool]`): operations on the same tool must agree on all of
+ * it. Keys are sorted at every level, so the same rules written in another order are the same guard.
+ */
 function guardOf(op: OperationSpec): string {
   const { class: cls, textField, jsonContainer, args } = op;
-  return JSON.stringify({ cls, approval: op.approval ?? defaultApproval(cls), textField, jsonContainer: jsonContainer === true, args });
+  return stableJson({ cls, approval: op.approval ?? defaultApproval(cls), textField, jsonContainer: jsonContainer === true, args });
 }
 
 /** Two operations on one tool: the manifest has one entry per tool, so the guards must be the same (`tool-class-conflict`). */
