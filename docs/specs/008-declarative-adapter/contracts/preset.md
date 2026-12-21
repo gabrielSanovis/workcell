@@ -66,15 +66,17 @@ targets:
 ## `preset-check`
 
 - Loads every adapter in `adapters/` and applies the rules of
-  [adapter.md](adapter.md#rules), whether or not a `compat/` plant uses it.
+  [adapter.md](adapter.md#rules), whether or not a `compat/` plant uses it, and lists each adapter's
+  reads (`preset-reads`).
 - Runs the conformance suite (#59) against each adapter: every operation's call template, filled with
   the suite's batch writes, passes the adapter's own argument rules in the hook.
 - `--previous`: an adapter removed, an operation removed, or a class lowered is incompatible (MAJOR);
-  an adapter or an operation added, or a class raised, is compatible.
+  an adapter or an operation added, or a class raised, is compatible. A read added is listed apart,
+  so the preset's reviewer sees it.
 
 ## Compatibility
 
 - A preset with no `adapters/` loads and generates as before.
 - An engine older than #108 does not read `adapters/`: a plant with a preset adapter's type fails
-  `validate` there (`unknown-type`), closed by default; `motor` keeps it from getting that
+  `validate` there (`unknown-type` at parse, as today), closed by default; `motor` keeps it from getting that
   far.

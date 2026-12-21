@@ -117,6 +117,12 @@ reads:
 createdKey:
   patterns: ['"key"\s*:\s*"({project}-\d+)"', '\b({project}-\d+)\b']
 
+doc:
+  rows:
+    states: "| `{state}` | {status} |"
+    issueTypes: "- {type}"
+    tags: "`<{tag}>`"
+
 messages:
   subtasksHow: { en: ..., pt-BR: ... }    # generated.jira.subtasksHow
   # Portuguese in every locale today (jira.ts); translating it is a separate change.
@@ -254,6 +260,12 @@ reads:
 createdKey:
   patterns: ['"number"\s*:\s*(\d+)', '/issues/(\d+)\b']
   format: "{project}-{1}"
+
+doc:
+  rows:
+    states: "| `{state}` | `{status}` |"   # the status in backticks too, unlike Jira
+    issueTypes: "- {type}"
+    tags: "`<{tag}>`"
 
 messages:                              # each from generated.github.<key>, unchanged
   unsupported.newLabels: { en: ..., pt-BR: ... }

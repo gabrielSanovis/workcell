@@ -9,7 +9,7 @@ item on the board that matches the call ([005/contracts/hooks.md](../../005-boar
 | Class | `permissions.allow` | `permissions.ask` | `permissions.deny` | `manifest.json` `writeTools[tool]` | station skill `allowed-tools` |
 |---|---|---|---|---|---|
 | `read` (in `reads.tools`) | yes | no | no | no | — |
-| `read` (by `reads.pattern`) | no | no | no | no | — |
+| `read` (by `reads.pattern`, built-in adapters only) | no | no | no | no | — |
 | `local` | no | no | no | yes, `class: local` | if the machine `can` |
 | `external` | no | no | no | yes (no `class`: the default) | if the machine `can` |
 | `irreversible` | no | yes | no | yes, `class: irreversible` | if the machine `can` |
@@ -18,21 +18,33 @@ item on the board that matches the call ([005/contracts/hooks.md](../../005-boar
 
 ## Hook decision
 
-| Class | No station, no board write | Station, machine cannot | Station, machine can, inspection not approved | Station, approved, an argument fails its rule | Station, approved, arguments pass | Board write, approval unused and matching |
-|---|---|---|---|---|---|---|
-| `read` | pass | pass | pass | pass | pass | — |
-| `local` | deny | deny | allow | allow (no batch rules) | allow | — |
-| `external` | deny | deny | deny | deny | `ask` + stamp | `allow` + stamp, approval spent |
-| `irreversible` | deny | deny | deny | deny | `ask` + stamp | `ask` + stamp, approval spent, named in the reason |
+The argument checks are split in two: the **content** rules (`content`, `contentList`, compared with
+the approved batch) and the **other** rules (`issueKey`, `projectKey`, `issueNumber`, `repoOwner`,
+`repoName`, `oneOf`, `json`, `free`) plus closed by default (an argument with no rule is refused,
+`hooks.arg.unexpected`).
+
+| Class | No station, no board write | Station, machine cannot | Station, machine can, an argument fails an other rule or has no rule | Station, machine can, inspection not approved | Station, approved, a content argument is not in the batch | Station, approved, every argument passes | Board write, approval unused and matching |
+|---|---|---|---|---|---|---|---|
+| `read` | pass | pass | pass (no rules) | pass | pass | pass | — |
+| `local` | deny | deny | deny | allow (the other rules pass) | — (no content rules) | allow | — |
+| `external` | deny | deny | deny | deny | deny | `ask` + stamp | `allow` + stamp, approval spent |
+| `irreversible` | deny | deny | deny | deny | deny | `ask` + stamp | `ask` + stamp `aval de <person> (conversa)`, approval not reserved, named in the reason |
 
 A tool of the server that is no operation and no read: deny, in every column (closed by default).
 
-**`local` and the arguments:** a `local` operation carries no batch text, so the `content` rules do
-not apply to it; the key rules (`issueKey`, `repoOwner`...) still do. #76 adds the item-branch rule.
+**`local` and the arguments:** a `local` operation carries no batch text and needs no inspection, so
+the `content` rules do not apply to it (`validate` refuses a `content` or `contentList` rule on a
+`local` operation: `content-rule-on-local`). Every other rule applies, and so does closed by default:
+an argument with no rule, or one that fails its key rule (`issue_key: OTHER-1`), is denied, inspection
+or not. #76 adds the item-branch rule.
 
-**`irreversible` with a board approval:** the approval is spent (it allowed one call) and shown in the
-reason; the person still confirms in the conversation. With no person name (`factory/local.yaml`), the
-call is denied, as an external one is today.
+**`irreversible` with a board approval:** the hook does **not** reserve the board approval (today's
+`reserve`, which spends it before the decision for an `external` write). It names it in the reason,
+and the person confirms in the conversation. The stamp is the conversation's,
+`aval de <person> (conversa)`, followed by `· aval do board de <by>`: the person who confirms the call
+is the one who authorizes it. If the person refuses, the board approval stays unused and the write
+stays to push; if the call goes up, `PostToolUse` records it as it records any write today. With no
+person name (`factory/local.yaml`), the call is denied, as an external one is today.
 
 **Stamp:** every `external` and `irreversible` call gets the stamp in `textField`, as today; an
 operation without `textField` goes unstamped, and the batch's comment carries it.

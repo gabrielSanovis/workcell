@@ -24,7 +24,7 @@ an adapter.
 | `reads` | Reads | `reads` | `readTools`, `readToolPattern`, `getIssueTool`, `getTransitionsTool`, `listSubtasks`, `readIssue`, `askedKey`, `issueUpdatedField` |
 | `createdKey` | CreatedKey | `createdKey` | `createdKey` |
 | `messages` | key → locale → text | `messages` | strings in `src/i18n` (`generated.github.*`, the Jira transition note) |
-| `doc` | locale → template | `doc.<locale>.md` | `issueTrackerDoc` with `generated.<type>.issueTrackerDoc` |
+| `doc` | locale → template, plus `rows` | `doc.<locale>.md`, `doc.rows` | `issueTrackerDoc` with `generated.<type>.issueTrackerDoc`, and the row format each adapter writes |
 
 ### Operation
 
@@ -88,7 +88,13 @@ load):
    `board` or `ask` (`unknown-approval`).
 4. Operations sharing a tool agree on class, approval, `textField`, `jsonContainer` and `args`
    (`tool-class-conflict`).
-5. `reads.pattern` matches no operation's tool (`read-pattern-matches-operation`).
+5. No tool in `reads.tools`, nor a role tool (`reads.issue.tool`, `reads.transitions.tool`,
+   `reads.listSubtasks.tool`), is an operation's tool (`read-tool-is-operation`); `reads.pattern`
+   matches no operation's tool (`read-pattern-matches-operation`); every tool in `reads.tools` and
+   every role tool matches `reads.pattern`, case ignored as in the hook (`read-tool-outside-pattern`).
+   A preset adapter has no `reads.pattern` (`preset-read-pattern`): the engine writes it as the exact
+   list of its reads, and `validate` and `plan` list them (warning `preset-reads`)
+   ([research R7](research.md#r7-floors-are-the-engines-the-adapter-can-only-raise)).
 6. Every argument rule, converter, extractor and template expression is one the engine has
    (`unknown-arg-rule`, `unknown-converter`, `unknown-extractor`, `unknown-expression`); every
    argument a `call` writes has a rule in `args` (`template-arg-without-rule`).
@@ -97,7 +103,8 @@ load):
 8. Every operation a station `writes`, or a machine `can`, is mapped by the adapter of every enabled
    external target (`unmapped-operation`).
 9. A preset adapter does not take a built-in type (`adapter-shadows-builtin`); a target type is a
-   known adapter (`unknown-type`, today's code, now listing the preset's adapters too).
+   known adapter (`unknown-tracker`, today's code, checked after the preset is loaded; see
+   [contracts/adapter.md](contracts/adapter.md#load-order)).
 10. The plant has no `targets.<name>.operations` (`plant-operations-reserved`).
 
 ## Where the generators and the hooks read

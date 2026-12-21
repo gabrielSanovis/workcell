@@ -101,8 +101,9 @@ compare the decision with the table in [contracts/guards.md](contracts/guards.md
    does for a tracker write today (active station, approved inspection, argument rules, stamp, `ask`,
    or `allow` with an unused board approval).
 4. **Given** an `irreversible` operation with an unused board approval for that call, **When** the
-   agent calls it, **Then** the hook still answers `ask` (the person confirms the call), and the
-   generated `settings.json` lists the tool in `permissions.ask`.
+   agent calls it, **Then** the hook still answers `ask` (the person confirms the call), does not
+   reserve the board approval, and stamps `aval de <person> (conversa)` citing the board approval;
+   and the generated `settings.json` lists the tool in `permissions.ask`.
 
 ---
 
@@ -129,25 +130,32 @@ than what it does, is an external write without the guard it needs (Principle II
 4. **Given** a read pattern that matches the tool of an operation, **When** `validate` runs, **Then**
    it fails with `read-pattern-matches-operation`: an operation cannot be turned into a read by a
    pattern.
+5. **Given** a preset adapter that lists an operation's tool in `reads.tools`, or that has a
+   `reads.pattern`, **When** `validate` runs, **Then** it fails with `read-tool-is-operation` or
+   `preset-read-pattern`; **And** for a preset adapter that passes, `validate` and `plan` list the reads
+   it frees (`preset-reads`).
 
 ---
 
 ### User Story 4 - Existing factories do not notice (Priority: P1)
 
 A project with a plant on `schemaVersion` 1 to 4, using Jira or GitHub, updates the engine. Jira and
-GitHub are now declarative adapters shipped with the engine. `workcell apply` changes only the
-lockfile's engine version; `plan --check` stays green.
+GitHub are now declarative adapters shipped with the engine. `workcell apply` rewrites only the
+engine's bundles (`hooks.mjs`, `board.mjs`, which change with every engine release that touches them)
+and the lockfile; `plan --check` stays green after it.
 
 **Why this priority**: every factory in use goes through it.
 
 **Independent Test**: for each plant fixture, generate with the engine before and after #108 and
-diff: only the lockfile's `motor` differs. The unit tests of `jira.test.ts`, `github.test.ts` and of
+diff: the generated files other than the engine's bundles are byte-identical, and the lockfile
+differs only in `motor` and in the hashes of `hooks.mjs` and `board.mjs`. The unit tests of `jira.test.ts`, `github.test.ts` and of
 the batch, run against the declarative adapters, keep their expected output.
 
 **Acceptance Scenarios**:
 
 1. **Given** a `schemaVersion: 4` plant with `targets.jira`, **When** the engine is updated and the
-   engineer runs `apply`, **Then** only the lockfile changes.
+   engineer runs `apply`, **Then** only `.claude/factory/hooks.mjs`, `.claude/factory/board.mjs` and
+   the lockfile (`motor` and those two hashes) change.
 2. **Given** a `presetSchema` 1 or 2 preset with no `adapters/`, **When** a plant uses it, **Then**
    it loads and generates as before.
 
@@ -214,8 +222,10 @@ the batch, run against the declarative adapters, keep their expected output.
   [contracts/jira-github.md](contracts/jira-github.md), and `src/tracker/jira.ts` and
   `src/tracker/github.ts` MUST stop implementing `TrackerAdapter` by hand.
 - **FR-014**: For every plant that uses only built-in adapters, the generated files other than the
-  lockfile MUST be byte-identical to the ones of the engine before #108; the lockfile MUST differ only
-  in `motor`.
+  lockfile and the engine's bundles (`.claude/factory/hooks.mjs`, `.claude/factory/board.mjs`) MUST be byte-identical to the ones of the engine
+  before #108; the lockfile MUST differ only in `motor` and in the hashes of those two bundles. The
+  bundles are copies of the engine's code, so they change with #108 like with any engine release that
+  touches the hooks or the board.
 - **FR-015**: A plant whose target uses a preset adapter MUST record that adapter's path and content
   hash in the lockfile, so `plan --check` sees a change in it.
 - **FR-016**: The conformance suite (#59) MUST run against every built-in declarative adapter and
@@ -241,7 +251,9 @@ See [data-model.md](data-model.md).
 ### Measurable Outcomes
 
 - **SC-001**: With Jira and GitHub as declarative adapters, every plant fixture in the tests generates
-  the same files as before #108 except the lockfile's `motor` (a test diffs them).
+  the same files as before #108 except the engine's bundles (`hooks.mjs`, `board.mjs`) and, in the
+  lockfile, `motor` and the hashes of those two bundles (a test diffs them). The fixtures include at
+  least one Jira and one GitHub plant, so `docs/agents/issue-tracker.md` is compared for each type.
 - **SC-002**: `src/tracker/jira.test.ts`, `src/tracker/github.test.ts`, the batch tests and the hook
   tests pass against the declarative adapters with no change in their expected output.
 - **SC-003**: A test preset with a fake tracker adapter (other tool and argument names) runs the
@@ -250,7 +262,8 @@ See [data-model.md](data-model.md).
   `validate` refuses with its code.
 - **SC-005**: For each class, the hook decision matches the table in
   [contracts/guards.md](contracts/guards.md) in a test per row, including the irreversible operation
-  with a board approval (answer `ask`).
+  with a board approval: answer `ask`, the board approval still unused after the call is refused,
+  and the stamp `aval de <person> (conversa)` citing the board approval.
 - **SC-006**: `src/tracker/` has no file that names a Jira or GitHub tool; the tool names live only in
   the adapter files.
 
@@ -270,8 +283,12 @@ See [data-model.md](data-model.md).
 
 ## Assumptions
 
-- The preset is trusted as much as today: it already decides the machines, skills and writes of each
-  station. An adapter adds the tool names and the rules; the guards it cannot weaken are the floors and
-  the irreversible approval.
+- The preset already decides the machines, skills and writes of each station. A preset adapter adds
+  something the preset could not do before: name tools of the target's server as reads, which run with
+  no station, inspection, stamp or approval. This is new trust given to the preset, bounded by
+  [research R7](research.md#r7-floors-are-the-engines-the-adapter-can-only-raise): a preset adapter's
+  reads are exact tool names (no pattern), none can be an operation's tool, and `validate` and `plan`
+  list them so the engineer sees what the preset frees. The guards a preset cannot weaken at all are
+  the floors and the irreversible approval.
 - The MCP servers keep a stable tool and argument surface between minor versions, as today: a change
   in the server is a change in the adapter, released with the preset.

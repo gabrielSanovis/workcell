@@ -80,11 +80,11 @@ Today's `TrackerAdapter` mixes data (tool names, argument rules) with code. Each
 | `buildCall()`: arguments from the batch write | yes, with a small template language | `operations.<op>.call`, with the closed expressions of [contracts/adapter.md](contracts/adapter.md#call) |
 | `UnsupportedWrite` (GitHub cannot take a title change, a link comment) | yes, as conditions | `operations.<op>.refuse`, with three closed conditions and a message per locale |
 | `renderHtml`: batch HTML → Jira wiki or GitHub Markdown | **no** | stays code as **named converters** (`jira-markdown`, `jira-wiki`, `github-markdown`, `plain`); the adapter picks one, per adapter and per field. A target with a new markup needs an engine release, or uses `github-markdown` (CommonMark) or `plain` |
-| `readIssue()`: issue fields from the read's response | yes, with extractors | `reads.issue.fields`, each a list of paths or a closed extractor (`arg`, `labelIn`, `format`) |
+| `readIssue()`: issue fields from the read's response | yes, with extractors | `reads.issue.fields`, each a list of paths or a closed extractor (`arg`, `labelIn`, `from` with `positiveInt` and `format`) |
 | GitHub's `sameRepository` and `method: get` guards on a read | yes | `reads.issue.only` and `reads.issue.sameRepository: true` |
-| `askedKey()` | yes | `reads.askedKey: { arg, format? }` |
+| `askedKey()` | yes | `reads.askedKey: { arg, positiveInt?, format?, sameRepository? }` |
 | `createdKey()`: the key in the creation's response text | yes | `createdKey.patterns`, regular expressions with one group, `{project}` escaped by the engine |
-| `issueTrackerDoc()` with the i18n catalog | yes | `doc.<locale>.md` in the adapter's folder, fixed placeholders; the text moves out of the engine catalog unchanged |
+| `issueTrackerDoc()` with the i18n catalog | yes | `doc.<locale>.md` in the adapter's folder, fixed placeholders; the text moves out of the engine catalog unchanged; the line format of the list placeholders (`{states}`, `{issueTypes}`, `{tags}`) is the adapter's (`doc.rows`), since Jira and GitHub write `{states}` differently today |
 | `mcpUrlProblem()` (GitHub `?features=`) | yes | `server.urlQuery: { features: [...] }`, values the URL must list; one generic message |
 | `keyScheme`, `keyHeader`, `requiredKeys`, `shellDenied`, `otherServerPattern`, `keyPattern`, `formatStamp`, `place`, `textFormat`, `issueUpdatedField` | yes | plain fields of the adapter |
 | GitHub `PROJECT-N` ↔ number, placeholder note for a key the batch is still creating | the use yes, the logic no | `{number:<attr>}` in a template and `messages.markerNote`; the conversion stays in the engine |
@@ -107,14 +107,16 @@ with none of the engine's tests, and the hooks would have to load preset code at
 **Decision:** as in [contracts/guards.md](contracts/guards.md). In short:
 
 - `read`: in `permissions.allow` (named reads) or passing the hook by `reads.pattern`; no hook check.
-- `local`: not in any permission list; the hook allows it when a station is active and its machine
-  can do the operation, and refuses it otherwise. No inspection, no stamp.
+- `local`: not in any permission list; the hook allows it when a station is active, its machine can
+  do the operation and its arguments pass their rules (closed by default, no content rules), and
+  refuses it otherwise. No inspection, no stamp.
 - `external`: today's tracker write, unchanged: active station (or a board write), approved
   inspection, argument rules against the converted batch, stamp, `ask` or `allow` with an unused
   board approval.
 - `irreversible`: everything `external` does, but the hook never answers `allow`; a board approval is
-  shown in the reason and spent, and the person still confirms the call. The tool also goes in
-  `permissions.ask`.
+  named in the reason and **not** reserved (a refused confirmation must not leave it spent), the stamp
+  is the conversation's (`aval de <person> (conversa)`, citing the board approval), and the person
+  confirms the call. The tool also goes in `permissions.ask`.
 
 **Why `permissions.ask` only for `irreversible`:** an `ask` rule wins over the hook's `allow`
 (spec 005, R5), which is why external writes are not there: the board approval would stop working.
@@ -157,10 +159,33 @@ declare `merge` as `read` and the factory would let an agent merge freely. The f
 #74's "no preset turns it off" that the engine can actually check.
 
 **Accepted risk:** the floor is per operation of the kind, so it cannot see a tool that does more than
-its name says (a "comment" tool that also closes the issue). The reads are the gap: a tool the adapter
-lists as a read (or that matches `reads.pattern`) passes freely. `validate` refuses a pattern that
-matches an operation's tool (`read-pattern-matches-operation`), but cannot know what an unlisted tool
-does. This is the same trust the engine already gives the adapter's `readToolPattern` today.
+its name says (a "comment" tool that also closes the issue).
+
+**The reads are new trust, and they are bounded.** A tool the adapter lists as a read goes into
+`permissions.allow` and passes the hook with no station, inspection, stamp or approval. Today the
+reads are engine code (`readToolPattern` in `jira.ts` and `github.ts`), reviewed and tested with the
+engine. A preset adapter moves that decision to the preset's author, who may publish a remote
+package: an adapter with `reads.tools: [acme_delete_issue]`, or a pattern like
+`'^(?!acme_add_comment$).*'`, would free a write. So:
+
+- no tool in `reads.tools`, nor a role tool (`reads.issue`, `reads.transitions`,
+  `reads.listSubtasks`), may be the tool of an operation (`read-tool-is-operation`); `reads.pattern`
+  may match no operation's tool (`read-pattern-matches-operation`);
+- every tool in `reads.tools` and every role tool must match `reads.pattern`, case ignored like the
+  hook (`read-tool-outside-pattern`), so `permissions.allow` and the hook agree;
+- a **preset** adapter may not have `reads.pattern` (`preset-read-pattern`): its reads are the exact
+  names in `reads.tools` and the role tools, and the engine writes the hook's pattern as that exact
+  list (`^(a|b|c)$`, escaped), as GitHub's is today;
+- `validate` and `plan` list, for each target with a preset adapter, the reads it frees (warning
+  `preset-reads`, naming the adapter and the tools), so the engineer who adopts the preset sees them,
+  and a new read in a preset update shows in `plan`.
+
+What stays accepted: an exact tool name the preset lists as a read that is in fact a write not mapped
+by any operation. `validate` cannot know what a tool does; the listing is how a person gets to check.
+
+**Rejected:** generating no `permissions.allow` for a preset adapter's reads. The provider would ask
+for every read, which makes the station unusable, and a person who clicks "always allow" ends where
+the allow list is, with no listing.
 
 ## R8. The call template
 
@@ -186,7 +211,11 @@ missing" (dropped) and "GitHub cannot take this" (refused, R4); both have their 
 rules, call arguments, notes, stamp format and documents. The manifest keeps its shape: an operation's
 `class` goes into `writeTools[tool]` only when it is not `external`, and `approval` only when it is
 not the class default. Jira and GitHub have only `external` operations with the default approval, so
-their manifest, settings, skills and documents are byte-identical. `manifestVersion` does not change:
+their manifest, settings, skills and documents are byte-identical. The exception is the engine's
+bundles (`.claude/factory/hooks.mjs` and `.claude/factory/board.mjs`): they are copies of the engine's
+code, #108 changes that code (the hook reads `class` and `approval`, the board reads adapters as data),
+so `apply` rewrites them and the lockfile changes in their two hashes besides `motor`, as with any
+engine release that touches the hooks or the board. `manifestVersion` does not change:
 the hook bundle is generated with the manifest, so they always agree, and the new bundle refuses a
 write tool whose `class` it does not know instead of treating it as `external`.
 
@@ -194,7 +223,8 @@ Plant schema does not change (`schemaVersion` 4 stays); preset schema does not c
 (`presetSchema` 2 stays): `adapters/` is a new optional folder. A preset that ships adapters must set
 `motor` to allow the first engine that reads them; an older engine fails closed on the unknown type.
 
-**Why:** the change is internal for every factory in use (SC-001), as 007 was.
+**Why:** the change is internal for every factory in use (SC-001), as 007 was: what the factory
+writes to the project (skills, agents, settings, manifest, documents) does not change.
 
 **Rejected:** a `presetSchema` 3 for `adapters/`. Nothing in the existing keys changes meaning, and
 `motor` already keeps an older engine away.
@@ -213,7 +243,8 @@ do not change.
 `adapter-schema`, `adapter-shadows-builtin`, `unknown-kind`, `unknown-operation`,
 `unmapped-operation`, `operation-without-class`, `unknown-operation-class`, `class-below-floor`,
 `irreversible-needs-approval`, `unknown-approval`, `tool-class-conflict`,
-`read-pattern-matches-operation`, `unknown-arg-rule`, `template-arg-without-rule`,
+`read-pattern-matches-operation`, `read-tool-is-operation`, `read-tool-outside-pattern`,
+`preset-read-pattern`, `preset-reads` (warning), `unknown-arg-rule`, `content-rule-on-local`, `template-arg-without-rule`,
 `unknown-expression`, `unknown-converter`, `unknown-extractor`, `invalid-pattern`,
 `plant-operations-reserved`. All go in the glossary table (FR-017).
 

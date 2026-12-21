@@ -131,9 +131,15 @@ available.
 
 ## Reads and keys
 
-- `reads.tools`: each goes in `permissions.allow`.
-- `reads.pattern`: a tool of the server matching it, case ignored as today, passes the hook (and the provider's own
-  permission mode decides); it must match no operation's tool.
+- `reads.tools`: each goes in `permissions.allow`. None may be an operation's tool, and each must
+  match `reads.pattern`.
+- `reads.pattern`: a tool of the server matching it, case ignored as today, passes the hook (and the
+  provider's own permission mode decides); it must match no operation's tool. **Built-in adapters
+  only**: a preset adapter has no `reads.pattern`; the engine writes the hook's pattern as the exact
+  list of `reads.tools` and the role tools, and `validate` and `plan` list them (warning
+  `preset-reads`).
+- The role tools (`reads.issue.tool`, `reads.transitions.tool`, `reads.listSubtasks.tool`) are reads
+  too: same rules as `reads.tools`.
 - Any other tool of the server is refused by the hook (closed by default).
 - `reads.issue.fields.<field>`: a list of alternatives, the first that gives a value wins. An
   alternative is a path in the response object (`[fields, status, name]`, where `"{updatedField}"` is
@@ -143,13 +149,18 @@ available.
 |---|---|---|
 | `{ arg: <name> }` | the call's argument | Jira `key` from `issue_key` |
 | `{ labelIn: products \| issueTypes }` | the issue's label (`labels`, as text or `{ name }`) that is a product status, or an issue type, of the target | GitHub `status`, `type` |
-| `{ from: [<alternatives>], positiveInt: true, format: "{project}-{value}" }` | the first value of `from`, dropped unless a positive integer when `positiveInt`, written with `format` | GitHub `key` |
+| `{ from: [<alternatives>], positiveInt: true, format: "{project}-{value}" }` | the first value present among `from`, then dropped unless a positive integer when `positiveInt` (checked after the choice, as today), written with `format` | GitHub `key` |
+
+A path outside `from` gives non-empty text only (today's `pick`). Inside `from`, a path also takes a
+number (GitHub's `number` is a number in the JSON), and `{ arg }` takes the argument as sent.
 
 - `reads.issue.only: { arg: <name>, in: [...], orAbsent: true }`: the call is a read of one issue only
   then (GitHub `issue_read` with `method: get`); otherwise the read is not recorded.
 - `reads.issue.sameRepository: true`: the call's `owner` and `repo` must be the target's repository
   (case ignored), or the read is not recorded.
-- `reads.askedKey: { arg, format?, sameRepository? }`: the key a read asked for.
+- `reads.askedKey: { arg, positiveInt?, format?, sameRepository? }`: the key a read asked for;
+  `positiveInt` drops an argument that is not a positive integer, as in `from` (GitHub's
+  `issue_number`).
 - `createdKey.patterns`: regular expressions over the creation's response text, tried in order, each
   with one group; `{project}` is the target's project with everything but letters, digits and `_`
   removed. `createdKey.format` (default `"{1}"`) writes the key from the group.
@@ -163,7 +174,41 @@ A new extractor is engine code (`unknown-extractor`).
 `{subtaskType}`, `{decisionType}`, `{issueTypes}`, `{states}`, `{tags}`, and `{tool:<name>}` for the
 full name of a tool of the server. A missing locale falls back to `en`.
 
+The placeholders built from lists take their line format from the adapter, not from the engine,
+because today each adapter writes them its own way:
+
+```yaml
+doc:
+  rows:
+    states: "| `{state}` | {status} |"       # Jira; GitHub: "| `{state}` | `{status}` |"
+    issueTypes: "- {type}"                    # both today
+    tags: "`<{tag}>`"                         # joined with ", ", both today
+```
+
+`doc.rows` is required for every list placeholder the templates use (`adapter-schema` otherwise).
+SC-001 compares `docs/agents/issue-tracker.md` for a Jira and a GitHub fixture.
+
 ## Rules
+
+### Load order
+
+Today the target's type is checked while the plant is parsed, before the preset is resolved:
+`readType` (`src/config/trackers.ts`) refuses a type outside the engine's formats with
+`unknown-type`, `readRepository` and the `mcpUrl` check call `getAdapter(type)` there, and
+`loadFactory` (`src/factory.ts`) refuses a type with no adapter with `unknown-tracker`, before
+`resolveOrReport`. A preset adapter is only known once the preset is loaded, so with #108:
+
+- the plant parse reads `targets.<name>.type` as a name only;
+- after the preset is loaded, the engine resolves the type (built-in, then the preset's
+  `adapters/`) and only then checks `server.requiredKeys` (`repository`) and `server.urlQuery`
+  (the `mcpUrl` features), with today's codes (`unknown-field`, `invalid-value`, `invalid-url`);
+- an unknown target type is **`unknown-tracker`**, the code that stays; `unknown-type` stops being
+  used for the target's type and keeps only its other meaning, an unknown issue type.
+
+`workcell migrate` and `migrate --check`, which parse the plant without the preset, no longer refuse
+an unknown target type; `validate` does.
+
+### Codes
 
 What `validate` and `preset-check` refuse in an adapter a plant uses:
 
@@ -171,7 +216,7 @@ What `validate` and `preset-check` refuse in an adapter a plant uses:
 |---|---|
 | `adapter-schema` | the file does not parse, or `adapterSchema` is not 1, or a required key is missing |
 | `unknown-kind` | `kind` is not one the engine has |
-| `unknown-type` (today's code) | a plant target's `type` is neither built-in nor in the preset's `adapters/`; the message lists both |
+| `unknown-tracker` (today's code) | a plant target's `type` is neither built-in nor in the preset's `adapters/`, checked after the preset is loaded; the message lists both |
 | `adapter-shadows-builtin` | a preset adapter has the type of a built-in one |
 | `unknown-operation` | an operation name is not in the kind |
 | `unmapped-operation` | a station writes, or a machine can do, an operation the target's adapter does not map |
@@ -182,7 +227,12 @@ What `validate` and `preset-check` refuse in an adapter a plant uses:
 | `unknown-approval` | `approval` is not `board` or `ask`, or is set on a `read` or `local` operation |
 | `tool-class-conflict` | two operations on the same tool differ in class, approval, `textField`, `jsonContainer` or `args` |
 | `read-pattern-matches-operation` | `reads.pattern` matches the tool of an operation |
+| `read-tool-is-operation` | a tool in `reads.tools`, or a role tool, is the tool of an operation |
+| `read-tool-outside-pattern` | a tool in `reads.tools`, or a role tool, does not match `reads.pattern` (case ignored) |
+| `preset-read-pattern` | a preset adapter has `reads.pattern` |
+| `preset-reads` (warning) | lists the reads a preset adapter frees, per target; shown by `validate` and `plan` |
 | `unknown-arg-rule` | an argument rule the engine does not have |
+| `content-rule-on-local` | a `local` operation has a `content` or `contentList` rule (it has no batch to check against) |
 | `template-arg-without-rule` | `call` writes an argument with no rule in `args` |
 | `unknown-expression` | a `{...}` the template set does not have |
 | `unknown-converter` | `text.converter` or a `converters` value the engine does not have |
