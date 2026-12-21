@@ -24,7 +24,12 @@ interface Block {
   statesByType: Record<string, Record<string, string>>;
 }
 
-type Places = Map<string, Map<string, { value?: string; byType: Record<string, string> }>>;
+interface Place {
+  value?: string;
+  byType: Record<string, string>;
+}
+
+type Places = Map<string, Map<string, Place>>;
 
 const textMap = (value: unknown): Record<string, string> =>
   Object.fromEntries(Object.entries(isRecordLike(value) ? value : {}).map(([k, v]) => [k, String(v)]));
@@ -72,19 +77,32 @@ function flowEdit(text: string, pair: Pair, map: YAMLMap): Edit {
   return { at: colon, apply: (s) => s.slice(0, colon) + `: ${flow}${eolOf(s)}` + s.slice(end) };
 }
 
+/**
+ * A state of a disabled target that the preset no longer has. In 3 only the enabled targets are
+ * checked against the preset, so such a state is valid there; in 4 every product is (`unknown-product`).
+ * Known only when the preset's order is.
+ */
+const obsolete = (block: Block, product: string, order: readonly string[]): boolean => !block.enabled && order.length > 0 && !order.includes(product);
+
 /** Product → target → its place, with the products in the preset's order when it is known. */
-function placesOf(blocks: Block[], order: readonly string[]): Places {
+function placesOf(blocks: Block[], order: readonly string[], dropped: Set<string>): Places {
   const places: Places = new Map();
-  const add = (product: string, target: string) => {
+  // A left-out state is written into a place nobody keeps.
+  const add = (block: Block, product: string): Place => {
+    if (!obsolete(block, product, order)) return place(product, block.name);
+    dropped.add(`${product} (${block.name})`);
+    return { byType: {} };
+  };
+  const place = (product: string, target: string): Place => {
     const lives = places.get(product) ?? places.set(product, new Map()).get(product)!;
     return lives.get(target) ?? lives.set(target, { byType: {} }).get(target)!;
   };
   for (const product of order) places.set(product, new Map());
   // The external targets first, in the file's order, then the board.
   for (const block of [...blocks.filter((b) => b.name !== LOCAL), ...blocks.filter((b) => b.name === LOCAL)]) {
-    for (const [product, value] of Object.entries(block.states)) add(product, block.name).value = value;
+    for (const [product, value] of Object.entries(block.states)) add(block, product).value = value;
     for (const [type, states] of Object.entries(block.statesByType)) {
-      for (const [product, value] of Object.entries(states)) add(product, block.name).byType[type] = value;
+      for (const [product, value] of Object.entries(states)) add(block, product).byType[type] = value;
     }
   }
   return new Map([...places].filter(([, lives]) => lives.size > 0));
@@ -92,7 +110,7 @@ function placesOf(blocks: Block[], order: readonly string[]): Places {
 
 const key = (k: string): string => (PLAIN_KEY.test(k) ? k : JSON.stringify(k));
 
-function placeText(word: string, place: { value?: string; byType: Record<string, string> }): string {
+function placeText(word: string, place: Place): string {
   const byType = Object.entries(place.byType).map(([type, value]) => `${key(type)}: ${JSON.stringify(value)}`);
   const parts = [...(place.value === undefined ? [] : [`${word}: ${JSON.stringify(place.value)}`]), ...(byType.length ? [`byType: { ${byType.join(', ')} }`] : [])];
   return `{ ${parts.join(', ')} }`;
@@ -124,11 +142,17 @@ function originOf(blocks: Block[]): Block {
   return enabled[0]!;
 }
 
+export interface ProductsMigration {
+  text: string;
+  /** States of disabled targets left out because the preset no longer has them, as `product (target)`. */
+  dropped: string[];
+}
+
 /**
  * The plant in 3 → 4. `order` is the preset's products, when the preset can be read without the
  * network; without it, the products come in the order the file first names them.
  */
-export function migrateToProducts(text: string, order: readonly string[] = []): string {
+export function migrateToProducts(text: string, order: readonly string[] = []): ProductsMigration {
   const doc = parseDocument(text);
   const version = rootPair(doc, 'schemaVersion')!;
   const trackers = rootPair(doc, 'trackers');
@@ -138,13 +162,14 @@ export function migrateToProducts(text: string, order: readonly string[] = []): 
   const origin = originOf(blocks);
   const first = items[0]!;
   const pad = ' '.repeat(Math.max(2, rangeOf(first.key).start - lineStart(text, rangeOf(first.key).start)));
-  const content = newBlocks(blocks, origin, placesOf(blocks, order), pad, eolOf(text));
+  const dropped = new Set<string>();
+  const content = newBlocks(blocks, origin, placesOf(blocks, order, dropped), pad, eolOf(text));
   const edits: Edit[] = [
     { at: rangeOf(version.value).start, apply: (s) => replaceRange(s, rangeOf(version.value), String(PRODUCTS_SCHEMA)) },
     { at: rangeOf(trackers.key).start, apply: (s) => replaceRange(s, rangeOf(trackers.key), 'targets') },
     ...items.flatMap((p) => blockEdits(text, p)),
     insertEdit(text, trackers, content),
   ];
-  return applyEdits(text, edits);
+  return { text: applyEdits(text, edits), dropped: [...dropped] };
 }
 

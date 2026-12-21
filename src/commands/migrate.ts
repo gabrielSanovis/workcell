@@ -9,7 +9,7 @@ import { loadPreset } from '../preset/preset.js';
 import { parsePresetSource } from '../preset/resolve.js';
 import { VERSION } from '../version.js';
 import type { CommandOptions } from './context.js';
-import { migrateToProducts } from './migrate-products.js';
+import { migrateToProducts, type ProductsMigration } from './migrate-products.js';
 import type { Outcome } from './run.js';
 import { applyEdits, type Edit, eolOf, lineEnd, lineStart, MigrateError, rangeOf, replaceRange, rootPair } from './yaml-edit.js';
 
@@ -82,6 +82,11 @@ export function pendingOf(text: string): Pending {
  * produtos do preset, quando ele pode ser lido sem rede, para `products` sair na ordem dele.
  */
 export function migrateText(text: string, order: readonly string[] = []): string | undefined {
+  return migrate(text, order)?.text;
+}
+
+/** The migrated text and the states of disabled targets it left out (src/commands/migrate-products.ts). */
+export function migrate(text: string, order: readonly string[] = []): ProductsMigration | undefined {
   const pending = pendingOf(text);
   if (!pending.schema) return undefined;
   return migrateToProducts(pending.from < ENGLISH_NAMES_SCHEMA ? toEnglishNames(text, pending) : text, order);
@@ -150,18 +155,30 @@ export async function runMigrate(opts: CommandOptions): Promise<Outcome> {
   const before = new Diagnostics();
   const config = parseFactoryConfig(text, before);
   if (!config || !before.ok) return { diag: before };
-  let migrated: { text: string; pending: Pending } | undefined;
-  const order = await presetProducts(opts.dir, config);
+  const pending = pendingOf(text);
+  let migrated: ProductsMigration | undefined;
   try {
-    const result = migrateText(text, order);
-    migrated = result === undefined ? undefined : { text: result, pending: pendingOf(text) };
+    migrated = migrate(text, await presetProducts(opts.dir, config));
   } catch (e) {
     if (!(e instanceof MigrateError)) throw e;
-    diag.error(CONFIG_FILE, 'tracker', 'manual-migration', t('migrate.manual', { reason: e.message }));
-    return { diag };
+    return cannotMigrate(opts, pending, 'manual-migration', t('migrate.manual', { reason: e.message }), diag);
   }
   if (migrated === undefined) return { diag, summary: t('migrate.upToDate') };
-  return finish(opts, file, migrated, diag);
+  return finish(opts, file, { ...migrated, pending }, diag);
+}
+
+/**
+ * A plant the engine cannot migrate by itself. With `--check` on 2 or 3 it is still a warning, as
+ * every pending migration of those versions: they stay accepted, so the CI of a project that only
+ * updated the engine stays green (spec 007 R10). Otherwise an error, at the targets block.
+ */
+function cannotMigrate(opts: CommandOptions, pending: Pending, code: string, reason: string, diag: Diagnostics): Outcome {
+  if (opts.check && pending.from >= 2) {
+    diag.warn(CONFIG_FILE, 'schemaVersion', 'pending-migration', t('migrate.pendingManual', { from: pending.from, reason }));
+  } else {
+    diag.error(CONFIG_FILE, pending.from === 1 ? 'tracker' : 'trackers', code, reason);
+  }
+  return { diag };
 }
 
 /**
@@ -178,12 +195,11 @@ async function presetProducts(dir: string, config: FactoryConfig): Promise<strin
 const DONE = { both: 'migrate.doneBoth', schema: 'migrate.doneSchema', locale: 'migrate.doneLocale' } as const;
 
 /** Confere o texto migrado e grava (ou, com --check, só aponta o que falta). */
-async function finish(opts: CommandOptions, file: string, { text, pending }: { text: string; pending: Pending }, diag: Diagnostics): Promise<Outcome> {
+async function finish(opts: CommandOptions, file: string, { text, dropped, pending }: ProductsMigration & { pending: Pending }, diag: Diagnostics): Promise<Outcome> {
   const after = new Diagnostics();
   const config = parseFactoryConfig(text, after);
   if (!config || !after.ok) {
-    diag.error(CONFIG_FILE, '', 'invalid-migration', t('migrate.invalid', { errors: after.errors.map((e) => e.message).join('; ') }));
-    return { diag };
+    return cannotMigrate(opts, pending, 'invalid-migration', t('migrate.invalid', { errors: after.errors.map((e) => e.message).join('; ') }), diag);
   }
   const kind = pending.schema && pending.locale ? 'both' : pending.schema ? 'schema' : 'locale';
   if (opts.check) {
@@ -192,7 +208,8 @@ async function finish(opts: CommandOptions, file: string, { text, pending }: { t
   }
   await writeFile(file, text);
   const names = pending.schema ? await namesSummary(opts.dir, config, pending.from) : '';
-  return { diag, file, summary: t(DONE[kind], { locale: MIGRATED_LOCALE }) + names };
+  const left = dropped.length ? t('migrate.droppedProducts', { products: dropped.join(', ') }) : '';
+  return { diag, file, summary: t(DONE[kind], { locale: MIGRATED_LOCALE }) + left + names };
 }
 
 /**

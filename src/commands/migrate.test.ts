@@ -179,3 +179,34 @@ test('--check: locale ausente é migração pendente no campo locale, sem gravar
   assert.equal(both.code, EXIT.failed);
   assert.deepEqual(JSON.parse(both.out.join('')).errors.map((e: { field: string; code: string }) => `${e.field}|${e.code}`), ['schemaVersion|pending-migration', 'locale|pending-migration']);
 });
+
+test('estado de destino desabilitado que o preset não tem mais fica fora de products, e o validate segue passando', async (t) => {
+  // Válido na 3: só os destinos habilitados são conferidos contra o preset.
+  const disabled = '  github:\n    enabled: false\n    mcpServer: github\n    project: DEMO\n    repository: octo-org/app\n    states:\n      refined: "factory:refined"\n      obsolete: "factory:old"\n';
+  const config = `${PROJECT_CONFIG_V3}${disabled}`;
+  const p = await cli(t, config);
+  assert.equal(p.code, EXIT.ok, p.err.join(''));
+  assert.match(p.out.join(''), /Ficaram fora de products, porque o preset não os tem mais: os estados de destinos desabilitados obsolete \(github\)\./);
+  const migrated = await readFile(join(p.root, 'factory/factory.yaml'), 'utf8');
+  assert.match(migrated, / {6}github: \{ label: "factory:refined" \}\n/);
+  assert.doesNotMatch(migrated, /obsolete|factory:old/);
+  assert.equal(await run(['validate', '--dir', p.root], p.deps, p.root), EXIT.ok, p.out.join('') + p.err.join(''));
+  // Sem saber os produtos do preset (um preset remoto), nada é deixado de fora.
+  assert.match(migrateText(config)!, /obsolete:\n {4}lives:\n {6}github: \{ label: "factory:old" \}/);
+});
+
+test('--check com trackers em estilo de fluxo na 2 e na 3: aviso, não erro; sem --check, erro no bloco trackers', async (t) => {
+  const flow = PROJECT_CONFIG_V3.replace(/trackers:\n(?: {2}.*\n)+/, 'trackers: { jira: { mcpServer: mcp-atlassian, project: DEMO, states: { refined: R, ready: P } } }\n');
+  for (const config of [flow, flow.replace('schemaVersion: 3', 'schemaVersion: 2')]) {
+    const check = await cli(t, config, '--check', '--json');
+    assert.equal(check.code, EXIT.ok, check.out.join(''));
+    const report = JSON.parse(check.out.join(''));
+    assert.deepEqual(report.errors, []);
+    assert.deepEqual(report.warnings.map((w: { field: string; code: string }) => `${w.field}|${w.code}`), ['schemaVersion|pending-migration']);
+    assert.match(report.warnings[0].message, /estilo de bloco/);
+  }
+  const write = await cli(t, flow, '--json');
+  assert.equal(write.code, EXIT.failed);
+  assert.deepEqual(JSON.parse(write.out.join('')).errors.map((e: { field: string; code: string }) => `${e.field}|${e.code}`), ['trackers|manual-migration']);
+  assert.equal(await readFile(join(write.root, 'factory/factory.yaml'), 'utf8'), flow);
+});

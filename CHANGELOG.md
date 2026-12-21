@@ -68,7 +68,10 @@ Jira status, a GitHub label or a board column.
   `locale: pt-BR` only to a plant on 1 or 2 without `locale`; a v3 plant without `locale` is an
   English factory and stays so. `migrate --check` warns (`pending-migration`) on 2 and 3, so a CI
   that runs it stays green when only the engine is updated; it fails only on 1 and on 2 without
-  `locale`. It never touches the preset.
+  `locale`. A plant on 2 or 3 it cannot migrate by itself (a `trackers` block in flow style) is also
+  only a warning with `--check`. States of disabled targets that a local preset no longer has are
+  left out of `products` and listed in the summary, since 4 checks every product against the
+  preset. It never touches the preset.
 
 #### Updating a factory to `schemaVersion` 4
 

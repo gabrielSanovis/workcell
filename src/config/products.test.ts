@@ -17,6 +17,7 @@ import {
   tempDir,
   writeTree,
 } from '../testing/fixtures.js';
+import { readLock } from '../generate/lock.js';
 import { listFiles } from '../util/hash.js';
 import { checkAgainstPreset, parseFactoryConfig } from './factory-config.js';
 import { Diagnostics } from './diagnostics.js';
@@ -131,6 +132,39 @@ test('the fixtures in 4 are what migrate writes from 3, and the generated files 
   assert.deepEqual(parse(PROJECT_CONFIG_GITHUB_V4).config?.tracker.states, { refined: 'factory:refined', ready: 'factory:ready' });
   const tree = await applied(t, projectFixture(PROJECT_CONFIG_V4));
   assert.deepEqual(JSON.parse(tree['.claude/factory/manifest.json']!).targets.jira.states, { refined: 'Refinada', ready: 'Pronto para dev' });
+});
+
+/** A lockfile 0.41.0 wrote for `projectFixture(PROJECT_CONFIG_V3)` (built from the v0.41.0 tag). */
+const LOCK_0_41 = new URL('../../src/generate/testdata/factory.lock-0.41.0.json', import.meta.url);
+
+/**
+ * The form of a lockfile without its hashes: the keys of each object, and for the maps by path
+ * (generated files, packs, shared files, adopted) only the form of their values.
+ */
+function lockShape(value: unknown, byPath = false): unknown {
+  if (Array.isArray(value)) return [...new Set(value.map((v) => JSON.stringify(lockShape(v))))];
+  if (typeof value !== 'object' || value === null) return typeof value;
+  const entries = Object.entries(value).sort(([a], [b]) => a.localeCompare(b));
+  if (byPath) return [...new Set(entries.map(([, v]) => JSON.stringify(lockShape(v))))].sort();
+  return Object.fromEntries(entries.map(([k, v]) => [k, lockShape(v, PATH_MAPS.has(k))]));
+}
+const PATH_MAPS = new Set(['generated', 'packs', 'managed', 'adopted', 'files']);
+
+test('a plant on 3 writes a lockfile of the same form as 0.41.0, which still reads clean (SC-002, R10)', async (t) => {
+  const old = JSON.parse(await readFile(LOCK_0_41, 'utf8')) as Record<string, unknown>;
+  assert.equal(old.motor, '0.41.0');
+  const tree = await applied(t, projectFixture(PROJECT_CONFIG_V3));
+  const now = JSON.parse(tree[LOCK]!) as Record<string, unknown>;
+  assert.deepEqual(Object.keys(now).sort(), Object.keys(old).sort());
+  assert.deepEqual(lockShape(now), lockShape(old));
+  assert.deepEqual(now.preset && Object.keys(now.preset), old.preset && Object.keys(old.preset));
+  // The engine reads 0.41.0's lockfile with nothing to say about it.
+  const root = await tempDir(t);
+  await writeTree(root, { [LOCK]: JSON.stringify(old) });
+  const diag = new Diagnostics();
+  const read = await readLock(root, diag);
+  assert.deepEqual([diag.errors, diag.warnings], [[], []]);
+  assert.equal(read?.locale, 'pt-BR');
 });
 
 test('plan --check of a plant on 3 stays green with a lockfile that has no schemaVersion (SC-002)', async (t) => {

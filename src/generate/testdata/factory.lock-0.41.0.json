@@ -1,0 +1,95 @@
+{
+  "adopted": {},
+  "generated": {
+    ".claude/agents/factory-inspector-refinar.md": "2c6b6fa0f249953b0fe62bbef7f1207fa044a8170f2b239a8d04405b900c1cd4",
+    ".claude/agents/factory-inspector-tickets.md": "4332f72449be37d29a93da9572ced7baf910ec60aa96126f30769cb7c77aad96",
+    ".claude/factory/board.mjs": "385389fe3f0b533548296bcc4a9ed6a777a20283b8524eb43b65a8964237ec51",
+    ".claude/factory/hooks.mjs": "53629aac0005b4b12a88ebf53330547085b55b40cf64e982119db89bb8aff51d",
+    ".claude/factory/manifest.json": "4a9cabd287455a2fbd1b6de75bc3d27103d908479fd4a55b8415e3aab9e04d2e",
+    ".claude/skills/factory-refinar/SKILL.md": "742b6719cf97d8625a5c1c69f0f92382716401ec480c863d0d8089ae0c072e74",
+    ".claude/skills/factory-tickets/SKILL.md": "3240a9401efcca3667f9e0d9e7a8b1d3292f1447386f313f3a4806f51d7d4d41",
+    ".claude/skills/factory/SKILL.md": "00e49ee9809ad3b3fb5b9224cedfbf5291b0a13779389be40551aabf40b271ac",
+    "docs/agents/issue-tracker.md": "52b0dceea91b8f1b36d43a82165c3c6b814a5c93f5607112bde82389c81bcbba"
+  },
+  "locale": "pt-BR",
+  "lockVersion": 1,
+  "managed": {
+    ".claude/settings.json": [
+      "enabledMcpjsonServers[factory-board]",
+      "hooks.PostToolUseFailure[factory]",
+      "hooks.PostToolUse[factory]",
+      "hooks.PreToolUse[factory]",
+      "hooks.SessionStart[factory]",
+      "hooks.Stop[factory]",
+      "hooks.SubagentStop[factory]",
+      "hooks.UserPromptSubmit[factory]",
+      "permissions.allow[mcp__factory-board__create_item]",
+      "permissions.allow[mcp__factory-board__get_item]",
+      "permissions.allow[mcp__factory-board__open_board]",
+      "permissions.allow[mcp__factory-board__pending]",
+      "permissions.allow[mcp__factory-board__record_batch]",
+      "permissions.allow[mcp__factory-board__verdict]",
+      "permissions.allow[mcp__mcp-atlassian__jira_get_issue]",
+      "permissions.allow[mcp__mcp-atlassian__jira_get_link_types]",
+      "permissions.allow[mcp__mcp-atlassian__jira_get_project_issues]",
+      "permissions.allow[mcp__mcp-atlassian__jira_get_transitions]",
+      "permissions.allow[mcp__mcp-atlassian__jira_search]",
+      "permissions.ask[mcp__factory-board__mark_synced]",
+      "permissions.deny[Bash(*board.mjs*command*)]",
+      "permissions.deny[Bash(*board.mjs*reserve*)]",
+      "permissions.deny[Bash(*factory/state*)]",
+      "permissions.deny[Bash(*factory\\state*)]",
+      "permissions.deny[Bash(*workcell/boards*)]",
+      "permissions.deny[Bash(*workcell\\boards*)]",
+      "permissions.deny[Edit(.claude/factory/state/**)]",
+      "permissions.deny[Edit(~/.local/share/workcell/**)]",
+      "permissions.deny[Edit(~/AppData/Local/workcell/**)]",
+      "permissions.deny[PowerShell(*board.mjs*command*)]",
+      "permissions.deny[PowerShell(*board.mjs*reserve*)]",
+      "permissions.deny[PowerShell(*factory/state*)]",
+      "permissions.deny[PowerShell(*factory\\state*)]",
+      "permissions.deny[PowerShell(*workcell/boards*)]",
+      "permissions.deny[PowerShell(*workcell\\boards*)]",
+      "permissions.deny[Write(.claude/factory/state/**)]",
+      "permissions.deny[Write(~/.local/share/workcell/**)]",
+      "permissions.deny[Write(~/AppData/Local/workcell/**)]",
+      "statusLine"
+    ],
+    ".gitignore": [
+      "factory/local.yaml",
+      ".claude/factory/state/"
+    ],
+    ".mcp.json": [
+      "mcpServers.factory-board",
+      "mcpServers.mcp-atlassian"
+    ],
+    "CLAUDE.md": [
+      "factory:block"
+    ]
+  },
+  "motor": "0.41.0",
+  "packs": {
+    "exemplo": {
+      "commit": "c0ffee0000000000000000000000000000000000",
+      "files": {
+        "entrevista/LICENSE": "1e9c543703f2e77c371e9495acde5345472fff62ac21ba217ccb8ca3e0419d68",
+        "entrevista/SKILL.md": "10379c3db3da266e2e3ffa44672be90d22e76ede4f3755dd90791ce876cc1ab6",
+        "fatiador/LICENSE": "1e9c543703f2e77c371e9495acde5345472fff62ac21ba217ccb8ca3e0419d68",
+        "fatiador/SKILL.md": "248ebd56d12462c5c391fbd7880988063ef3c1c3dba8482f0c20a22c0fdd8f49",
+        "perguntas/FORMATO.md": "3db307c77d162f9ca4f5ef7008e2e75c217aaf498d2fb82cfcef2594c3aee812",
+        "perguntas/LICENSE": "1e9c543703f2e77c371e9495acde5345472fff62ac21ba217ccb8ca3e0419d68",
+        "perguntas/SKILL.md": "581cf4193173be648095becc015ae9980bac2add54696dd0cda8f2a7265fddcb",
+        "pesquisa/LICENSE": "1e9c543703f2e77c371e9495acde5345472fff62ac21ba217ccb8ca3e0419d68",
+        "pesquisa/SKILL.md": "9b0e31a6803bfe4a35916237e2572472143b6735be2402d9a4b199696fa831af"
+      },
+      "ref": "v1.0.0",
+      "source": "https://example.invalid/skills"
+    }
+  },
+  "preset": {
+    "resolved": "file:factory/preset",
+    "sha256": "07744ba646860a9fd726f1056b5fb2deed59ac8fdd9092936d473ad3bd08014b",
+    "uses": "./factory/preset",
+    "version": "1.2.0"
+  }
+}
