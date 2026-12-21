@@ -130,6 +130,11 @@ test('open_board com filtro de item traz o detalhe; filtro por situação', asyn
   assert.deepEqual(pending.items.map((i) => i.id), ['jira-DEMO-1']);
   const bad = await call(client, 'open_board', { filter: { status: 'perdido' } });
   assert.equal(bad.isError, true);
+  // O nome do formato 1 deixou de ser alias na 0.42.0; os quatro valores em inglês seguem aceitos.
+  assert.equal((await call(client, 'open_board', { filter: { status: 'a-subir' } })).isError, true);
+  for (const status of ['to-push', 'pushed', 'pending', 'synced-manually']) {
+    assert.notEqual((await call(client, 'open_board', { filter: { status } })).isError, true, status);
+  }
 });
 
 test('create_item: texto colado vira item local-<n>, em sequência, que get_item lê como a origem', async (t) => {

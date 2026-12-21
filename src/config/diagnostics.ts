@@ -34,17 +34,12 @@ export class Diagnostics {
   }
 
   toJson(extra: Record<string, unknown> = {}): Record<string, unknown> {
-    return { formatVersion: FORMAT_VERSION, ok: this.ok, errors: this.errors.map(toJson), warnings: this.warnings.map(toJson), ...extra };
+    return { formatVersion: FORMAT_VERSION, ok: this.ok, errors: [...this.errors], warnings: [...this.warnings], ...extra };
   }
 
   toText(): string {
     return [...this.errors.map((d) => line(d, '')), ...this.warnings.map((d) => line(d, t('diag.warning')))].join('');
   }
-}
-
-/** A diagnostic in the `--json`, as it is (the `legacyCode` of 0.41.x was removed in 0.42.0). */
-export function toJson(d: Diagnostic): Diagnostic {
-  return d;
 }
 
 function line(d: Diagnostic, prefix: string): string {
