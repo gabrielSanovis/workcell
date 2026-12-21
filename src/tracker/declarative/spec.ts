@@ -3,7 +3,7 @@ import { WRITES, type Write } from '../../preset/model.js';
 import { isRecord } from '../read.js';
 import { tGenerated } from '../../i18n/generated.js';
 import { CONVERTERS } from './converters.js';
-import { EXPRESSIONS, expressionsIn } from './template.js';
+import { EXPRESSIONS, type Expression, expressionsIn } from './template.js';
 
 /**
  * The declarative adapter (`adapterSchema: 1`, spec 008, contracts/adapter.md): the data that ties one
@@ -152,14 +152,38 @@ function argRules(value: unknown, where: string): Record<string, ArgRule> {
 }
 
 /** Every expression of a text must be one the template language has. */
-function checkExpressions(text: string, where: string): void {
-  for (const { name } of expressionsIn(text)) if (!EXPRESSIONS.includes(name)) fail('unknown-expression', where, 'unknownExpression', { name });
+/** The batch fields a call or a refusal can name (`CallFields`). */
+const FIELDS = ['summary', 'description', 'comment', 'labels'];
+/** The expressions that take an argument: a batch field, or an attribute of the write. */
+const WITH_ARG = ['field', 'key', 'number', 'type', 'status', 'attr'];
+/** What a message may use besides the call's expressions: the `urlQuery` check's own values. */
+const MESSAGE_EXPRESSIONS = ['param', 'features', 'missing'];
+/** The fields of the issue a read records (`IssueRead`). */
+const ISSUE_FIELDS = ['key', 'summary', 'status', 'type', 'description', 'updated'];
+
+/** One expression is in the closed set, with an argument only where it takes one, and a known field. */
+function checkExpression(e: Expression, known: readonly string[], where: string): void {
+  const shown = e.whole;
+  if (!known.includes(e.name)) fail('unknown-expression', where, 'unknownExpression', { name: shown });
+  if (WITH_ARG.includes(e.name) !== (e.arg !== undefined)) fail('unknown-expression', where, 'unknownExpression', { name: shown });
+  if (e.name === 'field' && !FIELDS.includes(e.arg!)) fail('unknown-expression', where, 'unknownExpression', { name: shown });
+}
+
+function checkExpressions(text: string, where: string, known: readonly string[] = EXPRESSIONS): void {
+  for (const e of expressionsIn(text)) checkExpression(e, known, where);
 }
 
 const TEMPLATE_KEYS = ['encode', 'keepEmpty'];
 
+/** `encode` is `json-text` and `keepEmpty` a boolean: anything else would be ignored without a word. */
+function checkTemplateKeys(call: Record<string, unknown>, where: string): void {
+  if (call.encode !== undefined && call.encode !== 'json-text') fail('adapter-schema', `${where}.encode`, 'expectedOneOf', { values: 'json-text' });
+  if (call.keepEmpty !== undefined && typeof call.keepEmpty !== 'boolean') fail('adapter-schema', `${where}.keepEmpty`, 'expectedOneOf', { values: 'true, false' });
+}
+
 /** The call template: every argument it writes has a rule (`template-arg-without-rule`). */
 function checkCall(call: unknown, rules: Record<string, ArgRule> | undefined, where: string): void {
+  checkTemplateKeys(obj(call, where), where);
   for (const [key, value] of Object.entries(obj(call, where))) {
     if (TEMPLATE_KEYS.includes(key)) continue;
     const rule = rules?.[key];
@@ -169,10 +193,15 @@ function checkCall(call: unknown, rules: Record<string, ArgRule> | undefined, wh
   }
 }
 
+function batchField(name: string, where: string): string {
+  if (!FIELDS.includes(name)) fail('unknown-expression', where, 'unknownExpression', { name });
+  return name;
+}
+
 function condition(value: unknown, where: string): Condition {
   const c = obj(value, where);
-  if (typeof c.field === 'string') return { field: c.field };
-  if (typeof c.noField === 'string') return { noField: c.noField };
+  if (typeof c.field === 'string') return { field: batchField(c.field, `${where}.field`) };
+  if (typeof c.noField === 'string') return { noField: batchField(c.noField, `${where}.noField`) };
   if (typeof c.attr === 'string') return { attr: c.attr, notIn: strList(c.notIn, `${where}.notIn`) };
   return fail('adapter-schema', where, 'condition');
 }
@@ -257,6 +286,7 @@ function issueRead(value: unknown): IssueReadSpec {
   const issue = obj(value, 'reads.issue');
   const fields = Object.fromEntries(
     Object.entries(obj(issue.fields, 'reads.issue.fields')).map(([name, alts]) => {
+      if (!ISSUE_FIELDS.includes(name)) fail('adapter-schema', `reads.issue.fields.${name}`, 'expectedOneOf', { values: ISSUE_FIELDS.join(', ') });
       if (!Array.isArray(alts)) fail('adapter-schema', `reads.issue.fields.${name}`, 'alternatives');
       return [name, alts.map((a, i) => alternative(a, `reads.issue.fields.${name}[${i}]`))];
     }),
@@ -308,9 +338,13 @@ function server(value: unknown): AdapterSpec['server'] {
 
 function messagesOf(value: unknown): Record<string, Message> {
   const m = value === undefined ? {} : obj(value, 'messages');
+  const known = [...EXPRESSIONS, ...MESSAGE_EXPRESSIONS];
   for (const [key, msg] of Object.entries(m)) {
-    if (typeof msg === 'string') continue;
-    for (const [locale, text] of Object.entries(obj(msg, `messages.${key}`))) str(text, `messages.${key}.${locale}`);
+    if (typeof msg === 'string') {
+      checkExpressions(msg, `messages.${key}`, known);
+      continue;
+    }
+    for (const [locale, text] of Object.entries(obj(msg, `messages.${key}`))) checkExpressions(str(text, `messages.${key}.${locale}`), `messages.${key}.${locale}`, known);
     if (!('en' in (msg as object))) fail('adapter-schema', `messages.${key}`, 'messageEn');
   }
   return m as Record<string, Message>;

@@ -87,9 +87,14 @@ function sameRepository(input: Input, repository: string | undefined): boolean {
   return String(input.owner ?? '').toLowerCase() === owner && String(input.repo ?? '').toLowerCase() === repo;
 }
 
+/** The read's filter compares the argument as sent: a list or a number is not one of its texts. */
+function onlyMatches(only: NonNullable<AdapterSpec['reads']['issue']['only']>, value: unknown): boolean {
+  return (typeof value === 'string' && only.in.includes(value)) || (only.orAbsent === true && value === undefined);
+}
+
 export function readIssue(spec: AdapterSpec, input: Input, issue: Input, ctx: ReadContext): IssueRead | undefined {
   const { only, fields } = spec.reads.issue;
-  if (only && !(only.in.includes(String(input[only.arg])) || (only.orAbsent && input[only.arg] === undefined))) return undefined;
+  if (only && !onlyMatches(only, input[only.arg])) return undefined;
   if (spec.reads.issue.sameRepository && !sameRepository(input, ctx.repository)) return undefined;
   const r = { input, issue, ctx };
   const read = Object.fromEntries(Object.entries(fields).map(([name, alts]) => [name, first(alts, r)]));

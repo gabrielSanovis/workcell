@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import type { CallContext } from '../adapter.js';
 import { UnsupportedWrite } from '../adapter.js';
-import { builtinAdapters } from '../builtin.js';
+import { builtinAdapters, load } from '../builtin.js';
 import { WRITES } from '../../preset/model.js';
 import { setLocale } from '../../i18n/locale.js';
 import type { Loose } from '../../hooks/common.js';
@@ -74,6 +74,17 @@ test('the format refuses what it does not know, with the code of contracts/adapt
   refusedWith('adapter-schema', (a) => (a.operations.transition_issue.note = 'nowhere'));
   refusedWith('adapter-schema', (a) => (a.messages.subtasksHow = { 'pt-BR': 'só português' }));
   refusedWith('adapter-schema', (a) => delete a.doc.rows.states);
+  // A typo in an expression's argument, a condition, a message, a read field or encode is refused too.
+  refusedWith('unknown-expression', (a) => (a.operations.add_comment.call.comment = '{field:comentario}'));
+  refusedWith('unknown-expression', (a) => (a.operations.add_comment.call.issue_key = '{key}'));
+  refusedWith('unknown-expression', (a) => (a.operations.add_comment.call.issue_key = '{project:x}'));
+  refusedWith('unknown-expression', (a) => (a.operations.add_comment.refuse = [{ when: { field: 'sumary' }, message: 'subtasksHow' }]));
+  refusedWith('unknown-expression', (a) => (a.operations.add_comment.refuse = [{ when: { noField: 'body' }, message: 'subtasksHow' }]));
+  refusedWith('unknown-expression', (a) => (a.messages.transitionNote = 'troque pelo id de "{stauts:state}"'));
+  refusedWith('unknown-expression', (a) => (a.messages.subtasksHow = { en: 'JQL {password}', 'pt-BR': 'JQL' }));
+  refusedWith('adapter-schema', (a) => (a.reads.issue.fields.titel = [['summary']]));
+  refusedWith('adapter-schema', (a) => (a.operations.update_issue.call.fields.encode = 'json'));
+  refusedWith('adapter-schema', (a) => (a.operations.update_issue.call.fields.keepEmpty = 'yes'));
   assert.throws(
     () => parseAdapter(SOURCES.jira!.adapter, { en: 'Tools: {tool:jira_search}, secret: {password}' }),
     (e: unknown) => e instanceof AdapterError && e.code === 'unknown-expression',
@@ -141,4 +152,24 @@ test('a new adapter is data: another tracker with other tool names works through
   assert.equal(acme.writeTool('add_comment').tool, 'acme_add_comment');
   assert.deepEqual(acme.buildCall('add_comment', { issue: 'DEMO-1' }, { comment: 'Hi' }, ctx), { tool: 'acme_add_comment', args: { issue_key: 'DEMO-1', comment: 'Hi' } });
   assert.match(acme.issueTrackerDoc({ factory: 'f', project: 'DEMO', mcpServer: 'acme', issueTypes: [], subtaskType: 'S', decisionType: 'T', states: [], locale: 'en' }), /`mcp__acme__jira_search`/);
+});
+
+test('a built-in adapter missing a write is refused with unmapped-operation, not a TypeError later', () => {
+  const raw = structuredClone(SOURCES.jira!.adapter) as Record<string, Loose>;
+  delete raw.operations.link_issues;
+  delete raw.operations.add_comment;
+  assert.throws(
+    () => load('jira', { adapter: raw, docs: SOURCES.jira!.docs }),
+    (e: unknown) => e instanceof AdapterError && e.code === 'unmapped-operation' && /link_issues, add_comment/.test(e.message),
+  );
+});
+
+test('the read filter compares the argument as sent: a list with "get" is not a read of the issue', () => {
+  const github = builtinAdapters().github!;
+  const rc = { project: 'DEMO', states: {}, issueTypes: {}, updatedField: 'updated_at', repository: 'o/r' };
+  const call = { owner: 'o', repo: 'r', issue_number: 5 };
+  assert.equal(github.readIssue({ ...call, method: ['get'] }, { number: 5, title: 't' }, rc), undefined);
+  assert.equal(github.readIssue({ ...call, method: 1 }, { number: 5, title: 't' }, rc), undefined);
+  assert.equal(github.readIssue({ ...call, method: 'get' }, { number: 5, title: 't' }, rc)?.key, 'DEMO-5');
+  assert.equal(github.readIssue(call, { number: 5, title: 't' }, rc)?.key, 'DEMO-5');
 });

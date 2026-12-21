@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import type { TrackerAdapter } from './adapter.js';
 import { tGenerated } from '../i18n/generated.js';
 import { declarativeAdapter } from './declarative/adapter.js';
-import { AdapterError, parseAdapter } from './declarative/spec.js';
+import { AdapterError, parseAdapter, unmappedWrites } from './declarative/spec.js';
 
 /**
  * The built-in adapters (spec 008, R1): `src/tracker/adapters/<type>/adapter.yaml` and its document
@@ -24,9 +24,12 @@ function sources(): Record<string, AdapterSource> {
   return JSON.parse(readFileSync(new URL('./adapters.json', import.meta.url), 'utf8')) as Record<string, AdapterSource>;
 }
 
-function load(type: string, source: AdapterSource): TrackerAdapter {
+/** A built-in adapter maps every write a station can do: the board and the generator call each one (`unmapped-operation`). */
+export function load(type: string, source: AdapterSource): TrackerAdapter {
   try {
     const spec = parseAdapter(source.adapter, source.docs);
+    const unmapped = unmappedWrites(spec);
+    if (unmapped.length > 0) throw new AdapterError('unmapped-operation', tGenerated('generated.adapter.problem', { where: 'operations', problem: tGenerated('generated.adapter.unmapped', { operations: unmapped.join(', ') }) }));
     if (spec.type !== type) throw new AdapterError('adapter-schema', tGenerated('generated.adapter.problem', { where: 'type', problem: tGenerated('generated.adapter.wrongType', { type }) }));
     return declarativeAdapter(spec);
   } catch (e) {
