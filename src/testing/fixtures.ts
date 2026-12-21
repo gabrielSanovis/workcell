@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Diagnostics } from '../config/diagnostics.js';
 import { type FactoryModel, loadFactory } from '../factory.js';
+import { VERSION } from '../version.js';
 
 /** Pasta temporária apagada pelo `after` do teste. */
 export async function tempDir(t: { after: (fn: () => Promise<void>) => void }, prefix = 'factory-'): Promise<string> {
@@ -157,7 +158,7 @@ export function projectFixture(config = PROJECT_CONFIG, overrides: Record<string
 /** Monta a fábrica de um projeto de exemplo já gravado em `root`; falha o teste se não validar. */
 export async function loadModel(root: string): Promise<FactoryModel> {
   const diag = new Diagnostics();
-  const model = await loadFactory(root, { motorVersion: '0.1.0' }, diag);
+  const model = await loadFactory(root, { motorVersion: VERSION }, diag);
   if (!model) throw new Error(diag.toText());
   return model;
 }

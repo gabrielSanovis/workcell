@@ -130,6 +130,11 @@ test('open_board com filtro de item traz o detalhe; filtro por situação', asyn
   assert.deepEqual(pending.items.map((i) => i.id), ['jira-DEMO-1']);
   const bad = await call(client, 'open_board', { filter: { status: 'perdido' } });
   assert.equal(bad.isError, true);
+  // O nome do formato 1 deixou de ser alias na 0.42.0; os quatro valores em inglês seguem aceitos.
+  assert.equal((await call(client, 'open_board', { filter: { status: 'a-subir' } })).isError, true);
+  for (const status of ['to-push', 'pushed', 'pending', 'synced-manually']) {
+    assert.notEqual((await call(client, 'open_board', { filter: { status } })).isError, true, status);
+  }
 });
 
 test('create_item: texto colado vira item local-<n>, em sequência, que get_item lê como a origem', async (t) => {
@@ -235,9 +240,8 @@ test('pending filtra pela situação e traz o texto para colar à mão, com o ca
   assert.equal(entry!.status, 'pending');
   assert.equal(entry!.copy, 'description:\nTexto **aprovado**\n\n----\n_[fábrica exemplo · refinar] · aval de Ana Souza (à mão)_');
   assert.equal(textOf(await call(client, 'pending', { status: 'to-push' })), 'Nada a subir nem pendente no board.');
-  // O nome do formato 1 (fábrica antes da schemaVersion 3) vale como alias durante a 0.41.x.
-  assert.equal(textOf(await call(client, 'pending', { status: 'pendente' })), out);
-  assert.equal(textOf(await call(client, 'pending', { status: 'a-subir' })), 'Nada a subir nem pendente no board.');
+  // O nome do formato 1 deixou de ser alias na 0.42.0.
+  assert.equal((await call(client, 'pending', { status: 'pendente' })).isError, true);
   const byKey = textOf(await call(client, 'pending', { item: 'DEMO-1' }));
   assert.match(byKey, /^1 escrita a subir ou pendentes:/);
 });

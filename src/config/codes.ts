@@ -3,10 +3,10 @@
  * `doctor` and the other commands carries them, and people automate on them (issue #53). They are in
  * English, following docs/glossary.md.
  *
- * Up to 0.4 the codes were in Portuguese. For one minor version (0.41.x) the old code is still accepted
- * as an alias and goes out next to the new one, as `legacyCode` in the `--json`; it is removed in 0.42.0
- * (CHANGELOG). "Accepted" matters for the doctor: it runs the `session-start.ps1` the project already
- * has, which keeps emitting the old codes until the next `workcell apply`.
+ * Up to 0.4 the codes were in Portuguese. In 0.41.x the old code was still accepted as an alias and
+ * went out next to the new one, as `legacyCode` in the `--json`; 0.42.0 removed both (CHANGELOG). The
+ * table stays as the record of the old names, for docs/glossary.md and for the test that no command
+ * emits an old code.
  *
  * Keep this table in step with the "Diagnostic codes" table in docs/glossary.md (a test checks it).
  */
@@ -134,17 +134,3 @@ export const LEGACY_CODES: Readonly<Record<string, string>> = {
  * two tables).
  */
 export const CODES_WITHOUT_LEGACY: readonly string[] = ['engine-mismatch', 'provider-fails-open', 'use-trackers'];
-
-// Maps, not object lookups: a code such as `constructor` must not pick up Object.prototype.
-const TO_CODE: ReadonlyMap<string, string> = new Map(Object.entries(LEGACY_CODES));
-const TO_LEGACY: ReadonlyMap<string, string> = new Map(Object.entries(LEGACY_CODES).map(([old, code]) => [code, old]));
-
-/** The current code for `code`: an old (Portuguese) code becomes its English name; anything else stays. */
-export function canonicalCode(code: string): string {
-  return TO_CODE.get(code) ?? code;
-}
-
-/** The old code still sent as an alias in 0.41.x, or undefined for a code that never had one. */
-export function legacyCode(code: string): string | undefined {
-  return TO_LEGACY.get(canonicalCode(code));
-}

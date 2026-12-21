@@ -10,7 +10,7 @@ import { checkCompatConfigs } from './compat.js';
 import { loadPreset } from './preset.js';
 import type { Preset } from './model.js';
 
-async function load(dir: string, version = '0.1.0'): Promise<Preset> {
+async function load(dir: string, version = VERSION): Promise<Preset> {
   const diag = new Diagnostics();
   const preset = await loadPreset(dir, '@acme/preset-example', version, diag);
   assert.deepEqual(diag.errors, []);
