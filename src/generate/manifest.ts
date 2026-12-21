@@ -1,4 +1,4 @@
-import { MANIFEST_VERSION, type Manifest, type ManifestTarget, type ManifestWriteTool } from '../board/manifest.js';
+import { MANIFEST_VERSION, type Manifest, type ManifestTarget, type ManifestWriteTool, manifestWriteTool } from '../board/manifest.js';
 import { issueTypeName, SUBTASK_TYPE } from '../config/factory-config.js';
 import type { FactoryModel } from '../factory.js';
 import { hookMessages } from '../i18n/index.js';
@@ -21,9 +21,9 @@ function targetManifest(model: FactoryModel): ManifestTarget {
   const writeTools: Record<string, ManifestWriteTool> = {};
   const ops: Record<string, string> = {};
   for (const w of WRITES) {
-    const { tool: name, textField, jsonContainer, args } = adapter.writeTool(w);
-    ops[w] = tool(name);
-    writeTools[tool(name)] = { ...(textField ? { textField } : {}), ...(jsonContainer ? { jsonContainer } : {}), args };
+    const write = adapter.writeTool(w);
+    ops[w] = tool(write.tool);
+    writeTools[tool(write.tool)] = manifestWriteTool(write);
   }
   const types = [...Object.keys(preset.routes), SUBTASK_TYPE];
   return {

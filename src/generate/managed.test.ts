@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { loadModel, PROJECT_CONFIG, projectFixture, tempDir, writeTree } from '../testing/fixtures.js';
+import type { FactoryModel } from '../factory.js';
 import { applyBlock, applyJson, applyLines, managedOutput, ownedKeys, SharedFileError } from './managed.js';
+import { generateManifest } from './manifest.js';
 
 async function output(t: Parameters<typeof tempDir>[0], config = PROJECT_CONFIG) {
   const root = await tempDir(t);
@@ -20,6 +22,26 @@ test('settings.json: leituras em permissions.allow; as escritas do destino ficam
   assert.ok(allow.includes('mcp__factory-board__record_batch'));
   assert.ok(allow.includes('mcp__mcp-atlassian__jira_get_issue'));
   assert.ok(!allow.some((t) => /jira_(update|create|add|transition)_/.test(String(t))));
+});
+
+test('an irreversible operation goes in permissions.ask, and its class in the manifest; external ones keep the old bytes (spec 008, R5, R9)', async (t) => {
+  const root = await tempDir(t);
+  await writeTree(root, projectFixture(PROJECT_CONFIG));
+  const model = await loadModel(root);
+  const before = generateManifest(model)[0]!.content;
+  const writeTool = model.adapter.writeTool;
+  const raised: FactoryModel = {
+    ...model,
+    adapter: { ...model.adapter, writeTool: (w) => (w === 'transition_issue' ? { ...writeTool(w), class: 'irreversible' } : w === 'add_comment' ? { ...writeTool(w), approval: 'ask' } : writeTool(w)) },
+  };
+  const settings = managedOutput(raised).json.find((j) => j.file === '.claude/settings.json')!;
+  const ask = settings.items.filter((i) => i.path.join('.') === 'permissions.ask').map((i) => i.value);
+  assert.deepEqual(ask, ['mcp__mcp-atlassian__jira_transition_issue', 'mcp__factory-board__mark_synced']);
+  const tools = JSON.parse(generateManifest(raised)[0]!.content).targets.jira.writeTools;
+  assert.equal(tools['mcp__mcp-atlassian__jira_transition_issue'].class, 'irreversible');
+  assert.equal(tools['mcp__mcp-atlassian__jira_transition_issue'].approval, undefined, 'ask is the default of irreversible');
+  assert.deepEqual([tools['mcp__mcp-atlassian__jira_add_comment'].class, tools['mcp__mcp-atlassian__jira_add_comment'].approval], [undefined, 'ask']);
+  assert.ok(!before.includes('"class"') && !before.includes('"approval"'), 'Jira, all external with the board approval, writes neither key');
 });
 
 test('.mcp.json: o servidor do board e o do tracker, com a chave só por nome de variável', async (t) => {

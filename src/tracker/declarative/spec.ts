@@ -11,12 +11,29 @@ import { EXPRESSIONS, type Expression, expressionsIn } from './template.js';
  * the engine's `TrackerAdapter`.
  */
 
+/** The four classes, in order: a class may only be raised above its floor (008 R2, R7). */
 export const CLASSES = ['read', 'local', 'external', 'irreversible'] as const;
 export type OperationClass = (typeof CLASSES)[number];
+export type Approval = 'board' | 'ask';
+
+/** The approval a class gets when the adapter writes none: `read` and `local` have none (008 R6). */
+export function defaultApproval(cls: OperationClass): Approval | undefined {
+  if (cls === 'external') return 'board';
+  if (cls === 'irreversible') return 'ask';
+  return undefined;
+}
 
 /** The kinds the engine drives (008 R3). Only `tracker` in this version: its operations are the six writes. */
 export const KINDS = { tracker: WRITES } as const satisfies Record<string, readonly string[]>;
 export type Kind = keyof typeof KINDS;
+
+/**
+ * The floor of each operation of a kind: the adapter's class must be equal or higher
+ * (`class-below-floor`, 008 R7). Every tracker write is `external`.
+ */
+export const FLOORS: Record<Kind, Readonly<Record<string, OperationClass>>> = {
+  tracker: Object.fromEntries(WRITES.map((w) => [w, 'external'])),
+};
 
 /** A message: one text for every locale, or a text per locale (`en` is the fallback). */
 export type Message = string | Readonly<Record<string, string>>;
@@ -31,7 +48,8 @@ export interface Refusal {
 export interface OperationSpec {
   tool: string;
   class: OperationClass;
-  approval?: 'board' | 'ask';
+  /** As written in the adapter; `defaultApproval(class)` when absent. */
+  approval?: Approval;
   textField?: string;
   jsonContainer?: boolean;
   args: Record<string, ArgRule>;
@@ -103,7 +121,32 @@ export class AdapterError extends Error {
 const ARG_RULES = ['content', 'contentList', 'issueKey', 'projectKey', 'issueNumber', 'repoOwner', 'repoName', 'free'];
 const ROWS = ['states', 'issueTypes', 'tags'];
 
-type Problem = 'notText' | 'notList' | 'notMap' | 'expectedOneOf' | 'noMessage' | 'condition' | 'alternatives' | 'messageEn' | 'docEn' | 'unknownOperation' | 'unknownExtractor' | 'unknownPlaceholder' | 'unknownExpression' | 'unknownConverter' | 'unknownArgRule' | 'argRuleShape' | 'argWithoutRule' | 'groups' | 'badPattern';
+type Problem =
+  | 'notText'
+  | 'notList'
+  | 'notMap'
+  | 'expectedOneOf'
+  | 'noMessage'
+  | 'condition'
+  | 'alternatives'
+  | 'messageEn'
+  | 'docEn'
+  | 'unknownOperation'
+  | 'unknownExtractor'
+  | 'unknownPlaceholder'
+  | 'unknownExpression'
+  | 'unknownConverter'
+  | 'unknownArgRule'
+  | 'argRuleShape'
+  | 'argWithoutRule'
+  | 'groups'
+  | 'badPattern'
+  | 'noClass'
+  | 'classBelowFloor'
+  | 'irreversibleApproval'
+  | 'approvalOnClass'
+  | 'toolConflict'
+  | 'contentOnLocal';
 
 function fail(code: string, where: string, problem: Problem, params: Record<string, string | number> = {}): never {
   throw new AdapterError(code, tGenerated('generated.adapter.problem', { where, problem: tGenerated(`generated.adapter.${problem}`, params) }));
@@ -235,18 +278,39 @@ function converter(value: unknown, where: string): string {
 }
 
 function operationClass(value: unknown, where: string): OperationClass {
-  if (!(CLASSES as readonly unknown[]).includes(value)) fail('adapter-schema', where, 'expectedOneOf', { values: CLASSES.join(', ') });
+  if (value === undefined) fail('operation-without-class', where, 'noClass');
+  if (!(CLASSES as readonly unknown[]).includes(value)) fail('unknown-operation-class', where, 'expectedOneOf', { values: CLASSES.join(', ') });
   return value as OperationClass;
+}
+
+/**
+ * The approval: `ask` on an `irreversible` operation, whatever is written (008 R6); `board` or `ask`
+ * on an `external` one; none on `read` and `local`.
+ */
+function approval(value: unknown, cls: OperationClass, where: string): Approval | undefined {
+  if (value === undefined) return undefined;
+  if (cls === 'irreversible' && value !== 'ask') fail('irreversible-needs-approval', where, 'irreversibleApproval');
+  if (value !== 'board' && value !== 'ask') fail('unknown-approval', where, 'expectedOneOf', { values: 'board, ask' });
+  if (defaultApproval(cls) === undefined) fail('unknown-approval', where, 'approvalOnClass', { class: cls });
+  return value;
+}
+
+/** A `local` operation carries no batch text: a content rule there could never pass (`content-rule-on-local`). */
+function hasContentRule(rules: Record<string, ArgRule>): boolean {
+  return Object.values(rules).some((rule) => rule === 'content' || rule === 'contentList' || (typeof rule === 'object' && 'json' in rule && hasContentRule(rule.json)));
 }
 
 function operation(value: unknown, where: string, messages: Record<string, unknown>): OperationSpec {
   const op = obj(value, where);
   const args = argRules(op.args, `${where}.args`);
   checkCall(op.call, args, `${where}.call`);
+  const cls = operationClass(op.class, `${where}.class`);
+  const appr = approval(op.approval, cls, `${where}.approval`);
+  if (cls === 'local' && hasContentRule(args)) fail('content-rule-on-local', `${where}.args`, 'contentOnLocal');
   return {
     tool: str(op.tool, `${where}.tool`),
-    class: operationClass(op.class, `${where}.class`),
-    ...(op.approval === 'board' || op.approval === 'ask' ? { approval: op.approval } : {}),
+    class: cls,
+    ...(appr ? { approval: appr } : {}),
     ...(op.textField === undefined ? {} : { textField: str(op.textField, `${where}.textField`) }),
     ...(op.jsonContainer === true ? { jsonContainer: true } : {}),
     args,
@@ -259,12 +323,33 @@ function operation(value: unknown, where: string, messages: Record<string, unkno
 
 function operations(value: unknown, kind: Kind, messages: Record<string, unknown>): Record<string, OperationSpec> {
   const known: readonly string[] = KINDS[kind];
-  return Object.fromEntries(
-    Object.entries(obj(value, 'operations')).map(([name, op]) => {
+  const ops = Object.fromEntries(
+    Object.entries(obj(value, 'operations')).map(([name, raw]) => {
       if (!known.includes(name)) fail('unknown-operation', `operations.${name}`, 'unknownOperation', { kind });
-      return [name, operation(op, `operations.${name}`, messages)];
+      const op = operation(raw, `operations.${name}`, messages);
+      const floor = FLOORS[kind][name]!;
+      if (CLASSES.indexOf(op.class) < CLASSES.indexOf(floor)) fail('class-below-floor', `operations.${name}.class`, 'classBelowFloor', { class: op.class, floor, kind });
+      return [name, op];
     }),
   );
+  checkSharedTools(ops);
+  return ops;
+}
+
+/** What the hook reads of a tool (`writeTools[tool]`): operations on the same tool must agree on all of it. */
+function guardOf(op: OperationSpec): string {
+  const { class: cls, textField, jsonContainer, args } = op;
+  return JSON.stringify({ cls, approval: op.approval ?? defaultApproval(cls), textField, jsonContainer: jsonContainer === true, args });
+}
+
+/** Two operations on one tool: the manifest has one entry per tool, so the guards must be the same (`tool-class-conflict`). */
+function checkSharedTools(ops: Record<string, OperationSpec>): void {
+  const byTool = new Map<string, string>();
+  for (const [name, op] of Object.entries(ops)) {
+    const first = byTool.get(op.tool);
+    if (first === undefined) byTool.set(op.tool, name);
+    else if (guardOf(ops[first]!) !== guardOf(op)) fail('tool-class-conflict', `operations.${name}`, 'toolConflict', { tool: op.tool, other: first });
+  }
 }
 
 function alternative(value: unknown, where: string): Alternative {

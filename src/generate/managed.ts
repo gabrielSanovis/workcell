@@ -10,6 +10,7 @@ import { mcpToolName } from '../tracker/registry.js';
 import type { ManagedJsonItem, ManagedOutput } from './types.js';
 import { LOCALES, t } from '../i18n/index.js';
 import { getProvider } from '../provider/registry.js';
+import { WRITES } from '../preset/model.js';
 
 import { SETTINGS } from './settings-path.js';
 
@@ -30,9 +31,13 @@ export function managedOutput(model: FactoryModel): ManagedOutput {
   const server = config.tracker.mcpServer;
   // As escritas no destino não vão em permissions.ask: o hook decide sempre (ask, ou allow com o aval
   // do board), e uma regra ask passaria por cima do allow dele (spec 005, R5). Erro no hook recusa.
+  // An irreversible operation does go there: the hook never allows it, and the ask rule still holds if
+  // it ever did (spec 008, R5).
   const reads = adapter.readTools.map((t) => mcpToolName(server, t)).sort();
+  const irreversible = [...new Set(WRITES.map((w) => adapter.writeTool(w)).filter((w) => w.class === 'irreversible').map((w) => mcpToolName(server, w.tool)))].sort();
   const settings = [
     ...reads.map((t) => arrayItem(['permissions', 'allow'], t)),
+    ...irreversible.map((t) => arrayItem(['permissions', 'ask'], t)),
     ...hookSettings(server, generatedNames(config.schemaVersion).inspectorPrefix),
     ...boardSettings(),
     // Writes to the tracker by another path (the `gh` CLI on GitHub) would skip station, inspection and stamp.

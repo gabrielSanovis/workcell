@@ -66,6 +66,10 @@ export interface WriteTool {
   jsonContainer?: boolean;
   /** Os argumentos que a fábrica aceita nesta ferramenta, com a regra de cada um. */
   args: Record<string, ArgRule>;
+  /** The operation's class (spec 008, R2); `external` when absent. */
+  class?: 'read' | 'local' | 'external' | 'irreversible';
+  /** The operation's approval (spec 008, R6); the class default when absent. */
+  approval?: 'board' | 'ask';
 }
 
 /** Os campos de uma escrita já convertidos para o destino (texto ou lista de rótulos). */

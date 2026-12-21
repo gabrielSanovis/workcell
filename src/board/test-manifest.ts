@@ -1,7 +1,7 @@
 import { mcpToolName } from '../tracker/adapter.js';
 import { github } from '../tracker/github.js';
 import { jira } from '../tracker/jira.js';
-import { MANIFEST_VERSION, type Manifest, type ManifestStation } from './manifest.js';
+import { MANIFEST_VERSION, type Manifest, type ManifestStation, manifestWriteTool } from './manifest.js';
 import { BOARD_FORMAT } from './store.js';
 
 /**
@@ -19,7 +19,7 @@ function station(produces: string, tools: string[]): ManifestStation {
 
 export function testManifest(): Manifest {
   const ops = Object.fromEntries(OPS.map((op) => [op, tool(jira.writeTool(op).tool)]));
-  const writeTools = Object.fromEntries(OPS.map((op) => [tool(jira.writeTool(op).tool), jira.writeTool(op)]));
+  const writeTools = Object.fromEntries(OPS.map((op) => [tool(jira.writeTool(op).tool), manifestWriteTool(jira.writeTool(op))]));
   const all = [...new Set(Object.values(ops))];
   return {
     manifestVersion: MANIFEST_VERSION,
@@ -53,7 +53,7 @@ export function githubTestManifest(): Manifest {
   const server = 'github';
   const ghTool = (name: string) => mcpToolName(server, name);
   const ops = Object.fromEntries(OPS.map((op) => [op, ghTool(github.writeTool(op).tool)]));
-  const writeTools = Object.fromEntries(OPS.map((op) => [ghTool(github.writeTool(op).tool), github.writeTool(op)]));
+  const writeTools = Object.fromEntries(OPS.map((op) => [ghTool(github.writeTool(op).tool), manifestWriteTool(github.writeTool(op))]));
   const all = [...new Set(Object.values(ops))];
   return {
     ...testManifest(),
