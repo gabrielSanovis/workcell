@@ -26,6 +26,21 @@ export const IGNORED = ['factory/local.yaml', '.claude/factory/state/'];
 
 const arrayItem = (path: string[], value: string): ManagedJsonItem => ({ key: `${path.join('.')}[${value}]`, path, kind: 'arrayItem', value });
 
+/** The target's MCP server in `.mcp.json`, with the headers of the address and of the key. */
+function trackerMcpServer({ config, adapter }: FactoryModel, mcpUrl: string): ManagedJsonItem {
+  // Só a referência à variável vai no .mcp.json; o Claude Code troca pelo valor ao iniciar o servidor.
+  const { mcpServer: server, keyEnv, keyHeader = adapter.keyHeader ?? DEFAULT_KEY_HEADER } = config.tracker;
+  // A server that wants a scheme before the key (`Authorization: Bearer <token>` on GitHub) gets it from the adapter.
+  const scheme = adapter.keyScheme ? `${adapter.keyScheme} ` : '';
+  const url = URL.parse(mcpUrl);
+  const headers = {
+    ...(url ? adapter.mcpUrlHeaders?.(url) : {}),
+    ...(keyEnv ? { [keyHeader]: `${scheme}\${${keyEnv}}` } : {}),
+  };
+  const value = { type: 'http', url: mcpUrl, ...(Object.keys(headers).length > 0 ? { headers } : {}) };
+  return { key: `mcpServers.${server}`, path: ['mcpServers', server], kind: 'set', value };
+}
+
 /** Chaves, bloco e linhas que o motor gerencia em arquivos que também têm conteúdo à mão (R11). */
 export function managedOutput(model: FactoryModel): ManagedOutput {
   const { config, adapter } = model;
@@ -50,15 +65,7 @@ export function managedOutput(model: FactoryModel): ManagedOutput {
       .map((rule) => arrayItem(['permissions', 'deny'], rule)),
   ];
   const servers: ManagedJsonItem[] = [boardMcpServer()];
-  if (config.tracker.mcpUrl) {
-    // Só a referência à variável vai no .mcp.json; o Claude Code troca pelo valor ao iniciar o servidor.
-    const { keyEnv, keyHeader = adapter.keyHeader ?? DEFAULT_KEY_HEADER } = config.tracker;
-    // A server that wants a scheme before the key (`Authorization: Bearer <token>` on GitHub) gets it from the adapter.
-    const scheme = adapter.keyScheme ? `${adapter.keyScheme} ` : '';
-    const headers = keyEnv ? { headers: { [keyHeader]: `${scheme}\${${keyEnv}}` } } : {};
-    const value = { type: 'http', url: config.tracker.mcpUrl, ...headers };
-    servers.push({ key: `mcpServers.${server}`, path: ['mcpServers', server], kind: 'set', value });
-  }
+  if (config.tracker.mcpUrl) servers.push(trackerMcpServer(model, config.tracker.mcpUrl));
   const json = [
     { file: SETTINGS, items: settings },
     { file: MCP_JSON, items: servers },

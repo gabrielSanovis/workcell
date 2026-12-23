@@ -17,8 +17,10 @@ server:
   keyScheme: Bearer
   keyHeader: Authorization
   requiredKeys: [repository]
-  # The remote server takes the features in ?features= (the X-MCP-Features header would win over it).
+  # The remote server takes the features in ?features= or in X-MCP-Features, and the header wins: the
+  # Claude desktop app sends its own, so the features go in both.
   urlQuery: { features: [issues_granular, issue_dependencies] }
+  urlQueryHeaders: { features: X-MCP-Features }
   # The general GitHub MCP server, remote or local, writes to the same issues by another name.
   otherServers: 'api\.githubcopilot\.com|github-mcp-server|server-github'
 

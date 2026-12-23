@@ -72,6 +72,12 @@ test('the format refuses what it does not know, with the code of contracts/adapt
   refusedWith('adapter-schema', (a) => (a.operations.transition_issue.note = 'nowhere'));
   refusedWith('adapter-schema', (a) => (a.messages.subtasksHow = { 'pt-BR': 'só português' }));
   refusedWith('adapter-schema', (a) => delete a.doc.rows.states);
+  // A header of the address: of a parameter in urlQuery, and with a header's name.
+  const query = { urlQuery: { features: ['issues'] } };
+  assert.doesNotThrow(jiraWith((a) => (a.server = { ...query, urlQueryHeaders: { features: 'X-Features' } })));
+  refusedWith('adapter-schema', (a) => (a.server = { urlQueryHeaders: { features: 'X-Features' } }));
+  refusedWith('adapter-schema', (a) => (a.server = { ...query, urlQueryHeaders: { toolsets: 'X-Features' } }));
+  refusedWith('adapter-schema', (a) => (a.server = { ...query, urlQueryHeaders: { features: 'X Features' } }));
   // A typo in an expression's argument, a condition, a message, a read field or encode is refused too.
   refusedWith('unknown-expression', (a) => (a.operations.add_comment.call.comment = '{field:comentario}'));
   refusedWith('unknown-expression', (a) => (a.operations.add_comment.call.issue_key = '{key}'));

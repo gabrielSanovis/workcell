@@ -6,6 +6,19 @@ estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração m
 
 ## Unreleased
 
+### GitHub writes in the Claude desktop app
+
+- In a GitHub factory opened in the Claude desktop app, the tools that change the description and the
+  status (`update_issue_body`, `update_issue_labels`) were missing, so those writes could not be done.
+  The app sends its own `X-MCP-Features` header, and in GitHub's MCP server the header replaces the
+  `?features=` of the address. The generated `.mcp.json` now sends the features of `mcpUrl` in that
+  header too.
+- To get the fix, update the engine, run `workcell apply`, commit `.mcp.json` with the lockfile and open a
+  new session.
+- An adapter in a preset can do the same with the optional `server.urlQueryHeaders`. An adapter without it
+  generates the same `.mcp.json` as before. An older engine ignores the field without a warning, so a
+  preset that uses it should raise `motor`.
+
 ## 0.43.0
 
 Plant `schemaVersion` 4 with targets, origins and products (issue #73), the plant graph with routes and

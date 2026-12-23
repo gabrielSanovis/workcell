@@ -144,6 +144,7 @@ server:
   keyHeader: Authorization
   requiredKeys: [repository]
   urlQuery: { features: [issues_granular, issue_dependencies] }
+  urlQueryHeaders: { features: X-MCP-Features }
   otherServers: 'api\.githubcopilot\.com|github-mcp-server|server-github'
 
 shellDenied: [gh issue, gh api]

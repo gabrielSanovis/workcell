@@ -18,6 +18,7 @@ server:
   keyScheme: Bearer              # optional
   requiredKeys: [repository]     # optional: plant keys this target needs besides the common ones
   urlQuery: { features: [issues, links] }   # optional: values the mcpUrl query must list
+  urlQueryHeaders: { features: X-Acme-Features }   # optional: header that repeats a urlQuery parameter
   otherServers: 'acme-mcp|api\.acme\.example'   # optional: other servers that reach this target
 
 shellDenied: [acme issue]        # optional: shell commands that write to the target without the hook

@@ -97,6 +97,8 @@ export interface AdapterSpec {
     keyScheme?: string;
     requiredKeys?: string[];
     urlQuery?: Record<string, string[]>;
+    /** The header that carries a `urlQuery` parameter too, by parameter. */
+    urlQueryHeaders?: Record<string, string>;
     otherServers?: string;
   };
   shellDenied?: string[];
@@ -157,6 +159,7 @@ type Problem =
   | 'toolConflict'
   | 'contentOnLocal'
   | 'toolName'
+  | 'headerName'
   | 'presetReadPattern'
   | 'readIsOperation'
   | 'readOutsidePattern'
@@ -512,6 +515,19 @@ function requiredKeys(value: unknown): string[] {
   return keys;
 }
 
+/** Each one names a parameter of `urlQuery`: a header for another one would never be checked nor sent. */
+function urlQueryHeaders(value: unknown, params: string[]): Record<string, string> {
+  const where = 'server.urlQueryHeaders';
+  return Object.fromEntries(
+    Object.entries(obj(value, where)).map(([param, v]) => {
+      if (!params.includes(param)) fail('adapter-schema', `${where}.${param}`, 'expectedOneOf', { values: params.join(', ') });
+      const name = str(v, `${where}.${param}`);
+      if (!/^[A-Za-z0-9-]+$/.test(name)) fail('adapter-schema', `${where}.${param}`, 'headerName', { name });
+      return [param, name];
+    }),
+  );
+}
+
 function server(value: unknown): AdapterSpec['server'] {
   const s = value === undefined ? {} : obj(value, 'server');
   const urlQuery = s.urlQuery === undefined ? undefined : obj(s.urlQuery, 'server.urlQuery');
@@ -520,6 +536,7 @@ function server(value: unknown): AdapterSpec['server'] {
     ...(s.keyScheme === undefined ? {} : { keyScheme: str(s.keyScheme, 'server.keyScheme') }),
     ...(s.requiredKeys === undefined ? {} : { requiredKeys: requiredKeys(s.requiredKeys) }),
     ...(urlQuery ? { urlQuery: Object.fromEntries(Object.entries(urlQuery).map(([k, v]) => [k, strList(v, `server.urlQuery.${k}`)])) } : {}),
+    ...(s.urlQueryHeaders === undefined ? {} : { urlQueryHeaders: urlQueryHeaders(s.urlQueryHeaders, Object.keys(urlQuery ?? {})) }),
     ...(s.otherServers === undefined ? {} : { otherServers: pattern(s.otherServers, 'server.otherServers') }),
   };
 }
