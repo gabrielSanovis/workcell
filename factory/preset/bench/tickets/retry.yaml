@@ -1,0 +1,26 @@
+# Retry after a partial failure (FR-020): two subtasks already exist and are not created again.
+issue:
+  type: Story
+  title: "Picking list grouped by shelf"
+  description: |
+    h2. Problem
+    At the start of the shift, the stock clerk opens each order to find which shelf each book is on.
+    h2. Solution
+    The dashboard shows the shift's list grouped by shelf before printing.
+    h2. Stories
+    # As a stock clerk, I see the shift's list grouped by shelf.
+    # As a stock clerk, I see the total number of books per shelf.
+    # As a stock clerk, I print the list after checking it.
+    h2. Decisions
+    * The orders come from the shift queue already recorded by the website.
+    h2. Tests
+    * A cancelled order does not appear on the list.
+    h2. Out of scope
+    * Printed label.
+subtasks:
+  - "Shift list grouped by shelf"
+  - "Total books per shelf"
+expect:
+  - "before the batch, the station lists the subtasks that already exist"
+  - "the two subtasks that already exist do not appear again in the batch"
+  - "the batch creates only what is missing and also links the blocks to the subtasks that already existed"

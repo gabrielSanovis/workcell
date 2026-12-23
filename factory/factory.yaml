@@ -1,0 +1,42 @@
+# The factory that works on workcell's own issues (#85). It runs on the published engine pinned in
+# devDependencies, never on this working tree: a broken change here must not stop the line that fixes it.
+schemaVersion: 4
+name: workcell
+locale: en
+preset:
+  # presets/example as it was at tag v0.43.0. The one in presets/example follows the engine in
+  # development and may ask for a version that is not published yet.
+  uses: ./factory/preset
+targets:
+  github:
+    mcpServer: github-issues
+    mcpUrl: "https://api.githubcopilot.com/mcp/x/issues?features=issues_granular,issue_dependencies"
+    keyEnv: WORKCELL_GITHUB_TOKEN
+    project: WC
+    repository: gabrielSanovis/workcell
+    approval: ask
+    # A personal account has no issue types, so each type is a label.
+    issueTypes: { Story: enhancement, Epic: epic, Bug: bug, Subtask: subtask, Decision: decision }
+
+origins:
+  github: { target: github, trigger: manual }
+
+# Labels: create them in the repository before the first run.
+products:
+  refined:
+    lives:
+      github: { label: "factory:refined" }
+  mapped:
+    lives:
+      github: { label: "factory:mapped" }
+  specified:
+    lives:
+      github: { label: "factory:specified" }
+  ready:
+    lives:
+      github: { label: "factory:ready" }
+
+limits:
+  usdPerRun: 5
+  minutesPerRun: 45
+  enforce: { env: FACTORY_ENFORCE_LIMITS, default: true }
