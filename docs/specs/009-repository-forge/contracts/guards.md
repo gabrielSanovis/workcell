@@ -103,6 +103,36 @@ found.
 - The tracker's `shellDenied` does not change: with GitHub Issues as the tracker, `gh issue` and `gh api`
   stay denied everywhere.
 
+### The key variables
+
+Part of the recommendation of Q5, which is open. When the plant has a forge and a target with `keyEnv`, the hook
+returns the command with one line before it, for every variable of `keyEnv`, the tracker's included:
+
+| Tool | Line |
+|---|---|
+| Bash, and Monitor | `unset FORGE_MCP_TOKEN` |
+| PowerShell | `Remove-Item Env:FORGE_MCP_TOKEN -ErrorAction SilentlyContinue` |
+
+- The guard above reads the command as the agent wrote it; the line comes after the decision. A denied command
+  is not rewritten, and one that already starts with the line is left alone.
+- The rewrite goes **without** a permission decision, so the invariant holds: the hook never answers `allow` for
+  a shell command. With `ask`, the person sees the rewritten command.
+- The matcher names Monitor too: a hook that matches only Bash runs for it, but its rewrite is ignored.
+- `permissions.deny` gets the forms that read the variable, never its bare name, which would match the line
+  above: `Bash(*$FORGE_MCP_TOKEN*)`, `Bash(*${FORGE_MCP_TOKEN*)`, `Bash(printenv FORGE_MCP_TOKEN*)`,
+  `PowerShell(*$env:FORGE_MCP_TOKEN*)`.
+
+**The cost:** the permission rules see a command of two parts, and each has to be allowed. Without help, a rule
+such as `Bash(npm test *)` would stop being enough, and every command would ask. So the generated
+`permissions.allow` has the exact line of each tool. What may still change: a command the provider lets
+through for being read-only may ask when it comes after another, "do not ask again" may save one more rule,
+and in auto mode the provider may ask the agent to repeat a call the hook changed.
+
+**To confirm in a real session, in part 7**, before the guide promises anything: that the variable is gone in Bash
+and PowerShell and the MCP server still connects; that a command allowed before does not start to ask; that no
+deny rule matches the hook's line; and the auto mode. If commands start to ask, this layer becomes an option
+of the plant, off by default, and the other two stay.
+
 What this does not see: [R5](../research.md#r5-what-the-code-refuses-and-what-it-cannot).
 
 ## Guard files

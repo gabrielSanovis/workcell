@@ -189,9 +189,39 @@ tell a station from ordinary work. The text rules stay as `permissions.ask`, a n
      documents (a token in the header), so it is what a GitHub plant uses now.
 
 **What `keyEnv` does not give:** the token never enters the agent's context by itself, but a variable
-exported in the person's shell is also in the agent's shell (`echo $FORGE_MCP_TOKEN`). So it gets a
-warning (`key-visible-to-shell`), and the generated settings list the variable among the ones the provider's sandbox hides. That works only where the sandbox
-exists and is on (macOS, Linux and WSL2, not native Windows), and the warning says so.
+exported in the person's shell is also in the agent's shell (`echo $FORGE_MCP_TOKEN`). `validate` warns
+(`key-visible-to-shell`), and the recommendation (Q5, open) is to accept it with three layers:
+
+1. **The hook takes the variable out of each command.** In a plant with a forge, the shell hook already reads
+   every command. It answers with the same command after a line that removes the variable
+   ([contracts/guards.md](contracts/guards.md#the-key-variables)). What the command starts does not inherit it.
+2. **Rules in `permissions.deny`** for the usual ways to write the variable, the owner's idea. They compare
+   text and do not see `env` or a script that reads the environment, so they are the second layer.
+3. **A token that can do little,** below.
+
+Where the provider's sandbox exists and is on (macOS, Linux and WSL2, not native Windows), the generated
+settings also list the variable among the ones it hides.
+
+**The two layers get in each other's way if written naively.** The provider evaluates the permission rules on
+the command the hook returned. A deny rule with only the name of the variable would match the line the hook
+adds, and refuse every command. So the rules match the forms that *read* it.
+
+**What was tried** (Claude Code 2.1.354 on Windows, a local HTTP MCP server, false tokens):
+
+| Tried | Result |
+|---|---|
+| `Bearer ${WORKCELL_GITHUB_TOKEN}` and `${GITHUB_TOKEN}` in the header | reach the server |
+| `${NPM_TOKEN}` | reaches it empty; the provider documents a list of names it does not expand |
+| `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1` | hides `WORKCELL_GITHUB_TOKEN` from a hook, **and empties the header too**; `GITHUB_TOKEN` stays in both |
+
+**Rejected:** `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB`: it breaks the connection it should protect.
+
+**Rejected:** `unset` in the file of `CLAUDE_ENV_FILE`: it runs before Bash commands and not PowerShell ones.
+
+**Still without guarantee:** a process that reads the environment of its parent (`/proc/<pid>/environ` on
+Linux, the equivalent on Windows), which still has the variable; the person's profile file, if the token is
+written there and a command reads it or starts a login shell; commands the hook does not rewrite, such as the
+ones a skill injects. Against an agent that wants the token, the limit is what the token can do.
 
 **The token's permissions** are the other half: read and write pull requests of one repository, no
 administration, no bypass of branch protection. The guide lists them.

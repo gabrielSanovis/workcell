@@ -246,8 +246,9 @@ number in place of the pull request number runs the same station tests with no e
   MUST run git without the targets' key variables in its environment, and MUST refuse a remote whose
   address carries a user or a password (`credential-in-remote`).
 - **FR-017**: A forge target with `keyEnv` MUST get the warning `key-visible-to-shell` in `validate`
-  and `doctor`, and the generated settings MUST hide the variable from sandboxed commands where the
-  provider can ([R6](research.md#r6-credentials-out-of-the-agent)).
+  and `doctor`. The hook MUST remove the variable from the environment of each shell command, the settings
+  MUST deny the usual forms of reading it, and MUST hide it from sandboxed commands where the provider can
+  ([contracts/guards.md](contracts/guards.md#the-key-variables), [R6](research.md#r6-credentials-out-of-the-agent)).
 
 **Board, products and stamp**
 
@@ -307,7 +308,8 @@ All without network (principle VII).
   resolved address, and with another remote named as that address.
 - **SC-005**: With a sentinel value in the forge's key variable and in the credential helper, the
   sentinel appears in no generated file, tool answer, hook message, board file or environment of a git
-  process.
+  process. A command the hook rewrote, run in Bash and in PowerShell, does not have the variable, and no
+  generated deny rule matches the line the hook adds.
 - **SC-006**: `implement` then `review` runs end to end in a test (batch, hook, `factory-repo`, fake
   forge): one draft pull request, one comment review, both stamped, the board as in
   [contracts/board.md](contracts/board.md), and the merge refused at every point. The same test takes the
@@ -336,7 +338,7 @@ rebases.
 | 4 | The bench runs a case on a diff and shows the diff to the judge; a line may start at a station a declared loop returns to; `early` loops, in the preset, the chain, the graph and the generated texts | `src/commands/bench.ts`, `src/preset/`, `src/config/chain.ts`, `src/templates/` | — |
 | 5 | The plant and the generators with a second target: keys, `impact`, places, `operation-without-target`, servers, settings, skills | `src/config/`, `src/factory.ts`, `src/generate/`, `src/templates/`, `src/provider/`, `src/commands/doctor.ts` | 1, 2, 4 |
 | 6 | The board: forge writes in the batch, findings and their steps, each write to the targets of its kind, `item.code` with the sessions, blocks of the body, results | `src/lote/envelope.ts`, `src/board/` (except the types of part 1) | 1 |
-| 7 | The hook: the item of the station, forge decisions, one approval for the steps of a review, the shell guard and the guard files wired; `session-start` with two servers. Lifts the gate below | `src/hooks/` | 3, 5, 6 |
+| 7 | The hook: the item of the station, forge decisions, one approval for the steps of a review, the key variables out of each command (confirmed in a real session), the shell guard and the guard files wired; `session-start` with two servers. Lifts the gate below | `src/hooks/` | 3, 5, 6 |
 | 8 | `presets/sdlc` with `implement` and `review`, their bench, the end-to-end test and the guide in both languages | `presets/sdlc/` (new), `src/testing/`, `docs/guide.md`, `docs/guide.pt-BR.md`, `scripts/smoke-pack.mjs` | 4, 7 |
 | 9 | The conditions of the merge, `merge_check`, and the station `merge` in `presets/sdlc` | `src/hooks/merge-conditions.ts` (new), `src/repository/`, `presets/sdlc/` | 8 |
 
@@ -369,7 +371,7 @@ Each has a recommendation, and the spec is written as if it were accepted, excep
 
 | # | Question | Recommendation | If the answer is the other one |
 |---|---|---|---|
-| Q5 | Is `keyEnv` accepted for the forge, knowing the agent's shell can read the variable? | **Yes, with a warning** and a token limited to one repository: on GitHub's server it is the documented way today | `keyEnv` on a forge target becomes an error, and GitHub waits for a sign-in or for #78 |
+| Q5 | Is `keyEnv` accepted for the forge, knowing the agent's shell can read the variable? | **Yes, in three layers:** the hook removes the variable from each command, `permissions.deny` refuses the usual forms of reading it, and the token is limited to one repository ([R6](research.md#r6-credentials-out-of-the-agent)). On GitHub's server a variable is the documented way today | `keyEnv` on a forge target becomes an error, and GitHub waits for a sign-in or for #78 |
 | Q8 | Is the push still free when it changes what the CI runs (`.github/workflows/`)? | **No: ask a person.** The CI would run what the agent wrote, with the project's secrets, before anybody saw it. The spec as written follows Q1 to the letter, so today it is free | nothing changes |
 
 ## Out of scope

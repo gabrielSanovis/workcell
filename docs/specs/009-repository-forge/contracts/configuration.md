@@ -58,6 +58,8 @@ With GitHub Issues as the tracker, the plant has two blocks and two servers: `gi
   not send elsewhere ([repository-server.md](repository-server.md#the-address)). `validate` does
   not look at the clone; `doctor` and `factory-repo` do.
 - **`impact`:** [merge.md](merge.md#impact). A path in no level is `high`.
+- **`keyEnv`:** a name of the factory's own, such as `WORKCELL_GITHUB_TOKEN`. The provider sends some well-known
+  names empty in the header (`NPM_TOKEN`), and other tools of the shell use the others (`GITHUB_TOKEN`).
 - **`products.<p>.lives.<forge>`:** `{ pullRequest: draft | ready | review }`, without `byType`.
 - **Not in this version** (`unknown-field`): `targets.<forge>.remote`, `forks`, `mergeMethod`.
 
