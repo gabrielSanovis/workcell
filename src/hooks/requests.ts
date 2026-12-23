@@ -1,8 +1,10 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { confirmRequests as confirmOnBoard } from '../board/hook-commands.js';
-import type { RequestOutcome } from '../board/requests.js';
+import type { RequestOutcome, RequestScope } from '../board/requests.js';
 import type { PersonMessageReason } from '../provider/adapter.js';
 import { getHooksProvider } from '../provider/hooks-registry.js';
-import { type HookIO, type Loose, message, s } from './common.js';
+import { boardPath, type HookIO, type Loose, message, s } from './common.js';
 
 /** Why the provider did not find the person's message, for the person. */
 const REASONS: Record<PersonMessageReason, string> = {
@@ -22,16 +24,69 @@ export interface Confirmation {
   error?: string;
 }
 
-/**
- * Confirms the requests of this hook's session against the conversation, for one item or for all. The
- * reasons come in the factory's language.
- */
-export async function confirmRequests(io: HookIO, project: string, manifest: Loose, payload: Loose, item?: string): Promise<Confirmation> {
+/** Confirms the requests of this hook's session against the conversation. The reasons come in the factory's language. */
+export async function confirmRequests(io: HookIO, project: string, manifest: Loose, payload: Loose, of: Omit<RequestScope, 'session'>): Promise<Confirmation> {
   const session = s(payload?.session_id);
   const transcript = s(payload?.transcript_path);
   const { personMessage } = getHooksProvider();
-  return confirmOnBoard({ session, ...(item === undefined ? {} : { item }) }, project, io.env, (request) => {
+  return confirmOnBoard({ ...of, session }, project, io.env, (request) => {
     const answer = personMessage({ transcript, session, message: request.message, line: request.line, env: io.env });
     return answer.confirmed ? answer : { confirmed: false, reason: message(manifest, REASONS[answer.reason]) };
   });
+}
+
+/** The file of an item; another name in the folder is not one (store.ts). */
+const ITEM_FILE = /^([A-Za-z0-9][A-Za-z0-9._-]*)\.json$/;
+
+/** Whether the file of an item seems to have a request of the session; one that cannot be read now is seen next time. */
+function mayHaveRequest(path: string, session: string): boolean {
+  try {
+    const text = readFileSync(path);
+    return text.includes('"requests"') && text.includes(JSON.stringify(session));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The items that may have a request of the session, by the text of the files: this runs on every message
+ * and at the end of every turn, and almost always there is none. The board is not opened (nor created).
+ */
+function itemsToSettle(manifest: Loose, env: NodeJS.ProcessEnv, session: string): string[] {
+  if (session === '') return [];
+  const dir = join(boardPath(manifest, env), 'items');
+  let names: string[];
+  try {
+    names = readdirSync(dir);
+  } catch {
+    return [];
+  }
+  return names.flatMap((name) => {
+    const id = ITEM_FILE.exec(name)?.[1];
+    return id !== undefined && mayHaveRequest(join(dir, name), session) ? [id] : [];
+  });
+}
+
+/** When the requests are settled outside a write: at the end of the turn, or on the submit of the message `sending`. */
+export type SettleMoment = { hook: 'stop' } | { hook: 'pre-tool-use'; sending: string };
+
+/**
+ * Confirms this session's requests in every item, and returns what to tell the person about the ones that
+ * were dropped; '' when none was. It never throws: a board problem goes to the log, and the requests stay.
+ */
+export async function settleRequests(io: HookIO, project: string, manifest: Loose, payload: Loose, { hook, ...of }: SettleMoment): Promise<string> {
+  const log = (why: string) => io.err(`${message(manifest, 'hooks.log', { hook, message: why })}\n`);
+  const dropped: string[] = [];
+  try {
+    for (const item of itemsToSettle(manifest, io.env, s(payload?.session_id))) {
+      const { outcomes, error } = await confirmRequests(io, project, manifest, payload, { ...of, item });
+      if (error !== undefined) log(error);
+      for (const o of outcomes) {
+        if (o.result === 'dropped') dropped.push(message(manifest, 'hooks.board.droppedRequest', { item, target: o.request.target, why: o.reason }));
+      }
+    }
+  } catch (e) {
+    log((e as Error).message);
+  }
+  return dropped.length === 0 ? '' : [message(manifest, 'hooks.board.dropped'), ...dropped].join('\n');
 }

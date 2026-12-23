@@ -44,16 +44,32 @@ export const confirmRequest = (item: Item, request: LineRequest): Item => dropRe
 /** Whether the person's message has the line. The caller asks the provider; the reason comes ready to be shown. */
 export type RequestAnswer = { confirmed: true } | { confirmed: false; reason: string };
 
-/** `waiting`: the request stays, not confirmed yet. `dropped`: it was removed, because the line no longer holds. */
+/**
+ * `waiting`: the request stays, not confirmed yet. `dropped`: it was removed, because the line no longer
+ * holds or because the next message came before it was confirmed.
+ */
 export type RequestOutcome = { item: string; request: LineRequest } & ({ result: 'confirmed' } | { result: 'waiting' | 'dropped'; reason: string });
 
-type Asked = { request: LineRequest; answer: RequestAnswer };
+/** The requests to confirm: a session's, of one item or of every item. */
+export interface RequestScope {
+  session: string;
+  item?: string;
+  /**
+   * The message being sent now, on the submit hook: the requests of the earlier ones are confirmed or
+   * dropped, and its own, which the conversation cannot have yet, are left alone. Empty when the provider
+   * does not say which message it is.
+   */
+  sending?: string;
+}
+
+/** `last`: not confirmed now, the request is dropped. */
+type Asked = { request: LineRequest; answer: RequestAnswer; last: boolean };
 
 /** One request on the item; no outcome when it is no longer there (another hook took it). */
-function settle(item: Item, { request, answer }: Asked): { item: Item; outcome?: RequestOutcome } {
+function settle(item: Item, { request, answer, last }: Asked): { item: Item; outcome?: RequestOutcome } {
   const about = { item: item.id, request };
   if (!requestsOf(item, request.session).some((r) => sameRequest(r, request))) return { item };
-  if (!answer.confirmed) return { item, outcome: { ...about, result: 'waiting', reason: answer.reason } };
+  if (!answer.confirmed) return { item: last ? dropRequest(item, request) : item, outcome: { ...about, result: last ? 'dropped' : 'waiting', reason: answer.reason } };
   try {
     return { item: confirmRequest(item, request), outcome: { ...about, result: 'confirmed' } };
   } catch (e) {
@@ -74,8 +90,8 @@ function settleAll(item: Item, asked: Asked[]): { item: Item; outcomes: RequestO
 }
 
 async function confirmItem(store: BoardStore, item: Item, asked: Asked[]): Promise<RequestOutcome[]> {
-  // With nothing confirmed, nothing changes: the lock is not taken.
-  if (!asked.some(({ answer }) => answer.confirmed)) return settleAll(item, asked).outcomes;
+  // With nothing confirmed or dropped, nothing changes: the lock is not taken.
+  if (!asked.some(({ answer, last }) => answer.confirmed || last)) return settleAll(item, asked).outcomes;
   let outcomes: RequestOutcome[] = [];
   try {
     await store.updateItem<Item>(item.id, (current) => {
@@ -86,20 +102,21 @@ async function confirmItem(store: BoardStore, item: Item, asked: Asked[]): Promi
     return outcomes;
   } catch (e) {
     if (!(e instanceof BoardBusyError) && !(e instanceof BoardReadOnlyError)) throw e;
+    // The board did not take the change, so nothing was dropped either: the next hook tries again.
     return asked.map(({ request }) => ({ item: item.id, request, result: 'waiting', reason: e.message }));
   }
 }
 
 /**
- * Confirms the requests of a session, of one item or of every item. `ask` reads the conversation, so it
- * runs before the lock; the line is checked again on the item read under it. Another session's requests
- * are left alone.
+ * Confirms the requests of the scope. `ask` reads the conversation, so it runs before the lock; the line
+ * is checked again on the item read under it. Another session's requests are left alone.
  */
-export async function confirmRequests(store: BoardStore, of: { session: string; item?: string }, ask: (request: LineRequest) => RequestAnswer): Promise<RequestOutcome[]> {
+export async function confirmRequests(store: BoardStore, of: RequestScope, ask: (request: LineRequest) => RequestAnswer): Promise<RequestOutcome[]> {
   const items = of.item === undefined ? await store.listItems<Item>() : [await store.readItem<Item>(of.item)];
   const outcomes: RequestOutcome[] = [];
   for (const item of items) {
-    const asked = item ? requestsOf(item, of.session).map((request) => ({ request, answer: ask(request) })) : [];
+    const requests = item ? requestsOf(item, of.session).filter((r) => r.message !== of.sending) : [];
+    const asked = requests.map((request) => ({ request, answer: ask(request), last: of.sending !== undefined }));
     if (item && asked.length) outcomes.push(...(await confirmItem(store, item, asked)));
   }
   return outcomes;

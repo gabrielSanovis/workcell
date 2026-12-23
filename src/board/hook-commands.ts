@@ -4,7 +4,7 @@ import { reserveApproval, runCommands } from './commands.js';
 import { BoardConfigError, readBoardConfig, readBoardLocale } from './config.js';
 import type { LineRequest } from './items.js';
 import { renderForHook } from './render.js';
-import { confirmRequests as confirmInStore, type RequestAnswer, type RequestOutcome } from './requests.js';
+import { confirmRequests as confirmInStore, type RequestAnswer, type RequestOutcome, type RequestScope } from './requests.js';
 import { recordResult, type HookPayload } from './result.js';
 import { BoardBusyError, boardDir, BoardReadOnlyError, BoardStore, InvalidItemIdError } from './store.js';
 
@@ -105,7 +105,7 @@ export function boardCommand(command: HookCommand, text: string, root: string, e
  * to it: a hook calls it in the same process, with the function that looks for the message.
  */
 export async function confirmRequests(
-  of: { session: string; item?: string },
+  of: RequestScope,
   root: string,
   env: NodeJS.ProcessEnv,
   ask: (request: LineRequest) => RequestAnswer,

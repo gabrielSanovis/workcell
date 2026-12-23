@@ -14,6 +14,9 @@ estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração m
   when the next write finds the person's message in the session's transcript (#135). What you send does
   not change. When the message cannot be confirmed, the write asks, with the reason. A board approval
   given before this update does not say which message gave it, so its write asks again.
+- An "Aprovo subir" line is also confirmed at the end of the turn, with no station active, and, when the
+  turn was interrupted, on the next message you send, before its own lines (#137). A line still not
+  confirmed by then is discarded, and the factory says why and how to approve.
 
 ## 0.43.1
 
