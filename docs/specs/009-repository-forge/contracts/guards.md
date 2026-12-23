@@ -100,12 +100,11 @@ found.
 - In a station halted by rejections, the station column still applies.
 - As a net under the hook, `permissions.ask` has the text rules of `git push` and of the forge program's
   merge. They are text patterns, not a boundary.
-- **The tracker's `shellDenied`** (`gh issue` and `gh api`, with GitHub Issues) stays denied everywhere, but in a
-  plant with a forge it is this guard that decides, by the program that runs, and the text rules leave
-  `permissions.deny`. A plant without a forge keeps today's rules.
+- **The tracker's `shellDenied`** (`gh issue` and `gh api`, with GitHub Issues) stays denied everywhere. Its rules in
+  `permissions.deny` stay as they are after #125, starting at the program that runs. In a plant with a forge
+  this guard denies the same commands, and also sees the programs that closed list does not have.
 
-**A command that only quotes another is not that command.** The text rules of today match the whole line. Here
-the arguments of a known program are data: they are never read as commands, except what the shell itself
+**A command that only quotes another is not that command.** Here the arguments of a known program are data: they are never read as commands, except what the shell itself
 runs inside them (`$(...)` and backticks in double quotes). These have a test each:
 
 | Command | Answer |
@@ -119,7 +118,7 @@ runs inside them (`$(...)` and backticks in double quotes). These have a test ea
 
 Only a program the guard does not know is judged by the words in its arguments (`unknown`), because it may run
 them. There the mistake is possible, as in `node notes.js "git push"`: in a station it is refused, and outside
-the person is asked.
+the person is asked. The rules of #125 still refuse `bash -c "echo 'gh issue'"`, for being text.
 
 ### The key variables
 
@@ -138,7 +137,8 @@ returns the command with one line before it, for every variable of `keyEnv`, the
 - The matcher names Monitor too: a hook that matches only Bash runs for it, but its rewrite is ignored.
 - `permissions.deny` gets the forms that read the variable, never its bare name, which would match the line
   above: `Bash(*$FORGE_MCP_TOKEN*)`, `Bash(*${FORGE_MCP_TOKEN*)`, `Bash(printenv FORGE_MCP_TOKEN*)`,
-  `PowerShell(*$env:FORGE_MCP_TOKEN*)`. They match the whole text, so a command that only quotes one of these
+  `PowerShell(*$env:FORGE_MCP_TOKEN*)`. On Windows, where the variable is also in the registry, in both tools:
+  `*GetEnvironmentVariable*FORGE_MCP_TOKEN*`, `*HKCU*Environment*` and `*HKEY_CURRENT_USER*Environment*`. They match the whole text, so a command that only quotes one of these
   forms is refused too; a commit message goes by file (`git commit -F`).
 
 **The cost:** the permission rules see a command of two parts, and each has to be allowed. Without help, a rule

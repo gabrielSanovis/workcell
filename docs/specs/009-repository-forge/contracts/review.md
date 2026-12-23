@@ -35,7 +35,7 @@ It never approves and never requests changes.
   route back, no blocking findings otherwise), and the list. The station does not repeat the findings.
 - **A finding with no place in the diff** goes whole into the summary: one without `path`, and one whose line the
   diff does not have. The engine finds this out when the batch is recorded, from the hunks of
-  `git diff <base>...<commit>`, so the person approves the review as it will be published.
+  `git diff <base>...<commit>`, with [the base's commit on the remote](repository-server.md#the-base), so the person approves the review as it will be published.
 - The inspector and the board show the summary and each finding at its place.
 
 ## Publishing

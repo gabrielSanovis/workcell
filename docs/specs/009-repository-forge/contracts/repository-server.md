@@ -8,9 +8,9 @@
 
 | Tool | Class | Arguments | Answer |
 |---|---|---|---|
-| `branch_status` | read (fetches the base and the item's branch) | `issue` | branch, base, tip, commits ahead of the base, what the remote has, whether the tree is clean |
+| `branch_status` | read (fetches the base and the item's branch) | `issue` | branch, base, `baseCommit` (the base's commit on the remote now, see [The base](#the-base)), tip, commits ahead of the base, what the remote has, whether the tree is clean |
 | `start_branch` | `local` | `issue` | `{ branch, base, baseCommit, resumed }` |
-| `commit` | `local` | `issue`, `message`, `paths` | `{ branch, commit, subject, added }` |
+| `commit` | `local` | `issue`, `message`, `paths` | `{ branch, commit, subject, added, suspects }` |
 | `push_branch` | `local` | `issue`, `commit` | `{ branch, commit, previous }` |
 | `merge_check` (part 9) | read | `issue`, `commit` | each condition of [merge.md](merge.md), whether it holds, and the paths by level |
 
@@ -37,8 +37,8 @@ It never stashes, resets, rebases or deletes.
 4. Commits **only** `paths` (`git commit --only`), with the message and the trailers below. What the shell
    had staged before stays staged and out of the commit. The project's own git hooks run; the server never
    passes `--no-verify`. The author is the person's git identity.
-5. Looks at the commit made, since a hook of the project may have staged more. With a guard file in it, the
-   commit is undone, the changes stay in the working tree, and the call is refused. Other files a hook added
+5. Looks at the commit made, since a hook of the project may have staged more. With a guard file or
+   [a secret](#secrets) in it, the commit is undone, the changes stay in the working tree, and the call is refused. Other files a hook added
    stay, and the answer lists them in `added`, so the station and the inspector see them.
 
 ```text
@@ -62,7 +62,8 @@ network:
    has;
 3. every commit to send, that is, the ones the remote's branch (or the base, on the first push) does not
    have, has the trailers of this item;
-4. none of those commits changes a guard file;
+4. none of those commits changes a guard file or has [a secret](#secrets), each commit by itself: one removed
+   in a later commit is still sent;
 5. `origin`'s push addresses, as git resolves them, are one address, of the target's `repository`, with no
    credentials in it;
 6. the board does not have the pull request as closed or merged.
@@ -92,6 +93,40 @@ Check 3 makes a commit made in the shell, outside `commit`, stop at the push: it
 the item. A person who commits by hand on the branch (a fix during the review) pushes it by hand, and
 the next `start_branch` takes it up, since what the remote already has is not checked again.
 
+### Secrets
+
+The push comes before the inspection, so a secret in a commit is public (or in the CI's hands) before anybody
+reads the diff. `commit` and `push_branch` read the added lines and the message of each commit, and refuse
+(`repo.secret`):
+
+- the known formats of keys and tokens, the ones `looksLikeSecret` has today (`src/config/check.ts`), plus the
+  header of a private key (`-----BEGIN ... PRIVATE KEY-----`);
+- the value of any key variable of the plant that this server has.
+
+The refusal gives the file and the line, never the value.
+
+**The general rule of `looksLikeSecret`** (long, mixed letters and digits) does not refuse. `commit` lists
+what it finds in `suspects`, file and line, so the station looks before the push. Tried on the 105 commits of
+this repository's `main`: the general rule marks 6, most lines in lockfiles; the known formats mark 2, the
+check itself and its test.
+
+**When it is wrong** (a false token in a test), the station stops and says so, and a person makes the
+commit and pushes it by hand. There is no argument to skip the check.
+
+**What it does not see:** a password that looks like a word, a secret in a format not listed, a binary file. A
+secret that did get out has to be revoked: taking it off the branch is not enough.
+
+### The base
+
+Every comparison with the base (`branch_status`, the diff of a review, the merge) uses a **commit**, never the
+name of a branch. The engine asks the checked address for `refs/heads/<base>` at that moment, fetches the
+commit without moving any ref, and works with its hash. The local `main` and `origin/main` are refs that a
+command can move: with one of them on the pull request's commit, the diff comes out empty.
+
+It is read with `--no-replace-objects` and `--ignore-submodules=none`, since `git replace` and
+`diff.ignoreSubmodules` also hide paths. If the remote does not answer, the base is not known, and nothing is
+compared with an older one.
+
 ## Running git
 
 - By argument list, never through a shell; `--` before every path.
@@ -114,6 +149,8 @@ Messages in the factory's language, as an MCP error; each has a key, tested by k
 | `repo.notOnBranch` | `commit` with another branch checked out |
 | `repo.invalidPath` | a path outside the repository, absolute, or an empty list |
 | `repo.guardFile` | a guard file in `paths`, in the commit made, or in the pushed range |
+| `repo.secret` | a known format of secret, or the value of a key variable, in a commit made or to be pushed; file and line, not the value |
+| `repo.baseUnknown` | the remote did not give the commit of the base |
 | `repo.reservedTrailer` | the message brings a `Factory-` trailer |
 | `repo.nothingToCommit` | the paths have no change |
 | `repo.notRecorded` | the board does not have the commit as one of the item |

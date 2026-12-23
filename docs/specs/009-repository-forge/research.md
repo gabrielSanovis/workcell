@@ -75,11 +75,12 @@ II. The limits stay in code, in the hook and again in `factory-repo`:
 
 - only the item's branch, which the engine computes, on the plant's repository;
 - never forced;
-- only commits made by `commit` for that item, with no guard file in them.
+- only commits made by `commit` for that item, with no guard file and no known format of secret in them
+  ([contracts/repository-server.md](contracts/repository-server.md#secrets)).
 
 | | With approval (rejected by the owner) | Free (decided) |
 |---|---|---|
-| What people can read on the branch | only what was inspected and approved | everything the station committed, right or wrong |
+| What people can read on the branch | only what was inspected and approved | everything the station committed, right or wrong, before any inspection. A secret is stopped only when the code recognises it |
 | Who starts the CI | a person | the agent, at each push |
 | An open pull request | changes only with an approval | gets the commits as they are pushed; its text, its state and the item's state still need one |
 | What the approval of the pull request covers | the push too | the pull request **at one commit**: with another one on the branch, it is refused |
@@ -116,6 +117,10 @@ forgetting costs a click and not an accident.
 
 **Why the levels are read from the base branch:** otherwise a pull request could lower the level of the files
 it changes.
+
+**Why the base is a hash asked of the remote:** tried in a throwaway repository, with the local `main` or
+`origin/main` moved to the commit of the pull request, the diff is empty: no path is medium or high, and the
+levels come from the pull request itself.
 
 **Auto-merge** (the forge merges later, when its rules are met) is in no operation and never will be under
 another name: it merges at a moment when nobody checks these conditions. An adapter's `denied` list
@@ -172,8 +177,9 @@ shell command, and it applies only to plants with a forge target.
 and the agent can edit it.
 
 **Rejected:** a list of refused commands in `permissions.deny`, as `gh issue` today. A deny rule cannot
-tell a station from ordinary work, and compares the whole text: today's rules also refuse
-`git commit -m "deny gh issue"` and `grep "gh issue"`. The guard decides by the program that runs. The text rules stay as `permissions.ask`, a net under the hook.
+tell a station from ordinary work. #125 makes those rules start at the program that runs, so quoted text is
+no longer refused, but the list of programs that run others is closed (`docker exec` passes). The guard starts
+from there and answers `unknown` for a program it does not know. The text rules stay as `permissions.ask`, a net under the hook.
 
 ## R6. Credentials out of the agent
 
@@ -221,7 +227,14 @@ around is a file (`git commit -F`).
 
 **Rejected:** `unset` in the file of `CLAUDE_ENV_FILE`: it runs before Bash commands and not PowerShell ones.
 
-**Still without guarantee:** a process that reads the environment of its parent (`/proc/<pid>/environ` on
+**On Windows the main way out is the registry.** `doctor` tells the person to set the key in the user's
+environment variables, and Windows keeps them in `HKCU\Environment`. Any command reads them there, with the
+variable already removed: tried, `[Environment]::GetEnvironmentVariable(name, 'User')`, `Get-ItemProperty
+HKCU:\Environment` and `reg query HKCU\Environment` still give the value. The deny rules cover these three
+forms, as text. A variable set only in the terminal that opens the agent is not in the registry, at the cost of
+setting it each time; the guide shows both and says the difference.
+
+**Still without guarantee:** the registry, read in another form or by a script (Windows); a process that reads the environment of its parent (`/proc/<pid>/environ` on
 Linux, the equivalent on Windows), which still has the variable; the person's profile file, if the token is
 written there and a command reads it or starts a login shell; commands the hook does not rewrite, such as the
 ones a skill injects. Against an agent that wants the token, the limit is what the token can do.

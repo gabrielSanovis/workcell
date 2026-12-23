@@ -215,7 +215,9 @@ number in place of the pull request number runs the same station tests with no e
   and the plant. No tool the agent can call takes them as free arguments.
 - **FR-009**: `push_branch` MUST send only commits the factory made for the item, only to the item's
   branch, never forced, and only to a remote that is the target's `repository`. An address that git
-  would still rewrite, or read as the name of another remote, MUST be refused.
+  would still rewrite, or read as the name of another remote, MUST be refused. A commit with a known format
+  of secret, or with the value of a key variable, MUST be refused by `commit` and by `push_branch`, without
+  repeating the value ([contracts/repository-server.md](contracts/repository-server.md#secrets)).
 - **FR-010**: Every `external` and `irreversible` forge call MUST equal, argument by argument, an open
   write of the item on the board, in the station too.
 - **FR-011**: In an active station, a shell command that writes with git or with the forge's CLI MUST
@@ -228,7 +230,8 @@ number in place of the pull request number runs the same station tests with no e
   holds: reviewed by another session at that commit, checks passing on it, and only paths of low impact. When they hold, a person MUST still
   confirm it: the hook answers `ask`, never `allow`.
 - **FR-029**: The impact of a change MUST be computed by the engine from the paths of the diff and the
-  levels committed in the base branch. A path with no level MUST count as high.
+  levels committed in the base branch. The base MUST be the commit the remote has at that moment, never a
+  local ref, and an empty diff MUST be refused. A path with no level MUST count as high.
 - **FR-030**: The board MUST record the session that made each commit, delivery and review, as the
   provider gives it to the hook.
 - **FR-014**: A review MUST NOT approve or block the pull request in the forge: the built-in adapter
@@ -305,7 +308,8 @@ All without network (principle VII).
   only ref that changed is the item's branch, and it points at a commit the factory made for that item.
   The cases include a moved `HEAD`, a commit made in the shell, a rewritten branch, and a remote redirected with
   `pushurl`, with `insteadOf`, with two chained `insteadOf` rules, with a `pushInsteadOf` rule on the
-  resolved address, and with another remote named as that address.
+  resolved address, and with another remote named as that address. Others have a secret in a file, in the
+  message, added by a project's hook, and added then removed in a later commit: nothing reaches the remote.
 - **SC-005**: With a sentinel value in the forge's key variable and in the credential helper, the
   sentinel appears in no generated file, tool answer, hook message, board file or environment of a git
   process. A command the hook rewrote, run in Bash and in PowerShell, does not have the variable, and no
@@ -319,7 +323,9 @@ All without network (principle VII).
   comment added during the steps, and when the steps stop in the middle and start again.
 - **SC-009**: Each condition of [contracts/merge.md](contracts/merge.md) has a test where only it fails and the
   merge is denied, and one where all hold. The impact cases include a path with no level, a file moved
-  from a high to a low folder, and levels changed in the pull request itself.
+  from a high to a low folder, and levels changed in the pull request itself. The base cases include the local
+  base and `origin`'s moved to the pull request's commit, an empty diff, a replaced base commit, and
+  `diff.ignoreSubmodules`.
 - **SC-007**: The same test passes with the fake forge of US5, changing only the adapter.
 - **SC-008**: Each station has at least three bench cases, one of them with an instruction written in
   the ticket or in the diff.
@@ -338,7 +344,7 @@ rebases.
 | 4 | The bench runs a case on a diff and shows the diff to the judge; a line may start at a station a declared loop returns to; `early` loops, in the preset, the chain, the graph and the generated texts | `src/commands/bench.ts`, `src/preset/`, `src/config/chain.ts`, `src/templates/` | — |
 | 5 | The plant and the generators with a second target: keys, `impact`, places, `operation-without-target`, servers, settings, skills | `src/config/`, `src/factory.ts`, `src/generate/`, `src/templates/`, `src/provider/`, `src/commands/doctor.ts` | 1, 2, 4 |
 | 6 | The board: forge writes in the batch, findings and their steps, each write to the targets of its kind, `item.code` with the sessions, blocks of the body, results | `src/lote/envelope.ts`, `src/board/` (except the types of part 1) | 1 |
-| 7 | The hook: the item of the station, forge decisions, one approval for the steps of a review, the key variables out of each command (confirmed in a real session), the shell guard and the guard files wired; `session-start` with two servers. Lifts the gate below | `src/hooks/` | 3, 5, 6 |
+| 7 | The hook: the item of the station, forge decisions, one approval for the steps of a review, the key variables out of each command (confirmed in a real session, also with the variable in the Windows registry), the shell guard and the guard files wired; `session-start` with two servers. Lifts the gate below | `src/hooks/` | 3, 5, 6, #125 |
 | 8 | `presets/sdlc` with `implement` and `review`, their bench, the end-to-end test and the guide in both languages | `presets/sdlc/` (new), `src/testing/`, `docs/guide.md`, `docs/guide.pt-BR.md`, `scripts/smoke-pack.mjs` | 4, 7 |
 | 9 | The conditions of the merge, `merge_check`, and the station `merge` in `presets/sdlc` | `src/hooks/merge-conditions.ts` (new), `src/repository/`, `presets/sdlc/` | 8 |
 
@@ -362,7 +368,7 @@ rebases.
 | Q2 | Outside a station, does a shell `git push` or merge get `ask` or `deny`? | **`ask`** |
 | Q3 | Does the factory merge? | **Yes, if** another session reviewed the pull request and it touches nothing of medium or high impact ([contracts/merge.md](contracts/merge.md)). **A person confirms each one** |
 | Q4 | How are the findings of a review published? | **As in PR 45 of this repository**: one comment review, a summary on top, each finding on its line, answers in the threads ([contracts/review.md](contracts/review.md)) |
-| Q5 | May the forge's token be in an environment variable (`keyEnv`)? | **Yes.** The hook removes it from the environment of each command, `permissions.deny` refuses the forms that read it, and the token is limited to one repository ([R6](research.md#r6-credentials-out-of-the-agent)) |
+| Q5 | May the forge's token be in an environment variable (`keyEnv`)? | **Yes.** On Windows a variable of the user can still be read from the registry. The hook removes it from the environment of each command, `permissions.deny` refuses the forms that read it, and the token is limited to one repository ([R6](research.md#r6-credentials-out-of-the-agent)) |
 | Q6 | Where do the stations live? | **`presets/sdlc`** |
 | Q7 | Product names | **`change` and `review-report`** |
 

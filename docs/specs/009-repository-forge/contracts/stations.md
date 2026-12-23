@@ -53,13 +53,13 @@ defaultMachine: implement
 inspection:
   maxReturns: 2
   checks:
-    - the commit in the batch is the tip of the item's branch, and the diff read is base...commit
+    - the commit in the batch is the tip of the item's branch, and the diff read is baseCommit...commit, with the baseCommit branch_status gave
     - every change in the diff serves an acceptance criterion of the ticket; nothing beyond the ticket
     - there is a test that fails without the change, or the batch says why none is possible
     - the project's checks were run on that commit and their result is quoted
     - on a rework, each finding of the last report is answered, one by one, with file and line
     - "a change to a business rule, a contract or stored data is not implemented: the batch has only a comment, with the declared way back when the line has one"
-    - no secret, generated file or guard file is in the diff
+    - no secret, generated file or guard file is in the diff, and what commit listed in suspects was looked at
 ```
 
 **Steps:** reads the ticket, and on a rework the last review; `start_branch`; writes the failing test,
@@ -98,7 +98,7 @@ inspection:
 ```
 
 **Steps:** reads the pull request, then its checks and its reviews (each read goes to the board); reads the diff,
-with `git diff base...commit` after `branch_status`, or the adapter's `diff`; inspection; reads the pull
+with `git diff <baseCommit>...<commit>`, the `baseCommit` being the one of `branch_status`, or the adapter's `diff`; inspection; reads the pull
 request again, which also ties the checks to the commit; `record_batch`; `submit_review`, step by step, with one
 approval ([review.md](review.md)).
 

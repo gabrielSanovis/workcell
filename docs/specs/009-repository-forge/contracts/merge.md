@@ -16,7 +16,7 @@ All are about one commit, the head of the pull request, which is also the `commi
 | 3 | that review came from another session than the implementation | see [Another session](#another-session) | `merge.sameSession` |
 | 4 | the checks of this commit pass, and there is at least one | `code.checks` | `merge.checks` |
 | 5 | every changed path has low impact | see [Impact](#impact) | `merge.impact`, with the paths |
-| 6 | the commit is here, to be compared with the base | git | `merge.unknownCommit` |
+| 6 | the commit and the base's commit on the remote are here, and the diff between them is not empty | git, see [Impact](#impact) | `merge.unknownCommit` |
 
 Anything not known fails: a read that was not made, a commit without a session, a path without a level.
 
@@ -71,11 +71,14 @@ targets:
 - Patterns use `/`, are relative to the root, and compare case. `*` does not cross a folder, `**` does.
 
 **The paths come from git, not from the agent:** `git diff --no-renames --name-only <base>...<commit>`, run by
-the engine with fixed arguments. With no rename detection, a moved file counts in the old and in the new
-path. A base that is behind only adds paths, never hides one.
+the engine with fixed arguments. **`<base>` is the hash of the base's commit on the remote**, asked for at that
+moment by the hook itself, not a branch name nor what `merge_check` found before
+([The base](repository-server.md#the-base)). An empty diff is refused: it means a wrong base, or nothing to merge.
+With no rename detection, a moved file counts in the old and in the new
+path.
 
 **The levels come from the base branch:** the engine reads the generated `manifest.json` as committed in the
-base (`git show <base>:.claude/factory/manifest.json`). A change to the levels in this pull request, or in a
+same base commit (`git show <base>:.claude/factory/manifest.json`). A change to the levels in this pull request, or in a
 file not committed, does not count for this pull request.
 
 **What it does not see:** a low path that matters more than its folder says, such as a document the build
