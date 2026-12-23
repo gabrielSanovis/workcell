@@ -12,7 +12,7 @@ Part of #83. For a GitHub Issues target, `workcell doctor` opens the MCP server 
 and reads the configured `repository` through it. Nothing changes at session start, nor for Jira.
 
 - New codes: `target-key-refused` and `target-not-readable` (errors), `target-server-unreachable`
-  (error when the server refuses the request, warning when it does not answer) and
+  (error for an invalid address or a refused request, warning when nothing answers in MCP) and
   `target-not-checked` (warning, with the reason). What cannot be checked is never reported as fine,
   and the key is never printed.
 - The adapter file takes an optional `reads.access`: the test read and the errors that mean the key

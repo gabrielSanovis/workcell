@@ -17,8 +17,10 @@ export interface McpServerConfig {
   where: string;
   /** The address and headers of an HTTP server, with the variables filled in; absent for a server the doctor does not open. */
   http?: { url: string; headers: Record<string, string> };
-  /** Whether the configuration carries a key; without one, the provider may sign in by itself in the session. */
+  /** Whether a header or an address parameter is named as a key; without one, the provider may sign in by itself in the session. */
   hasKey: boolean;
+  /** The names of the environment variables the configuration uses. */
+  variables: string[];
   /** The variables the configuration names and this environment does not have. */
   missing: string[];
   /** The values that must never be printed. */

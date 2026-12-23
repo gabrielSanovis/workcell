@@ -156,7 +156,7 @@ sessão usaria, e lista uma issue do `repository` configurado. Ele nunca mostra 
 |---|---|---|
 | `target-key-refused` | erro | o servidor recusou a chave (HTTP 401 ou 403) |
 | `target-not-readable` | erro | a chave não lê o `repository`: nome errado ou sem acesso |
-| `target-server-unreachable` | erro ou aviso | o servidor recusou o pedido (outro HTTP 3xx ou 4xx: endereço errado ou chave malformada): erro; sem resposta, falha do servidor ou limite de uso: aviso, nada foi conferido |
+| `target-server-unreachable` | erro ou aviso | o endereço não é uma URL válida, ou o servidor recusou o pedido (outro HTTP 3xx ou 4xx: endereço errado ou chave malformada): erro; sem resposta, uma resposta que não é MCP (a página de login de uma rede, por exemplo), falha do servidor ou limite de uso: aviso, nada foi conferido |
 | `target-not-checked` | aviso | não deu para conferir o acesso, com o motivo: variável não definida, servidor local (por comando), login que só a sessão faz, ou outra falha da leitura de teste |
 
 Ele confere só a leitura: uma chave que lê o repositório mas não grava nele passa, e qualquer chave

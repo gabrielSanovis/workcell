@@ -58,11 +58,41 @@ function refusal(status: number): boolean {
   return status >= 300 && status < 500 && status !== 408 && status !== 429;
 }
 
+/** The address opens as HTTP at all; `fetch` refuses one with a user and password in it. */
+function validAddress(address: string): boolean {
+  const url = URL.parse(address);
+  return url !== null && /^https?:$/.test(url.protocol) && url.username === '' && url.password === '';
+}
+
+/** Something answered, but not in MCP: a page (a wrong path, a network sign-in) or another JSON. */
+function notMcp(e: Error): boolean {
+  if (e instanceof StreamableHTTPError) return e.code === -1;
+  return e instanceof SyntaxError || Array.isArray((e as { issues?: unknown }).issues);
+}
+
+const escapeRegExp = (text: string) => text.replace(/[\\^$.*+?()[\]{}|/-]/g, '\\$&');
+
+/**
+ * A secret in any way an error may repeat it: each character as it is, percent-encoded (in a URL) or
+ * escaped (in JSON, once or more), since a server may echo the request in its message.
+ */
+function secretPattern(secret: string): RegExp {
+  const hex = (code: number, width: number) => code.toString(16).padStart(width, '0');
+  const chars = [...secret].map((c) => {
+    const percent = [...Buffer.from(c)].map((byte) => `%${hex(byte, 2)}`).join('');
+    const unicode = c.split('').map((unit) => `\\\\+u${hex(unit.charCodeAt(0), 4)}`).join('');
+    // The letter of a JSON escape: the `n` of a line break, or the character itself (`"`, `\`).
+    const letter = JSON.stringify(c).slice(1, -1).at(-1)!;
+    return `(?:${percent}|${unicode}|\\\\*${escapeRegExp(c)}|\\\\+${escapeRegExp(letter)}${c === ' ' ? '|\\+' : ''})`;
+  });
+  return new RegExp(chars.join(''), 'gi');
+}
+
 /** The message in one short line, without any value of the configuration that could be the key. */
 function detailOf(e: Error, secrets: string[]): string {
   const cause = e.cause instanceof Error ? ` (${e.cause.message})` : '';
   // The longest first: a key inside a longer value must not leave the rest of it behind.
-  const clean = [...secrets].sort((a, b) => b.length - a.length).reduce((text, secret) => text.split(secret).join('***'), `${e.message}${cause}`);
+  const clean = [...secrets].sort((a, b) => b.length - a.length).reduce((text, secret) => text.replace(secretPattern(secret), '***'), `${e.message}${cause}`);
   const line = clean.replace(/\s+/g, ' ').trim();
   const status = e instanceof StreamableHTTPError && (e.code ?? 0) > 0 ? `HTTP ${e.code}: ` : '';
   return `${status}${line.length > DETAIL_MAX ? `${line.slice(0, DETAIL_MAX)}…` : line}` || t('commands.doctor.noOutput');
@@ -75,6 +105,7 @@ class TargetCheck {
   constructor(
     private readonly name: string,
     private readonly target: ManifestTarget,
+    private readonly keyEnv: string | null | undefined,
     private readonly diag: Diagnostics,
   ) {
     this.params = { target: name, server: target.mcpServer, place: target.repository ?? target.project };
@@ -88,6 +119,7 @@ class TargetCheck {
     if (!server) return this.notChecked(MANIFEST, t('commands.target.noServer', this.params));
     if (!server.http) return this.notChecked(server.where, t('commands.target.notHttp', this.params));
     if (server.missing.length > 0) return this.notChecked(server.where, t('commands.target.missingEnv', { ...this.params, names: server.missing.join(', ') }));
+    if (!validAddress(server.http.url)) return this.diag.error(server.where, this.name, 'target-server-unreachable', t('commands.target.invalidAddress', this.params));
     const probe = adapter.accessProbe(this.target);
     try {
       await readTarget(server.http, probe, fetcher);
@@ -108,18 +140,24 @@ class TargetCheck {
   }
 
   /** The server did not take the connection, or there was no answer at all. */
-  private notOpened(e: Error, { where, hasKey }: McpServerConfig, params: Record<string, string>): void {
+  private notOpened(e: Error, server: McpServerConfig, params: Record<string, string>): void {
+    const { where } = server;
     const status = e instanceof StreamableHTTPError ? (e.code ?? 0) : 0;
     if (status === 401 || status === 403) {
-      if (!hasKey) return this.notChecked(where, t('commands.target.sessionLogin', params));
+      if (!this.sendsKey(server)) return this.notChecked(where, t('commands.target.sessionLogin', params));
       return this.diag.error(where, this.name, 'target-key-refused', t('commands.target.keyRefused', params));
     }
     if (refusal(status)) return this.diag.error(where, this.name, 'target-server-unreachable', t('commands.target.requestRefused', params));
-    this.diag.warn(where, this.name, 'target-server-unreachable', t('commands.target.unreachable', params));
+    this.diag.warn(where, this.name, 'target-server-unreachable', t(notMcp(e) ? 'commands.target.notMcp' : 'commands.target.unreachable', params));
+  }
+
+  /** The configuration sends a key: by the factory's `keyEnv`, or by the name of a header or parameter. */
+  private sendsKey(server: McpServerConfig): boolean {
+    return server.hasKey || (typeof this.keyEnv === 'string' && server.variables.includes(this.keyEnv));
   }
 }
 
 export async function checkTarget(dir: string, env: NodeJS.ProcessEnv, fetcher: typeof fetch, diag: Diagnostics): Promise<void> {
-  const { targets } = JSON.parse(readFileSync(join(dir, MANIFEST), 'utf8')) as { targets: Record<string, ManifestTarget> };
-  for (const [name, target] of Object.entries(targets)) await new TargetCheck(name, target, diag).run(dir, env, fetcher);
+  const { targets, keyEnv } = JSON.parse(readFileSync(join(dir, MANIFEST), 'utf8')) as { targets: Record<string, ManifestTarget>; keyEnv?: string | null };
+  for (const [name, target] of Object.entries(targets)) await new TargetCheck(name, target, keyEnv, diag).run(dir, env, fetcher);
 }

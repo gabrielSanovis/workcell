@@ -102,5 +102,5 @@ test('Claude Code: the MCP server of a session, by scope, with the variables fil
   assert.deepEqual([server.where, server.http, server.missing, server.hasKey], ['.mcp.json', { url: 'https://project.example/', headers: { Authorization: 'Bearer k-1', 'X-Mode': 'safe' } }, ['GONE'], true]);
   assert.ok(server.secrets.includes('k-1') && server.secrets.includes('Bearer k-1'));
   await writeTree(home, { '.claude.json': JSON.stringify({ projects: { [root]: { mcpServers: { gh: { command: 'local' } } } } }) });
-  assert.deepEqual(provider.mcpServer(root, 'gh', env), { where: '~/.claude.json', hasKey: false, missing: [], secrets: [] });
+  assert.deepEqual(provider.mcpServer(root, 'gh', env), { where: '~/.claude.json', hasKey: false, variables: [], missing: [], secrets: [] });
 });

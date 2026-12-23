@@ -157,7 +157,7 @@ lists one issue of the configured `repository`. It never prints the key.
 |---|---|---|
 | `target-key-refused` | error | the server refused the key (HTTP 401 or 403) |
 | `target-not-readable` | error | the key does not read the `repository`: wrong name, or no access |
-| `target-server-unreachable` | error or warning | the server refused the request (another HTTP 3xx or 4xx: a wrong address, or a malformed key): error; no answer, a server failure or a rate limit: warning, nothing was checked |
+| `target-server-unreachable` | error or warning | the address is not a valid URL, or the server refused the request (another HTTP 3xx or 4xx: a wrong address, or a malformed key): error; no answer, an answer that is not MCP (a network sign-in page, for example), a server failure or a rate limit: warning, nothing was checked |
 | `target-not-checked` | warning | the access could not be checked, with the reason: a variable not set, a local (command) server, a sign-in only the session does, or another failure of the test read |
 
 It checks reading only: a key that reads the repository but cannot write to it passes, and so does any

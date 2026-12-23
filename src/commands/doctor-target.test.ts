@@ -178,3 +178,72 @@ test('doctor: a target whose adapter has no access read (Jira) is left as before
   const { errors, warnings } = await check(t, await installed(t, PROJECT_CONFIG), fetcher);
   assert.deepEqual([errors, warnings, requests.length], [[], [], 0]);
 });
+
+/** The error of a server that repeats what it was sent, as it came: the address, and the headers in JSON. */
+const echo = (r: Request) => new Response(`bad request ${r.url} ${JSON.stringify([...r.headers.values()])}`, { status: 400 });
+
+test('doctor: the key never comes out of an echoed request, in the address or escaped', async (t) => {
+  const root = await installed(t);
+  const base = 'https://api.example.com/mcp';
+  const cases: { server: Record<string, unknown>; key?: string; hidden: string[] }[] = [
+    { server: { url: `${base}?key=fake-literal-999` }, hidden: ['fake-literal-999'] },
+    { server: { url: `${base}?key=\${GITHUB_MCP_TOKEN}` }, key: 'fake key/123"x', hidden: ['fake%20key', 'fake key', '123%22x'] },
+    { server: { url: base, headers: { Authorization: 'Bearer ${GITHUB_MCP_TOKEN}' } }, key: 'fa"ke\\key-123', hidden: ['ke\\', 'key-123'] },
+    { server: { url: base, headers: { 'X-Api-Key': 'fake-header-777' } }, hidden: ['fake-header-777'] },
+  ];
+  for (const { server, key, hidden } of cases) {
+    await editServer(root, () => ({ type: 'http', ...server }));
+    const { errors } = await check(t, root, fakeServer(READS, echo).fetcher, key ? { GITHUB_MCP_TOKEN: key } : {});
+    assert.deepEqual(codes(errors), ['target-server-unreachable']);
+    assert.match(errors[0]!.message, /bad request .*\*\*\*/, 'the echo is there, without the key');
+    for (const part of hidden) assert.ok(!errors[0]!.message.includes(part), `${part}: ${errors[0]!.message}`);
+  }
+});
+
+test('doctor: a double-escaped or fully encoded key is hidden too', async (t) => {
+  const root = await installed(t);
+  const key = 'fa"ke\\ké.123';
+  const forms = [JSON.stringify(JSON.stringify(key)), encodeURIComponent(key).toLowerCase(), '\\u0066\\u0061\\u0022ke\\u005Ck\\u00E9.123'];
+  for (const form of forms) {
+    const { errors } = await check(t, root, fakeServer(READS, refuse(401, `got ${form} end`)).fetcher, { GITHUB_MCP_TOKEN: key });
+    assert.match(errors[0]!.message, /got ["\\]*\*\*\*["\\]* end/, form);
+  }
+});
+
+test('doctor: a variable that is not a key does not turn the sign-in of the session into a refused key', async (t) => {
+  const root = await installed(t);
+  const refused = fakeServer(READS, refuse(401, 'sign in')).fetcher;
+  for (const server of [{ url: 'https://${MCP_HOST:-api.example.com}/mcp' }, { url: 'https://api.example.com/mcp', headers: { 'X-Mode': '${MODE:-safe}' } }]) {
+    await editServer(root, () => ({ type: 'http', ...server }));
+    const { errors, warnings } = await check(t, root, refused);
+    assert.deepEqual([errors, codes(warnings)], [[], ['target-not-checked']]);
+  }
+  // The factory's key variable counts wherever it goes, and a parameter named as a key does too.
+  for (const server of [{ url: 'https://api.example.com/mcp', headers: { 'X-Acme': '${GITHUB_MCP_TOKEN}' } }, { url: 'https://api.example.com/mcp?token=fake-literal-999' }]) {
+    await editServer(root, () => ({ type: 'http', ...server }));
+    assert.deepEqual(codes((await check(t, root, refused)).errors), ['target-key-refused']);
+  }
+});
+
+test('doctor: an address that is not a URL is an error, and the server is not called', async (t) => {
+  const root = await installed(t);
+  const { requests, fetcher } = fakeServer(READS);
+  for (const url of ['api.example.com/mcp', 'localhost:3000/mcp', 'https://user:fake-pass-1@api.example.com/mcp']) {
+    await editServer(root, () => ({ type: 'http', url }));
+    const { errors, warnings } = await check(t, root, fetcher);
+    assert.deepEqual([codes(errors), warnings, requests.length], [['target-server-unreachable'], [], 0]);
+    assert.match(errors[0]!.message, /not a valid http or https URL/);
+    assert.doesNotMatch(errors[0]!.message, /fake-pass-1/);
+  }
+});
+
+test('doctor: an answer that is not MCP is a warning that says so', async (t) => {
+  const root = await installed(t);
+  const page = () => new Response('<html>', { status: 200, headers: { 'content-type': 'text/html' } });
+  const broken = () => new Response('{', { status: 200, headers: { 'content-type': 'application/json' } });
+  for (const answer of [page, broken, () => json({ hello: 'world' })]) {
+    const { errors, warnings } = await check(t, root, fakeServer(READS, answer).fetcher);
+    assert.deepEqual([errors, codes(warnings)], [[], ['target-server-unreachable']]);
+    assert.match(warnings[0]!.message, /something answered .* but not as an MCP server/);
+  }
+});

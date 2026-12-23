@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { isRecord } from '../config/check.js';
+import { isRecord, looksLikeSecret } from '../config/check.js';
 import { FACTORY_PATH_MARK } from '../generate/hooks.js';
 import { SETTINGS } from '../generate/settings-path.js';
 import { compareVersions, parseVersion, type Version } from '../config/semver.js';
@@ -77,18 +77,20 @@ function serverEntry(dir: string, name: string, env: NodeJS.ProcessEnv): { where
   })[0];
 }
 
-/** `${VAR}` and `${VAR:-default}` as Claude Code fills them; the values used and the names not set are kept apart. */
-function expander(env: NodeJS.ProcessEnv): { expand: (text: string) => string; values: string[]; missing: string[] } {
+/** `${VAR}` and `${VAR:-default}` as Claude Code fills them; the values, the names used and the names not set are kept apart. */
+function expander(env: NodeJS.ProcessEnv): { expand: (text: string) => string; values: string[]; variables: string[]; missing: string[] } {
   const values: string[] = [];
+  const variables: string[] = [];
   const missing: string[] = [];
   const expand = (text: string): string =>
     text.replace(/\$\{(\w+)(?::-([^}]*))?\}/g, (_, name: string, fallback?: string) => {
       const value = env[name] || fallback;
+      variables.push(name);
       if (!value) missing.push(name);
       else values.push(value);
       return value ?? '';
     });
-  return { expand, values, missing };
+  return { expand, values, variables, missing };
 }
 
 /** The header values in the forms an error message may repeat them: whole, and without the scheme (`Bearer`). */
@@ -96,16 +98,38 @@ function headerSecrets(headers: Record<string, string>): string[] {
   return Object.values(headers).flatMap((v) => [v, v.trim(), v.trim().split(/\s+/).at(-1) ?? '']);
 }
 
+function decoded(text: string): string {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return text;
+  }
+}
+
+/** What of an address may be a key written in it: the parameters, the user and password, and a path part that looks like one. */
+function urlSecrets(address: string): string[] {
+  const url = URL.parse(address);
+  if (!url) return [];
+  const path = url.pathname.split('/').map(decoded).filter(looksLikeSecret);
+  return [...url.searchParams.values(), decoded(url.username), decoded(url.password), ...path];
+}
+
+/** The name of a header or of an address parameter that carries a key (`Authorization`, `X-Api-Key`, `?token=`). */
+const KEY_NAME = /auth|key|token|secret/i;
+
+function namesKey(address: string, headers: Record<string, string>): boolean {
+  return [...Object.keys(headers), ...(URL.parse(address)?.searchParams.keys() ?? [])].some((name) => KEY_NAME.test(name));
+}
+
 /** A remote server with static headers; one of another kind (a command, SSE, a headers helper) is not opened by the doctor. */
 function serverConfig(where: string, server: Record<string, unknown>, env: NodeJS.ProcessEnv): McpServerConfig {
   const isHttp = (server.type === 'http' || server.type === 'streamable-http') && typeof server.url === 'string' && server.headersHelper === undefined;
-  if (!isHttp) return { where, hasKey: false, missing: [], secrets: [] };
-  const { expand, values, missing } = expander(env);
+  if (!isHttp) return { where, hasKey: false, variables: [], missing: [], secrets: [] };
+  const { expand, values, variables, missing } = expander(env);
   const url = expand(server.url as string);
   const headers = Object.fromEntries(Object.entries(isRecord(server.headers) ? server.headers : {}).map(([k, v]) => [k, expand(String(v))]));
-  const hasKey = values.length > 0 || Object.keys(headers).some((h) => h.toLowerCase() === 'authorization');
-  const secrets = [...new Set([...values, ...values.map((v) => v.trim()), ...headerSecrets(headers)])].filter(Boolean);
-  return { where, http: { url, headers }, hasKey, missing, secrets };
+  const secrets = [...new Set([...values, ...values.map((v) => v.trim()), ...headerSecrets(headers), ...urlSecrets(url)])].filter(Boolean);
+  return { where, http: { url, headers }, hasKey: namesKey(url, headers), variables, missing, secrets };
 }
 
 /** The factory entry of an event, in order, among those the matcher catches. */
