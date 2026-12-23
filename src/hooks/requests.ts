@@ -90,8 +90,8 @@ function itemsToSettle(manifest: Loose, env: NodeJS.ProcessEnv, session: string)
 /** What did not happen because the lines of each kind did not count, and how to go on. */
 const DROPPED: Record<LineRequest['kind'], string> = { approve: 'hooks.board.dropped', synced: 'hooks.board.droppedSync' };
 
-/** The dropped requests for the person, by kind; '' when there is none. */
-function droppedText(manifest: Loose, outcomes: RequestOutcome[]): string {
+/** What to tell the person about the requests that were dropped, by kind; '' when there is none. */
+export function droppedNotice(manifest: Loose, outcomes: RequestOutcome[]): string {
   const texts = Object.entries(DROPPED).flatMap(([kind, head]) => {
     const lines = outcomes.flatMap((o) => (o.result === 'dropped' && o.request.kind === kind ? [message(manifest, 'hooks.board.droppedRequest', { item: o.item, target: o.request.target, why: o.reason })] : []));
     return lines.length ? [message(manifest, head), ...lines] : [];
@@ -118,5 +118,5 @@ export async function settleRequests(io: HookIO, project: string, manifest: Loos
   } catch (e) {
     log((e as Error).message);
   }
-  return droppedText(manifest, settled);
+  return droppedNotice(manifest, settled);
 }

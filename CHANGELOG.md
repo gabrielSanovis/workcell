@@ -28,6 +28,11 @@ estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração m
   line waits, the write asks even with a board approval; once it is confirmed, the write is refused, so that
   it is not done twice. Two different keys for the same write in one message are both refused. The
   `mark_synced` tool works as before.
+- The board shows a line that is still to be confirmed (#139): `pending`, `open_board` and the screen say when
+  it was sent and how to go on, and do not show the write as approved. An approval that does not say which
+  message gave it no longer shows as approved either. Both can be withdrawn on the screen.
+- When a write discards a line sent for another target of the same item, because its text changed, the person
+  is told (#139).
 
 ## 0.43.1
 

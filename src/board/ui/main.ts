@@ -2,9 +2,10 @@ import { App, applyDocumentTheme, applyHostFonts, applyHostStyleVariables } from
 import { tBoardUi, type en as UiMessages } from '../../i18n/board-ui.js';
 import { isLocale, setLocale } from '../../i18n/locale.js';
 import { parseHtml, type Block, type Inline } from '../../lote/html.js';
+import { waitingLabel } from '../approval-state.js';
 import { TARGET_STATUSES, type TargetStatus } from '../items.js';
 import { emptyText, statusLabel, type BoardData, type Card, type CardWrite } from '../view.js';
-import { approveLine, byColumn, copyBlock, detailRequest, formatDate, isHtml, openTargetNames, openTargets, rereadRequest, revokeLine, safeHref, syncedLine, uploadRequest, visibleCards, type ScreenFilter } from './model.js';
+import { approvalNotes, approveLabel, approveLine, byColumn, canWithdraw, copyBlock, detailRequest, formatDate, isApproved, isHtml, openTargetNames, openTargets, rereadRequest, revokeLine, safeHref, syncedLine, uploadRequest, visibleCards, waitingLines, type ScreenFilter } from './model.js';
 
 type McpUiHostContext = ReturnType<App['getHostContext']>;
 
@@ -118,9 +119,12 @@ function chip(target: string, status: TargetStatus): HTMLElement {
   return el('span', { className: `chip s-${status}`, text: `${target}: ${statusLabel(status)}` });
 }
 
+/** The lines still to confirm, beside the status of the target. */
+const waitingChips = (card: Card, target: string): HTMLElement[] => waitingLines(card, target).map((w) => el('span', { className: 'chip waiting', text: `${target}: ${waitingLabel(w)}` }));
+
 function cardNode(card: Card): HTMLElement {
   const keys = Object.entries(card.keys).map(([t, k]) => el('span', { className: 'key', text: `${t} ${k}` }));
-  const statuses = Object.entries(card.targets).map(([t, s]) => chip(t, s));
+  const statuses = Object.entries(card.targets).flatMap(([t, s]) => [chip(t, s), ...waitingChips(card, t)]);
   const flags = [card.changedAtSource ? tBoardUi('boardUi.changedAtSource') : '', card.missingAtSource ? tBoardUi('boardUi.missingAtSource') : ''].filter(Boolean);
   const node = el(
     'button',
@@ -235,13 +239,14 @@ function targetNodes(card: Card, target: string, board: BoardData): HTMLElement[
   const texts = open.flatMap((tw) => Object.entries(tw.fields ?? {}).map(([field, value]) => el('div', { className: 'field' }, el('div', { className: 'label', text: field }), el('div', { className: 'origin-text', text: Array.isArray(value) ? value.join(', ') : value }))));
   const line = approveLine(card, target);
   const buttons = [
-    line ? action(tBoardUi('boardUi.approveFor', { target: name }), () => void send(line, tBoardUi('boardUi.approveSent'))) : undefined,
-    open.some((tw) => tw.approved) ? action(tBoardUi('boardUi.revoke'), () => void send(revokeLine(card, target), tBoardUi('boardUi.revokeSent'))) : undefined,
+    line ? action(approveLabel(card, target, name), () => void send(line, tBoardUi('boardUi.approveSent'))) : undefined,
+    canWithdraw(card, target) ? action(tBoardUi('boardUi.revoke'), () => void send(revokeLine(card, target), tBoardUi('boardUi.revokeSent'))) : undefined,
     action(tBoardUi('boardUi.uploadTo', { target: name }), () => void send(uploadRequest(card, target), tBoardUi('boardUi.uploadSent'))),
   ];
-  const approved = open.some((tw) => tw.approved) ? tBoardUi('boardUi.withApproval') : '';
+  const approved = isApproved(card, target) ? ` · ${tBoardUi('boardUi.approved')}` : '';
+  const notes = approvalNotes(card, target).map((text) => el('p', { className: 'waiting', text }));
   const hint = line ? [] : [el('p', { className: 'empty', text: tBoardUi('boardUi.seeTextFirst') })];
-  return [el('h4', { text: tBoardUi('boardUi.pendingFor', { target: name, count: open.length, approved }) }), ...texts, ...hint, el('div', { className: 'row' }, ...buttons), ...manualNodes(card, target, name)];
+  return [el('h4', { text: tBoardUi('boardUi.pendingFor', { target: name, count: open.length, approved }) }), ...notes, ...texts, ...hint, el('div', { className: 'row' }, ...buttons), ...manualNodes(card, target, name)];
 }
 
 /** Sincronização à mão (FR-032, FR-033): copiar o texto com o carimbo e informar a chave criada lá. */

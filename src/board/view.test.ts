@@ -103,7 +103,7 @@ test('tela: aval com os hashes do texto mostrado; sem o detalhe não há aval; r
     keys: { jira: 'D-1' },
     writes: [
       { ...write('jira', 'to-push'), targets: { jira: { status: 'to-push', fields: { description: 'A' }, hashes: { description: 'h1' } } } },
-      { ...write('jira', 'pending'), targets: { jira: { status: 'pending', fields: { summary: 'B' }, hashes: { summary: 'h2' }, approval: { by: 'Ana', at: 't', hashes: ['h2'], used: false } } } },
+      { ...write('jira', 'pending'), targets: { jira: { status: 'pending', fields: { summary: 'B' }, hashes: { summary: 'h2' }, approval: { by: 'Ana', at: 't', hashes: ['h2'], used: false, session: 's', message: 'm', line: 'l' } } } },
       write('jira', 'pushed'),
     ],
   });
