@@ -70,7 +70,8 @@ mensagem segue para o modelo sem mudança.
 
 A linha de aprovar é só recebida: nesta hora a mensagem ainda não está no transcript. Ela fica no item
 como pedido, com a sessão e o identificador da mensagem (`session_id` e `prompt_id` da entrada; sem um
-deles, é recusada), e só vira aval quando o `PreToolUse` a confirma.
+deles, é recusada), e só vira aval quando o `PreToolUse` a confirma. A mesma mensagem mandada de novo ao
+hook é recusada, com o motivo ([board.md](board.md#comandos-para-os-hooks)).
 
 - **Origem da linha:** só a mensagem da pessoa é lida. Texto de ferramenta, de issue ou do modelo
   nunca chega a este evento. Um hook chamado à mão com uma mensagem inventada deixa um pedido que não se

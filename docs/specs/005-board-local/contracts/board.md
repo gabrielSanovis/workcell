@@ -66,7 +66,7 @@ pelo hook `UserPromptSubmit` (abaixo). Assim o modelo não tem como aprovar.
 | `render` | `post-tool-use.ps1`, quando o inspetor aprova | o lote aprovado e o manifest | `ok`, ou o erro do parser; por destino, o texto normalizado de cada campo e o hash dele |
 | `result` | hook depois de uma leitura de issue na origem ou de uma escrita num destino externo | a ferramenta, a entrada e a resposta | registra ou atualiza o item lido; ou grava na escrita a situação (enviado ou pendente com motivo) e a chave devolvida |
 | `reserve` | `pre-tool-use.ps1`, antes de liberar com `allow` uma escrita com aval do board | `item`, `target`, `write` (posição da escrita no item) e os `hashes` do aval | `reserved: true` se o aval estava valendo, com a mensagem que o confirmou, e agora está gasto (`used`, `usedAt`); `false` com o motivo, e aí o hook pergunta |
-| `command` | `UserPromptSubmit`, quando a mensagem enviada tem linhas de ação da tela | `prompt` (a mensagem), `person`, `session` e `message` (o identificador da mensagem) | por linha de comando: gravada, recebida (`waiting: true`, o aval, que ainda precisa ser confirmado), ou o motivo da recusa (hash diferente, item ou destino desconhecido, nada a subir, chave com formato errado, linha fora do formato, sem nome, sem a sessão ou o identificador da mensagem) |
+| `command` | `UserPromptSubmit`, quando a mensagem enviada tem linhas de ação da tela | `prompt` (a mensagem), `person`, `session` e `message` (o identificador da mensagem) | por linha de comando: gravada, recebida (`waiting: true`, o aval, que ainda precisa ser confirmado), ou o motivo da recusa (hash diferente, item ou destino desconhecido, nada a subir, chave com formato errado, linha fora do formato, aval que a mesma mensagem já pediu, sem nome, sem a sessão ou o identificador da mensagem) |
 
 Pelo terminal (`node .claude/factory/board.mjs <comando>`), nada é aprovado, sincronizado nem gasto,
 diga a entrada o que disser:
@@ -79,6 +79,16 @@ diga a entrada o que disser:
 
 A recusa diz o motivo e como seguir pela conversa. O `render`, que não grava nada, responde como nos
 hooks.
+
+Cada linha de uma mensagem vale uma vez só ([data-model.md](../data-model.md), `handledLines`):
+
+- a mesma mensagem mandada de novo é recusada, tenha o aval sido usado, retirado ou não; linhas para
+  destinos diferentes não se bloqueiam;
+- a linha repetida dentro da mensagem deixa um pedido só, e a segunda volta como recebida;
+- "Retiro o aval de" remove na hora o aval e os pedidos daquele item e destino, de qualquer sessão, e
+  não precisa do nome da pessoa; outro destino não muda;
+- as linhas valem na ordem em que estão: aprovar depois de retirar, na mesma mensagem, deixa o pedido.
+
 Confirmar um pedido de aval não é comando: só os hooks fazem isso, no próprio processo, com a função
 `confirmRequests`.
 
@@ -121,7 +131,7 @@ são pedidos ao Claude.
 | Botão | Linha | Quem trata |
 |---|---|---|
 | Aprovar para `<destino>` | `Aprovo subir <item> para <destino> (sha256 <h1>,<h2>...)` | comando: deixa um pedido de aval se os hashes baterem com os campos atuais da escrita (FR-028); ele vira aval quando a mensagem é confirmada ([hooks.md](hooks.md)) |
-| Retirar aval | `Retiro o aval de <item> para <destino>` | comando |
+| Retirar aval | `Retiro o aval de <item> para <destino>` | comando: remove o aval e os pedidos a confirmar |
 | Informar chave | `Sincronizei à mão <item> no <destino> com a chave <chave> (sha256 <h1>,<h2>...)` | comando: confere os hashes, como no aval, e o `keyPattern`, e marca `synced-manually` (FR-033) |
 | Subir | `Suba <item> para <destino>.` | Claude: `pending`, depois a escrita no destino com o hook do R5 |
 | Reler | `Releia na origem: <chave>, <chave>...` | Claude: ferramenta de leitura da origem |
@@ -140,7 +150,7 @@ sistemas, `~/.local/share/workcell/boards/<fábrica>/`):
 
 ```text
 board.json             # versão do formato, nome da fábrica, data de criação
-items/<id>.json        # um item (data-model.md), com escritas, avais, pedidos de aval e situação por destino
+items/<id>.json        # um item (data-model.md), com escritas, avais, pedidos de aval, linhas já tratadas e situação por destino
 keys.json              # "<destino>:<chave>" → id do item
 ```
 

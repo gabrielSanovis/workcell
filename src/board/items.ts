@@ -46,6 +46,13 @@ export interface LineRequest {
   at: string;
 }
 
+/**
+ * What a line of a message asked of the item, kept after it was confirmed, used, withdrawn or dropped: the
+ * same message does not ask for it again (requests.ts). The session is left out on purpose: a replay that
+ * claims another session is still a replay.
+ */
+export type HandledLine = Pick<LineRequest, 'kind' | 'target' | 'message'>;
+
 /** Uma escrita da fábrica num destino. */
 export interface TargetWrite {
   status: TargetStatus;
@@ -118,6 +125,8 @@ export interface Item {
   writes: ItemWrite[];
   /** Lines still to confirm, which are not approvals; absent when there is none. */
   requests?: LineRequest[];
+  /** The lines already handled, never pruned: an old message can be sent to the hook again at any time. */
+  handledLines?: HandledLine[];
   changedAtSource?: boolean;
   missingAtSource?: boolean;
 }

@@ -1,6 +1,6 @@
 import { tBoard } from '../i18n/board.js';
-import type { Item, LineRequest } from './items.js';
-import { APPROVE, checkHashes, Refused, setTarget } from './lines.js';
+import type { HandledLine, Item, LineRequest } from './items.js';
+import { APPROVE, checkHashes, openWrites, Refused, setTarget } from './lines.js';
 import { BoardBusyError, BoardReadOnlyError, type BoardStore } from './store.js';
 
 /**
@@ -14,9 +14,20 @@ export type RequestKey = Pick<LineRequest, 'session' | 'message' | 'line'>;
 
 export const sameRequest = (a: RequestKey, b: RequestKey): boolean => a.session === b.session && a.message === b.message && a.line === b.line;
 
+/** The same thing asked by the same message, however the line is written. */
+export const sameHandled = (a: HandledLine, b: HandledLine): boolean => a.kind === b.kind && a.target === b.target && a.message === b.message;
+
+export const isHandled = (item: Item, line: HandledLine): boolean => (item.handledLines ?? []).some((h) => sameHandled(h, line));
+
+function markHandled(item: Item, { kind, target, message }: HandledLine): Item {
+  const line: HandledLine = { kind, target, message };
+  return isHandled(item, line) ? item : { ...item, handledLines: [...(item.handledLines ?? []), line] };
+}
+
+/** The item with the request, whose line is handled from now on. */
 export function addRequest(item: Item, request: LineRequest): Item {
   const requests = item.requests ?? [];
-  return requests.some((r) => sameRequest(r, request)) ? item : { ...item, requests: [...requests, request] };
+  return requests.some((r) => sameRequest(r, request)) ? item : markHandled({ ...item, requests: [...requests, request] }, request);
 }
 
 /** The requests of a session, in the order they were sent. */
@@ -25,7 +36,25 @@ export const requestsOf = (item: Item, session: string): LineRequest[] => (item.
 export function dropRequest(item: Item, request: RequestKey): Item {
   const { requests = [], ...rest } = item;
   const left = requests.filter((r) => !sameRequest(r, request));
-  return left.length ? { ...rest, requests: left } : rest;
+  const base: Item = left.length ? { ...rest, requests: left } : rest;
+  return requests.filter((r) => sameRequest(r, request)).reduce((next, r) => markHandled(next, r), base);
+}
+
+/**
+ * The item without the approval and without the requests of the target, from every session; their lines
+ * stay handled. No item when there is nothing to withdraw.
+ */
+export function withdraw(item: Item, target: string): Item | undefined {
+  const requests = (item.requests ?? []).filter((r) => r.target === target);
+  const approvals = openWrites(item, target).flatMap(({ tw }) => (tw.approval ? [tw.approval] : []));
+  if (requests.length + approvals.length === 0) return undefined;
+  const cleared = setTarget(item, target, (tw) => {
+    const rest = { ...tw };
+    delete rest.approval;
+    return rest;
+  });
+  const marked = approvals.reduce((next, { message }) => (message ? markHandled(next, { kind: 'approve', target, message }) : next), cleared);
+  return requests.reduce((next, request) => dropRequest(next, request), marked);
 }
 
 /** What each kind of line does to the item once confirmed; it checks the line again and throws `Refused`. */
