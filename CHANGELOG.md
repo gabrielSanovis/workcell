@@ -6,6 +6,32 @@ estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração m
 
 ## Unreleased
 
+## 0.43.0
+
+Plant `schemaVersion` 4 with targets, origins and products (issue #73), the plant graph with routes and
+loops (issues #105 and #106), trackers as data that a preset can bring (issues #111, #112 and #113), the
+doctor checking a GitHub target through its MCP server (issue #117), and the `gh` rules that no longer
+refuse a text that only quotes the command (issue #125). A factory on `schemaVersion` 3 keeps working as
+it is.
+
+### To update an existing factory
+
+These steps start from 0.42.0.
+
+1. If something you automate reads the diagnostic code `unknown-type` for a tracker's type, it is now
+   `unknown-tracker`.
+2. Pin the new engine: `"workcell": "0.43.0"` in `devDependencies` (no `^` or `~`), then `npm ci`.
+3. Run `workcell apply` and commit the generated files with the lockfile. It changes the two bundles
+   and `manifest.json` in `.claude/factory/` and, in a GitHub factory, `permissions.deny` in
+   `.claude/settings.json`.
+4. Optional: move the plant to `schemaVersion` 4 with `workcell migrate` and `workcell apply`, as in
+   "Updating a factory to `schemaVersion` 4" below. Until then `validate` shows the `old-schema` warning.
+5. Optional: a factory whose `factory/preset` came from `presets/example` 1.2.0 can copy 1.3.0. It needs
+   engine 0.43.0. A Bug can now go on to `spec` after `decide`, so in Jira the status of `specified` has
+   to exist in the workflow of Bugs too.
+6. In a GitHub factory, run `workcell doctor`: it now opens the MCP server with your key and says whether
+   the repository can be read.
+
 ### A text that quotes `gh issue` is not refused (issue #125)
 
 - In a GitHub factory, the generated `settings.json` refused any shell command with `gh issue` or
@@ -16,8 +42,7 @@ estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração m
   (`"C:\Program Files\GitHub CLI\gh.exe" issue`), which passed before, is refused. A script run by its
   relative path (`./scripts/lint.sh "gh issue"`) only quotes the text and runs.
 - A program that runs commands and is not in that list, such as `docker exec`, `ssh`, `node -e` or
-  `python -c`, is no longer covered. The
-  rules are still a defense by text, not a boundary.
+  `python -c`, is no longer covered. The rules are still a defense by text, not a boundary.
 - Run `workcell apply` after updating: it rewrites `permissions.deny` in `settings.json`.
 
 ### The doctor checks the target's MCP server and the access to it (issue #117)
@@ -114,8 +139,6 @@ factory in use.
   `.claude/factory/board.mjs`) change, and the lockfile in their two hashes.
 - The texts of the GitHub refusals and notes, and the two `issue-tracker.md` documents, moved from the
   engine's catalog into the adapters, unchanged.
-- Operation classes do not drive the guards yet (#112), and a preset cannot bring its own adapter yet
-  (#113).
 
 ### The plant graph, part 2: routes and loops (issue #106)
 

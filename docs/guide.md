@@ -739,7 +739,7 @@ each project's CI, `workcell plan --check` fails if a generated file was edited 
 preset's CI, `workcell preset-check` checks semver rules before publishing.
 
 A factory runs on the published engine, never on a working tree: pin `workcell` with an exact
-version in `devDependencies` (`"workcell": "0.42.0"`, no `^` or `~`) and call it through the
+version in `devDependencies` (`"workcell": "0.43.0"`, no `^` or `~`) and call it through the
 installed package (`npx workcell`). `workcell doctor` warns with `engine-mismatch` when the engine
 running is a working tree (a clone of workcell, even with the same version), is not the copy in the
 project's `node_modules`, or is not the version recorded in the lockfile. Updating the engine is a PR
