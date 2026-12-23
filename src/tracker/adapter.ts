@@ -123,6 +123,8 @@ export interface TrackerDocContext {
  * destino (`TargetFormat`) mais as ferramentas do servidor MCP dele.
  */
 export interface TrackerAdapter extends TargetFormat {
+  /** The writes the target can do: all of them in a built-in adapter, maybe fewer in a preset's (`unmapped-operation`). */
+  writes: readonly Write[];
   writeTool(write: Write): WriteTool;
   /**
    * Monta a chamada de uma escrita do lote, com os campos já convertidos: a estação copia os

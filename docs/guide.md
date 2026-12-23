@@ -344,7 +344,8 @@ limits:
   `workcell plan --check` fails until you run `workcell apply` and commit the result. The preset
   content (station and machine text, checks) is the preset author's and is not translated.
 - **`targets.<name>`** (`trackers.<name>` before 4): one block per target, in any order; the block
-  name is the type (`jira`) unless it specifies `type`. In this version there is exactly one enabled
+  name is the type (`jira`) unless it specifies `type`: a built-in adapter (`jira`, `github`) or
+  [one the preset brings](#an-adapter-for-another-tracker). In this version there is exactly one enabled
   external target; `approval` only accepts `ask` (approval can be given in chat or from the board).
   `enabled: false` disables a target without deleting its block.
 - **`origins.<name>`:** where issues come from and what wakes the factory. In this version there is
@@ -676,6 +677,35 @@ plant from `schemaVersion` 1 to 4 works with either.
   or write; a station can only be removed in a MAJOR, after being deprecated in a MINOR.
 - **Version:** bump `package.json` and `preset.yaml` together. Your preset's CI can publish to the
   registry when the version changes; run `workcell preset-check` first against the previous version.
+
+### An adapter for another tracker
+
+A preset can bring the adapter of a tracker the engine does not know, as data:
+
+```text
+adapters/acme/
+  adapter.yaml       # tools, argument rules, class, calls and reads
+  doc.en.md          # the template of docs/agents/issue-tracker.md
+  doc.pt-BR.md
+```
+
+The folder name is the `type` a plant uses in `targets.<name>`, and cannot be a built-in one. The
+format is in [contracts/adapter.md](specs/008-declarative-adapter/contracts/adapter.md); the
+[GitHub adapter](../src/tracker/adapters/github/adapter.yaml) is a complete example. Set `motor` in
+`preset.yaml` to the first engine version that reads `adapters/`.
+
+- **Every operation has a class.** A tracker write is `external` (inspection, approval and stamp) or
+  `irreversible` (the person confirms in chat every time), never less, and neither the preset's
+  stations nor the plant can change it.
+- **The reads run with no approval.** List the exact tools in `reads.tools`; a pattern is refused.
+  `workcell validate` and `workcell plan` show the list to whoever uses the preset (`preset-reads`).
+  The engine only knows a tool by its name, so check that each one really only reads.
+- **`workcell preset-check`** also checks the adapters no `compat/` plant uses, and runs sample writes
+  through each one: a call that the hook would refuse, or that leaves out an approved field, is
+  `adapter-not-conformant`. With `--previous`, removing an adapter or an operation, or lowering a
+  class or an `approval: ask` to the board's approval, needs a MAJOR, and a new read is always listed (`adapter-reads-added`).
+- **`workcell apply`** copies what runs into `.claude/factory/adapters/<type>.json`, and the lockfile
+  records the adapter. Commit both; a new version of the adapter reaches the project only by `apply`.
 
 ## Distribution
 

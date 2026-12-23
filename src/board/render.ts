@@ -3,8 +3,8 @@ import { parseLote, type Lote, type LoteField } from '../lote/envelope.js';
 import { LoteError } from '../lote/html.js';
 import { normalizeText, textHash } from '../lote/normalize.js';
 import { toHtml } from '../lote/serialize.js';
-import { getFormat, renderField } from '../tracker/registry.js';
-import type { Manifest } from './manifest.js';
+import { type Adapters, getFormat, renderField } from '../tracker/registry.js';
+import type { ManifestTarget } from './manifest.js';
 
 /**
  * O lote convertido para cada destino externo, por código (FR-016). É o que o hook guarda na
@@ -36,8 +36,8 @@ function canonical(field: LoteField): FieldText {
   return toHtml(field.blocks);
 }
 
-function renderWrite(type: string, op: string, fields: LoteField[]): RenderedWrite {
-  const format = getFormat(type);
+function renderWrite(type: string, op: string, fields: LoteField[], adapters?: Adapters): RenderedWrite {
+  const format = getFormat(type, adapters);
   if (!format) throw new Error(tBoard('board.render.unknownType', { type }));
   const out: RenderedWrite = { fields: {}, hashes: {} };
   const missing: string[] = [];
@@ -54,10 +54,16 @@ function renderWrite(type: string, op: string, fields: LoteField[]): RenderedWri
   return out;
 }
 
+/** What the conversion needs of the manifest: the type of each target, and the preset's adapters. */
+export interface RenderManifest {
+  targets: Record<string, Pick<ManifestTarget, 'type'>>;
+  adapters?: Adapters;
+}
+
 /** Converte o lote para todos os destinos do manifest. Lote recusado pelo parser lança `LoteError`. */
-export function renderLote(text: string, manifest: Pick<Manifest, 'targets'>): LoteRender {
+export function renderLote(text: string, manifest: RenderManifest): LoteRender {
   const lote = parseLote(text);
-  const targets = Object.fromEntries(Object.entries(manifest.targets).map(([name, t]) => [name, lote.writes.map((w) => renderWrite(t.type, w.op, w.fields))]));
+  const targets = Object.fromEntries(Object.entries(manifest.targets).map(([name, t]) => [name, lote.writes.map((w) => renderWrite(t.type, w.op, w.fields, manifest.adapters))]));
   const html = lote.writes.map((w) => Object.fromEntries(w.fields.map((f) => [f.name, canonical(f)])));
   return { lote, html, targets };
 }
@@ -82,7 +88,7 @@ export function renderedText(render: LoteRender): Record<string, string> {
 /** Saída do `board.mjs render` para o hook (contracts/hooks.md). */
 export type RenderOutput = { ok: true; rendered: Record<string, string>; notCovered: Record<string, string[]> } | { ok: false; error: string };
 
-export function renderForHook(text: string, manifest: Pick<Manifest, 'targets'>): RenderOutput {
+export function renderForHook(text: string, manifest: RenderManifest): RenderOutput {
   try {
     const render = renderLote(text, manifest);
     const notCovered = Object.fromEntries(Object.entries(render.targets).map(([name, writes]) => [name, writes.flatMap((w, i) => (w.notCovered ? [tBoard('board.render.writeNotCovered', { n: i + 1, reason: w.notCovered })] : []))]));

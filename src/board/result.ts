@@ -74,53 +74,65 @@ const PLACEHOLDER = /^<[^>]*>$/;
 /** Quantos argumentos foram conferidos de fato; `undefined` quando algum não bate. */
 type Checked = number | undefined;
 
-/**
- * O texto da entrada é o da escrita, ou o da escrita mais o carimbo que o hook acrescentou no fim
- * (o carimbo do Jira começa pela régua `----`).
- */
-function sameText(expected: string, actual: string): boolean {
-  const e = normalizeText(expected);
-  const a = normalizeText(actual);
-  return a === e || (a.startsWith(e) && a.slice(e.length).trimStart().startsWith('----'));
+/** What comparing a call needs besides the two sides. */
+interface Match {
+  /** The key of an item created in the same batch, by its marker. */
+  keyOf: (marker: string) => string | undefined;
+  /** The text is the stamp the hook adds, in the target's format. */
+  isStamp: (text: string) => boolean;
 }
 
-type KeyOf = (marker: string) => string | undefined;
+/** Every stamp starts with the factory's name (`stationStamp`), after what the target's format puts before it. */
+function stampTest(stampFormat: string): Match['isStamp'] {
+  const start = normalizeText(`${stampFormat.split('{stamp}')[0]}fábrica `);
+  return (text) => [start, '----'].some((mark) => normalizeText(text).startsWith(mark));
+}
+
+/**
+ * O texto da entrada é o da escrita, ou o da escrita mais o carimbo que o hook acrescentou no fim
+ * (o do Jira e o do GitHub começam pela régua `----`; o do adaptador de um preset, como o `text.stamp` dele diz).
+ */
+function sameText(expected: string, actual: string, isStamp: Match['isStamp']): boolean {
+  const e = normalizeText(expected);
+  const a = normalizeText(actual);
+  return a === e || (a.startsWith(e) && isStamp(a.slice(e.length)));
+}
+
 
 /** Marcador de chave de um item criado no mesmo lote: confere quando a chave já é conhecida. */
-function comparePlaceholder(marker: string, actual: unknown, keyOf: KeyOf): Checked {
+function comparePlaceholder(marker: string, actual: unknown, { keyOf }: Match): Checked {
   const key = keyOf(marker);
   if (key === undefined) return 0;
   // A target that takes the issue number (GitHub) gets the `N` of the `PROJECT-N` key.
   return actual === key || String(actual) === /-(\d+)$/.exec(key)?.[1] ? 1 : undefined;
 }
 
-function compareList(expected: unknown[], actual: unknown, keyOf: KeyOf): Checked {
+function compareList(expected: unknown[], actual: unknown, match: Match): Checked {
   if (!Array.isArray(actual) || actual.length !== expected.length) return undefined;
-  return sumChecked(expected.map((v, i) => compareArg(v, actual[i], keyOf)));
+  return sumChecked(expected.map((v, i) => compareArg(v, actual[i], match)));
 }
 
-/** Argumento que o hook acrescentou só com o carimbo (transição ou link sem comentário ganham um). */
-const onlyStamp = (value: unknown) => typeof value === 'string' && normalizeText(value).startsWith('----');
-
-function compareRecord(expected: Record<string, unknown>, actual: unknown, keyOf: KeyOf): Checked {
+function compareRecord(expected: Record<string, unknown>, actual: unknown, match: Match): Checked {
+  // Argumento que o hook acrescentou só com o carimbo (transição ou link sem comentário ganham um).
+  const onlyStamp = (value: unknown) => typeof value === 'string' && match.isStamp(value);
   if (!isRecord(actual) || Object.keys(actual).some((k) => !(k in expected) && !onlyStamp(actual[k]))) return undefined;
-  return sumChecked(Object.keys(expected).map((k) => compareArg(expected[k], actual[k], keyOf)));
+  return sumChecked(Object.keys(expected).map((k) => compareArg(expected[k], actual[k], match)));
 }
 
-function compareScalar(expected: unknown, actual: unknown): Checked {
+function compareScalar(expected: unknown, actual: unknown, match: Match): Checked {
   const absent = (v: unknown) => v === undefined || v === null;
   if (absent(expected)) return absent(actual) ? 0 : undefined;
   if (absent(actual) || typeof actual === 'object') return undefined;
-  return sameText(String(expected), String(actual)) ? 1 : undefined;
+  return sameText(String(expected), String(actual), match.isStamp) ? 1 : undefined;
 }
 
-function compareArg(expected: unknown, actual: unknown, keyOf: KeyOf): Checked {
+function compareArg(expected: unknown, actual: unknown, match: Match): Checked {
   const exp = openJson(expected);
   const act = openJson(actual);
-  if (typeof exp === 'string' && PLACEHOLDER.test(exp.trim())) return comparePlaceholder(exp.trim(), act, keyOf);
-  if (Array.isArray(exp)) return compareList(exp, act, keyOf);
-  if (isRecord(exp)) return compareRecord(exp, act, keyOf);
-  return compareScalar(exp, act);
+  if (typeof exp === 'string' && PLACEHOLDER.test(exp.trim())) return comparePlaceholder(exp.trim(), act, match);
+  if (Array.isArray(exp)) return compareList(exp, act, match);
+  if (isRecord(exp)) return compareRecord(exp, act, match);
+  return compareScalar(exp, act, match);
 }
 
 function sumChecked(values: Checked[]): Checked {
@@ -132,9 +144,9 @@ function sumChecked(values: Checked[]): Checked {
  * Uma escrita sem nenhum argumento conferido (só marcadores ainda sem chave) não casa com nada: a
  * comparação por trecho de texto casava `DEMO-1` com `DEMO-12` e "Nova" com "Nova tela".
  */
-function matchesCall(tw: TargetWrite, tool: string, input: unknown, keyOf: (marker: string) => string | undefined): boolean {
+function matchesCall(tw: TargetWrite, tool: string, input: unknown, match: Match): boolean {
   if (!tw.call || tw.call.tool !== tool || (tw.status !== 'to-push' && tw.status !== 'pending')) return false;
-  const checked = compareArg(tw.call.args, input, keyOf);
+  const checked = compareArg(tw.call.args, input, match);
   return checked !== undefined && checked > 0;
 }
 
@@ -143,8 +155,9 @@ function targetOf(manifest: Manifest, tool: string): [string, ManifestTarget] | 
 }
 
 /** The issue read at the source, as the target's adapter reads it. */
-function sourceRead(name: string, target: ManifestTarget, payload: HookPayload, at: string): SourceRead | undefined {
-  const adapter = getAdapter(target.type);
+function sourceRead(manifest: Manifest, name: string, payload: HookPayload, at: string): SourceRead | undefined {
+  const target = manifest.targets[name]!;
+  const adapter = getAdapter(target.type, manifest.adapters);
   if (!adapter) return undefined;
   const input = isRecord(payload.tool_input) ? payload.tool_input : {};
   const asked = adapter.askedKey(input, target.project, target.repository);
@@ -169,8 +182,8 @@ function missingRead(name: string, asked: string | undefined, payload: HookPaylo
 }
 
 /** A chave que a criação devolveu, do projeto do destino. */
-function createdKey(target: ManifestTarget, payload: HookPayload): string | undefined {
-  return getAdapter(target.type)?.createdKey(unwrapResult(responseText(payload.tool_response)), target.project);
+function createdKey(manifest: Manifest, target: ManifestTarget, payload: HookPayload): string | undefined {
+  return getAdapter(target.type, manifest.adapters)?.createdKey(unwrapResult(responseText(payload.tool_response)), target.project);
 }
 
 /**
@@ -183,10 +196,11 @@ function settle(tw: TargetWrite, failed: boolean, reason: string, at: string, ke
   return sent.approval ? { ...sent, approval: { ...sent.approval, used: true } } : sent;
 }
 
-async function recordWrite(store: BoardStore, name: string, target: ManifestTarget, payload: HookPayload, at: string): Promise<ResultOutcome> {
+async function recordWrite(store: BoardStore, manifest: Manifest, name: string, payload: HookPayload, at: string): Promise<ResultOutcome> {
   const tool = payload.tool_name!;
   const items = await store.listItems<Item>();
   const byId = new Map(items.map((i) => [i.id, i]));
+  const isStamp = stampTest(manifest.targets[name]!.stampFormat);
   for (const item of items.sort((a, b) => (a.id < b.id ? -1 : 1))) {
     const index = item.writes.findIndex((w) => {
       const tw = w.targets[name];
@@ -194,11 +208,11 @@ async function recordWrite(store: BoardStore, name: string, target: ManifestTarg
         const id = tw?.call?.placeholders?.[marker];
         return id === undefined ? undefined : byId.get(id)?.keys[name];
       };
-      return tw !== undefined && matchesCall(tw, tool, payload.tool_input, keyOf);
+      return tw !== undefined && matchesCall(tw, tool, payload.tool_input, { keyOf, isStamp });
     });
     if (index === -1) continue;
     const failed = payload.hook_event_name === 'PostToolUseFailure';
-    const key = !failed && item.writes[index]!.op.startsWith('create_') ? createdKey(target, payload) : undefined;
+    const key = !failed && item.writes[index]!.op.startsWith('create_') ? createdKey(manifest, manifest.targets[name]!, payload) : undefined;
     const reason = failed ? String(payload.error ?? tBoard('board.result.toolFailed')) : '';
     await store.updateItem<Item>(item.id, (current) => {
       const base = current ?? item;
@@ -219,10 +233,10 @@ export async function recordResult(store: BoardStore, manifest: Manifest, payloa
   const [name, target] = found;
   if (tool === target.getIssueTool) {
     if (!target.source) return { action: 'ignored', why: tBoard('board.result.notSource', { name }) };
-    const read = sourceRead(name, target, payload, at);
+    const read = sourceRead(manifest, name, payload, at);
     if (!read) return { action: 'ignored', why: tBoard('board.result.noIssue') };
     return { action: 'read', item: (await recordSourceRead(store, read)).id };
   }
   if (!target.writeTools[tool]) return { action: 'ignored', why: tBoard('board.result.notWrite', { tool }) };
-  return recordWrite(store, name, target, payload, at);
+  return recordWrite(store, manifest, name, payload, at);
 }
