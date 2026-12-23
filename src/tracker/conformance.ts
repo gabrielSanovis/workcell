@@ -87,6 +87,15 @@ function lostAttrs(call: BuiltCall, { attrs }: LoteWrite): string[] {
   return [...keys, ...(status ? ['state'] : [])];
 }
 
+/** A container that is not JSON has no field to stamp: `undefined`, reported as `noStamp`. */
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return undefined;
+  }
+}
+
 /** The rule and the value of the argument that takes the stamp; `a.b` is the field `b` inside `a`. */
 function stampPlace(tool: WriteTool, args: Record<string, unknown>): { rule: unknown; value: unknown } {
   const field = tool.textField!;
@@ -95,7 +104,7 @@ function stampPlace(tool: WriteTool, args: Record<string, unknown>): { rule: unk
   const container = field.slice(0, dot);
   const rule = tool.args[container];
   const raw = args[container];
-  const value = typeof raw === 'string' ? (JSON.parse(raw) as unknown) : raw;
+  const value = typeof raw === 'string' ? parseJson(raw) : raw;
   return {
     rule: typeof rule === 'object' && 'json' in rule ? rule.json[field.slice(dot + 1)] : undefined,
     value: isRecord(value) ? value[field.slice(dot + 1)] : undefined,

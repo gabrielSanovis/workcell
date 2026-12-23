@@ -34,6 +34,7 @@ test('conformance: each problem the shape of the file cannot tell', () => {
     ['an issue left out', acme("{ blocker: '{key:from}', blocked: '{key:to}' }", "{ blocker: '{key:from}' }"), /link_issues: the call leaves out to/],
     ['the status left out', acme("stage: '{status:state}'", "stage: '{attr:state}'"), /transition_issue: the call leaves out state/],
     ['a stamp in an argument the tool does not have', acme('textField: body', 'textField: text'), /update_issue: the stamp goes in text/],
+    ['a stamp in a container that gets plain text', acme('    textField: body\n    args: { card: issueKey, title', '    textField: body.x\n    jsonContainer: true\n    args: { card: issueKey, title'), /update_issue: the stamp goes in body\.x/],
     ['an operation that refuses everything', acme('notIn: [Blocks]', 'notIn: [Clones]'), /link_issues: every sample write is refused/],
     ['a key the hook would not take', acme("keyPattern: '^[A-Z][A-Z0-9_]*-\\d+$'", "keyPattern: '^#\\d+$'"), /keyPattern does not take a key like DEMO-101/],
     ['a stamp format with no stamp', acme('[{stamp}]', '[stamped]'), /text\.stamp has no \{stamp\}/],

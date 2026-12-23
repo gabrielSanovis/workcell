@@ -703,7 +703,7 @@ format is in [contracts/adapter.md](specs/008-declarative-adapter/contracts/adap
 - **`workcell preset-check`** also checks the adapters no `compat/` plant uses, and runs sample writes
   through each one: a call that the hook would refuse, or that leaves out an approved field, is
   `adapter-not-conformant`. With `--previous`, removing an adapter or an operation, or lowering a
-  class, needs a MAJOR, and a new read is always listed (`adapter-reads-added`).
+  class or an `approval: ask` to the board's approval, needs a MAJOR, and a new read is always listed (`adapter-reads-added`).
 - **`workcell apply`** copies what runs into `.claude/factory/adapters/<type>.json`, and the lockfile
   records the adapter. Commit both; a new version of the adapter reaches the project only by `apply`.
 

@@ -184,17 +184,21 @@ test('preset-check --previous: adapter, operation and class gone need a MAJOR; a
   const versioned = (files: Record<string, string>, version: string) => ({ ...files, 'preset.yaml': files['preset.yaml']!.replace('version: 1.2.0', `version: ${version}`) });
   await writeTree(join(root, 'old'), acmePreset(acme('tool: acme_move_card\n    class: external', 'tool: acme_move_card\n    class: irreversible')));
   let n = 0;
-  const against = async (files: Record<string, string>, version: string) => {
+  const against = async (files: Record<string, string>, version: string, previous = '../old') => {
     const dir = join(root, `new${++n}`);
     await writeTree(dir, versioned({ ...files, 'compat/1.2.0.yaml': PROJECT_CONFIG_V4 }, version));
     const deps: CommandDeps = { out: () => {}, err: () => {}, git: fakeGit().git, cacheDir: join(root, 'cache'), motorVersion: '0.1.0' };
-    return (await runPresetCheck({ dir, json: false, check: false, previous: '../old' }, deps)).diag;
+    return (await runPresetCheck({ dir, json: false, check: false, previous }, deps)).diag;
   };
   const none = Object.fromEntries(Object.entries(acmePreset()).filter(([k]) => !k.startsWith('adapters/')));
   assert.deepEqual(codes(await against(none, '1.3.0')), ['|adapter-removed']);
   assert.deepEqual(codes(await against(none, '2.0.0')), []);
   const withoutLinks = ACME_ADAPTER.replace(/ {2}link_issues:\n[\s\S]*?(?= {2}transition_issue)/, '');
   assert.deepEqual(codes(await against(acmePreset(withoutLinks), '1.3.0')), ['operations.transition_issue.class|class-lowered', 'operations|operation-removed']);
+  // approval: ask back to the board's default is as weak a guard as a lower class.
+  await writeTree(join(root, 'old-ask'), acmePreset(acme('tool: acme_move_card\n    class: external', 'tool: acme_move_card\n    class: external\n    approval: ask')));
+  assert.deepEqual(codes(await against(acmePreset(), '1.3.0', '../old-ask')), ['operations.transition_issue.approval|class-lowered']);
+  assert.deepEqual(codes(await against(acmePreset(), '2.0.0', '../old-ask')), []);
   const moreReads = acmePreset(acme('tools: [acme_get_card,', 'tools: [acme_get_card, acme_whoami,'));
   const major = await against(moreReads, '2.0.0');
   assert.deepEqual(major.errors, []);

@@ -29,14 +29,17 @@ GitHub factory keeps its files; only the engine's bundles and the manifest's `me
   for a preset adapter. The board stops with a message when the copy is missing or fails the checks.
 - **`preset-check`** checks every adapter, used or not, and runs the conformance suite on it: sample
   writes go through the adapter's own calls and argument rules (`adapter-not-conformant`). With
-  `--previous`, an adapter or operation removed, or a class lowered, needs a MAJOR
-  (`adapter-removed`, `operation-removed`, `class-lowered`), and a new read is listed in any version
+  `--previous`, an adapter or operation removed, a class lowered, or an `approval: ask` turned back to
+  the board's approval, needs a MAJOR (`adapter-removed`, `operation-removed`, `class-lowered`), and a new read is listed in any version
   (`adapter-reads-added`).
 - **`migrate`** uses the place word of an adapter in a local preset; for a preset from npm or git with
   its own adapter, it writes `status`, and `validate` says the right word.
 - **Fixed:** the board recognizes the stamp in the target's own format when it matches a write with
   its result. It only knew the `----` rule of Jira and GitHub.
-- A plant on `schemaVersion` 1 is now also checked for what its adapter requires (`repository`).
+- `permissions.allow` of a preset adapter frees the same reads as the hook and `preset-reads`: the
+  listed tools and the role tools (issue, transitions, subtasks).
+- A plant on `schemaVersion` 1 is read as before: it has no `repository` key, and its address is not
+  checked against the adapter; `workcell migrate` brings both.
 
 ### The guards come from the operation's class (issue #112)
 

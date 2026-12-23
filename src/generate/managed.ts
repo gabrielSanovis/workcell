@@ -7,6 +7,8 @@ import { claudeBlock } from '../templates/station.js';
 import { boardMcpServer, boardSettings } from './board.js';
 import { FACTORY_PATH_MARK, hookSettings } from './hooks.js';
 import { mcpToolName } from '../tracker/registry.js';
+import { presetAdapter } from '../preset/adapters.js';
+import { freedReads } from '../tracker/declarative/spec.js';
 import type { ManagedJsonItem, ManagedOutput } from './types.js';
 import { LOCALES, t } from '../i18n/index.js';
 import { getProvider } from '../provider/registry.js';
@@ -32,7 +34,10 @@ export function managedOutput(model: FactoryModel): ManagedOutput {
   // do board), e uma regra ask passaria por cima do allow dele (spec 005, R5). Erro no hook recusa.
   // An irreversible operation does go there: the hook never allows it, and the ask rule still holds if
   // it ever did (spec 008, R5).
-  const reads = adapter.readTools.map((t) => mcpToolName(server, t)).sort();
+  // A preset adapter's hook frees exactly its listed reads and role tools (008 R7): `allow` says the
+  // same, or the provider would ask at every listed read. A built-in keeps its `reads.tools` (FR-014).
+  const own = presetAdapter(model.preset, config.tracker.type);
+  const reads = (own ? freedReads(own.spec.reads) : adapter.readTools).map((t) => mcpToolName(server, t)).sort();
   const irreversible = [...new Set(adapter.writes.map((w) => adapter.writeTool(w)).filter((w) => w.class === 'irreversible').map((w) => mcpToolName(server, w.tool)))].sort();
   const settings = [
     ...reads.map((t) => arrayItem(['permissions', 'allow'], t)),

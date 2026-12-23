@@ -147,6 +147,13 @@ test('GitHub: repository is owner/name, required for github and refused elsewher
   assert.deepEqual((await validated(t, v2(JIRA.replace('    project: DEMO\n', '    project: DEMO\n    repository: octo-org/app\n')))).codes, ['trackers.jira.repository|unknown-field']);
 });
 
+test('GitHub on schemaVersion 1: read as before, with no repository (User Story 4); migrate brings it', async (t) => {
+  const v1 = 'schemaVersion: 1\nname: exemplo\npreset: {uses: ./p}\ntracker:\n  type: github\n  mcpServer: github\n  project: DEMO\n  states: {refined: "factory:refined", ready: "factory:ready"}\n';
+  assert.deepEqual((await validated(t, v1)).codes, []);
+  // Nor is the address checked against the adapter, as before #113.
+  assert.deepEqual((await validated(t, v1.replace('  project: DEMO\n', '  mcpUrl: https://api.githubcopilot.com/mcp/x/issues\n  project: DEMO\n'))).codes, []);
+});
+
 test('GitHub: the remote server address must turn on the granular tools', async (t) => {
   const url = (features: string) => v2(GITHUB.replace('    project: DEMO\n', `    mcpUrl: https://api.githubcopilot.com/mcp/x/issues${features}\n    project: DEMO\n`));
   assert.deepEqual((await validated(t, url('?features=issues_granular,issue_dependencies'))).codes, []);

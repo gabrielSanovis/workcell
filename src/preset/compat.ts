@@ -4,7 +4,7 @@ import { checkAgainstPreset, CONFIG_FILE, parseFactoryConfig, SCHEMA_OLD } from 
 import { Diagnostics } from '../config/diagnostics.js';
 import { compareVersions, parseVersion } from '../config/semver.js';
 import { t, type MessageKey } from '../i18n/index.js';
-import { CLASSES, freedReads } from '../tracker/declarative/spec.js';
+import { CLASSES, defaultApproval, freedReads, type OperationSpec } from '../tracker/declarative/spec.js';
 import type { LoadedAdapter, PresetAdapter } from './adapters.js';
 import type { Preset, Station } from './model.js';
 
@@ -96,12 +96,23 @@ function checkAdapter(old: PresetAdapter, current: Preset, previous: string, maj
 function checkOperations(old: LoadedAdapter, next: LoadedAdapter, version: string, diag: Diagnostics): void {
   const lost = Object.keys(old.spec.operations).filter((op) => !(op in next.spec.operations));
   if (lost.length > 0) diag.error(next.file, 'operations', 'operation-removed', t('preset.operationRemoved', { type: old.type, operations: lost.join(', '), kind: version }));
-  for (const [operation, { class: from }] of Object.entries(old.spec.operations)) {
-    const to = next.spec.operations[operation]?.class;
-    if (to === undefined || CLASSES.indexOf(to) >= CLASSES.indexOf(from)) continue;
-    diag.error(next.file, `operations.${operation}.class`, 'class-lowered', t('preset.classLowered', { operation, type: old.type, from, to, kind: version }));
+  for (const [operation, before] of Object.entries(old.spec.operations)) {
+    const after = next.spec.operations[operation];
+    if (after === undefined) continue;
+    const [from, to] = [before.class, after.class];
+    if (CLASSES.indexOf(to) < CLASSES.indexOf(from)) {
+      diag.error(next.file, `operations.${operation}.class`, 'class-lowered', t('preset.classLowered', { operation, type: old.type, from, to, kind: version }));
+      continue;
+    }
+    // Same class, and the person no longer confirms each call: as weak a guard as a lower class (008 R6).
+    const [was, now] = [approvalOf(before), approvalOf(after)];
+    if (to === from && was === 'ask' && now !== 'ask') {
+      diag.error(next.file, `operations.${operation}.approval`, 'class-lowered', t('preset.classLowered', { operation, type: old.type, from: `approval: ${was}`, to: `approval: ${now}`, kind: version }));
+    }
   }
 }
+
+const approvalOf = (op: OperationSpec): string | undefined => op.approval ?? defaultApproval(op.class);
 
 function kind(version: string): string {
   return version.endsWith('.0') ? 'MINOR' : 'PATCH';

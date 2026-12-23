@@ -339,7 +339,7 @@ export function checkAgainstPreset(
 ): StationSetup[] {
   const r = new Reader(diag, CONFIG_FILE);
   const catalog = machineCatalog(preset, projectMachines, diag);
-  checkTargetAdapters(r, config.trackers, preset, presetLabel);
+  checkTargetAdapters(r, config.trackers, preset, presetLabel, config.schemaVersion === 1);
   checkOperations(r, config.tracker, preset, preset.stations);
   checkStationIds(config, preset, presetLabel, diag);
   checkStates(config, preset, diag);

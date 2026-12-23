@@ -72,7 +72,8 @@ targets:
   the suite's batch writes, passes the adapter's own argument rules in the hook and leaves out nothing
   that was approved (`adapter-not-conformant`).
 - `--previous`: an adapter removed (`adapter-removed`), an operation removed (`operation-removed`), or
-  a class lowered (`class-lowered`) is incompatible (MAJOR); an adapter or an operation added, or a
+  a guard lowered (`class-lowered`: a lower class, or, in the same class, `approval: ask` back to the
+  board's approval, since the person no longer confirms each call) is incompatible (MAJOR); an adapter or an operation added, or a
   class raised, is compatible. A read added is listed apart, in any version (`adapter-reads-added`,
   a warning), so the preset's reviewer sees it.
 

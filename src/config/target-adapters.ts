@@ -38,8 +38,12 @@ function checkPlace(r: Reader, target: ExternalTarget, adapter: TrackerAdapter, 
   if (empty && unsupported.length === 0) r.diag.error(r.file, field, 'unmapped-product', t('config.placeEmpty', { product, target: target.name, word: adapter.place }));
 }
 
-/** Every target has an adapter, of the engine or of the preset, and what that adapter asks for. */
-export function checkTargetAdapters(r: Reader, trackers: Record<string, ExternalTarget>, preset: Preset, label: string): void {
+/**
+ * Every target has an adapter, of the engine or of the preset, and what that adapter asks for. A plant
+ * on `schemaVersion` 1 has no `repository` key and never had the address checked against the adapter:
+ * it is read as before (spec 008, User Story 4), and `workcell migrate` brings both.
+ */
+export function checkTargetAdapters(r: Reader, trackers: Record<string, ExternalTarget>, preset: Preset, label: string, legacy = false): void {
   const adapters = adaptersOf(preset);
   const reported = new Set<string>();
   for (const target of Object.values(trackers)) {
@@ -55,10 +59,15 @@ export function checkTargetAdapters(r: Reader, trackers: Record<string, External
       r.diag.error(r.file, `${target.path}.type`, 'unknown-tracker', t('config.adapterUnknown', params));
       continue;
     }
-    checkRepository(r, target, adapter);
-    checkUrl(r, target, adapter);
-    for (const place of target.places ?? []) checkPlace(r, target, adapter, place);
+    if (!legacy) checkNeeds(r, target, adapter);
   }
+}
+
+/** What the adapter asks of the target: the repository, the address and the word of each place. */
+function checkNeeds(r: Reader, target: ExternalTarget, adapter: TrackerAdapter): void {
+  checkRepository(r, target, adapter);
+  checkUrl(r, target, adapter);
+  for (const place of target.places ?? []) checkPlace(r, target, adapter, place);
 }
 
 /**

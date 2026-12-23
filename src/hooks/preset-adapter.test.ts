@@ -62,8 +62,9 @@ test('apply: the server, the reads and the document are the ones of the preset a
   const mcp = JSON.parse(await readFile(join(root, '.mcp.json'), 'utf8'));
   assert.deepEqual(mcp.mcpServers['acme-mcp'].headers, { Authorization: 'Bearer ${ACME_MCP_KEY}' });
   const { permissions } = JSON.parse(await readFile(join(root, '.claude/settings.json'), 'utf8'));
-  assert.ok(permissions.allow.includes(acmeTool('acme_get_card')));
-  assert.ok(!permissions.allow.includes(acmeTool('acme_edit_card')));
+  // permissions.allow frees what the hook frees and preset-reads lists: the role tools too (008 R7).
+  const freed = permissions.allow.filter((tool: string) => tool.startsWith(acmeTool('')));
+  assert.deepEqual(freed, ['acme_find_cards', 'acme_get_card', 'acme_list_stages'].map(acmeTool));
   assert.match(await readFile(join(root, 'docs/agents/issue-tracker.md'), 'utf8'), /Board DEMO, on the MCP server acme-mcp/);
 });
 

@@ -694,7 +694,7 @@ formato está em [contracts/adapter.md](specs/008-declarative-adapter/contracts/
 - **`workcell preset-check`** também confere os adaptadores que nenhuma planta de `compat/` usa, e
   passa escritas de amostra por cada um: uma chamada que o hook recusaria, ou que deixa de fora um
   campo aprovado, é `adapter-not-conformant`. Com `--previous`, tirar um adaptador ou uma operação, ou
-  baixar uma classe, pede uma MAJOR, e uma leitura nova é sempre listada (`adapter-reads-added`).
+  baixar uma classe ou um `approval: ask` para o aval do board, pede uma MAJOR, e uma leitura nova é sempre listada (`adapter-reads-added`).
 - **`workcell apply`** copia o que roda para `.claude/factory/adapters/<type>.json`, e o lockfile
   registra o adaptador. Commite os dois; versão nova do adaptador só chega ao projeto pelo `apply`.
 
