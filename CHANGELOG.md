@@ -6,6 +6,17 @@ estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração m
 
 ## Unreleased
 
+### A text that quotes `gh issue` is not refused (issue #125)
+
+- In a GitHub factory, the generated `settings.json` refused any shell command with `gh issue` or
+  `gh api` in its text: a commit message, a `grep`, a comment in `gh pr comment --body`. The rules now
+  start at the program that runs: `gh` itself, by its path, as `gh.exe`, or through a program that runs
+  another command (`bash -c`, `cmd /c`, `xargs`, `sudo`, `env`, `find -exec` and others). A quoted path
+  (`"C:\Program Files\GitHub CLI\gh.exe" issue`), which passed before, is refused.
+- A program that runs commands and is not in that list, such as `docker exec`, is no longer covered. The
+  rules are still a defense by text, not a boundary.
+- Run `workcell apply` after updating: it rewrites `permissions.deny` in `settings.json`.
+
 ### The guards come from the operation's class (issue #112)
 
 Part 2b of #108, on [contracts/guards.md](docs/specs/008-declarative-adapter/contracts/guards.md).

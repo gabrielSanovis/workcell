@@ -79,12 +79,18 @@ test('Claude Code: before 2.1.295, a hook that cannot start does not block (fail
   }
 });
 
-test('Claude Code: a denied command matches at the start of a word, after a path, quote or subcommand, and with .exe; not inside another word', () => {
-  const rules = getProvider().shellDenyRules(['gh issue']);
-  const bash = rules.filter((r) => r.startsWith('Bash(')).map((r) => r.slice(5, -1));
-  const matches = (cmd: string) => bash.some((glob) => new RegExp(`^${glob.replace(/[.\\/()|$^+?{}[\]]/g, (c) => `\\${c}`).replaceAll('*', '.*')}$`).test(cmd));
-  for (const cmd of ['gh issue edit 83 --body x', 'cmd /c gh issue list', '/usr/bin/gh issue comment 1', 'gh.exe issue edit 1', 'C:\\tools\\gh.exe issue edit 1',
-    'bash -c "gh issue edit 83 --body x"', "sh -c 'gh issue edit 83 --body x'", 'echo $(gh issue view 1)', 'echo `gh issue view 1`', 'true;gh issue edit 1', 'true&&gh issue edit 1', 'cat x|gh issue comment 1 -F -']) assert.ok(matches(cmd), cmd);
-  for (const cmd of ['git commit -m "high issue count"', 'echo laugh issue']) assert.ok(!matches(cmd), cmd);
-  assert.ok(rules.some((r) => r.startsWith('PowerShell(')));
+test('Claude Code: a denied command matches the program that runs, by path, with .exe and through another program; not a text that quotes it', () => {
+  const rules = getProvider().shellDenyRules(['gh issue', 'gh api']);
+  const glob = (rule: string) => new RegExp(`^${rule.replace(/[.\\/()|$^+?{}[\]]/g, (c) => `\\${c}`).replaceAll('*', '[^]*')}$`);
+  for (const tool of ['Bash', 'PowerShell']) {
+    const globs = rules.filter((r) => r.startsWith(`${tool}(`)).map((r) => glob(r.slice(tool.length + 1, -1)));
+    const matches = (cmd: string) => globs.some((g) => g.test(cmd));
+    // One subcommand each: Claude Code splits `a && b`, `a | b` and `$(a)` and drops `FOO=1` and `timeout 5` before it compares.
+    for (const cmd of ['gh issue create --title x', 'gh issue edit 83 --body x', 'gh api repos/o/r/issues', 'gh.exe issue edit 1', '/usr/bin/gh issue comment 1', '~/bin/gh issue list', './gh issue list',
+      'C:\\tools\\gh.exe issue edit 1', 'C:/tools/gh.exe issue edit 1', '"C:\\Program Files\\GitHub CLI\\gh.exe" issue edit 1', '& "C:\\Program Files\\GitHub CLI\\gh.exe" issue edit 1',
+      'cmd /c gh issue list', 'cmd.exe /c gh issue list', 'bash -c "gh issue edit 83 --body x"', "sh -c 'gh issue edit 83 --body x'", '/bin/bash -c "cd x; gh api y"', 'pwsh -Command "gh issue list"',
+      'xargs -n1 gh issue close', 'sudo gh issue list', 'env X=1 gh api x', 'find . -name x -exec gh issue close {} +']) assert.ok(matches(cmd), `${tool}: ${cmd}`);
+    for (const cmd of ['git commit -m "fix(hooks): deny gh issue in a pipe"', 'git commit -m "docs: `gh api`"', 'gh pr comment 1 --body "usa gh api"', 'gh pr comment 1 --body-file x.md', 'gh pr view 118',
+      'grep -rn "gh issue" src', "rg 'gh api' docs/", 'git commit -m "high issue count"', 'echo laugh issue', 'git commit -m "first line\n\ngh issue in the body"']) assert.ok(!matches(cmd), `${tool}: ${cmd}`);
+  }
 });

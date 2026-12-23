@@ -454,8 +454,9 @@ products:
   e a leitura de outro repositório não mexe no board. Mudança de status e dependência não têm texto,
   então não levam carimbo: o comentário do lote leva.
 - **Outros caminhos de escrita no GitHub passam por fora da fábrica.** O `settings.json` gerado recusa
-  comandos de shell que rodam `gh issue` ou `gh api` (no começo do comando, depois de um caminho ou de
-  outra palavra, como `cmd /c`, e também como `gh.exe`). O início de sessão avisa sobre outro servidor
+  comandos de shell que rodam `gh issue` ou `gh api`, também pelo caminho do `gh`, como `gh.exe` ou por
+  outro programa (`bash -c`, `cmd /c`, `xargs`). Um comando que só cita os dois, como uma mensagem de
+  commit, roda. O início de sessão avisa sobre outro servidor
   MCP do GitHub no `.mcp.json`, no escopo de usuário do `~/.claude.json` ou no escopo deste projeto
   nele: o geral, `https://api.githubcopilot.com/mcp/`, um `github-mcp-server` local ou o de referência,
   `@modelcontextprotocol/server-github`. **Um servidor que vem de um plugin do Claude Code (o plugin do
