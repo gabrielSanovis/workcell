@@ -6,6 +6,20 @@ estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração m
 
 ## Unreleased
 
+## 0.43.1
+
+A fix for GitHub factories opened in the Claude desktop app (#129). Factories on other trackers have
+nothing to change.
+
+### To update an existing factory
+
+These steps start from 0.43.0.
+
+1. Pin the new engine: `"workcell": "0.43.1"` in `devDependencies` (no `^` or `~`), then `npm install`.
+2. Run `workcell apply` and commit the generated files with the lockfile. In a GitHub factory,
+   `.mcp.json` gains the `X-MCP-Features` header.
+3. Open a new session, so that Claude Code reads the new `.mcp.json`.
+
 ### GitHub writes in the Claude desktop app
 
 - In a GitHub factory opened in the Claude desktop app, the tools that change the description and the
@@ -13,8 +27,6 @@ estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração m
   The app sends its own `X-MCP-Features` header, and in GitHub's MCP server the header replaces the
   `?features=` of the address. The generated `.mcp.json` now sends the features of `mcpUrl` in that
   header too.
-- To get the fix, update the engine, run `workcell apply`, commit `.mcp.json` with the lockfile and open a
-  new session.
 - An adapter in a preset can do the same with the optional `server.urlQueryHeaders`. An adapter without it
   generates the same `.mcp.json` as before. An older engine ignores the field without a warning, so a
   preset that uses it should raise `motor`.
