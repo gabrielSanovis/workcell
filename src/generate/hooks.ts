@@ -94,7 +94,7 @@ export const SESSION_START_MATCHER = 'startup|resume|clear';
  * Registro no settings.json: SessionStart (fábrica atualizada, chave, lockfile), PreToolUse
  * (limites, permissões, inspeção e carimbo), PostToolUse e SubagentStop (veredito do inspetor),
  * UserPromptSubmit (estação chamada com /factory-<estação>),
- * Stop (consumo ao fim) e a linha de status, só se o projeto não tiver uma (FR-008, FR-013, R3).
+ * Stop (pedidos de aval a confirmar e consumo ao fim) e a linha de status, só se o projeto não tiver uma (FR-008, FR-013, R3).
  */
 export function hookSettings(mcpServer: string, inspectorPrefix: string): ManagedJsonItem[] {
   return [

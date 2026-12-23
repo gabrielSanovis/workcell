@@ -141,8 +141,8 @@ for (const [name, withdraw] of Object.entries(WITHDRAW)) {
     const p = await boardProject(t, { github: true });
     p.chat.say(`${await p.line('jira')}\n${await p.line('github')}`);
     withdraw(p);
-    assert.deepEqual([await has(p, 'jira'), await has(p, 'github')], [NOTHING, { requests: 1, approved: false }]);
-    await confirm(p);
+    assert.deepEqual([await has(p, 'jira'), await has(p, 'github')], [NOTHING, name === 'terminal' ? { requests: 1, approved: false } : { requests: 0, approved: true }], 'a message first confirms the requests before it');
+    if (name === 'terminal') await confirm(p);
     p.chat.say(await p.line('jira'));
     withdraw(p);
     assert.deepEqual([await has(p, 'jira'), await has(p, 'github')], [NOTHING, { requests: 0, approved: true }]);
@@ -240,7 +240,7 @@ test('a board from before the single use: withdrawing an approval and a request 
     delete item!.handledLines;
     return item!;
   });
-  p.chat.say(withdrawal());
+  WITHDRAW.terminal!(p);
   for (const { message } of [approved, waiting]) assert.match(answerOf(p.chat.submit(line, message)), AGAIN['pt-BR']);
   assert.deepEqual(await has(p), NOTHING);
 });
