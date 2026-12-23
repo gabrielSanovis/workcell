@@ -78,6 +78,9 @@ test('the format refuses what it does not know, with the code of contracts/adapt
   refusedWith('adapter-schema', (a) => (a.server = { urlQueryHeaders: { features: 'X-Features' } }));
   refusedWith('adapter-schema', (a) => (a.server = { ...query, urlQueryHeaders: { toolsets: 'X-Features' } }));
   refusedWith('adapter-schema', (a) => (a.server = { ...query, urlQueryHeaders: { features: 'X Features' } }));
+  // Header names ignore case: one repeated, or equal to the key's, would send the wrong value in silence.
+  refusedWith('adapter-schema', (a) => (a.server = { ...query, keyHeader: 'Authorization', urlQueryHeaders: { features: 'authorization' } }));
+  refusedWith('adapter-schema', (a) => (a.server = { urlQuery: { features: ['a'], toolsets: ['b'] }, urlQueryHeaders: { features: 'X-Same', toolsets: 'x-same' } }));
   // A typo in an expression's argument, a condition, a message, a read field or encode is refused too.
   refusedWith('unknown-expression', (a) => (a.operations.add_comment.call.comment = '{field:comentario}'));
   refusedWith('unknown-expression', (a) => (a.operations.add_comment.call.issue_key = '{key}'));

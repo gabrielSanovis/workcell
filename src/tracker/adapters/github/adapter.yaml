@@ -19,6 +19,8 @@ server:
   requiredKeys: [repository]
   # The remote server takes the features in ?features= or in X-MCP-Features, and the header wins: the
   # Claude desktop app sends its own, so the features go in both.
+  # The app's value (mcp_apps_disable_form_deferral, which makes a write run instead of opening a form)
+  # may be lost with ours. No tool used here opens a form; create_pull_request does (spec 009).
   urlQuery: { features: [issues_granular, issue_dependencies] }
   urlQueryHeaders: { features: X-MCP-Features }
   # The general GitHub MCP server, remote or local, writes to the same issues by another name.

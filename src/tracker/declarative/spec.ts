@@ -160,6 +160,7 @@ type Problem =
   | 'contentOnLocal'
   | 'toolName'
   | 'headerName'
+  | 'repeatedHeader'
   | 'presetReadPattern'
   | 'readIsOperation'
   | 'readOutsidePattern'
@@ -516,13 +517,17 @@ function requiredKeys(value: unknown): string[] {
 }
 
 /** Each one names a parameter of `urlQuery`: a header for another one would never be checked nor sent. */
-function urlQueryHeaders(value: unknown, params: string[]): Record<string, string> {
+function urlQueryHeaders(value: unknown, params: string[], keyHeader: unknown): Record<string, string> {
   const where = 'server.urlQueryHeaders';
+  // Header names ignore case.
+  const used = new Set(typeof keyHeader === 'string' ? [keyHeader.toLowerCase()] : []);
   return Object.fromEntries(
     Object.entries(obj(value, where)).map(([param, v]) => {
       if (!params.includes(param)) fail('adapter-schema', `${where}.${param}`, 'expectedOneOf', { values: params.join(', ') });
       const name = str(v, `${where}.${param}`);
       if (!/^[A-Za-z0-9-]+$/.test(name)) fail('adapter-schema', `${where}.${param}`, 'headerName', { name });
+      if (used.has(name.toLowerCase())) fail('adapter-schema', `${where}.${param}`, 'repeatedHeader', { name });
+      used.add(name.toLowerCase());
       return [param, name];
     }),
   );
@@ -536,7 +541,7 @@ function server(value: unknown): AdapterSpec['server'] {
     ...(s.keyScheme === undefined ? {} : { keyScheme: str(s.keyScheme, 'server.keyScheme') }),
     ...(s.requiredKeys === undefined ? {} : { requiredKeys: requiredKeys(s.requiredKeys) }),
     ...(urlQuery ? { urlQuery: Object.fromEntries(Object.entries(urlQuery).map(([k, v]) => [k, strList(v, `server.urlQuery.${k}`)])) } : {}),
-    ...(s.urlQueryHeaders === undefined ? {} : { urlQueryHeaders: urlQueryHeaders(s.urlQueryHeaders, Object.keys(urlQuery ?? {})) }),
+    ...(s.urlQueryHeaders === undefined ? {} : { urlQueryHeaders: urlQueryHeaders(s.urlQueryHeaders, Object.keys(urlQuery ?? {}), s.keyHeader) }),
     ...(s.otherServers === undefined ? {} : { otherServers: pattern(s.otherServers, 'server.otherServers') }),
   };
 }

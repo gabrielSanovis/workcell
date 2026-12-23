@@ -223,7 +223,7 @@ What `validate` and `preset-check` refuse in an adapter a plant uses:
 
 | Code | When |
 |---|---|
-| `adapter-schema` | the file does not parse, or `adapterSchema` is not 1, or a required key is missing |
+| `adapter-schema` | the file does not parse, or `adapterSchema` is not 1, or a required key is missing, or a `urlQueryHeaders` header is not of a `urlQuery` parameter, is not a header name or repeats another (the key's too, case ignored) |
 | `unknown-kind` | `kind` is not one the engine has |
 | `unknown-tracker` (today's code) | a plant target's `type` is neither built-in nor in the preset's `adapters/`, checked after the preset is loaded; the message lists both |
 | `adapter-shadows-builtin` | a preset adapter has the type of a built-in one |
