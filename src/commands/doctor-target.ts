@@ -151,15 +151,26 @@ class TargetCheck {
     if (!adapter.accessProbe) return;
     const server = getProvider().mcpServer(dir, this.target.mcpServer, env);
     if (!server) return this.notChecked(MANIFEST, t('commands.target.noServer', this.params));
-    if (!server.http) return this.notChecked(server.where, t('commands.target.notHttp', this.params));
-    if (server.missing.length > 0) return this.notChecked(server.where, t('commands.target.missingEnv', { ...this.params, names: server.missing.join(', ') }));
-    if (!validAddress(server.http.url)) return this.diag.error(server.where, this.name, 'target-server-unreachable', t('commands.target.invalidAddress', this.params));
+    const http = this.httpOf(server);
+    if (!http) return;
     const probe = adapter.accessProbe(this.target);
     try {
-      await readTarget(server.http, probe, fetcher);
+      await readTarget(http, probe, fetcher);
     } catch (e) {
       this.failed(e as Error, server, probe);
     }
+  }
+
+  /** The server's address and headers when the read would show what a session gets; otherwise reports why not. */
+  private httpOf({ where, http, withheld, missing }: McpServerConfig): McpServerConfig['http'] {
+    if (!http) this.notChecked(where, t('commands.target.notHttp', this.params));
+    // Before the missing ones: setting a variable the provider does not send would not help.
+    else if (withheld?.certain) this.diag.error(where, this.name, 'target-key-not-sent', t('commands.target.keyNotSent', { ...this.params, reason: withheld.reason }));
+    else if (withheld) this.notChecked(where, withheld.reason);
+    else if (missing.length > 0) this.notChecked(where, t('commands.target.missingEnv', { ...this.params, names: missing.join(', ') }));
+    else if (!validAddress(http.url)) this.diag.error(where, this.name, 'target-server-unreachable', t('commands.target.invalidAddress', this.params));
+    else return http;
+    return undefined;
   }
 
   private notChecked(where: string, reason: string): void {

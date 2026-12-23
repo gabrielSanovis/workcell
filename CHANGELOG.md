@@ -11,7 +11,7 @@ estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração m
 Part of #83. For a GitHub Issues target, `workcell doctor` opens the MCP server a session would open
 and reads the configured `repository` through it. Nothing changes at session start, nor for Jira.
 
-- New codes: `target-key-refused` and `target-not-readable` (errors), `target-server-unreachable`
+- New codes: `target-key-not-sent`, `target-key-refused` and `target-not-readable` (errors), `target-server-unreachable`
   (error for an invalid address or a refused request, warning when nothing answers in MCP) and
   `target-not-checked` (warning, with the reason). What cannot be checked is never reported as fine,
   and the key is never printed.

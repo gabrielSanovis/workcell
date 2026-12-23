@@ -146,6 +146,7 @@ export const CODES_WITHOUT_LEGACY: readonly string[] = [
   'route-delivers-mismatch',
   'route-without-final-product',
   'single-origin',
+  'target-key-not-sent',
   'target-key-refused',
   'target-not-checked',
   'target-not-readable',

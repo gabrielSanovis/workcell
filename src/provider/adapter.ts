@@ -21,8 +21,14 @@ export interface McpServerConfig {
   hasKey: boolean;
   /** The names of the environment variables the configuration uses. */
   variables: string[];
-  /** The variables the configuration names and this environment does not have. */
+  /** The variables the configuration names and this environment does not have, or has empty. */
   missing: string[];
+  /**
+   * Why the provider sends a variable of this configuration empty although it is set: the check here,
+   * which has the value, would say nothing of the session. `certain` when the provider documents the
+   * variable; otherwise it may do so.
+   */
+  withheld?: { certain: boolean; reason: string };
   /** The values that must never be printed. */
   secrets: string[];
 }

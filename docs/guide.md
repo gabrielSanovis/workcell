@@ -155,10 +155,11 @@ lists one issue of the configured `repository`. It never prints the key.
 
 | Code | Level | When |
 |---|---|---|
+| `target-key-not-sent` | error | the key is in a variable Claude Code always sends empty to a remote server, such as `NPM_TOKEN` or `ANTHROPIC_API_KEY` |
 | `target-key-refused` | error | the server refused the key (HTTP 401 or 403) |
 | `target-not-readable` | error | the key does not read the `repository`: wrong name, or no access |
 | `target-server-unreachable` | error or warning | the address is not a valid URL, or the server refused the request (another HTTP 3xx or 4xx: a wrong address, or a malformed key): error; no answer, an answer that is not MCP (a network sign-in page, for example), a server failure or a rate limit: warning, nothing was checked |
-| `target-not-checked` | warning | the access could not be checked, with the reason: a variable not set, a local (command) server, a sign-in only the session does, or another failure of the test read |
+| `target-not-checked` | warning | the access could not be checked, with the reason: a variable not set, a variable Claude Code may send empty (it looks like a credential of Claude, of a cloud or of a proxy, or `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` is on), a local (command) server, a sign-in only the session does, or another failure of the test read |
 
 It checks reading only: a key that reads the repository but cannot write to it passes, and so does any
 valid key on a public repository.

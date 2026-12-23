@@ -54,7 +54,7 @@ async function installed(t: T, config = PROJECT_CONFIG_GITHUB) {
 
 async function testEnv(t: T): Promise<NodeJS.ProcessEnv> {
   const home = await tempDir(t);
-  return { ...process.env, GITHUB_MCP_TOKEN: KEY, TRACKER_MCP_KEY: KEY, LOCALAPPDATA: home, XDG_DATA_HOME: home, HOME: home, USERPROFILE: home };
+  return { ...process.env, CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: '', GITHUB_MCP_TOKEN: KEY, TRACKER_MCP_KEY: KEY, LOCALAPPDATA: home, XDG_DATA_HOME: home, HOME: home, USERPROFILE: home };
 }
 
 /** The target check alone, without the hooks and the board. */
@@ -241,6 +241,22 @@ test('doctor: a variable that is not a key does not turn the sign-in of the sess
     await editServer(root, () => ({ type: 'http', ...server }));
     assert.deepEqual(codes((await check(t, root, refused)).errors), ['target-key-refused']);
   }
+});
+
+test('doctor: a key the session would send empty is never a pass, and the server is not called', async (t) => {
+  const root = await installed(t);
+  const { requests, fetcher } = fakeServer(READS);
+  const scrubbed = await check(t, root, fetcher, { CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: '1' });
+  assert.deepEqual([scrubbed.errors, codes(scrubbed.warnings)], [[], ['target-not-checked']]);
+  assert.match(scrubbed.warnings[0]!.message, /GITHUB_MCP_TOKEN empty.*Turn it off/);
+
+  await editServer(root, (server) => ({ ...server, headers: { Authorization: 'Bearer ${NPM_TOKEN}' } }));
+  for (const NPM_TOKEN of [KEY, undefined]) {
+    const { errors, warnings } = await check(t, root, fetcher, { NPM_TOKEN });
+    assert.deepEqual([codes(errors), warnings], [['target-key-not-sent'], []]);
+    assert.match(errors[0]!.message, /NPM_TOKEN empty.*name of your own/);
+  }
+  assert.equal(requests.length, 0);
 });
 
 test('doctor: an address that is not a URL is an error, and the server is not called', async (t) => {
