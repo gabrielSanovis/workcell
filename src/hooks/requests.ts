@@ -19,10 +19,23 @@ const REASONS: Record<PersonMessageReason, string> = {
   'line-missing': 'hooks.message.lineMissing',
 };
 
-/** Why this session's conversation does not have the person's message with the line; '' when it has. */
-export function messageRefusal(io: HookIO, manifest: Loose, payload: Loose, of: { message: string; line: string }): string {
-  const answer = getHooksProvider().personMessage({ transcript: s(payload?.transcript_path), session: s(payload?.session_id), ...of, env: io.env });
-  return answer.confirmed ? '' : message(manifest, REASONS[answer.reason]);
+/** The reasons that read differently when the conversation is not this hook's. */
+const REASONS_ELSEWHERE: Partial<Record<PersonMessageReason, string>> = {
+  'path-refused': 'hooks.message.elsewherePathRefused',
+  missing: 'hooks.message.elsewhereMissing',
+  'not-found': 'hooks.message.elsewhereNotFound',
+};
+
+/**
+ * Why the conversation of the session does not have the person's message with the line; '' when it has.
+ * The file of this hook's session comes in the input; the one of another session, the provider finds.
+ */
+export function messageRefusal(io: HookIO, manifest: Loose, payload: Loose, of: { session: string; message: string; line: string }): string {
+  const here = of.session === s(payload?.session_id);
+  const answer = getHooksProvider().personMessage({ ...of, ...(here ? { transcript: s(payload?.transcript_path) } : {}), env: io.env });
+  if (answer.confirmed) return '';
+  if (here) return message(manifest, REASONS[answer.reason]);
+  return message(manifest, 'hooks.message.elsewhere', { why: message(manifest, REASONS_ELSEWHERE[answer.reason] ?? REASONS[answer.reason]) });
 }
 
 export interface Confirmation {
