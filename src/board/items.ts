@@ -22,7 +22,7 @@ export interface Approval {
   at: string;
   /** sha256 de cada campo de texto convertido, na ordem da escrita (R10). */
   hashes: string[];
-  /** Gasto pelo hook antes da chamada sair (`board.mjs reserve`): o aval libera uma chamada só. */
+  /** Gasto pelo hook antes da chamada sair (comando `reserve`): o aval libera uma chamada só. */
   used: boolean;
   usedAt?: string;
 }

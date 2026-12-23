@@ -5,8 +5,8 @@ roda de dois jeitos:
 
 - `node .claude/factory/board.mjs serve`: servidor MCP por stdio, registrado no `.mcp.json` como
   `factory-board` (sem porta de rede, FR-007);
-- `node .claude/factory/board.mjs <comando>`: comandos curtos que os hooks chamam (abaixo), com
-  JSON na entrada padrão e na saída.
+- `node .claude/factory/board.mjs <comando>`: comandos curtos (abaixo), com JSON na entrada
+  padrão e na saída. Os hooks chamam os mesmos comandos no próprio processo, sem passar por aqui.
 
 O servidor não tem cliente de nenhum destino externo nem de origem: ele só lê e grava o
 armazenamento local (FR-030). Quem fala com o Jira é sempre o Claude.
@@ -68,6 +68,18 @@ pelo hook `UserPromptSubmit` (abaixo). Assim o modelo não tem como aprovar.
 | `reserve` | `pre-tool-use.ps1`, antes de liberar com `allow` uma escrita com aval do board | `item`, `target`, `write` (posição da escrita no item) e os `hashes` do aval | `reserved: true` se o aval estava valendo e agora está gasto (`used`, `usedAt`); `false` com o motivo, e aí o hook pergunta |
 | `command` | `UserPromptSubmit`, quando a mensagem enviada tem linhas de ação da tela | `prompt` (a mensagem) e `person` | por linha de comando: gravada, ou o motivo da recusa (hash diferente, item ou destino desconhecido, nada a subir, chave com formato errado, linha fora do formato, sem nome) |
 
+Pelo terminal (`node .claude/factory/board.mjs <comando>`), nada é aprovado, sincronizado nem gasto,
+diga a entrada o que disser:
+
+- `reserve` recusa sempre, com `reserved: false` e o motivo em `why`, sem ler a entrada;
+- `result` recusa sempre, com `action: "ignored"` e o motivo em `why`, sem ler a entrada: um resultado
+  inventado fecharia uma escrita que nunca saiu;
+- `command` só grava as linhas "Retiro o aval de"; cada linha "Aprovo subir" ou "Sincronizei à mão"
+  volta em `results` com `ok: false`, na ordem da mensagem, e não muda o arquivo do item.
+
+A recusa diz o motivo e como seguir pela conversa. O `render`, que não grava nada, responde como nos
+hooks.
+
 O aval é gasto antes da chamada sair (`reserve`), não depois: um aval do board libera uma chamada
 só, mesmo se o registro do resultado falhar (Node com erro, board ocupado, chamada interrompida).
 Escrita que falha volta a pedir o aval, na tela ou na conversa.
@@ -101,7 +113,7 @@ Recurso `ui://factory-board/board.html`: um arquivo HTML com tudo embutido (sem 
 ## Ações da tela
 
 Cada botão gera uma mensagem. As linhas marcadas como "comando" seguem o formato exato abaixo e
-são gravadas pelo hook `UserPromptSubmit` (`board.mjs command`), sem passar pelo modelo. As outras
+são gravadas pelo hook `UserPromptSubmit` (comando `command`), sem passar pelo modelo. As outras
 são pedidos ao Claude.
 
 | Botão | Linha | Quem trata |
@@ -117,7 +129,7 @@ são pedidos ao Claude.
   escrita, como a tela mostrou.
 - Uma linha de comando editada (hash, item ou destino trocado) não grava nada. O hook responde,
   no contexto da conversa, o motivo de cada linha recusada.
-- A pessoa também pode digitar essas linhas à mão. Vale igual, porque é ela quem envia.
+- A pessoa também pode digitar essas linhas na conversa. Vale igual, porque é ela quem envia.
 
 ## Armazenamento
 

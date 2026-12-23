@@ -82,6 +82,12 @@ export const en = {
   'board.cmd.noPerson': 'your name is missing from factory/local.yaml (person: "Your Name"): the board approval records who approved',
   'board.cmd.noApprovalToUse': 'the item {item} has no unused board approval for {target}',
   'board.cmd.approvalUsed': 'the approval was used by another call',
+  'board.terminal.lineRefused':
+    'the terminal does not approve or mark as synced by hand: only a message the person sends in the conversation counts. To go on, send this line as a message in the Claude Code conversation (the board screen has the button that writes it)',
+  'board.terminal.reserveRefused':
+    'the terminal does not use a board approval: only the factory hook does, right before the write. To approve a write, send the "Aprovo subir ..." line as a message in the Claude Code conversation (the board screen has the button that writes it)',
+  'board.terminal.resultRefused':
+    'the terminal does not record the result of a write: only the factory hook does, with what the target answered. If you recorded it by hand at the target, send the "Sincronizei à mão ..." line as a message in the Claude Code conversation (the board screen has the button that writes it)',
   'board.main.notJson': 'the input is not JSON ({error})',
   'board.main.notObject': 'the input is not a JSON object',
   'board.main.oldNode': 'the board needs Node 24 or newer (this one is {version})',
@@ -229,6 +235,12 @@ export const ptBR: Record<keyof typeof en, string> = {
   'board.cmd.noPerson': 'falta o seu nome em factory/local.yaml (person: "Seu Nome"): o aval do board leva quem aprovou',
   'board.cmd.noApprovalToUse': 'o item {item} não tem aval do board por usar para {target}',
   'board.cmd.approvalUsed': 'o aval foi usado por outra chamada',
+  'board.terminal.lineRefused':
+    'o terminal não aprova nem marca como sincronizado à mão: só vale a mensagem que a pessoa envia na conversa. Para seguir, envie esta linha como mensagem na conversa do Claude Code (a tela do board tem o botão que a escreve)',
+  'board.terminal.reserveRefused':
+    'o terminal não usa aval do board: só o hook da fábrica o usa, logo antes da escrita. Para aprovar uma escrita, envie a linha "Aprovo subir ..." como mensagem na conversa do Claude Code (a tela do board tem o botão que a escreve)',
+  'board.terminal.resultRefused':
+    'o terminal não registra o resultado de uma escrita: só o hook da fábrica o registra, com a resposta do destino. Se você gravou à mão no destino, envie a linha "Sincronizei à mão ..." como mensagem na conversa do Claude Code (a tela do board tem o botão que a escreve)',
   'board.main.notJson': 'a entrada não é JSON ({error})',
   'board.main.notObject': 'a entrada não é um objeto JSON',
   'board.main.oldNode': 'o board precisa do Node 24 ou mais novo (este é {version})',

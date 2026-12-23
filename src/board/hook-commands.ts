@@ -8,8 +8,9 @@ import { BoardBusyError, boardDir, BoardReadOnlyError, BoardStore, InvalidItemId
 
 /**
  * The board commands the hooks use (docs/specs/005-board-local/contracts/board.md), without the MCP
- * server: the Node hooks call them in the same process, and `board.mjs` exposes them on the command
- * line. This module does not import the server, so the hooks bundle does not carry the MCP SDK.
+ * server: the Node hooks call them in the same process. On the command line, `board.mjs` runs `render`
+ * as it is, `command` only for withdrawals, and refuses `result` and `reserve` (main.ts). This module
+ * does not import the server, so the hooks bundle does not carry the MCP SDK.
  */
 export type HookCommand = 'render' | 'result' | 'command' | 'reserve';
 
@@ -35,19 +36,21 @@ async function openStore(root: string, env: NodeJS.ProcessEnv) {
   return { manifest, store: await BoardStore.open(boardDir(factory, env), factory, { format: manifest.board.format }) };
 }
 
+/** The message the person sent: only the board command lines count (R10). */
+async function runLines(input: Record<string, unknown>, root: string, env: NodeJS.ProcessEnv, withdrawOnly: boolean) {
+  const { store, manifest } = await openStore(root, env);
+  const lines = String(input.prompt ?? '').split(/\r?\n/);
+  const results = await runCommands({ store, manifest, person: String(input.person ?? ''), at: new Date().toISOString(), withdrawOnly }, lines);
+  return { ok: true, results };
+}
+
 const HOOK_COMMANDS: Record<HookCommand, (input: Record<string, unknown>, root: string, env: NodeJS.ProcessEnv) => Promise<unknown>> = {
   render: async (input, root) => renderForHook(String(input.lote ?? ''), (await readBoardConfig(root)).manifest),
   result: async (input, root, env) => {
     const { store, manifest } = await openStore(root, env);
     return { ok: true, ...(await recordResult(store, manifest, input as HookPayload)) };
   },
-  // The message the person sent: only the board command lines count (R10).
-  command: async (input, root, env) => {
-    const { store, manifest } = await openStore(root, env);
-    const lines = String(input.prompt ?? '').split(/\r?\n/);
-    const results = await runCommands({ store, manifest, person: String(input.person ?? ''), at: new Date().toISOString() }, lines);
-    return { ok: true, results };
-  },
+  command: (input, root, env) => runLines(input, root, env, false),
   // The hook spends the board approval before allowing the call; a busy or read-only board does not spend it.
   reserve: async (input, root, env) => {
     const { store } = await openStore(root, env);
@@ -71,19 +74,29 @@ function errorCode(e: unknown): string | undefined {
 }
 
 /**
- * A board command with JSON input; the answer is always an object. A known error comes back as
+ * Runs a command on JSON input; the answer is always an object. A known error comes back as
  * `{ ok: false, error: '<code>: …' }`; a board defect comes back as `internal-error`, with the detail in
  * `defect` for the caller to log. Messages come out in the project's language, as in the server.
  */
-export async function boardCommand(command: HookCommand, text: string, root: string, env: NodeJS.ProcessEnv): Promise<Record<string, unknown>> {
+async function answer(text: string, root: string, run: (input: Record<string, unknown>) => Promise<unknown>): Promise<Record<string, unknown>> {
   if (Number(process.versions.node.split('.')[0]) < MIN_NODE_MAJOR) {
     return { ok: false, error: `node-outdated: ${tBoard('board.main.oldNode', { version: process.version })}` };
   }
   setLocale(readBoardLocale(root));
   try {
-    return (await HOOK_COMMANDS[command](parseInput(text), root, env)) as Record<string, unknown>;
+    return (await run(parseInput(text))) as Record<string, unknown>;
   } catch (e) {
     const code = errorCode(e);
     return { ok: false, error: `${code ?? 'internal-error'}: ${(e as Error).message}`, ...(code ? {} : { defect: (e as Error).stack ?? String(e) }) };
   }
+}
+
+/** A board command called by a hook, in the same process. */
+export function boardCommand(command: HookCommand, text: string, root: string, env: NodeJS.ProcessEnv): Promise<Record<string, unknown>> {
+  return answer(text, root, (input) => HOOK_COMMANDS[command](input, root, env));
+}
+
+/** `command` from the terminal: withdrawals run; approving and syncing by hand are refused, line by line. */
+export function terminalLines(text: string, root: string, env: NodeJS.ProcessEnv): Promise<Record<string, unknown>> {
+  return answer(text, root, (input) => runLines(input, root, env, true));
 }
