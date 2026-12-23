@@ -1,5 +1,5 @@
 import { tBoardUi } from '../i18n/board-ui.js';
-import { isConfirmed, type Item, type LineRequest, type TargetWrite } from './items.js';
+import { citesWrite, isConfirmed, type Item, type LineRequest, type TargetWrite } from './items.js';
 
 /** What the board shows about the lines the person sent for a write (issue #139): approved, or still waiting. */
 
@@ -29,7 +29,8 @@ export function newestByKind(lines: WaitingLine[]): WaitingLine[] {
 
 const isApprove = ({ kind }: { kind: LineRequest['kind'] }): boolean => kind === 'approve';
 
-const requestsFor = (item: Item, target: string): LineRequest[] => (item.requests ?? []).filter((r) => r.target === target);
+/** The requests about this write: a line left over from an earlier write of the item does not wait for it. */
+const requestsFor = (item: Item, target: string, tw: TargetWrite): LineRequest[] => (item.requests ?? []).filter((r) => r.target === target && citesWrite(r.line, tw));
 
 /** The unused approval of the write: valid, or `old` when it does not say which message gave it. */
 function unusedApproval({ approval }: TargetWrite): 'valid' | 'old' | undefined {
@@ -44,7 +45,7 @@ function unusedApproval({ approval }: TargetWrite): 'valid' | 'old' | undefined 
  */
 export function approvalState(item: Item, target: string, tw: TargetWrite): ApprovalState {
   const approval = unusedApproval(tw);
-  const sent = newestByKind(requestsFor(item, target));
+  const sent = newestByKind(requestsFor(item, target, tw));
   if (!approval && sent.length === 0) return {};
   const toApprove = sent.some(isApprove);
   const waiting = approval === 'valid' ? sent.filter((line) => !isApprove(line)) : sent;

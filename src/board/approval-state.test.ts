@@ -11,14 +11,14 @@ import { boardData, pendingText, pendingWrites, summaryText, toCard, type BoardC
 const CONFIG: BoardConfig = { factory: 'exemplo', columns: [], targets: [{ name: 'jira', type: 'jira', displayName: 'Jira' }] };
 const AT = '2026-11-27T12:00:00.000Z';
 
-const request = (over: Partial<LineRequest> = {}): LineRequest => ({ kind: 'approve', target: 'jira', line: 'the raw line', session: 'session-a', message: 'message-a', by: 'Ana', at: AT, ...over });
+const request = (over: Partial<LineRequest> = {}): LineRequest => ({ kind: 'approve', target: 'jira', line: 'the raw line (sha256 a1)', session: 'session-a', message: 'message-a', by: 'Ana', at: AT, ...over });
 const synced = (): LineRequest => request({ kind: 'synced' });
 
-const OLD: Approval = { by: 'Ana', at: AT, hashes: ['h'], used: false };
-const VALID: Approval = { ...OLD, session: 'session-b', message: 'message-b', line: 'the raw line' };
+const OLD: Approval = { by: 'Ana', at: AT, hashes: ['a1'], used: false };
+const VALID: Approval = { ...OLD, session: 'session-b', message: 'message-b', line: 'the raw line (sha256 a1)' };
 
 function item(requests: LineRequest[], approval?: Approval, status: 'to-push' | 'pushed' = 'to-push'): Item {
-  const tw = { status, fields: { description: 'A' }, hashes: { description: 'h' }, ...(approval && { approval }) };
+  const tw = { status, fields: { description: 'A' }, hashes: { description: 'a1' }, ...(approval && { approval }) };
   return { id: 'jira-D-1', keys: { jira: 'D-1' }, requests, writes: [{ at: AT, station: 'refinar', stamp: 's', op: 'update_issue', html: {}, targets: { jira: tw } }] };
 }
 
@@ -35,6 +35,8 @@ test('state: what each combination of request and approval shows', () => {
   assert.deepEqual(state(item([])), {});
   assert.deepEqual(state(item([request({ target: 'github' })])), {}, 'a request for another target');
   assert.deepEqual(state(item([request()])), { approved: false, waiting, withdrawable: true });
+  const earlier = 'a line (sha256 b2)';
+  assert.deepEqual(state(item([request({ line: earlier }), request({ kind: 'synced', line: earlier })])), {}, 'lines about an earlier write of the item');
   assert.deepEqual(state(item([], VALID)), { approved: true, withdrawable: true });
   assert.deepEqual(state(item([], { ...VALID, used: true })), {});
   assert.deepEqual(state(item([], OLD)), { approved: false, noMessageRecord: true, withdrawable: true });
@@ -81,7 +83,7 @@ test('screen: while the line waits, it can be withdrawn or sent again; once appr
 
 test('a write that already reached the target waits for nothing', () => {
   const card = toCard(item([request()], VALID, 'pushed'), true);
-  assert.deepEqual(card.writes[0]!.targets.jira, { status: 'pushed', fields: { description: 'A' }, hashes: ['h'] });
+  assert.deepEqual(card.writes[0]!.targets.jira, { status: 'pushed', fields: { description: 'A' }, hashes: ['a1'] });
 });
 
 const TEXT = {
