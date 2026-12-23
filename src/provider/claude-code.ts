@@ -1,5 +1,4 @@
 import { readFileSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { isRecord, looksLikeSecret } from '../config/check.js';
 import { FACTORY_PATH_MARK } from '../generate/hooks.js';
@@ -7,6 +6,7 @@ import { SETTINGS } from '../generate/settings-path.js';
 import { compareVersions, parseVersion, type Version } from '../config/semver.js';
 import { t } from '../i18n/index.js';
 import type { HookProbe, McpServerConfig, ProviderAdapter } from './adapter.js';
+import { personMessage, userHome } from './claude-code-transcript.js';
 
 /** The hooks' `onFailure: block` (https://code.claude.com/docs/en/hooks) exists from 2.1.295 on. */
 const FAIL_CLOSED_SINCE: Version = parseVersion('2.1.295')!;
@@ -48,8 +48,6 @@ function readSettings(dir: string): Record<string, unknown> | null {
 
 const PROJECT_SERVERS = '.mcp.json';
 const USER_SERVERS = '.claude.json';
-
-const userHome = (env: NodeJS.ProcessEnv): string => (process.platform === 'win32' ? env.USERPROFILE : env.HOME) || homedir();
 
 function sameFolder(a: string, b: string): boolean {
   const [x, y] = [resolve(a), resolve(b)];
@@ -267,6 +265,8 @@ export const claudeCode: ProviderAdapter = {
     const entry = serverEntry(dir, name, env);
     return entry && serverConfig(dir, entry.where, entry.server, env);
   },
+
+  personMessage,
 
   versionCommand: { command: 'claude', args: ['--version'] },
   versionGap(output) {
