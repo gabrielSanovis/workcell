@@ -1,0 +1,137 @@
+# Data model: repository and forge target
+
+What this spec adds to the models of [spec 007](../007-plant-products/data-model.md) (plant and preset),
+[spec 008](../008-declarative-adapter/data-model.md) (adapter) and
+[spec 005](../005-board-local/data-model.md) (board). What is not here does not change.
+
+## Entities
+
+### Target
+
+`Target` gains `kind`, from its adapter, and the keys of a forge.
+
+| Field | Type | `tracker` | `forge` |
+|---|---|---|---|
+| `kind` | `tracker` \| `forge` | from the adapter | from the adapter |
+| `project`, `issueTypes` | as today | as today | refused (`unknown-field`) |
+| `repository` | `owner/name` | when the adapter requires it | required |
+| `base` | branch name | refused | required |
+| `branch` | template with one `{key}` | refused | optional, `factory/{key}` |
+
+The model has `tracker` (exactly one) and `forge` (zero or one). Everything that reads the plant's one
+external target today reads `tracker`.
+
+### Kind `forge`
+
+Engine code (spec 008 R3). An operation name belongs to one kind only, so `writes` and `can` stay flat
+lists.
+
+| Operation | Mapped by | Floor | Batch attributes | Batch fields |
+|---|---|---|---|---|
+| `start_branch` | engine | `local` | not in the batch | — |
+| `commit` | engine | `local` | not in the batch | — |
+| `push_branch` | engine | `external` | `issue`, `commit` | — |
+| `open_pull_request` | adapter, required | `external` | `issue`, `commit` | `summary` (the title), `description` (the block) |
+| `update_pull_request` | adapter, required | `external` | `issue` | `description` (the block) |
+| `submit_review` | adapter, required | `external` | `issue`, `commit` | `comment` |
+| `review_comment` | adapter, optional | `external` | `issue`, `commit`, `path`, `line` | `comment` |
+| `pull_request_comment` | adapter, optional | `external` | `issue` | `comment` |
+| `merge` | adapter, optional | `irreversible` | `issue`, `commit` | — |
+
+| Read role | Required | Gives |
+|---|---|---|
+| `pullRequest` | yes | number, address, title, body, state, draft, head branch and commit, base, updated |
+| `checks` | yes | the checks of the head commit |
+| `reviews` | yes | the reviews: author, commit, body |
+| `diff` | no | nothing on the board; the station reads the diff with git when it is absent |
+
+`branch_status`, a tool of `factory-repo`, is a read of the engine and no operation.
+
+### Item (board)
+
+| Field | Type | Notes |
+|---|---|---|
+| `code` | Code, optional | present from the first `start_branch` |
+| `keys.<forge target>` | `owner/name#57` | when the pull request exists |
+
+### Code
+
+| Field | Type | Written when |
+|---|---|---|
+| `target` | target name | `start_branch` |
+| `branch`, `base`, `baseCommit` | string | `start_branch` |
+| `commits[]` | `{ sha, at, station, subject }` | `commit` |
+| `remote` | `{ sha, at }` | `push_branch` went through |
+| `pullRequest` | `{ number, url, state, draft, headSha, title, body, updated, readAt }` | created, or read |
+| `checks` | `{ sha, state, failing[], readAt }` | read; `state` is `pending`, `passing` or `failing` |
+| `reviews[]` | `{ sha, station, at, url? }` | `submit_review` went through |
+
+`pullRequest.state` is `open`, `closed` or `merged`.
+
+### Session state
+
+| Field | Type | Notes |
+|---|---|---|
+| `item` | tracker key, optional | set with `station`, never by a later call ([R7](research.md#r7-the-station-is-bound-to-one-item)) |
+
+### Place
+
+| Target kind | Word | Values |
+|---|---|---|
+| `tracker` | `status`, `label` (the adapter's) | the plant's text, and `byType` |
+| `forge` | `pullRequest` | `draft`, `ready`, `review`; reserved: `description`, `comment` |
+
+A forge place has no `byType`.
+
+## The life of a change
+
+```mermaid
+stateDiagram-v2
+  [*] --> branch: start_branch (local)
+  branch --> branch: commit (local)
+  branch --> remote: push_branch (external)
+  remote --> draft: open_pull_request (external)
+  draft --> reviewed: submit_review (external)
+  reviewed --> branch: route rework
+  reviewed --> merged: a person, in the forge
+```
+
+## Rules `validate` checks
+
+1. One enabled tracker (`single-external-target`, today's code) and at most one enabled forge
+   (`single-forge-target`); the origin is the tracker (`single-origin`).
+2. `base` is a valid branch name; `branch` has a fixed prefix ending in `/`, then text with exactly one
+   `{key}`, gives a valid branch name, and is not the base (`invalid-branch-template`).
+3. A station's `writes`, or a machine's `can`, names operations of the kinds the engine has
+   (`unknown-write`), each with an enabled target of its kind (`operation-without-target`) whose
+   adapter maps it (`unmapped-operation`).
+4. A forge adapter maps the required operations (`missing-operation`) and read roles
+   (`missing-read-role`), does not map the engine's (`engine-operation`), and sends the expected head
+   in `merge` (`merge-without-head`).
+5. A place on a forge target uses `pullRequest` (`unsupported-place`) with one of the values
+   (`invalid-place-value`).
+6. A product a station delivers has a place in the tracker, with today's exceptions, or in the forge
+   (`unmapped-product`).
+7. A product that lives in `pullRequest: draft` or `ready` is delivered by a station that writes
+   `open_pull_request`; one in `review`, by a station that writes `submit_review`
+   (`place-without-write`).
+8. Every rule of [spec 008](../008-declarative-adapter/data-model.md#rules-validate-checks) holds for
+   the forge's adapter.
+
+## Where the generators and the hooks read
+
+Only what is new, and only in a plant with a forge target.
+
+| Generated / reader | Reads |
+|---|---|
+| `.claude/factory/repo.mjs` | the engine's bundle |
+| `.mcp.json` | `factory-repo` and the forge's server |
+| `settings.json` `permissions.allow` | the adapter's `reads.tools`, `branch_status` |
+| `settings.json` `permissions.ask` | `merge`, and the text rules of the shell writes |
+| `settings.json` `permissions.deny` | calling `repo.mjs` from a shell |
+| `settings.json` hooks | the shell and editing tools in the `PreToolUse` matcher |
+| `manifest.json` `targets.<forge>` | `kind`, `repository`, `base`, `branch`, `remotes`, `gitServer`, `writeTools` (both servers), read roles |
+| station skills | the operations of `can`, with the exact call shape |
+| `docs/agents/forge.md` | `doc.<locale>.md` of the adapter |
+| board `record_batch` | each write's kind, to pick its target; `item.code` |
+| `PreToolUse` hook | `state.item`, the board item, `shell` |

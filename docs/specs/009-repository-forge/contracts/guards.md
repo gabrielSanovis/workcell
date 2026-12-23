@@ -1,0 +1,124 @@
+# Contract: guards of the repository and the forge
+
+What the `PreToolUse` hook decides in a plant with a forge target, on top of the class table of
+[008/contracts/guards.md](../../008-declarative-adapter/contracts/guards.md). In a plant without one,
+nothing here exists: no matcher, no text, no file.
+
+## Tools
+
+"Item" is the one the station is bound to ([R7](../research.md#r7-the-station-is-bound-to-one-item)); for a
+write going up from the board, the item of that write.
+
+| Call | No station, no board write | Station with no item, or another item | Machine cannot | Machine can |
+|---|---|---|---|---|
+| a read of the adapter, `branch_status` | pass | pass | pass | pass |
+| `start_branch`, `commit` | deny | deny | deny | allow, if the arguments pass |
+| `push_branch`, `open_pull_request`, `update_pull_request`, `submit_review`, comments | deny | deny | deny | the `external` row of 008, below |
+| `merge` | deny | deny | deny | the `irreversible` row of 008: never `allow` |
+| any other tool of the forge's server or of `factory-repo` | deny | deny | deny | deny |
+
+For the external and irreversible ones, in the station as from the board:
+
+1. inspection approved and batch recorded (as today);
+2. the call is, argument by argument, an open write of the item on the board. A tracker write in a
+   station compares the text and the shape of the keys; here branch, number and commit matter as much
+   as the text, and the board has them all (FR-010);
+3. the board has not marked the write as stale, nor read the pull request as closed or merged
+   ([board.md](board.md#recording));
+4. then the class decides: `ask` with the stamp, or `allow` with an unused board approval for an
+   `external` one.
+
+What the person sees in the `ask` of a push: the branch, the short commit, how many commits and files go,
+and the repository. Of a merge: also the checks and the review the board has for that commit, or that it
+has none.
+
+### Messages
+
+| Key | When |
+|---|---|
+| `hooks.forge.noItem` | the station started without a key |
+| `hooks.forge.otherItem` | the call is on another item |
+| `hooks.forge.notRecorded` | no open write of the board is this call |
+| `hooks.forge.stale` | the pull request changed after the call was built (`stale-pull-request` on the board) |
+| `hooks.forge.closed` | the pull request is closed or merged |
+| `hooks.forge.brokenBlock` | the body has the block's marker without its pair, or twice |
+| `hooks.shell.write` | a git or forge write in the shell, in a station; names the tool to use |
+| `hooks.shell.unreadable` | in a station, a command the guard cannot read |
+| `hooks.shell.ask` | a push or a write to the forge, outside a station |
+| `hooks.guardFile` | an edit of a guard file, in a station |
+
+## Shell
+
+`Bash` and `PowerShell` calls go through the hook. A pure function reads the text and answers `read`,
+`local`, `remote` or `unknown`:
+
+- it splits the text at `;`, `&`, `&&`, `|`, `||` and line breaks, respecting quotes, and also reads
+  what is inside `$(...)`, backticks, `( )`, `{ }`, and the argument of `bash -c`, `sh -c`, `cmd /c`,
+  `powershell -Command` and `pwsh -c`;
+- in each piece it finds the program: past variable assignments, `sudo`, `env`, `time`, `nohup`, `exec`,
+  `command`, `xargs`, `npx` and PowerShell's `&`; without folder, without `.exe`, without case;
+- **git:** past the global options (`-C`, `--git-dir`...), the subcommand decides; with `-c`,
+  `--config-env` or `--exec-path`, which can make a read run another program, it is `remote`;
+- **the forge's program:** `shell.program` of the adapter; `reads` are reads and everything else is `remote`;
+- the worst piece decides the command, in the order `read`, `local`, `unknown`, `remote`.
+
+| Piece | Answer |
+|---|---|
+| `git` with `status`, `diff`, `log`, `show`, `blame`, `grep`, `rev-parse`, `rev-list`, `ls-files`, `ls-tree`, `cat-file`, `merge-base`, `describe`, `shortlog`, `for-each-ref`, `check-ignore`, `version`, `help` | `read` |
+| `git` with `branch`, `tag`, `remote`, `config`, `stash`, `worktree` only listing | `read` |
+| `git add`, `git restore`, `git mv`, `git rm` | `read` (they touch the working tree, like an edit) |
+| `git` with `commit`, `merge`, `rebase`, `reset`, `checkout`, `switch`, `cherry-pick`, `revert`, `fetch`, `pull`, `clean`, `init`, `clone`, `apply`, `am`, `update-ref`, or `branch`, `tag`, `remote`, `config`, `stash`, `worktree` changing something | `local` |
+| any other `git`: `push`, `send-pack`, `subtree`, `lfs`, `submodule foreach`, an alias, an unknown subcommand | `remote` |
+| the forge's program with one of `reads` | `read` |
+| the forge's program with anything else, `api` included | `remote` |
+| `eval`, `iex`, `Invoke-Expression`, `-EncodedCommand`, a variable in place of the program, a heredoc into a shell, unbalanced quotes | `unknown` |
+| anything else | `read` |
+
+| Answer | In a station | Outside |
+|---|---|---|
+| `read` | no opinion: the provider's permissions decide | the same |
+| `local` | deny | no opinion: it is the person's ordinary work |
+| `remote` | deny | `ask` |
+| `unknown` | deny when the text contains `git` or the forge's program; otherwise no opinion | `ask` under the same condition; otherwise no opinion |
+
+- "No opinion" is an empty answer: the hook never says `allow` for a shell command, so it never opens
+  something the person's own rules would ask about.
+- In a station halted by rejections, the station column still applies.
+- As a net under the hook, `permissions.ask` has the text rules of `git push` and of the forge program's
+  merge. They are text patterns, not a boundary.
+- The tracker's `shellDenied` does not change: with GitHub Issues as the tracker, `gh issue` and `gh api`
+  stay denied everywhere.
+
+What this does not see: [R5](../research.md#r5-what-the-code-refuses-and-what-it-cannot).
+
+## Guard files
+
+In a station, `Edit`, `Write` and `NotebookEdit` on these are denied, and `factory-repo` neither commits nor
+pushes them:
+
+- `.claude/settings.json`, `.claude/settings.local.json`, `.claude/factory/**`, `.claude/agents/**`,
+  `.claude/skills/factory*/**`, `.mcp.json`;
+- `factory/**` (the plant, the lockfile, `local.yaml`);
+- `.git/**`.
+
+The list comes from the provider's adapter and the engine's own paths, not from the hook. The path is
+compared after resolving `..` and links, without case on Windows and macOS. Outside a station nothing
+changes: a person who asks for a change in the plant gets it, and it goes up in a pull request of its
+own.
+
+A shell command that writes one of them (`echo > .claude/settings.json`) is not read by the shell guard;
+the commit and the push refuse the result, and `plan --check` shows a generated file edited by hand.
+
+## Failure
+
+- An error in the hook denies a tool of the forge's server and of `factory-repo` (today's rule).
+- An error reading a shell command denies it in a station and asks outside.
+- Without Node, the hook does not start: the provider refuses the tool, the shell included
+  ([R5](../research.md#r5-what-the-code-refuses-and-what-it-cannot)).
+
+## Invariants
+
+- No tool, argument, plant key or preset key names the branch or the remote of a push.
+- The hook never answers `allow` for a merge, nor for a shell command.
+- A push and a review always carry the commit that was inspected.
+- No station of any preset can lower a floor of the kind (008 R6 and R7).

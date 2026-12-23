@@ -1,0 +1,154 @@
+# Contract: `kind: forge` in the adapter file
+
+What `adapterSchema: 1` gains for a forge. The rest of the file is
+[008/contracts/adapter.md](../../008-declarative-adapter/contracts/adapter.md), unchanged. A complete
+example: [github-forge.md](github-forge.md). This is the contract for other forges
+([R12](../research.md#r12-the-contract-for-other-forges)).
+
+## What is new
+
+```yaml
+adapterSchema: 1
+type: acme-forge
+kind: forge                          # new value
+displayName: Acme Forge
+place: pullRequest                   # the only place word of the kind
+
+server:                              # as in 008
+  requiredKeys: [repository, base]
+
+# The addresses a git remote of the repository may have. One group: `owner/name`.
+remotes:
+  - '^https://forge\.acme\.example/(.+?)(?:\.git)?$'
+  - '^git@forge\.acme\.example:(.+?)(?:\.git)?$'
+
+# The forge's own command line. What is not a read is a write.
+shell:
+  program: acme
+  reads: [change view, change diff, change list, build view]
+
+# Tools known to be dangerous, for the document and the refusal's message. Closed by default refuses
+# them with or without this list.
+denied: [set_auto_merge, commit_files]
+```
+
+`remotes` and `shell` exist only in `kind: forge`. `remotes` is required.
+
+## Operations
+
+`open_pull_request`, `update_pull_request` and `submit_review` are required (`missing-operation`);
+`merge`, `review_comment` and `pull_request_comment` are optional. `start_branch`, `commit`
+and `push_branch` are refused (`engine-operation`): they are of
+[repository-server.md](repository-server.md).
+
+Keys per operation as in 008 (`tool`, `class`, `approval`, `textField`, `args`, `call`, `refuse`,
+`note`), with:
+
+- `textField` is required in `open_pull_request`, `update_pull_request`, `submit_review`,
+  `review_comment` and `pull_request_comment`: each carries the stamp.
+- `merge`, if mapped: one argument must have the rule `commit` (`merge-without-head`). A forge whose tool
+  cannot take the expected head leaves it out, and the tool is refused like any unknown one.
+- `submit_review`: the argument that says the verdict, if the tool has one, must be fixed to a plain
+  comment with `oneOf` of one value. The engine cannot tell from a name what a value does; the
+  conformance suite prints the fixed arguments of `submit_review` for the preset's reviewer.
+
+### Argument rules
+
+New ones, checked by the hook against the item of the call:
+
+| Rule | The argument is |
+|---|---|
+| `itemBranch` | the item's branch |
+| `baseBranch` | the target's `base` |
+| `pullNumber` | the number of the item's pull request on the board |
+| `commit` | the full hash of the approved write; for `submit_review` and `merge`, also the head of the pull request on the board |
+| `block` | the body: outside the station's block, what the board read; inside, the approved text ([R8](../research.md#r8-the-pull-request-body-is-written-by-blocks)) |
+| `diffPath` | a path of the repository, relative, with no `..` |
+
+`repoOwner`, `repoName`, `free`, `oneOf`, `json`, `content` and `contentList` are 008's. `issueKey`,
+`projectKey` and `issueNumber` are the tracker's: `unknown-arg-rule` in a forge adapter, as these are in
+a tracker one.
+
+### Expressions
+
+| Expression | Value |
+|---|---|
+| `{repository.owner}`, `{repository.name}`, `{field:<name>}`, `{attr:<name>}` | 008's |
+| `{repository}` | `owner/name` |
+| `{branch}`, `{base}` | the item's branch, the target's base |
+| `{pullRequest}` | the number of the item's pull request; without one, the write waits (as a key does today) |
+| `{commit}` | the write's `commit` |
+| `{draft}` | `true` when the product the station delivers lives in `pullRequest: draft` |
+| `{block:<field>}` | the whole body with the station's block replaced by the converted field |
+
+## Reads
+
+```yaml
+reads:
+  tools: [get_change, get_change_builds, get_change_reviews]
+  pullRequest:                       # required
+    tool: get_change
+    sameRepository: true
+    updatedField: updated
+    fields:
+      number: [[id]]
+      url: [[web_url]]
+      title: [[title]]
+      body: [[body]]
+      state: [{ map: [state], values: { opened: open, closed: closed, merged: merged } }]
+      draft: [[is_draft]]
+      headBranch: [[source, branch]]
+      headSha: [[source, sha]]
+      base: [[target, branch]]
+      updated: [["{updatedField}"]]
+  checks:                            # required
+    tool: get_change_builds
+    list: [builds]
+    fields: { name: [[name]], sha: [[sha]], state: [{ map: [status], values: { ok: passing, failed: failing }, else: pending }] }
+  reviews:                           # required
+    tool: get_change_reviews
+    list: []                         # the response is the list
+    fields: { author: [[user, name]], sha: [[commit]], body: [[text]] }
+  diff: { tool: get_change, only: { arg: view, in: [diff] } }   # optional
+
+createdKey:
+  patterns: ['"id"\s*:\s*(\d+)']
+  format: "{repository}#{1}"
+```
+
+- Two extractors are new: `{ map: <path>, values: {...}, else? }`, a closed translation, where the
+  value is compared as text (`true`, `open`), one outside `values` and without `else` gives nothing, and
+  `else` does not apply to an absent value; and a path that ends in a boolean, which `draft`
+  takes as such. `list` is the path of the list in the response.
+- One tool may have several roles, told apart by `only` (008).
+- A pull request whose head branch is not the item's is not recorded on the item.
+- `checks.state` of the board is `failing` if any failed, else `pending` if any is pending or has no state, or there is none,
+  else `passing`. No check is never "passing".
+
+## Document
+
+`doc.<locale>.md` becomes `docs/agents/forge.md`. Placeholders: `{generatedMd}`, `{repository}`,
+`{base}`, `{branch}`, `{mcpServer}`, `{gitServer}`, `{tool:<name>}`.
+
+## Codes
+
+Besides those of 008, which all apply:
+
+| Code | When |
+|---|---|
+| `engine-operation` | the adapter maps `start_branch`, `commit` or `push_branch` |
+| `missing-operation` | a required operation of the kind is not mapped |
+| `missing-read-role` | `pullRequest`, `checks` or `reviews` is missing |
+| `merge-without-head` | `merge` has no argument with the rule `commit` |
+| `class-below-floor` (008) | a class below the floors of the [data model](../data-model.md#kind-forge) |
+| `adapter-schema` (008) | `remotes` missing, or `remotes` or `shell` in a `tracker` |
+| `invalid-pattern` (008) | a `remotes` pattern that does not compile or has not exactly one group |
+| `unknown-extractor` (008) | an extractor outside 008's set and `map` |
+
+## Conformance
+
+The suite of #59 (`preset-check`), for each forge adapter: every call built from the suite's batch
+passes the adapter's own rules in the hook; the same call with another branch, number, commit or
+repository is refused; a text with the block's marker comes out of the converter harmless; the
+adapter's `remotes` accept its own examples and refuse another repository; each read role reads the
+adapter's recorded example (`examples/<role>.json`, required for a preset's forge adapter).
