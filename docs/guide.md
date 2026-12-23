@@ -462,8 +462,8 @@ products:
   dependencies have no text, so they carry no stamp: the batch's comment does.
 - **Other ways to write to GitHub skip the factory.** The generated `settings.json` denies shell
   commands that run `gh issue` or `gh api`, also by the path of `gh`, as `gh.exe` or through another
-  program (`bash -c`, `cmd /c`, `xargs`). A command that only quotes them, such as a commit message,
-  runs. The session start warns about another GitHub MCP
+  program (`bash -c`, `cmd /c`, `xargs`, PowerShell's `&` and `iex`). A command that only quotes them,
+  such as a commit message, runs. The session start warns about another GitHub MCP
   server in `.mcp.json`, in the user scope of `~/.claude.json` or in this project's scope there: the
   general `https://api.githubcopilot.com/mcp/`, a local `github-mcp-server`, or the reference
   `@modelcontextprotocol/server-github`. **A server that comes from a Claude Code plugin (the GitHub

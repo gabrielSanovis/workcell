@@ -89,8 +89,14 @@ test('Claude Code: a denied command matches the program that runs, by path, with
     for (const cmd of ['gh issue create --title x', 'gh issue edit 83 --body x', 'gh api repos/o/r/issues', 'gh.exe issue edit 1', '/usr/bin/gh issue comment 1', '~/bin/gh issue list', './gh issue list',
       'C:\\tools\\gh.exe issue edit 1', 'C:/tools/gh.exe issue edit 1', '"C:\\Program Files\\GitHub CLI\\gh.exe" issue edit 1', '& "C:\\Program Files\\GitHub CLI\\gh.exe" issue edit 1',
       'cmd /c gh issue list', 'cmd.exe /c gh issue list', 'bash -c "gh issue edit 83 --body x"', "sh -c 'gh issue edit 83 --body x'", '/bin/bash -c "cd x; gh api y"', 'pwsh -Command "gh issue list"',
-      'xargs -n1 gh issue close', 'sudo gh issue list', 'env X=1 gh api x', 'find . -name x -exec gh issue close {} +']) assert.ok(matches(cmd), `${tool}: ${cmd}`);
+      'xargs -n1 gh issue close', 'sudo gh issue list', 'env X=1 gh api x', 'find . -name x -exec gh issue close {} +',
+      // PowerShell's call operator and eval, more programs that run another, and the runners by path.
+      '& gh issue close 1', 'iex "gh issue close 1"', 'Invoke-Expression "gh api x"', 'watch -n5 gh issue list', 'setsid gh issue close 1', 'ionice -c3 gh api x', 'flock /tmp/l gh issue close 1',
+      'nohup gh api x', '/usr/bin/env gh api x', '/usr/bin/sudo gh api x', 'C:\\Windows\\System32\\cmd.exe /c gh api x', 'C:/Windows/System32/cmd.exe /c gh api x', 'dash -c "gh api x"', 'wsl gh issue close 1',
+      './scripts/gh issue list', '.\\gh.exe issue list']) assert.ok(matches(cmd), `${tool}: ${cmd}`);
     for (const cmd of ['git commit -m "fix(hooks): deny gh issue in a pipe"', 'git commit -m "docs: `gh api`"', 'gh pr comment 1 --body "usa gh api"', 'gh pr comment 1 --body-file x.md', 'gh pr view 118',
-      'grep -rn "gh issue" src', "rg 'gh api' docs/", 'git commit -m "high issue count"', 'echo laugh issue', 'git commit -m "first line\n\ngh issue in the body"']) assert.ok(!matches(cmd), `${tool}: ${cmd}`);
+      'grep -rn "gh issue" src', "rg 'gh api' docs/", 'git commit -m "high issue count"', 'echo laugh issue', 'git commit -m "first line\n\ngh issue in the body"',
+      // A script by its relative path that only quotes the text.
+      './scripts/lint.sh "gh issue"', '..\\tools\\check.ps1 "gh api"']) assert.ok(!matches(cmd), `${tool}: ${cmd}`);
   }
 });

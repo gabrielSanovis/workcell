@@ -59,15 +59,31 @@ function probe(hook: Hook | undefined, dir: string, input: Record<string, unknow
   return { command: expand(hook.command), args: (hook.args as unknown[]).map((a) => expand(String(a))), input: JSON.stringify(input) };
 }
 
+/** Unix programs, by name or by path (`/usr/bin/env`, `/bin/dash`). */
+const UNIX_RUNNERS = ['sh', 'bash', 'dash', 'zsh', 'ksh', 'env', 'sudo', 'xargs', 'nohup', 'watch', 'setsid', 'ionice', 'flock', 'eval', 'exec', 'npx'];
+/** Windows programs, by name or by path, with or without `.exe` (`C:\Windows\System32\cmd.exe /c`). */
+const WINDOWS_RUNNERS = ['cmd', 'powershell', 'pwsh', 'bash', 'wsl', 'winpty'];
+/** PowerShell's own: the call operator (`& gh issue ...`), its `eval` (`iex`, `Invoke-Expression`) and `start`. */
+const POWERSHELL_RUNNERS = ['&', 'iex', 'Invoke-Expression', 'start'];
+
 /**
  * Programs that run the command they get as arguments (`bash -c "gh issue ..."`, `cmd /c gh issue ...`),
- * as the start of a rule. Claude Code does not look inside them.
+ * as the start of a rule, by name and by path. Claude Code does not look inside them. The list is
+ * closed: one not in it (`docker exec`, `ssh`, `node -e`) passes, a limit of a defense by text.
  */
-const RUNNERS = ['bash ', 'bash.exe ', '*/bash ', 'sh ', '*/sh ', 'zsh ', 'cmd ', 'cmd.exe ', 'powershell ', 'powershell.exe ', 'pwsh ', 'pwsh.exe ',
-  'env ', 'sudo ', 'xargs ', 'npx ', 'eval ', 'exec ', 'start ', 'winpty ', 'find *-exec'];
+const RUNNERS = [
+  ...UNIX_RUNNERS.flatMap((n) => [`${n} `, `*/${n} `]),
+  ...WINDOWS_RUNNERS.flatMap((n) => [n, `${n}.exe`].flatMap((p) => [`${p} `, `*\\${p} `, `*/${p} `])),
+  ...POWERSHELL_RUNNERS.map((n) => `${n} `),
+  'npx.cmd ',
+  'find *-exec',
+].filter((form, i, all) => all.indexOf(form) === i);
 
-/** How a program is named by its path: from the root, the home, this or the parent folder, or a Windows drive. */
-const PATHS = ['/*/', '~/*/', './*', '../*', '.\\*', '..\\*', '*:/*/', '*:\\*\\'];
+/**
+ * How a program is named by its path: from the root, the home, this or the parent folder (directly or
+ * under a subfolder, so `./scripts/lint.sh "gh issue"` is not `./gh issue`), or a Windows drive.
+ */
+const PATHS = ['/*/', '~/*/', './', './*/', '../', '../*/', '.\\', '.\\*\\', '..\\', '..\\*\\', '*:/*/', '*:\\*\\'];
 
 /**
  * The forms of a command the deny rules cover, each with and without `.exe`: the program itself, the
