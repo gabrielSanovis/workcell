@@ -1,5 +1,5 @@
 import { tBoard } from '../i18n/board.js';
-import type { HandledLine, Item, LineRequest } from './items.js';
+import { citesWrite, type HandledLine, type Item, type LineRequest } from './items.js';
 import { APPROVE, checkHashes, closeByHand, openWrites, Refused, setTarget, SYNCED } from './lines.js';
 import { BoardBusyError, BoardReadOnlyError, type BoardStore } from './store.js';
 
@@ -17,8 +17,9 @@ export const sameRequest = (a: RequestKey, b: RequestKey): boolean => a.session 
 /** The same thing asked by the same message, however the line is written. */
 export const sameHandled = (a: HandledLine, b: HandledLine): boolean => a.kind === b.kind && a.target === b.target && a.message === b.message;
 
-/** Whether a line that says the write was synced by hand waits, from whatever session. */
-export const syncWaits = (item: Item, target: string): boolean => (item.requests ?? []).some((r) => r.kind === 'synced' && r.target === target);
+/** Whether a line that says an open write of the target was synced by hand waits, from whatever session. */
+export const syncWaits = (item: Item, target: string): boolean =>
+  (item.requests ?? []).some((r) => r.kind === 'synced' && r.target === target && openWrites(item, target).some(({ tw }) => citesWrite(r.line, tw)));
 
 export const isHandled = (item: Item, line: HandledLine): boolean => (item.handledLines ?? []).some((h) => sameHandled(h, line));
 

@@ -104,6 +104,15 @@ export function lineHashes(tw: TargetWrite): string[] {
   return [...Object.values(tw.hashes), ...(tw.id ? [tw.id] : [])];
 }
 
+/**
+ * Whether a line of the person is about this write: it cites all of the write's hashes. A line left by a
+ * conversation that ended says nothing about the writes recorded after it, even for the same item and target.
+ */
+export function citesWrite(line: string, tw: Pick<TargetWrite, 'hashes' | 'id'>): boolean {
+  const cited = new Set((/\(sha256 ([0-9a-f,\s]*)\)/.exec(line)?.[1] ?? '').split(',').map((h) => h.trim()));
+  return [...Object.values(tw.hashes ?? {}), ...(tw.id ? [tw.id] : [])].every((h) => cited.has(h));
+}
+
 export interface SourceInfo {
   name: string;
   key: string;

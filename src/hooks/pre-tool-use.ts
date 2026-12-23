@@ -1,6 +1,6 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { isConfirmed } from '../board/items.js';
+import { citesWrite, isConfirmed } from '../board/items.js';
 import { checkArgs, isContentRule, jsonRule } from './arg-rules.js';
 import {
   batchOf,
@@ -456,11 +456,11 @@ class PreToolUse {
   /**
    * Why a line that says this write was synced by hand did not count (still to confirm, or dropped just now),
    * from whatever session; '' without such a line. The write may be in the target already, so no approval
-   * lets it through: the person decides. `before`: the write as it was before the requests were confirmed.
+   * lets it through: the person decides. A line about an earlier write does not count. `before`: the write as it was before the requests were confirmed.
    */
   private syncDoubt(found: BoardWrite, before: BoardWrite, why: string): string {
     const { requests } = found.item.id === before.item.id ? before.item : found.item;
-    const lines = list(requests).filter((r) => s(r?.kind) === 'synced' && s(r.target) === found.name);
+    const lines = list(requests).filter((r) => s(r?.kind) === 'synced' && s(r.target) === found.name && citesWrite(s(r.line), found.target));
     if (lines.length === 0) return '';
     const mine = lines.some((r) => s(r.session) === s(this.payload.session_id));
     return ` ${this.msg('hooks.board.syncNotConfirmed', { why: (mine && why) || this.msg('hooks.board.syncWaiting') })}`;
