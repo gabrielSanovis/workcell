@@ -67,12 +67,15 @@ same atomic writes and locks:
 ```
 
 ```text
-<user's cache folder>/workcell/checkouts/<factory>/<run id>/     while a process runs
+<user's cache folder>/workcell-checkouts/<factory>/<run id>/     while a process runs
 ```
 
-The checkouts are outside because a run's tools are denied the whole data folder
-([R7](research.md#r7-a-shell-without-a-person-only-in-the-sandbox)). `serve` and `run` do not start if one folder is
-inside the other: `checkout-in-data-folder`. Nothing in a checkout needs to survive a restart. The ledger
+The user's cache folder is the engine's of today: `%LOCALAPPDATA%` on Windows, `$XDG_CACHE_HOME` or `~/.cache` on the
+others. The checkouts have a folder of their own because a run's tools are denied the whole data folder
+([R7](research.md#r7-a-shell-without-a-person-only-in-the-sandbox)) and `workcell/**` next to it
+([R2](research.md#r2-each-run-gets-a-fresh-checkout-of-one-trusted-ref)). `serve` and `run` do not start if the checkout
+is inside a folder that a rule of the run closes, or the data folder is inside the checkouts':
+`checkout-in-denied-folder`. Nothing in a checkout needs to survive a restart. The ledger
 ([R9](research.md#r9-an-approval-is-signed-by-the-approver)) is no part of the board's API nor of its tools.
 
 A board without `runs/` is a board of today: the board's format does not change.
@@ -126,7 +129,8 @@ workcell-approval/1
 ```
 
 `write id` and `hashes` are what the hook computes again, never the stored values. The approval is spent when the
-SHA-256 of its signature is in `ledger.jsonl`; `used` on the board is only what the screen shows.
+SHA-256 of this signed text, not of the signature, is in `ledger.jsonl`
+([R9](research.md#r9-an-approval-is-signed-by-the-approver)); `used` on the board is only what the screen shows.
 
 An approval with no signature keeps working in a person's session, as today.
 

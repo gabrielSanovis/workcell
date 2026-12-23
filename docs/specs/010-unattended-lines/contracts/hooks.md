@@ -44,7 +44,7 @@ run's file.
 | No match | `deny` |
 | Match, no approval | `deny` |
 | Match, the write's identity or text hashes, computed again by the hook, are not the signed ones | `deny` |
-| Match, the approval's signature is already in the ledger, whatever `used` says on the board | `deny` |
+| Match, the hash of the approval's signed text is already in the ledger, whatever `used` says on the board | `deny` |
 | Match, the ledger is missing or cannot be read, and some run already has a push | `deny`: `ledger-missing` |
 | Match, approval without a signature, by someone not listed for the line, for another write, or that does not verify | `deny` |
 | Match, valid signature, past `expiresAt` | `deny` |

@@ -289,7 +289,8 @@ by the hooks, the clock is injected, and HTTP is on `127.0.0.1` with a free port
   byte, to those of a harmless event, except the run and item ids.
 - **SC-005**: A forged approval is denied in a test for each: edited board file, unknown key, another write's signature,
   expired, a call whose arguments changed with the old `id` kept, an item key changed on the board, `used` set back to
-  `false` after a push, and a deleted ledger.
+  `false` after a push, the same with the signature written in another form that decodes to the same bytes, and a
+  deleted ledger.
 - **SC-006**: Every refusal of [contracts/configuration.md](contracts/configuration.md#rules) has a
   fixture that `validate` refuses with its code.
 - **SC-007**: Existing plant fixtures generate the same files as before (FR-020).
@@ -306,7 +307,8 @@ by the hooks, the clock is injected, and HTTP is on `127.0.0.1` with a free port
   ([R15](research.md#r15-the-scope-of-a-line-is-the-sandbox-of-its-runs)).
 - **SC-011**: The settings generated for every station run close for writing each path of
   [R7](research.md#r7-a-shell-without-a-person-only-in-the-sandbox), for the shell and for the file tools, and deny no
-  folder that contains the checkout. A real shell trying to write `hooks.mjs` and the main `.git` is a manual check on
+  folder that contains the checkout. The test joins the fixed rules of the generated `settings.json` with those of the
+  run, for the paths of Windows, macOS and Linux. A real shell trying to write `hooks.mjs` and the main `.git` is a manual check on
   Linux, recorded in the pull request of part 5.
 - **SC-012**: With a fake clock, a run left in `needs-person` ends at the deadline, and the next event of that key
   starts another run. `serve` killed between any two steps of storing an event ends with exactly one run.

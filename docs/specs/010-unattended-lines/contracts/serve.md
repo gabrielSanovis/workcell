@@ -79,7 +79,7 @@ On the machine that will run `serve`. "Error" stops `serve` too: it runs the sam
 | The sandbox runs, when some automatic machine has a shell | `sandbox-unavailable` | warn: those runs go without a shell |
 | The sandbox runs, when some line has a scope | `scope-not-enforceable` | error |
 | The project's settings have no hook, status line or credential helper besides the factory's | `foreign-command-in-run` | error |
-| The folder of the checkouts and the data folder are not one inside the other | `checkout-in-data-folder` | error |
+| The folder of the checkouts is in no folder closed by the rules of a run, the fixed ones of `settings.json` included, and does not contain the data folder | `checkout-in-denied-folder` | error |
 | The ledger can be read, when some run has a push | `ledger-missing` | error |
 | The data folder accepts writes and locks; no other `serve` has it | `board-folder-not-writable`, `serve-already-running` | error |
 | With `serve.url`, the data folder is not in a temporary or container layer | `data-folder-not-persistent` | warn |

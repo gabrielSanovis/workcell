@@ -47,8 +47,11 @@ board, `run` warns with `ephemeral-board`; the way out is a remote board (R11) o
 ## R2. Each run gets a fresh checkout of one trusted ref
 
 **Decision:** before each provider process, the runner fetches `serve.ref` and makes a detached git
-worktree at that commit, in the user's cache folder, **outside** the data folder: the station cannot reach the data
-folder (R7), and a deny rule of the provider wins over any narrower allow. It is removed after the process ends. The run records the
+worktree at that commit, in a folder of its own, `workcell-checkouts`, in the user's cache folder. It must be **outside
+every folder that a deny rule closes**, since a deny rule of the provider wins over any narrower allow: the data folder
+(R7), and also the folders that the generated `settings.json` closes today, `~/AppData/Local/workcell/**` and
+`~/.local/share/workcell/**`. On Windows the cache and the data have the same parent, `%LOCALAPPDATA%\workcell`, so a
+folder inside it would not do. It is removed after the process ends. The run records the
 commit. The generated files must match the lockfile there (`generated-mismatch` otherwise, as at session
 start). A station that works on an item branch (#76) would leave that ref, so it is
 not in the first cut ([R19](#r19-with-the-repository-target-of-76)).
@@ -59,6 +62,9 @@ without asking. Whoever controls the checkout controls the hooks. A pull request
 
 **Why a new one for the push:** a station run can edit files, so what it leaves behind is not trusted. The push run
 starts from a clean one. During the station run itself, R7 protects the guards' files.
+
+**Rejected:** narrowing today's rules to `workcell/boards/**`. They also close the cache of skill packs and presets,
+which a station has no reason to edit.
 
 **Rejected:** one permanent clone, cleaned between runs. A missed file is a leak between items, and two
 runs could not work at the same time.
@@ -246,12 +252,15 @@ the deadline. The write's identity (`withIds`, spec 005) is a hash that covers t
   writes what the target answered.
 - **A repeated call.** `approval.used` is in the board's file and is not signed, so setting it back to `false` would
   send the same write again until the deadline. The spent approvals are in a **ledger**, `ledger.jsonl`, which only
-  the hooks of a push run and the runner write. An entry has the hash of the signature, the run and the time, and is
-  on disk before the `allow`. An approval whose signature is there is spent, whatever the board says.
+  the hooks of a push run and the runner write. An entry has the SHA-256 of the **signed text**, the run and the time,
+  and is on disk before the `allow`. An approval whose signed text is there is spent, whatever the board says. The hash
+  is not of the signature: the same signature can be written in base64 in more than one way, and the board's file holds
+  it as text, so a rewritten one would still verify and look new. The signed text is what the hook builds itself, byte
+  by byte, to verify the signature, so any other text fails the check.
 
 The ledger is in the data folder, which the tools of a run do not reach, and is not part of the board's API, so a
 remote board cannot change it. If it is missing or cannot be read while some run already has a push, every push
-is denied: `ledger-missing`. To send again on purpose, the person approves again: a new time, a new signature.
+is denied: `ledger-missing`. To send again on purpose, the person approves again: a new time, so a new signed text.
 
 **Why:** the name in `factory/local.yaml` is free text, enough while the person is in front of the
 computer. For `serve` it is the only thing between hostile text and an external write. With a signature,
@@ -507,7 +516,7 @@ In `validate`: `webhook-without-auth`, `unknown-origin`, `unknown-line`, `unused
 `scope-too-wide`, `production-scope`, `scope-widened-by-settings`, `restricted-place`.
 
 At run time and in `doctor --serve`: `serve-already-running`, `hooks-not-running`,
-`foreign-command-in-run`, `ledger-missing`, `checkout-in-data-folder`, `scope-not-enforceable`,
+`foreign-command-in-run`, `ledger-missing`, `checkout-in-denied-folder`, `scope-not-enforceable`,
 `sandbox-unavailable`, `provider-not-headless`, `model-credential-missing`, `webhook-secret-unset`,
 `approver-key-mismatch`, `ephemeral-board`, `data-folder-not-persistent` (warning), `serve-unreachable`.
 
@@ -550,7 +559,9 @@ forge's CI files is refused, and the scripts those files call remain an accepted
 and the manifest are the branch's, not those of `serve.ref` (R2). Blocking writes (R7) does not help, because the
 files change with the branch. The engine must first run the hooks from a copy outside the checkout. And the project's own
 git hooks run at each commit of `factory-repo`, outside the sandbox: a script they call could have been edited by the
-station. Without a person they must not run, and the CI is the one that checks.
+station. `pre-push` is the worse case: it would run in the push run, next to the credential that writes to the
+repository. Without a person no git hook of the project runs, neither at the commit nor at the push, and the CI is the
+one that checks.
 
 **Decision:** until that is done, a machine that can do an operation of the forge or of git cannot be
 `unattended` (`station-needs-person`), so `implement` and `review` need a person in the session. Part 13 of the spec
