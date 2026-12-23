@@ -1,4 +1,4 @@
-import type { Write } from '../../preset/model.js';
+import { type Write, WRITES } from '../../preset/model.js';
 import { getLocale, type Locale } from '../../i18n/locale.js';
 import { ACCEPTED_TAGS } from '../../lote/html.js';
 import { type AccessProbe, type BuiltCall, type CallContext, type CallFields, mcpToolName, type TrackerAdapter, type TrackerDocContext, UnsupportedWrite, type WriteTool } from '../adapter.js';
@@ -17,6 +17,13 @@ import { callValue, type CallInput, expressionsIn, fillArgs, fillText, sub } fro
 /** A message in the locale asked, or in English. */
 export function messageText(message: Message, locale: Locale = getLocale()): string {
   return typeof message === 'string' ? message : (message[locale] ?? message.en!);
+}
+
+/** The operation of a write; a preset adapter may not map it, and then the target cannot take the write. */
+function operationOf(spec: AdapterSpec, write: Write): OperationSpec {
+  const op = spec.operations[write];
+  if (!op) throw new UnsupportedWrite(tGenerated('generated.adapter.unmapped', { operations: write }));
+  return op;
 }
 
 function writeTool(op: OperationSpec, kind: Kind, write: Write): WriteTool {
@@ -54,7 +61,7 @@ function noteFor(spec: AdapterSpec, key: string, input: CallInput): string | und
 }
 
 function buildCall(spec: AdapterSpec, write: Write, attrs: Record<string, string>, fields: CallFields, ctx: CallContext): BuiltCall {
-  const op = spec.operations[write]!;
+  const op = operationOf(spec, write);
   const input = { attrs, fields, ctx };
   const refusal = op.refuse.find((r) => matches(r.when, attrs, fields));
   if (refusal) throw new UnsupportedWrite(fillText(messageText(spec.messages[refusal.message]!), (e) => callValue(e, input)));
@@ -113,7 +120,8 @@ export function declarativeAdapter(spec: AdapterSpec): TrackerAdapter {
     formatStamp: (stamp) => sub(text.stamp, '{stamp}', stamp),
     renderHtml: (blocks, where) => CONVERTERS[(where && spec.operations[where.op]?.converters[where.field]) || text.converter]!(blocks),
     textFormat: text.format,
-    writeTool: (write) => writeTool(spec.operations[write]!, spec.kind, write),
+    writes: WRITES.filter((w) => w in spec.operations),
+    writeTool: (write) => writeTool(operationOf(spec, write), spec.kind, write),
     buildCall: (write, attrs, fields, ctx) => buildCall(spec, write, attrs, fields, ctx),
     readTools: reads.tools,
     readToolPattern: reads.pattern,

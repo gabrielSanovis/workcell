@@ -6,6 +6,7 @@ import { FileFormatError, parseYamlText } from '../config/files.js';
 import { checkMachineFitsStation, parseMachine, readVersion, readWrites } from '../config/machine.js';
 import { isValidRange, satisfies } from '../config/semver.js';
 import { t } from '../i18n/index.js';
+import { readPresetAdapters } from './adapters.js';
 import { type Deprecation, type Line, lineStations, type Machine, type PackSource, type Param, type ParamType, type Preset, PRESET_SCHEMAS, type PresetSchema, type Station } from './model.js';
 import { checkLineDelivers, checkLoops, checkRoutes, linesFromRoutes, readShapeV2, warnUnusedProducts } from './preset-v2.js';
 
@@ -38,14 +39,14 @@ export async function loadPreset(dir: string, label: string, motorVersion: strin
   const beforeParts = diag.errors.length;
   const stations = await readStations(dir, label, head.presetSchema, diag);
   const machines = await readMachines(join(dir, 'machines'), `${label}/machines`, 'preset', diag);
-  const preset: Preset = { dir, ...head, lines: head.lines ?? linesFromRoutes(head.routes, stations), stations, machines };
+  const preset: Preset = { dir, ...head, lines: head.lines ?? linesFromRoutes(head.routes, stations), stations, machines, adapters: await readPresetAdapters(dir, label) };
   // Com estação ou máquina ilegível, a coerência entre as partes só repetiria o mesmo erro.
   if (diag.errors.length === beforeParts) checkPreset(preset, file, diag);
   return diag.errors.length === before ? preset : undefined;
 }
 
 /** The preset's head; `lines` only when the preset declares them (`presetSchema` 2). */
-type Head = Omit<Preset, 'dir' | 'stations' | 'machines' | 'lines'> & { lines?: Line[] };
+type Head = Omit<Preset, 'dir' | 'stations' | 'machines' | 'lines' | 'adapters'> & { lines?: Line[] };
 type Shape = Pick<Head, 'states' | 'descriptions' | 'routes' | 'lines'>;
 
 function readSchema(r: Reader, value: unknown): PresetSchema | undefined {

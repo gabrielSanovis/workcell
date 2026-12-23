@@ -2,7 +2,7 @@ import { isMap, parseDocument, type Pair, type YAMLMap } from 'yaml';
 import { PRODUCTS_SCHEMA } from '../config/schema-version.js';
 import { LOCAL } from '../config/trackers.js';
 import { t } from '../i18n/index.js';
-import { getFormat } from '../tracker/registry.js';
+import { type Adapters, getFormat } from '../tracker/registry.js';
 import { applyEdits, type Edit, eolOf, keyOf, lineStart, MigrateError, pairEnd, rangeOf, replaceRange, rootPair } from './yaml-edit.js';
 
 /**
@@ -117,13 +117,13 @@ function placeText(word: string, place: Place): string {
 }
 
 /** The `origins` and `products` blocks, indented as the targets block is. */
-function newBlocks(blocks: Block[], origin: Block, places: Places, pad: string, eol: string): string {
+function newBlocks(blocks: Block[], origin: Block, places: Places, pad: string, eol: string, adapters: Adapters): string {
   const types = new Map(blocks.map((b) => [b.name, b.type]));
   const lines = ['origins:', `${pad}${key(origin.name)}: { target: ${key(origin.name)}, trigger: manual }`];
   if (places.size > 0) lines.push('', 'products:');
   for (const [product, lives] of places) {
     lines.push(`${pad}${key(product)}:`, `${pad}${pad}lives:`);
-    for (const [target, place] of lives) lines.push(`${pad}${pad}${pad}${key(target)}: ${placeText(getFormat(types.get(target)!)?.place ?? 'status', place)}`);
+    for (const [target, place] of lives) lines.push(`${pad}${pad}${pad}${key(target)}: ${placeText(getFormat(types.get(target)!, adapters)?.place ?? 'status', place)}`);
   }
   return lines.map((l) => l + eol).join('');
 }
@@ -150,9 +150,10 @@ export interface ProductsMigration {
 
 /**
  * The plant in 3 → 4. `order` is the preset's products, when the preset can be read without the
- * network; without it, the products come in the order the file first names them.
+ * network; without it, the products come in the order the file first names them. `adapters` are that
+ * preset's own, for the word of a place in their targets; without them it is `status`.
  */
-export function migrateToProducts(text: string, order: readonly string[] = []): ProductsMigration {
+export function migrateToProducts(text: string, order: readonly string[] = [], adapters: Adapters = {}): ProductsMigration {
   const doc = parseDocument(text);
   const version = rootPair(doc, 'schemaVersion')!;
   const trackers = rootPair(doc, 'trackers');
@@ -163,7 +164,7 @@ export function migrateToProducts(text: string, order: readonly string[] = []): 
   const first = items[0]!;
   const pad = ' '.repeat(Math.max(2, rangeOf(first.key).start - lineStart(text, rangeOf(first.key).start)));
   const dropped = new Set<string>();
-  const content = newBlocks(blocks, origin, placesOf(blocks, order, dropped), pad, eolOf(text));
+  const content = newBlocks(blocks, origin, placesOf(blocks, order, dropped), pad, eolOf(text), adapters);
   const edits: Edit[] = [
     { at: rangeOf(version.value).start, apply: (s) => replaceRange(s, rangeOf(version.value), String(PRODUCTS_SCHEMA)) },
     { at: rangeOf(trackers.key).start, apply: (s) => replaceRange(s, rangeOf(trackers.key), 'targets') },

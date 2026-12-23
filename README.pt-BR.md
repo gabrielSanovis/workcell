@@ -79,7 +79,8 @@ os roteiros, os lotes e o board local não dependam de um único fornecedor:
 - **Sistema operacional:** Windows, macOS e Linux, com o mesmo `.claude/settings.json` commitado. Os
   hooks e a linha de status rodam `node .claude/factory/hooks.mjs <hook>`.
 - **Tracker:** Jira (via `mcp-atlassian` ou servidor MCP compatível) ou GitHub Issues (pelo servidor
-  MCP oficial do GitHub), além do board local embutido.
+  MCP oficial do GitHub), além do board local embutido. O seu preset pode trazer o adaptador de outro
+  tracker que tenha um servidor MCP ([como](docs/guide.pt-BR.md#um-adaptador-para-outro-tracker)).
 
 ## Começar
 
@@ -136,7 +137,7 @@ códigos de diagnóstico estão no [glossário](docs/glossary.md), em inglês.
 | `workcell validate [--json]` | Valida configuração, preset, máquinas, roteiros, permissões e invariantes. |
 | `workcell plan [--check] [--json]` | O que o `apply` mudaria, com a diferença, e o grafo da planta em Mermaid (nós e arestas no `--json`). Com `--check`, sem rede, falha se um gerado não bate com a configuração e o lockfile (pipeline). |
 | `workcell apply` | Gera os arquivos e atualiza `factory/factory.lock.json`. |
-| `workcell doctor [--json]` | O diagnóstico do início de sessão no terminal, as checagens do board e, com o GitHub Issues, o acesso ao repositório. |
+| `workcell doctor [--json]` | O diagnóstico do início de sessão no terminal, as checagens do board e, com o GitHub Issues ou um adaptador do preset com leitura de teste, o acesso ao destino. |
 | `workcell migrate [--check] [--json]` | Atualiza o `factory.yaml` (da `schemaVersion` 1, 2 ou 3 para a 4, e `locale: pt-BR` quando uma planta na 1 ou na 2 não tem `locale`), sem mexer em comentários e ordem. |
 | `workcell installer [--out <arquivo>]` | Gera o instalador de primeiro acesso para quem não usa git (produto e QA). |
 | `workcell update <pacote\|preset> [--to <versão>]` | Sobe a versão de um pacote de skills ou do preset e mostra a diferença por skill. |
@@ -163,7 +164,7 @@ externa (rede, feed, git), `4` `schemaVersion` desconhecida.
    pelo board), num bundle só, o `.claude/factory/hooks.mjs`. Leem só o `manifest.json` gerado, o
    `factory/local.yaml` e o board, nunca o YAML da fábrica, e chamam os comandos do board no mesmo
    processo.
-6. `tracker/`: a interface do adaptador, os adaptadores declarativos como dado (`adapters/jira/` e `adapters/github/`, lidos por `declarative/`) e os conversores do HTML do lote para o markup de cada destino.
+6. `tracker/`: a interface do adaptador, os adaptadores declarativos como dado (`adapters/jira/` e `adapters/github/`, lidos por `declarative/`, como os que um preset traz), a suíte de conformidade e os conversores do HTML do lote para o markup de cada destino.
 7. `lote/`: o parser do envelope e do HTML restrito, a normalização e o hash do texto.
 8. `board/`: o servidor MCP do board, a tela (MCP App), o armazenamento em JSON e os comandos que
    os hooks chamam.

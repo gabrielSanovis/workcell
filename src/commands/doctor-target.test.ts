@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { EXIT, run } from '../cli.js';
 import { Diagnostics } from '../config/diagnostics.js';
 import { setLocale } from '../i18n/index.js';
+import { ACME_ADAPTER, acmePreset, acmeProject } from '../testing/acme.js';
 import { fakeGit, PROJECT_CONFIG, PROJECT_CONFIG_GITHUB, projectFixture, tempDir, writeTree } from '../testing/fixtures.js';
 import type { CommandDeps } from './context.js';
 import { checkTarget } from './doctor-target.js';
@@ -44,9 +45,9 @@ function fakeServer(result: unknown, first?: (r: Request) => Response | undefine
 
 const READS = { content: [{ type: 'text', text: '{"issues":[]}' }] };
 
-async function installed(t: T, config = PROJECT_CONFIG_GITHUB) {
+async function installed(t: T, config = PROJECT_CONFIG_GITHUB, files = projectFixture(config)) {
   const root = await tempDir(t);
-  await writeTree(root, { ...projectFixture(config), 'factory/local.yaml': 'person: Ana\nlocale: en\n' });
+  await writeTree(root, { ...files, 'factory/local.yaml': 'person: Ana\nlocale: en\n' });
   const { diag } = await runApply({ dir: root, json: false, check: false }, { out: () => {}, err: () => {}, git: fakeGit().git, cacheDir: await tempDir(t), motorVersion: '0.1.0' });
   assert.deepEqual(diag.errors, []);
   return root;
@@ -204,9 +205,15 @@ test('doctor: a double-escaped or fully encoded key is hidden too', async (t) =>
   const root = await installed(t);
   const key = 'fa"ke\\ké.123';
   const forms = [JSON.stringify(JSON.stringify(key)), encodeURIComponent(key).toLowerCase(), '\\u0066\\u0061\\u0022ke\\u005Ck\\u00E9.123'];
+  const run = { key: 'fake\\\\\\key-123', forms: ['fake%5C%5C%5Ckey-123', 'fake\\u005c\\u005c\\u005ckey-123', 'fake\\\\%5c\\\\key-123'] };
   for (const form of forms) {
     const { errors } = await check(t, root, fakeServer(READS, refuse(401, `got ${form} end`)).fetcher, { GITHUB_MCP_TOKEN: key });
     assert.match(errors[0]!.message, /got ["\\]*\*\*\*["\\]* end/, form);
+  }
+  // A run of backslashes in the key, each one encoded.
+  for (const form of run.forms) {
+    const { errors } = await check(t, root, fakeServer(READS, refuse(401, `got ${form} end`)).fetcher, { GITHUB_MCP_TOKEN: run.key });
+    assert.match(errors[0]!.message, /got \*\*\* end/, form);
   }
 });
 
@@ -220,6 +227,8 @@ test('doctor: a message made to slow the search for the key down does not', asyn
     { key: '\\u'.repeat(20), text: '\\\\u005c\\u'.repeat(200) },
     { key: '\\u005c'.repeat(7), text: '\\u005c'.repeat(2000) },
     { key: plain, text: `${'a'.repeat(40_000)}${plain}` },
+    { key: 'a\\b\\c', text: `a${'%5c'.repeat(15_000)}` },
+    { key: '\\b', text: '\\u005c'.repeat(8_000) },
   ];
   for (const { key, text } of cases) {
     const start = performance.now();
@@ -281,5 +290,76 @@ test('doctor: an answer that is not MCP is a warning that says so', async (t) =>
     const { errors, warnings } = await check(t, root, fakeServer(READS, answer).fetcher);
     assert.deepEqual([errors, codes(warnings)], [[], ['target-server-unreachable']]);
     assert.match(warnings[0]!.message, /something answered .* but not as an MCP server/);
+  }
+});
+
+const ACME_ACCESS = `  access:
+    tool: acme_find_cards
+    call: { board: '{project}', page: { size: 1, of: '{project}' } }
+    denied: no such board
+`;
+const ACME_COPY = '.claude/factory/adapters/acme.json';
+const acmeWith = (access: string) => ACME_ADAPTER.replace('createdKey:', () => `${access}createdKey:`);
+
+/** A factory on the preset's own tracker, with the preset deleted: the doctor has only what `apply` wrote. */
+async function acmeInstalled(t: T, access: string) {
+  const root = await installed(t, undefined, acmeProject(undefined, acmePreset(acmeWith(access))));
+  await rm(join(root, 'factory/preset'), { recursive: true });
+  return root;
+}
+
+test('doctor: the access of a preset adapter is checked with the read it declares', async (t) => {
+  const root = await acmeInstalled(t, ACME_ACCESS);
+  const env = { ACME_MCP_KEY: KEY };
+  const { requests, fetcher } = fakeServer(READS);
+  assert.deepEqual(await check(t, root, fetcher, env), { errors: [], warnings: [] });
+  const call = requests.find((r) => r.body.method === 'tools/call')!;
+  assert.deepEqual(call.body.params, { name: 'acme_find_cards', arguments: { board: 'DEMO', page: { size: 1, of: 'DEMO' } } });
+  assert.equal(call.url, 'https://example.invalid/mcp?toolsets=issues');
+  assert.equal(call.headers.get('authorization'), `Bearer ${KEY}`);
+
+  const denied = await check(t, root, fakeServer(toolError('No such board')).fetcher, env);
+  assert.deepEqual(codes(denied.errors), ['target-not-readable']);
+  assert.match(denied.errors[0]!.message, /cannot read DEMO/);
+  assert.deepEqual(codes((await check(t, root, fakeServer(READS, refuse(401, 'no')).fetcher, env)).errors), ['target-key-refused']);
+});
+
+test('doctor: a preset adapter with no test read opens nothing', async (t) => {
+  const { requests, fetcher } = fakeServer(READS);
+  assert.deepEqual(await check(t, await acmeInstalled(t, ''), fetcher, { ACME_MCP_KEY: KEY }), { errors: [], warnings: [] });
+  assert.equal(requests.length, 0);
+});
+
+test('doctor: a copy of the preset adapter that is missing or edited is not checked, and its call is never sent', async (t) => {
+  const root = await acmeInstalled(t, ACME_ACCESS);
+  const { requests, fetcher } = fakeServer(READS);
+  const copy = JSON.parse(await readFile(join(root, ACME_COPY), 'utf8')) as { reads: { access: Record<string, unknown> } };
+  copy.reads.access.tool = 'acme_edit_card';
+  for (const broken of [JSON.stringify(copy), '{', undefined]) {
+    if (broken === undefined) await rm(join(root, ACME_COPY));
+    else await writeTree(root, { [ACME_COPY]: broken });
+    const { errors, warnings } = await check(t, root, fetcher, { ACME_MCP_KEY: KEY });
+    assert.deepEqual([errors, codes(warnings)], [[], ['target-not-checked']]);
+    assert.equal(warnings[0]!.file, ACME_COPY);
+    assert.match(warnings[0]!.message, /run workcell apply/);
+  }
+  assert.equal(requests.length, 0);
+});
+
+test('validate: a preset adapter with a test read the doctor could not run safely is refused', async (t) => {
+  const cases = [
+    { access: ACME_ACCESS.replace('acme_find_cards', 'acme_edit_card'), code: 'adapter-schema' },
+    { access: ACME_ACCESS.replace("of: '{project}'", "of: '{key:issue}'"), code: 'unknown-expression' },
+    // Acme takes no `repository`: the argument would always go empty.
+    { access: ACME_ACCESS.replace("board: '{project}'", "board: '{repository.name}'"), code: 'unknown-expression' },
+    { access: ACME_ACCESS.replace('no such board', "'('"), code: 'invalid-pattern' },
+  ];
+  for (const { access, code } of cases) {
+    const root = await tempDir(t);
+    await writeTree(root, acmeProject(undefined, acmePreset(acmeWith(access))));
+    const io = { out: '' };
+    const exit = await run(['validate', '--dir', root, '--json'], { out: (s) => (io.out += s), err: () => {}, git: fakeGit().git, cacheDir: await tempDir(t), motorVersion: '0.1.0', env: await testEnv(t) });
+    assert.equal(exit, EXIT.failed);
+    assert.deepEqual(codes((JSON.parse(io.out) as { errors: Diag[] }).errors), [code], access);
   }
 });

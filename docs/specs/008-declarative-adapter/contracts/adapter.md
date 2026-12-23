@@ -163,9 +163,12 @@ number (GitHub's `number` is a number in the JSON), and `{ arg }` takes the argu
   `issue_number`).
 - `reads.access: { tool, call, denied }` (optional): the smallest read that shows the key reaches the
   target, which `workcell doctor` runs. `tool` must be in `reads.tools` (`adapter-schema`); `call`
-  takes only `{project}`, `{repository.owner}` and `{repository.name}`; `denied` is a regular
+  takes only `{project}` and, when `server.requiredKeys` has `repository`, `{repository.owner}` and
+  `{repository.name}` (`unknown-expression`), at any depth; `denied` is a regular
   expression, case ignored, over the tool's error: a match means the key does not reach the target,
   and any other error leaves the access not checked. Without it, the doctor does not open the server.
+  The same holds for a preset adapter: the doctor runs the copy `apply` wrote, and one that is missing
+  or fails these rules is `target-not-checked`.
 - `createdKey.patterns`: regular expressions over the creation's response text, tried in order, each
   with one group; `{project}` is the target's project with everything but letters, digits and `_`
   removed. `createdKey.format` (default `"{1}"`) writes the key from the group.

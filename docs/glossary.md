@@ -71,6 +71,11 @@ this table in step with `src/config/codes.ts` (a test checks it).
 
 | Code | Legacy code (0.4) |
 |---|---|
+| `adapter-not-conformant` | — |
+| `adapter-reads-added` | — |
+| `adapter-removed` | — |
+| `adapter-schema` | — |
+| `adapter-shadows-builtin` | — |
 | `approval-required` | `aval-obrigatorio` |
 | `board-busy` | `board-ocupado` |
 | `board-failed` | `board-falhou` |
@@ -81,7 +86,10 @@ this table in step with `src/config/codes.ts` (a test checks it).
 | `board-unavailable` | `board-indisponivel` |
 | `broken-loop` | — |
 | `broken-route` | `roteiro-quebrado` |
+| `class-below-floor` | — |
+| `class-lowered` | — |
 | `conflicts-with-manual-file` | `conflito-com-arquivo-manual` |
+| `content-rule-on-local` | — |
 | `conversion-mismatch` | `conversao-falha` |
 | `cost-not-measured` | `custo-sem-medida` |
 | `deprecated-station` | `estacao-depreciada` |
@@ -117,6 +125,7 @@ this table in step with `src/config/codes.ts` (a test checks it).
 | `invalid-name` | `nome-invalido` |
 | `invalid-operator` | `operador-invalido` |
 | `invalid-path` | `caminho-invalido` |
+| `invalid-pattern` | — |
 | `invalid-range` | `faixa-invalida` |
 | `invalid-shared-file` | `arquivo-compartilhado-invalido` |
 | `invalid-source` | `origem-invalida` |
@@ -125,6 +134,7 @@ this table in step with `src/config/codes.ts` (a test checks it).
 | `invalid-value` | `valor-invalido` |
 | `invalid-version` | `versao-invalida` |
 | `invariant` | `invariante` |
+| `irreversible-needs-approval` | — |
 | `key-env-unset` | `chave-ausente` |
 | `key-header-without-key-env` | `sem-chave` |
 | `limits-disabled` | `limites-desligados` |
@@ -149,6 +159,8 @@ this table in step with `src/config/codes.ts` (a test checks it).
 | `node-outdated` | `node-antigo` |
 | `offline` | `sem-rede` |
 | `old-schema` | `schema-antiga` |
+| `operation-removed` | — |
+| `operation-without-class` | — |
 | `other-tracker-server` | `outro-servidor-do-tracker` |
 | `outdated-lockfile` | `lockfile-desatualizado` |
 | `pack-changed` | `pacote-mudou` |
@@ -156,11 +168,17 @@ this table in step with `src/config/codes.ts` (a test checks it).
 | `path-outside-project` | `caminho-fora-do-projeto` |
 | `pending-migration` | `migracao-pendente` |
 | `permission-outside-station` | `permissao-fora-da-estacao` |
+| `plant-operations-reserved` | — |
 | `preset-pack` | `pacote-do-preset` |
+| `preset-read-pattern` | — |
+| `preset-reads` | — |
 | `preset-structure` | `estrutura-do-preset` |
 | `preset-without-version` | `preset-sem-versao` |
 | `product-without-origin` | — |
 | `provider-fails-open` | — |
+| `read-pattern-matches-operation` | — |
+| `read-tool-is-operation` | — |
+| `read-tool-outside-pattern` | — |
 | `removal-without-deprecation` | `remocao-sem-depreciacao` |
 | `repository-without-https` | `repositorio-sem-https` |
 | `required-field` | `campo-obrigatorio` |
@@ -169,8 +187,8 @@ this table in step with `src/config/codes.ts` (a test checks it).
 | `route-lost-station` | `roteiro-perdeu-estacao` |
 | `route-without-final-product` | — |
 | `route-without-type` | `roteiro-sem-tipo` |
-| `secret-in-generated` | `segredo-no-gerado` |
 | `secret` | `segredo` |
+| `secret-in-generated` | `segredo-no-gerado` |
 | `shared-type` | `tipo-compartilhado` |
 | `single-external-target` | `destino-externo` |
 | `single-origin` | — |
@@ -186,10 +204,20 @@ this table in step with `src/config/codes.ts` (a test checks it).
 | `target-not-readable` | — |
 | `target-server-unreachable` | — |
 | `target-without-server` | `destino-sem-servidor` |
+| `template-arg-without-rule` | — |
+| `tool-class-conflict` | — |
 | `type-not-accepted` | `tipo-nao-aceito` |
 | `undeclared-cycle` | — |
+| `unknown-approval` | — |
+| `unknown-arg-rule` | — |
+| `unknown-converter` | — |
+| `unknown-expression` | — |
+| `unknown-extractor` | — |
 | `unknown-field` | `campo-desconhecido` |
+| `unknown-kind` | — |
 | `unknown-machine` | `maquina-desconhecida` |
+| `unknown-operation` | — |
+| `unknown-operation-class` | — |
 | `unknown-pack` | `pacote-desconhecido` |
 | `unknown-parameter` | `parametro-desconhecido` |
 | `unknown-product` | — |
@@ -199,6 +227,7 @@ this table in step with `src/config/codes.ts` (a test checks it).
 | `unknown-tracker` | `tracker-desconhecido` |
 | `unknown-type` | `tipo-desconhecido` |
 | `unknown-write` | `escrita-desconhecida` |
+| `unmapped-operation` | — |
 | `unmapped-product` | — |
 | `unmapped-state` | `estado-sem-traducao` |
 | `unsupported-place` | — |

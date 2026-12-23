@@ -3,14 +3,14 @@ import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport, StreamableHTTPError } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { ErrorCode, McpError } from '@modelcontextprotocol/sdk/types.js';
+import { adapterFile, BoardConfigError, readTargetAdapter } from '../board/config.js';
 import type { ManifestTarget } from '../board/manifest.js';
 import type { Diagnostics } from '../config/diagnostics.js';
 import { MANIFEST } from '../generate/manifest.js';
 import { t } from '../i18n/index.js';
 import type { McpServerConfig } from '../provider/adapter.js';
 import { getProvider } from '../provider/registry.js';
-import type { AccessProbe } from '../tracker/adapter.js';
-import { getAdapter } from '../tracker/registry.js';
+import type { AccessProbe, TrackerAdapter } from '../tracker/adapter.js';
 
 /**
  * The target checks of `workcell doctor` (issue #117): the MCP server a session would open answers, takes
@@ -73,11 +73,13 @@ function notMcp(e: Error): boolean {
 const escapeRegExp = (text: string) => text.replace(/[\\^$.*+?()[\]{}|/-]/g, '\\$&');
 
 const RUN = /\\+/g;
+const RUN_MAX = 64;
 
 /**
  * How each character of a secret may come in an error, since a server may echo the request: as it is,
  * percent-encoded (in a URL) or escaped (in JSON). A run of backslashes counts as one, here and in the
- * text, so a value escaped more than once is the same as one escaped once.
+ * text, so a value escaped more than once is the same as one escaped once; a run that comes encoded
+ * counts as one too, up to `RUN_MAX`, so a long one costs no more at each place of the text.
  */
 function characterForms(secret: string): RegExp[][] {
   const hex = (code: number, width: number) => code.toString(16).padStart(width, '0');
@@ -87,6 +89,7 @@ function characterForms(secret: string): RegExp[][] {
     const percent = [...Buffer.from(c)].map((byte) => `%${hex(byte, 2)}`).join('');
     const unicode = c.split('').map((unit, n) => `${n === 0 ? slash : '\\\\'}u${hex(unit.charCodeAt(0), 4)}`).join('');
     const forms = [percent, unicode, c === '\\' ? '\\\\' : `\\\\?${escapeRegExp(c)}`];
+    if (c === '\\') forms.push(`(?:%5c|\\\\u005c|\\\\){1,${RUN_MAX}}`);
     if (c < ' ') forms.push(`${slash}${JSON.stringify(c).slice(1, -1).at(-1)!}`);
     if (c === ' ') forms.push('\\+');
     return forms.map((form) => new RegExp(form, 'iy'));
@@ -146,9 +149,8 @@ class TargetCheck {
   }
 
   async run(dir: string, env: NodeJS.ProcessEnv, fetcher: typeof fetch): Promise<void> {
-    const adapter = getAdapter(this.target.type);
-    if (!adapter) return this.notChecked(MANIFEST, t('commands.target.noAdapter', { type: this.target.type }));
-    if (!adapter.accessProbe) return;
+    const adapter = await this.adapter(dir);
+    if (!adapter?.accessProbe) return;
     const server = getProvider().mcpServer(dir, this.target.mcpServer, env);
     if (!server) return this.notChecked(MANIFEST, t('commands.target.noServer', this.params));
     const http = this.httpOf(server);
@@ -158,6 +160,17 @@ class TargetCheck {
       await readTarget(http, probe, fetcher);
     } catch (e) {
       this.failed(e as Error, server, probe);
+    }
+  }
+
+  /** The adapter a session uses: built-in, or the copy `apply` made of the preset's. One that does not read is reported. */
+  private async adapter(dir: string): Promise<TrackerAdapter | undefined> {
+    try {
+      return await readTargetAdapter(dir, this.target.type);
+    } catch (e) {
+      if (!(e instanceof BoardConfigError)) throw e;
+      this.notChecked(adapterFile(this.target.type), e.message);
+      return undefined;
     }
   }
 
