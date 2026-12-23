@@ -99,8 +99,45 @@ novo.
 
 - **Origem da linha:** só a mensagem da pessoa é lida. Texto de ferramenta, de issue ou do modelo
   nunca chega a este evento. Um hook chamado à mão com uma mensagem inventada deixa um pedido que não se
-  confirma.
+  confirma na conversa verdadeira ([abaixo](#hook-chamado-à-mão)).
 - **Sem Node:** as linhas não são gravadas, e o contexto diz que o Node falta.
+
+## O que confirma um pedido
+
+Quem responde é o adaptador do provedor (`personMessage`), que lê o transcript do fim para o começo. O
+hook só recebe "sim" ou o motivo do "não". Um pedido só se confirma quando:
+
+- o arquivo é o da sessão, direto em `<pasta de conversas>/<projeto>/<sessão>.jsonl`. A pasta de conversas é
+  a do ambiente do hook: `CLAUDE_CONFIG_DIR`, ou `~/.claude`;
+- a entrada tem o identificador da mensagem e a mesma sessão;
+- ela é uma entrada de usuário da conversa principal, sem marca de ferramenta, skill, subagente ou texto
+  gerado, e a origem, quando a entrada a diz, é humana. No app desktop, a origem é obrigatória;
+- a linha está inteira numa linha do texto, fora de um trecho colado (`<pasted_content>`).
+
+Não confirmam, e a escrita pergunta:
+
+| Caso | Por quê |
+|---|---|
+| sessão sem interface (`claude -p`, Agent SDK) | de propósito: o modelo pode iniciar uma com a linha |
+| linha em texto marcado como colado, ou em mensagem que é comando de barra | não dá para dizer que a pessoa quis aprovar |
+| mensagem entregue com o Claude trabalhando | a entrada fica sem o identificador da mensagem (medido no app desktop com mensagens de agentes e de tarefas; com a da pessoa, falta medir) |
+| transcript ausente, ilegível ou em formato desconhecido | o formato é interno do Claude Code e pode mudar; o do terminal interativo não foi medido |
+| conversa apagada, ou de outro `CLAUDE_CONFIG_DIR` | vale para o aval já confirmado: ele é procurado de novo antes de ser gasto |
+
+## Hook chamado à mão
+
+O `hooks.mjs` não sabe quem o chamou. Com uma entrada inventada, um processo do usuário da pessoa pode:
+
+| Entrada | Efeito |
+|---|---|
+| `PreToolUse` com a chamada de uma escrita aprovada | gasta o aval; a fábrica volta a perguntar |
+| `UserPromptSubmit` com "Retiro o aval de" | retira o aval; a fábrica volta a perguntar |
+| `UserPromptSubmit` de outra mensagem, antes de o pedido se confirmar | descarta o pedido; a pessoa envia a linha de novo |
+| "Aprovo subir" com uma pasta de conversas inventada | o aval consta no board, mas não libera a escrita: o hook da sessão verdadeira procura a mensagem de novo na pasta dele |
+| "Sincronizei à mão" com uma pasta de conversas inventada | fecha a escrita como `synced-manually`; não há nova conferência |
+| `PostToolUse` com o resultado de uma escrita aberta | marca a escrita como `pushed` e gasta o aval dela |
+
+As regras de `permissions.deny` da fábrica cobrem o `board.mjs` e não cobrem o `hooks.mjs`.
 
 ## `session-start.ps1`
 

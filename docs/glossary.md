@@ -27,6 +27,9 @@ with an alias or a new `schemaVersion` and `workcell migrate`.
 | verdict | veredito | the inspector's result: `APPROVED` or `REJECTED` |
 | batch | lote | the writes a station records on the board for approval |
 | approval | aval | a person's explicit OK before a write reaches an external target |
+| request to confirm | pedido a confirmar | a board line the person sent ("Aprovo subir…" or "Sincronizei à mão…") that has no effect yet: it waits for the confirmation |
+| confirmation | confirmação | the factory finds the person's message in the transcript, and the request takes effect: an approval, or a write synced by hand |
+| transcript | transcript | the file where the provider keeps the conversation of a session |
 | stamp | carimbo | the mark of which station, machine and person produced a write |
 | bench | bancada | the preset's test cases for each station (`bench/<station>/*.yaml`) |
 | board | board | the local board where batches wait for approval and are pushed |

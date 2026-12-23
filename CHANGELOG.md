@@ -33,6 +33,10 @@ estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração m
   message gave it no longer shows as approved either. Both can be withdrawn on the screen.
 - When a write discards a line sent for another target of the same item, because its text changed, the person
   is told (#139).
+- The guide, in English and in Portuguese, explains the two steps of a board line, why a line may not count, and
+  what the board approval guarantees and what it does not; it recommends one key per person at the target (#140).
+  The glossary has the new terms.
+- A board line typed with different capital letters is refused with the reason, instead of being ignored (#140).
 
 ## 0.43.1
 

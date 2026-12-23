@@ -6,11 +6,12 @@ import { lineHashes, moveTarget, type Item, type TargetWrite } from './items.js'
  * what a line is checked against: the open writes of an item in a target.
  */
 
-export const COMMAND_LINE = /^\s*(Aprovo subir|Retiro o aval de|Sincronizei à mão)\s/;
+/** Any letter case, as in the hook: a line in another case is refused with the reason, not ignored. */
+export const COMMAND_LINE = /^\s*(Aprovo subir|Retiro o aval de|Sincronizei à mão)\s/i;
 
 export const APPROVE = /^\s*Aprovo subir (\S+) para (\S+) \(sha256 ([0-9a-f,\s]*)\)\s*\.?\s*$/;
 export const REVOKE = /^\s*Retiro o aval de (\S+) para (\S+?)\.?\s*$/;
-export const WITHDRAWAL = /^\s*Retiro o aval de\s/;
+export const WITHDRAWAL = /^\s*Retiro o aval de\s/i;
 export const SYNCED = /^\s*Sincronizei à mão (\S+) no (\S+) com a chave (\S+) \(sha256 ([0-9a-f,\s]*)\)\s*\.?\s*$/;
 
 /** A line that does not hold, with the reason for the person. */
