@@ -4,8 +4,8 @@ O que uma pessoa confere com o Claude Code de verdade antes de publicar a versã
 (issues #33 e #140). Os testes automáticos usam um transcript falso: só esta conferência mostra se o
 formato real é reconhecido.
 
-**Situação: nada foi conferido ainda.** O formato do transcript no terminal interativo também não foi
-medido. O resultado é registrado na issue #140, não aqui.
+**Situação: nenhum caso foi conferido ainda.** O formato de uma mensagem digitada no terminal interativo já
+foi medido (2.1.355, no Windows) e é reconhecido. O resultado é registrado na issue #140, não aqui.
 
 ## Preparar
 

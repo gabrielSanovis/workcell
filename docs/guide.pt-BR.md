@@ -257,8 +257,8 @@ Recebida, mas não confirmada:
 - a sessão não tem interface (`claude -p`, ou um programa feito com o Agent SDK). Ela nunca conta, de
   propósito: o modelo pode iniciar uma sessão dessas já com a linha;
 - não dá para ler o transcript, ou a fábrica não conhece o formato dele. O formato é interno do Claude
-  Code e pode mudar numa atualização. Ele foi medido no app desktop (2.1.355, no Windows); o do
-  terminal interativo ainda não foi medido.
+  Code e pode mudar numa atualização. Ele foi medido no app desktop e no
+  terminal interativo (2.1.355, no Windows).
 
 Confirmada antes, mas não achada na hora de usar:
 

@@ -10,8 +10,8 @@ import { getProvider } from './registry.js';
 
 /**
  * The entries keep the field layout of real transcripts (Claude Code 2.1.355, Windows), with invented
- * values. The desktop ones follow the app's files, and the headless one a real `claude -p`. The terminal
- * one was not measured: it is the same entry without the fields only the app writes.
+ * values. The desktop ones follow the app's files, the terminal one a message typed in the interactive
+ * `claude`, and the headless one a real `claude -p`.
  */
 const SESSION = '11111111-1111-4111-8111-111111111111';
 const MESSAGE = '22222222-2222-4222-8222-222222222222';
@@ -47,7 +47,17 @@ const desktop = (content: unknown = LINE, fields: Entry = {}): Entry =>
     turnPosition: { promptIndex: 1, turnIndex: 1 },
     ...fields,
   });
-const terminal = (content: unknown = LINE, fields: Entry = {}): Entry => user(content, { entrypoint: 'cli', ...fields });
+const terminal = (content: unknown = LINE, fields: Entry = {}): Entry =>
+  user(content, {
+    entrypoint: 'cli',
+    origin: { kind: 'human' },
+    promptSource: 'typed',
+    permissionMode: 'auto',
+    turnOrigin: 'human',
+    turnPromptId: MESSAGE,
+    turnPosition: { promptIndex: 1, turnIndex: 1 },
+    ...fields,
+  });
 const headless = (content: unknown = LINE, fields: Entry = {}): Entry =>
   user(content, {
     entrypoint: 'sdk-cli',
@@ -147,7 +157,7 @@ test('transcript: the line in what a tool, the provider, another agent, a skill 
   );
 });
 
-test('transcript: an origin that is said and is not human does not count, nor the lack of it in the desktop app', async (t) => {
+test('transcript: an origin that is said and is not human does not count, nor the lack of it', async (t) => {
   await each(
     t,
     {
@@ -158,6 +168,10 @@ test('transcript: an origin that is said and is not human does not count, nor th
       null: terminal(LINE, { origin: null }),
       'turn of another origin': terminal(LINE, { turnOrigin: 'peer' }),
       'missing in the app': inApp(LINE),
+      'missing in the terminal': terminal(LINE, { origin: undefined }),
+      'missing in an unknown entry point': terminal(LINE, { origin: undefined, entrypoint: 'novelty' }),
+      'missing, with no entry point': terminal(LINE, { origin: undefined, entrypoint: undefined }),
+      'missing, and the turn too': terminal(LINE, { origin: undefined, turnOrigin: undefined, turnPromptId: undefined }),
     },
     no('not-person'),
   );
@@ -211,6 +225,7 @@ test('transcript: a message copied from an earlier conversation, with the id of 
   const copied = desktop(LINE, { turnPromptId: OTHER_ID });
   assert.deepEqual(await ask(t, jsonl(copied)), no('not-found'));
   assert.deepEqual(await ask(t, jsonl(desktop(LINE, { turnPromptId: undefined }))), no('not-found'), 'the app always says the turn');
+  assert.deepEqual(await ask(t, jsonl(terminal(LINE, { turnPromptId: undefined }))), no('not-found'), 'so does the terminal');
   assert.deepEqual(await ask(t, jsonl(copied, desktop('hello'))), no('line-missing'));
 });
 

@@ -15,7 +15,6 @@ import type { PersonMessageAnswer, PersonMessageQuery, PersonMessageReason } fro
 const WINDOWS = process.platform === 'win32';
 const CHUNK = 64 * 1024;
 const NEWLINE = 0x0a;
-const DESKTOP = 'claude-desktop';
 
 type Entry = Record<string, unknown>;
 
@@ -115,15 +114,14 @@ const NOT_WRITTEN_BY_THE_PERSON = [
 const isSet = (value: unknown): boolean => value !== undefined && value !== null && value !== false;
 
 /**
- * The origin, when the entry says it, must be human. The desktop app always says it for the person, so
- * there its absence is not the person's. A session without an interface (`claude -p`, the SDK) never
+ * The entry must say that its origin is human: the desktop app and the interactive terminal always say it
+ * for the person (both measured), so its absence is not the person's. A session without an interface (`claude -p`, the SDK) never
  * counts: the model can start one with the line, and nothing in the entry tells it from the person.
  */
 function humanOrigin(entry: Entry): boolean {
   if (typeof entry.entrypoint === 'string' && entry.entrypoint.startsWith('sdk')) return false;
   if (isSet(entry.turnOrigin) && entry.turnOrigin !== 'human') return false;
   if (entry.promptSource === 'system') return false;
-  if (entry.origin === undefined) return entry.entrypoint !== DESKTOP;
   return isRecord(entry.origin) && entry.origin.kind === 'human';
 }
 
@@ -155,7 +153,7 @@ const REMINDER = /<system-reminder>(?:[\s\S]*<\/system-reminder>|[\s\S]*$)/;
 const PASTED = /<pasted_content\b[^>]*>(?:[\s\S]*<\/pasted_content\b[^>]*>|[\s\S]*$)/;
 /**
  * A text Claude Code wrapped in a tag: a slash command (`<command-message>`), the output of a `!`
- * command (`<bash-stdout>`), a task notice. Without the origin, this is what tells them apart.
+ * command (`<bash-stdout>`), a task notice. A slash command has a human origin too.
  */
 const WRAPPED = /^\s*<[a-z][\w-]*[\s>]/i;
 
@@ -174,13 +172,12 @@ function refusal(entry: Entry, { session, line }: PersonMessageQuery): PersonMes
 /**
  * Whether the entry is of the message. In a conversation continued in another session, the old messages
  * are copied with the `promptId` of the new one, and only `turnPromptId` keeps them apart: without this
- * check, an old approval line would count as sent again. The desktop app always writes the field, so
- * there it cannot be missing.
+ * check, an old approval line would count as sent again. The desktop app and the terminal always write
+ * the field, so it cannot be missing. An entry with neither it nor an origin (a tool's result) passes here
+ * only to give a better reason: `humanOrigin` refuses it.
  */
-function isOf(entry: Entry, message: string): boolean {
-  if (entry.promptId !== message) return false;
-  return entry.turnPromptId === message || (entry.turnPromptId === undefined && !(entry.entrypoint === DESKTOP && isSet(entry.origin)));
-}
+const isOf = (entry: Entry, message: string): boolean =>
+  entry.promptId === message && (entry.turnPromptId === message || (entry.turnPromptId === undefined && !isSet(entry.origin)));
 
 /** From the least to the most telling, for when several entries have the id and none is the person's. */
 const TELLING: readonly PersonMessageReason[] = ['not-found', 'not-person', 'other-session', 'unknown-format'];
