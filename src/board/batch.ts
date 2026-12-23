@@ -372,7 +372,8 @@ async function saveItem(store: BoardStore, item: Item, known: number, replaced: 
   await store.updateItem<Item>(item.id, (current) => {
     if (!current) return item;
     const writes = current.writes.map((w) => replaced.find((r) => sameWrite(r.old, w))?.next ?? w);
-    return { ...current, ...item, keys: { ...current.keys, ...item.keys }, writes: [...writes, ...item.writes.slice(known)] };
+    // Only the hooks change the requests: the ones this item had when it was read may be old.
+    return { ...current, ...item, requests: current.requests, keys: { ...current.keys, ...item.keys }, writes: [...writes, ...item.writes.slice(known)] };
   });
   const keys = Object.entries(item.keys).map(([target, key]) => [`${target}:${key}`, item.id]);
   if (keys.length) await store.addKeys(Object.fromEntries(keys));

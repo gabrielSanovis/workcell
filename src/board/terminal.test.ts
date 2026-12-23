@@ -5,11 +5,12 @@ import { test } from 'node:test';
 import { runApply } from '../commands/run.js';
 import { runBoard } from '../testing/board.js';
 import { fakeGit, PROJECT_CONFIG_V3, projectFixture, tempDir, writeTree } from '../testing/fixtures.js';
-import { runHook } from '../testing/hooks.js';
+import { conversation } from '../testing/conversation.js';
 import { recordBatch } from './batch.js';
 import type { CommandResult } from './commands.js';
 import { readBoardConfig } from './config.js';
 import { lineHashes, type Item } from './items.js';
+import { confirmRequests } from './requests.js';
 import { boardDir, BoardStore } from './store.js';
 
 /**
@@ -42,7 +43,8 @@ async function project(t: Parameters<typeof tempDir>[0], locale: Locale = 'pt-BR
   const { diag } = await runApply({ dir: root, json: false, check: false }, { out: () => {}, err: () => {}, git: fakeGit().git, cacheDir: await tempDir(t), motorVersion: '0.1.0' });
   assert.deepEqual(diag.errors, []);
   const data = await tempDir(t);
-  const env = { LOCALAPPDATA: data, XDG_DATA_HOME: data };
+  const chat = await conversation(t, root, { LOCALAPPDATA: data, XDG_DATA_HOME: data });
+  const { env } = chat;
   const store = await BoardStore.open(boardDir('exemplo', env), 'exemplo');
   const lote = '<write op="update_issue" issue="DEMO-1"><field name="description"><p>Ação no caixa.</p></field></write>';
   const { calls } = await recordBatch(store, (await readBoardConfig(root)).manifest, { station: 'refinar', issue: 'DEMO-1', lote, at: '2026-11-27T11:00:00.000Z' });
@@ -71,11 +73,16 @@ async function project(t: Parameters<typeof tempDir>[0], locale: Locale = 'pt-BR
     },
     reserve: (input: unknown) => runBoard(root, 'reserve', input, env),
     say: (prompt: string) => {
-      const run = runHook(root, 'pre-tool-use', { session_id: 's', hook_event_name: 'UserPromptSubmit', cwd: root, prompt }, env);
+      const { run } = chat.say(prompt);
       assert.equal(run.status, 0, run.stderr);
     },
+    /** Confirms what was said without a write, which would spend the approval. */
+    confirm: async () => {
+      const outcomes = await confirmRequests(store, { session: chat.session }, () => ({ confirmed: true }));
+      assert.deepEqual(outcomes.map((o) => o.result), ['confirmed']);
+    },
     push: () => {
-      const run = runHook(root, 'pre-tool-use', { session_id: 's', hook_event_name: 'PreToolUse', cwd: root, tool_name: calls[0]!.tool, tool_input: calls[0]!.args }, env);
+      const run = chat.use(calls[0]!.tool, calls[0]!.args);
       return (run.json as { hookSpecificOutput: { permissionDecision: string } }).hookSpecificOutput.permissionDecision;
     },
   };
@@ -98,6 +105,7 @@ for (const locale of ['pt-BR', 'en'] as const) {
     assert.equal(await p.raw(), before, 'a made-up result does not close the write');
 
     p.say(p.approve);
+    await p.confirm();
     const approved = await p.raw();
     const { approval } = await p.write();
     assert.equal(approval?.used, false);
@@ -113,6 +121,7 @@ for (const locale of ['pt-BR', 'en'] as const) {
 test('terminal: a withdrawal still removes the approval', async (t) => {
   const p = await project(t);
   p.say(p.approve);
+  await p.confirm();
   assert.ok((await p.write()).approval);
   assert.equal(p.terminal(WITHDRAW)[0]!.ok, true);
   assert.equal((await p.write()).approval, undefined);
@@ -122,6 +131,7 @@ test('terminal: a withdrawal still removes the approval', async (t) => {
 test('terminal: with a withdrawal among other lines, only the withdrawal is recorded, and the results keep the order', async (t) => {
   const p = await project(t);
   p.say(p.approve);
+  await p.confirm();
   const results = p.terminal(p.approve, WITHDRAW, p.approve, p.synced);
   assert.deepEqual(results.map((r) => r.ok), [false, true, false, false]);
   assert.match(results[1]!.message, /^aval retirado/);

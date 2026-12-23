@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import { lineHashes, type Item } from '../board/items.js';
 import { boardDir } from '../board/store.js';
 import { runApply } from '../commands/run.js';
+import { conversation } from '../testing/conversation.js';
 import { fakeGit, PROJECT_CONFIG_V3 as PROJECT_CONFIG, projectFixture, tempDir, writeTree } from '../testing/fixtures.js';
 import { runHook } from '../testing/hooks.js';
 import type { Loose } from './common.js';
@@ -15,7 +16,6 @@ import type { Loose } from './common.js';
  * manifest; the tests set it there, since no built-in adapter has a class other than `external`.
  */
 
-const PRE = 'pre-tool-use';
 const POST = 'post-tool-use';
 const SESSION = 'session-classes';
 const RECORD = 'mcp__factory-board__record_batch';
@@ -33,7 +33,8 @@ async function project(t: Parameters<typeof tempDir>[0], local = 'person: Ana\n'
   const { diag } = await runApply({ dir: root, json: false, check: false }, { out: () => {}, err: () => {}, git: fakeGit().git, cacheDir: await tempDir(t), motorVersion: '0.1.0' });
   assert.deepEqual(diag.errors, []);
   const data = await tempDir(t);
-  return { root, env: { LOCALAPPDATA: data, XDG_DATA_HOME: data } };
+  const chat = await conversation(t, root, { LOCALAPPDATA: data, XDG_DATA_HOME: data }, SESSION);
+  return { root, env: chat.env, chat };
 }
 
 type P = Awaited<ReturnType<typeof project>>;
@@ -52,7 +53,7 @@ const setClass = (p: P, fields: Record<string, unknown>) =>
   });
 
 const pre = (p: P, tool_name: string, tool_input: unknown) =>
-  runHook(p.root, PRE, { session_id: SESSION, hook_event_name: 'PreToolUse', cwd: p.root, tool_name, tool_input }, p.env);
+  p.chat.use(tool_name, tool_input);
 const decision = (run: ReturnType<typeof pre>): Decision => (run.json as { hookSpecificOutput: Decision }).hookSpecificOutput;
 const post = (p: P, payload: Record<string, unknown>) => runHook(p.root, POST, { session_id: SESSION, hook_event_name: 'PostToolUse', cwd: p.root, ...payload }, p.env);
 const call = (text = TEXT, issue_key = 'DEMO-1') => ({ issue_key, fields: JSON.stringify({ description: text }) });
@@ -83,12 +84,12 @@ async function boardWrite(p: P, lote = LOTE) {
 
 const boardItem = async (p: P) => JSON.parse(await readFile(join(boardDir('exemplo', p.env), 'items', 'jira-DEMO-1.json'), 'utf8')) as Item;
 
-/** The person approves the item on the board, with the line the board screen writes. */
+/** The person approves the item on the board, with the line the board screen writes; the next write confirms it. */
 async function approveOnBoard(p: P): Promise<void> {
   const open = (await boardItem(p)).writes.flatMap((w) => (w.targets.jira ? [w.targets.jira] : []));
   const prompt = `Aprovo subir jira-DEMO-1 para jira (sha256 ${open.flatMap(lineHashes).join(',')})`;
-  runHook(p.root, PRE, { session_id: SESSION, hook_event_name: 'UserPromptSubmit', cwd: p.root, prompt }, p.env);
-  assert.equal((await boardItem(p)).writes[0]!.targets.jira!.approval?.by, 'Ana');
+  p.chat.say(prompt);
+  assert.equal((await boardItem(p)).requests?.[0]?.by, 'Ana');
 }
 
 /** The machine of the active station loses the tool. */
@@ -187,8 +188,29 @@ test('irreversible from the board: the approval is named, not reserved, and the 
   assert.match(stamped(asked), /aval de Ana \(conversa\) · aval do board de Ana_$/);
   // A refused confirmation leaves the board approval unused, and the write stays to push.
   const target = (await boardItem(p)).writes[0]!.targets.jira!;
-  assert.notEqual(target.approval?.used, true);
+  assert.equal(target.approval?.used, false);
   assert.equal(target.status, 'to-push');
+});
+
+test('irreversible from the board: an approval with no confirmed message, or still to confirm, is not named', async (t) => {
+  const p = await project(t);
+  await setClass(p, { class: 'irreversible' });
+  const call = await boardWrite(p);
+  const path = join(boardDir('exemplo', p.env), 'items', 'jira-DEMO-1.json');
+  const item = await boardItem(p);
+  const tw = item.writes[0]!.targets.jira!;
+  tw.approval = { by: 'Ana', at: '2026-12-21T10:30:00.000Z', hashes: Object.values(tw.hashes), used: false };
+  await writeFile(path, JSON.stringify(item));
+  const old = decision(pre(p, call.tool, call.args));
+  delete tw.approval;
+  await writeFile(path, JSON.stringify(item));
+  p.chat.submit(`Aprovo subir jira-DEMO-1 para jira (sha256 ${lineHashes(tw).join(',')})`);
+  const waiting = decision(pre(p, call.tool, call.args));
+  for (const asked of [old, waiting]) {
+    assert.equal(asked.permissionDecision, 'ask');
+    assert.doesNotMatch(asked.permissionDecisionReason, /aprovou no board/);
+    assert.match(stamped(asked), /aval de Ana \(conversa\)_$/);
+  }
 });
 
 test('irreversible from the board with an argument the factory cannot check: the board approval is not named', async (t) => {

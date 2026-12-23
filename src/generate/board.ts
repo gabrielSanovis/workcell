@@ -157,7 +157,7 @@ const SHELL_TOOLS = ['Bash', 'PowerShell'];
  * pessoa (aval, reserva) ou com um resultado inventado, ou mexer no estado da estação e nos arquivos
  * do board por fora das ferramentas Edit e Write. As duas barras, porque o PowerShell aceita as duas.
  */
-const SHELL_DENIED = ['board.mjs*command', 'board.mjs*reserve', 'board.mjs*result','workcell/boards', 'workcell\\boards', 'factory/state', 'factory\\state'];
+const SHELL_DENIED = ['board.mjs*command', 'board.mjs*reserve', 'board.mjs*result', 'workcell/boards', 'workcell\\boards', 'factory/state', 'factory\\state'];
 
 /**
  * O aval e a reserva do board só valem vindos dos hooks: o modelo não pode chamar o board.mjs pelo

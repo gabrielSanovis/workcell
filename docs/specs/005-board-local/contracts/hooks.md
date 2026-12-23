@@ -47,12 +47,14 @@ como `a-subir`. O início de sessão avisa que falta o Node (FR-040).
 | outras ferramentas do `factory-board` | seguem |
 | escrita num destino externo, com estação ativa | regras da spec 004 (máquina, limites, argumentos), mas o conteúdo é conferido em `inspection.rendered.<destino>`; `renderError` recusa tudo; sem `inspection.recorded` (o lote ainda não foi ao board), `deny` |
 | escrita num destino externo, sem estação ativa (ou que não confere com a estação ativa) | procura em todos os itens do board uma escrita `a-subir` ou `pendente` daquele destino, da mesma ferramenta, em que o conteúdo da chamada está nos `fields` e os outros argumentos (chaves, projeto, tipo, pai, link, transição) são os de `call.args`, sem faltar nem sobrar nenhum; a marca `<chave de X no destino>` vale a chave que o board já guardou do item X criado no mesmo lote. Sem escrita, `deny` com o motivo da estação. O carimbo leva a estação e a máquina da escrita, e a resposta avisa quando o item mudou na origem (FR-026) |
+| escrita achada, e o item tem pedido de aval desta sessão | antes de procurar o aval, o hook confirma os pedidos desta sessão naquele item: o adaptador do provedor procura no transcript a mensagem da pessoa, e o board confere os hashes de novo, dentro da trava. Confirmado, o pedido vira aval; se o texto mudou, ele sai; se a mensagem não foi achada, ele fica. Depois valem as linhas abaixo |
 | escrita achada e há aval do board válido | o hook gasta o aval (comando `reserve`, no próprio processo) e responde `allow` com o carimbo (`aval de <pessoa> (board)`) em `updatedInput` |
-| escrita achada e não há aval do board, ele não pôde ser gasto, ou a chamada tem argumento que o hook não confere (o id da transição, que só o destino sabe; a marca de um item que ainda não tem chave) | `ask` com o carimbo (`aval de <pessoa> (conversa)`), como hoje, e o aviso do que a fábrica não conferiu |
+| escrita achada e não há aval do board, ele não pôde ser gasto, ou a chamada tem argumento que o hook não confere (o id da transição, que só o destino sabe; a marca de um item que ainda não tem chave) | `ask` com o carimbo (`aval de <pessoa> (conversa)`), como hoje, e o aviso do que a fábrica não conferiu; se um pedido não foi confirmado, ou o aval não diz a mensagem que o confirmou, o motivo e como seguir |
 
 - O destino de uma ferramenta vem do prefixo `mcp__<servidor>__`, pelo `mcpServer` de cada destino
   no manifest.
-- O aval do board é válido quando existe para o item e o destino, não foi usado, e o sha256 de cada
+- O aval do board é válido quando existe para o item e o destino, não foi usado, diz a sessão e a
+  mensagem que o confirmaram (um aval de antes da issue #135 não diz, e pergunta), e o sha256 de cada
   campo de conteúdo da chamada (texto normalizado, sem o carimbo) está em `approval.hashes`.
 - Para o aval do board trocar a pergunta por `allow`, as escritas dos destinos externos saem de
   `permissions.ask` no `settings.json`: o hook decide sempre, `ask` ou `allow` (R5). Erro no hook
@@ -63,11 +65,16 @@ como `a-subir`. O início de sessão avisa que falta o Node (FR-040).
 O hook procura, na mensagem enviada pela pessoa, as linhas de comando de
 [board.md](board.md#ações-da-tela): aprovar, retirar o aval e informar a chave. Se houver alguma,
 chama o comando `command` do board, no próprio processo, com essas linhas e devolve no
-`additionalContext` o resultado de cada uma (gravada ou recusada com o motivo). O resto da mensagem
-segue para o modelo sem mudança.
+`additionalContext` o resultado de cada uma (gravada, recebida ou recusada com o motivo). O resto da
+mensagem segue para o modelo sem mudança.
+
+A linha de aprovar é só recebida: nesta hora a mensagem ainda não está no transcript. Ela fica no item
+como pedido, com a sessão e o identificador da mensagem (`session_id` e `prompt_id` da entrada; sem um
+deles, é recusada), e só vira aval quando o `PreToolUse` a confirma.
 
 - **Origem da linha:** só a mensagem da pessoa é lida. Texto de ferramenta, de issue ou do modelo
-  nunca chega a este evento, por isso o modelo não consegue aprovar.
+  nunca chega a este evento. Um hook chamado à mão com uma mensagem inventada deixa um pedido que não se
+  confirma.
 - **Sem Node:** as linhas não são gravadas, e o contexto diz que o Node falta.
 
 ## `session-start.ps1`

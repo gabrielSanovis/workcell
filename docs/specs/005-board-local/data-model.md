@@ -75,9 +75,22 @@ ao abri-lo.
 | `by`, `at` | a pessoa (nome do `factory/local.yaml`) e quando |
 | `hashes` | o hash de cada campo de texto mostrado na tela |
 | `used`, `usedAt` | gasto pelo hook antes da chamada que ele liberou sair (comando `reserve`, no processo do hook), e quando |
+| `session`, `message` | a sessão e a mensagem que o confirmaram; opcionais, e sem elas o aval não libera a escrita |
 
 Vale só para aquele item, destino e escrita, e só enquanto os hashes baterem com os `fields`
 atuais. Retirar o aval apaga o registro.
+
+### Pedido de aval (`requests[]`, no item)
+
+A linha "Aprovo subir" que a pessoa enviou e que ainda não foi confirmada. Não é aval. Opcional: um
+item sem pedido não tem o campo.
+
+| Campo | Regra |
+|---|---|
+| `kind` | `approve` |
+| `target`, `line` | o destino e a linha como foi enviada |
+| `session`, `message` | a sessão e o identificador da mensagem; com `line`, identificam o pedido, que não se repete |
+| `by`, `at` | a pessoa (nome do `factory/local.yaml`) e quando enviou; passam para o aval |
 
 ## Estado da sessão (`.claude/factory/state/<sessão>.json`)
 

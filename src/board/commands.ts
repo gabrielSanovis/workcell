@@ -1,7 +1,9 @@
 import { tBoard } from '../i18n/board.js';
 import { getFormat } from '../tracker/registry.js';
-import { lineHashes, moveTarget, type Item, type TargetWrite } from './items.js';
+import { isConfirmed, moveTarget, type Item, type LineRequest, type TargetWrite } from './items.js';
+import { APPROVE, checkHashes, COMMAND_LINE, OPEN, openWrites, Refused, REVOKE, setTarget, SYNCED, WITHDRAWAL } from './lines.js';
 import type { Manifest } from './manifest.js';
+import { addRequest } from './requests.js';
 import { BoardBusyError, BoardReadOnlyError, type BoardStore } from './store.js';
 
 /**
@@ -10,18 +12,16 @@ import { BoardBusyError, BoardReadOnlyError, type BoardStore } from './store.js'
  * retirar o aval e informar a chave não passam pelo modelo, que não escreve mensagens da pessoa (R10).
  */
 
-export const COMMAND_LINE = /^\s*(Aprovo subir|Retiro o aval de|Sincronizei à mão)\s/;
-
-const APPROVE = /^\s*Aprovo subir (\S+) para (\S+) \(sha256 ([0-9a-f,\s]*)\)\s*\.?\s*$/;
-const REVOKE = /^\s*Retiro o aval de (\S+) para (\S+?)\.?\s*$/;
-const WITHDRAWAL = /^\s*Retiro o aval de\s/;
-const SYNCED = /^\s*Sincronizei à mão (\S+) no (\S+) com a chave (\S+) \(sha256 ([0-9a-f,\s]*)\)\s*\.?\s*$/;
-
 export interface CommandResult {
   line: string;
   ok: boolean;
   message: string;
+  /** The line was received but has no effect yet: it waits for its message to be confirmed. */
+  waiting?: boolean;
 }
+
+/** What a line that was not refused did. */
+type Done = Omit<CommandResult, 'line' | 'ok'>;
 
 export interface CommandContext {
   store: BoardStore;
@@ -29,20 +29,11 @@ export interface CommandContext {
   /** Quem enviou as linhas (`person` do `factory/local.yaml`). */
   person: string;
   at: string;
+  /** The session and the message the lines came in, from the hook input. */
+  session?: string;
+  message?: string;
   /** The board's command line: only withdrawals run. Set by the code path, never from the input. */
   withdrawOnly?: boolean;
-}
-
-class Refused extends Error {}
-
-const OPEN = new Set(['to-push', 'pending']);
-
-/** As escritas daquele destino que ainda não chegaram lá, com a posição de cada uma no item. */
-function openWrites(item: Item, target: string): { index: number; tw: TargetWrite; line: string[] }[] {
-  return item.writes.flatMap((w, index) => {
-    const tw = w.targets[target];
-    return tw && OPEN.has(tw.status) ? [{ index, tw, line: lineHashes(tw) }] : [];
-  });
 }
 
 async function load(ctx: CommandContext, id: string, target: string): Promise<Item> {
@@ -53,42 +44,27 @@ async function load(ctx: CommandContext, id: string, target: string): Promise<It
   return item;
 }
 
-function setTarget(item: Item, target: string, change: (tw: TargetWrite) => TargetWrite): Item {
-  const writes = item.writes.map((w) => {
-    const tw = w.targets[target];
-    return tw && OPEN.has(tw.status) ? { ...w, targets: { ...w.targets, [target]: change(tw) } } : w;
-  });
-  return { ...item, writes };
-}
-
-/**
- * A linha cita cada escrita aberta: os hashes do texto e a identidade dela (`lineHashes`), que existe
- * também para a escrita sem texto. Uma escrita que a tela não mostrou não está na linha e a recusa.
- * Roda de novo dentro da trava, sobre o item relido: o que outra sessão gravou no meio também conta.
- */
-function checkHashes(item: Item, target: string, list: string, what: 'approve' | 'inform'): void {
-  const hashes = new Set(list.split(',').map((h) => h.trim()).filter(Boolean));
-  const open = openWrites(item, target);
-  if (open.length === 0) throw new Refused(tBoard('board.cmd.nothingOpen', { id: item.id, target }));
-  // Escrita gravada antes da identidade e sem texto: nada na linha a prende a ela; só a conversa aprova.
-  if (open.some(({ line }) => line.length === 0)) throw new Refused(tBoard('board.cmd.noIdentity', { id: item.id, target }));
-  const stale = open.filter(({ line }) => !line.every((h) => hashes.has(h)));
-  if (stale.length) throw new Refused(tBoard(what === 'approve' ? 'board.cmd.staleApprove' : 'board.cmd.staleInform', { id: item.id, target }));
+/** Which message the lines came in: without it, there is nothing to look for in the conversation. */
+function sentIn(ctx: CommandContext): { session: string; message: string } {
+  if (!ctx.session || !ctx.message) throw new Refused(tBoard('board.cmd.noMessage'));
+  return { session: ctx.session, message: ctx.message };
 }
 
 /**
  * Aval do board (FR-028): vale para as escritas abertas daquele item e destino, e só se os hashes da
- * linha forem os do texto atual de cada uma. Hash velho não grava nada.
+ * linha forem os do texto atual de cada uma. Hash velho não grava nada. The line only leaves a request:
+ * it becomes an approval when the message is found in the conversation (requests.ts).
  */
-async function approve(ctx: CommandContext, id: string, target: string, list: string): Promise<string> {
+async function requestApproval(ctx: CommandContext, line: string, id: string, target: string, list: string): Promise<Done> {
   const item = await load(ctx, id, target);
   checkHashes(item, target, list, 'approve');
+  const request: LineRequest = { kind: 'approve', target, line: line.trim(), ...sentIn(ctx), by: ctx.person, at: ctx.at };
   await ctx.store.updateItem<Item>(id, (current) => {
     const base = current ?? item;
     checkHashes(base, target, list, 'approve');
-    return setTarget(base, target, (tw) => ({ ...tw, approval: { by: ctx.person, at: ctx.at, hashes: Object.values(tw.hashes), used: false } }));
+    return addRequest(base, request);
   });
-  return tBoard('board.cmd.approved', { id, target });
+  return { message: tBoard('board.cmd.received', { id, target }), waiting: true };
 }
 
 async function revoke(ctx: CommandContext, id: string, target: string): Promise<string> {
@@ -122,13 +98,13 @@ async function markSynced(ctx: CommandContext, id: string, target: string, key: 
   return tBoard('board.cmd.synced', { id, target, key });
 }
 
-async function runLine(ctx: CommandContext, line: string): Promise<string> {
+async function runLine(ctx: CommandContext, line: string): Promise<Done> {
   const a = APPROVE.exec(line);
-  if (a) return approve(ctx, a[1]!, a[2]!, a[3]!);
+  if (a) return requestApproval(ctx, line, a[1]!, a[2]!, a[3]!);
   const r = REVOKE.exec(line);
-  if (r) return revoke(ctx, r[1]!, r[2]!);
+  if (r) return { message: await revoke(ctx, r[1]!, r[2]!) };
   const s = SYNCED.exec(line);
-  if (s) return markSynced(ctx, s[1]!, s[2]!, s[3]!, s[4]!);
+  if (s) return { message: await markSynced(ctx, s[1]!, s[2]!, s[3]!, s[4]!) };
   throw new Refused(tBoard('board.cmd.badLine'));
 }
 
@@ -136,9 +112,9 @@ async function runLine(ctx: CommandContext, line: string): Promise<string> {
  * Recusa, board ocupado e board só leitura valem para a linha: as linhas anteriores da mesma mensagem
  * já foram gravadas, e o resultado delas precisa chegar à pessoa.
  */
-async function settled(work: () => Promise<string>): Promise<{ ok: boolean; message: string }> {
+async function settled(work: () => Promise<Done>): Promise<Omit<CommandResult, 'line'>> {
   try {
-    return { ok: true, message: await work() };
+    return { ok: true, ...(await work()) };
   } catch (e) {
     if (!(e instanceof Refused) && !(e instanceof BoardBusyError) && !(e instanceof BoardReadOnlyError)) throw e;
     return { ok: false, message: e.message };
@@ -147,7 +123,7 @@ async function settled(work: () => Promise<string>): Promise<{ ok: boolean; mess
 
 /** `mark_synced` do servidor: o modelo, a pedido da pessoa; a fábrica pergunta antes (permissions.ask). */
 export function markSyncedByTool(ctx: CommandContext, id: string, target: string, key: string): Promise<{ ok: boolean; message: string }> {
-  return settled(() => markSynced(ctx, id, target, key));
+  return settled(async () => ({ message: await markSynced(ctx, id, target, key) }));
 }
 
 export interface ReserveInput {
@@ -161,13 +137,14 @@ export interface ReserveInput {
 
 /**
  * O comando `reserve`: o hook gasta o aval do board antes de liberar a chamada (FR-028). Um aval libera
- * uma chamada só, mesmo se o registro do resultado falhar depois; sem aval válido, nada muda.
+ * uma chamada só, mesmo se o registro do resultado falhar depois; sem aval válido, nada muda. An approval
+ * without the message that confirmed it is not valid.
  */
 export async function reserveApproval(store: BoardStore, input: ReserveInput, at: string): Promise<{ reserved: boolean; why?: string }> {
   const valid = (item: Item | undefined): TargetWrite | undefined => {
     const tw = item?.writes[input.write]?.targets[input.target];
     const approval = tw && OPEN.has(tw.status) ? tw.approval : undefined;
-    if (!approval || approval.used) return undefined;
+    if (!approval || approval.used || !isConfirmed(approval)) return undefined;
     const same = approval.hashes.length === input.hashes.length && approval.hashes.every((h, i) => h === input.hashes[i]);
     return same ? tw : undefined;
   };
@@ -187,7 +164,7 @@ export async function reserveApproval(store: BoardStore, input: ReserveInput, at
   return reserved ? { reserved } : { reserved, why: tBoard('board.cmd.approvalUsed') };
 }
 
-/** Cada linha de comando da mensagem: gravada, ou recusada com o motivo. */
+/** Cada linha de comando da mensagem: gravada, recebida (a confirmar), ou recusada com o motivo. */
 export async function runCommands(ctx: CommandContext, lines: string[]): Promise<CommandResult[]> {
   const results: CommandResult[] = [];
   for (const line of lines.filter((l) => COMMAND_LINE.test(l))) {
