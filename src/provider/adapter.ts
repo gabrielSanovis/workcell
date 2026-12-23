@@ -11,6 +11,28 @@ export interface HookResult {
   stdout: string;
 }
 
+/** An MCP server as the provider would open it in a session. */
+export interface McpServerConfig {
+  /** The file that configures it, for the diagnostics. */
+  where: string;
+  /** The address and headers of an HTTP server, with the variables filled in; absent for a server the doctor does not open. */
+  http?: { url: string; headers: Record<string, string> };
+  /** Whether a header or an address parameter is named as a key; without one, the provider may sign in by itself in the session. */
+  hasKey: boolean;
+  /** The names of the environment variables the configuration uses. */
+  variables: string[];
+  /** The variables the configuration names and this environment does not have, or has empty. */
+  missing: string[];
+  /**
+   * Why the provider sends a variable of this configuration empty although it is set: the check here,
+   * which has the value, would say nothing of the session. `certain` when the provider documents the
+   * variable; otherwise it may do so.
+   */
+  withheld?: { certain: boolean; reason: string };
+  /** The values that must never be printed. */
+  secrets: string[];
+}
+
 /**
  * O que depende do provedor de agente (o Claude Code hoje), no mesmo formato do adaptador do
  * tracker. O motor pede em termos da fábrica; o adaptador traduz. Começa pequeno: só o que o
@@ -32,6 +54,8 @@ export interface ProviderAdapter {
    * project's generated configuration; `null` when the configuration does not register it.
    */
   sessionHookProbe(dir: string, session: string): HookProbe | null;
+  /** The MCP server `name` a session in `dir` would open, or `undefined` when none is configured. */
+  mcpServer(dir: string, name: string, env: NodeJS.ProcessEnv): McpServerConfig | undefined;
   /**
    * The permission rules that refuse a shell command starting with any of `commands` (a program and
    * its subcommand, `gh issue`), also after a path or another word, and with the Windows `.exe`. The

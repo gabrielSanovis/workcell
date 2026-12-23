@@ -6,6 +6,18 @@ estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração m
 
 ## Unreleased
 
+### The doctor checks the target's MCP server and the access to it (issue #117)
+
+Part of #83. For a GitHub Issues target, `workcell doctor` opens the MCP server a session would open
+and reads the configured `repository` through it. Nothing changes at session start, nor for Jira.
+
+- New codes: `target-key-not-sent`, `target-key-refused` and `target-not-readable` (errors), `target-server-unreachable`
+  (error for an invalid address or a refused request, warning when nothing answers in MCP) and
+  `target-not-checked` (warning, with the reason). What cannot be checked is never reported as fine,
+  and the key is never printed.
+- The adapter file takes an optional `reads.access`: the test read and the errors that mean the key
+  does not reach the target. A preset adapter can have it too, and is then checked the same way.
+
 ### Adapters in the preset (issue #113)
 
 Part 2c of #108, on [contracts/preset.md](docs/specs/008-declarative-adapter/contracts/preset.md).

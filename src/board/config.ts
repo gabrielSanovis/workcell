@@ -79,23 +79,29 @@ export function projectRoot(env: NodeJS.ProcessEnv = process.env, cwd = process.
 }
 
 /**
- * The adapters of the targets whose type is not built-in, from their run-time copies, with the checks
- * the preset's file went through: a copy that is missing or edited stops the board, as the manifest does.
+ * The adapter of a target's type: the built-in one, or the preset's from its run-time copy, with the
+ * checks the preset's file went through. A copy that is missing or edited throws `BoardConfigError`.
  */
+export async function readTargetAdapter(root: string, type: string): Promise<TrackerAdapter> {
+  const builtin = getAdapter(type);
+  if (builtin) return builtin;
+  const file = adapterFile(type);
+  const text = ADAPTER_TYPE.test(type) ? await readFile(join(root, file), 'utf8').catch(() => undefined) : undefined;
+  if (text === undefined) throw new BoardConfigError(tBoard('board.config.noAdapter', { file, type }));
+  let spec;
+  try {
+    spec = parseAdapter(JSON.parse(text), undefined, 'preset');
+  } catch (e) {
+    throw new BoardConfigError(tBoard('board.config.badAdapter', { file, error: (e as Error).message }));
+  }
+  if (spec.type !== type) throw new BoardConfigError(tBoard('board.config.noAdapter', { file, type }));
+  return declarativeAdapter(spec);
+}
+
+/** The adapters of the targets whose type is not built-in: one that does not read stops the board, as the manifest does. */
 async function readAdapters(root: string, targets: BoardConfig['targets']): Promise<Adapters> {
   const out: Record<string, TrackerAdapter> = {};
-  for (const { type } of targets.filter((target) => !getAdapter(target.type))) {
-    const file = adapterFile(type);
-    const text = ADAPTER_TYPE.test(type) ? await readFile(join(root, file), 'utf8').catch(() => undefined) : undefined;
-    if (text === undefined) throw new BoardConfigError(tBoard('board.config.noAdapter', { file, type }));
-    try {
-      const spec = parseAdapter(JSON.parse(text), undefined, 'preset');
-      if (spec.type === type) out[type] = declarativeAdapter(spec);
-    } catch (e) {
-      throw new BoardConfigError(tBoard('board.config.badAdapter', { file, error: (e as Error).message }));
-    }
-    if (!out[type]) throw new BoardConfigError(tBoard('board.config.noAdapter', { file, type }));
-  }
+  for (const { type } of targets.filter((target) => !getAdapter(target.type))) out[type] = await readTargetAdapter(root, type);
   return out;
 }
 

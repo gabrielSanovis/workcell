@@ -78,6 +78,13 @@ export interface KeyArgSpec {
   sameRepository?: boolean;
 }
 
+/** The smallest read that shows the key reaches the target (the doctor), and the errors that say it does not. */
+export interface AccessSpec {
+  tool: string;
+  call: Record<string, unknown>;
+  denied: string;
+}
+
 export interface AdapterSpec {
   adapterSchema: 1;
   type: string;
@@ -102,6 +109,7 @@ export interface AdapterSpec {
     transitions: { tool: string };
     listSubtasks: { tool: string; how: string };
     askedKey: KeyArgSpec;
+    access?: AccessSpec;
   };
   createdKey: { patterns: string[]; format?: string };
   messages: Record<string, Message>;
@@ -415,19 +423,45 @@ function keyArg(value: unknown, where: string): KeyArgSpec {
   };
 }
 
+/** What an access call may use: there is no batch write behind it. The repository only where the target has one. */
+function accessExpressions(needs: string[]): string[] {
+  return ['project', ...(needs.includes('repository') ? ['repository.owner', 'repository.name'] : [])];
+}
+
+/** The expressions of an access call, at any depth. */
+function checkAccessCall(call: Record<string, unknown>, where: string, known: string[]): void {
+  checkTemplateKeys(call, where);
+  for (const [key, arg] of Object.entries(call)) {
+    if (typeof arg === 'string') checkExpressions(arg, `${where}.${key}`, known);
+    else if (isRecord(arg)) checkAccessCall(arg, `${where}.${key}`, known);
+  }
+}
+
+/** The access call must be one of the adapter's reads: the doctor never calls a tool that could write. */
+function access(value: unknown, tools: string[], known: string[]): AccessSpec {
+  const a = obj(value, 'reads.access');
+  const tool = toolName(a.tool, 'reads.access.tool');
+  if (!tools.includes(tool)) fail('adapter-schema', 'reads.access.tool', 'expectedOneOf', { values: tools.join(', ') });
+  const call = obj(a.call, 'reads.access.call');
+  checkAccessCall(call, 'reads.access.call', known);
+  return { tool, call, denied: pattern(a.denied, 'reads.access.denied') };
+}
+
 type Reads = AdapterSpec['reads'];
 
-function reads(value: unknown, messages: Record<string, unknown>, origin: AdapterOrigin): Reads {
+function reads(value: unknown, messages: Record<string, unknown>, origin: AdapterOrigin, needs: string[]): Reads {
   const r = obj(value, 'reads');
   const subtasks = obj(r.listSubtasks, 'reads.listSubtasks');
   if (origin === 'preset' && r.pattern !== undefined) fail('preset-read-pattern', 'reads.pattern', 'presetReadPattern');
+  const tools = strList(r.tools, 'reads.tools').map((tool, i) => toolName(tool, `reads.tools[${i}]`));
   const read: Reads = {
-    tools: strList(r.tools, 'reads.tools').map((tool, i) => toolName(tool, `reads.tools[${i}]`)),
+    tools,
     pattern: '',
     issue: issueRead(r.issue),
     transitions: { tool: toolName(obj(r.transitions, 'reads.transitions').tool, 'reads.transitions.tool') },
     listSubtasks: { tool: toolName(subtasks.tool, 'reads.listSubtasks.tool'), how: messageKey(subtasks.how, 'reads.listSubtasks.how', messages) },
     askedKey: keyArg(r.askedKey, 'reads.askedKey'),
+    ...(r.access === undefined ? {} : { access: access(r.access, tools, accessExpressions(needs)) }),
   };
   return { ...read, pattern: origin === 'preset' ? exactPattern(freedReads(read)) : pattern(r.pattern, 'reads.pattern') };
 }
@@ -543,7 +577,8 @@ export function parseAdapter(raw: unknown, templates: Record<string, string> | u
   const messages = messagesOf(a.messages);
   const created = obj(a.createdKey, 'createdKey');
   const ops = operations(a.operations, k, messages);
-  const read = reads(a.reads, messages, origin);
+  const srv = server(a.server);
+  const read = reads(a.reads, messages, origin, srv.requiredKeys ?? []);
   checkReads(read, ops);
   return {
     adapterSchema: 1,
@@ -552,7 +587,7 @@ export function parseAdapter(raw: unknown, templates: Record<string, string> | u
     displayName: str(a.displayName, 'displayName'),
     place: str(a.place, 'place'),
     keyPattern: pattern(a.keyPattern, 'keyPattern'),
-    server: server(a.server),
+    server: srv,
     ...(a.shellDenied === undefined ? {} : { shellDenied: strList(a.shellDenied, 'shellDenied') }),
     text: text(a.text),
     operations: ops,

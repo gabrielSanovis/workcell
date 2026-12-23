@@ -256,6 +256,10 @@ reads:
   transitions: { tool: issue_read }    # no transitions: the station reads the labels first
   listSubtasks: { tool: issue_read, how: subtasksHow }
   askedKey: { arg: issue_number, positiveInt: true, format: "{project}-{value}", sameRepository: true }
+  access:                              # the doctor's test read
+    tool: list_issues
+    call: { owner: "{repository.owner}", repo: "{repository.name}", perPage: 1 }
+    denied: 'Could not resolve to a Repository|404 Not Found|Resource not accessible by|SAML enforcement|Bad credentials'
 
 createdKey:
   patterns: ['"number"\s*:\s*(\d+)', '/issues/(\d+)\b']
