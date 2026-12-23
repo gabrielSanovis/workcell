@@ -58,6 +58,7 @@ test('submit: an old hash, an unknown item or target, a line out of the format a
   const refused: [string, RegExp][] = [
     [`Aprovo subir ${ITEM} para jira (sha256 ${'0'.repeat(64)})`, /hash diferente/],
     [line.replace(ITEM, 'jira-DEMO-9'), /o board não tem o item jira-DEMO-9/],
+    [line.replace('Aprovo', 'aprovo'), /não está no formato do board/],
     [line.replace('para jira', 'para trello'), /o destino trello não existe/],
     [`Aprovo subir ${ITEM} pra jira`, /não está no formato do board/],
   ];

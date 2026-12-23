@@ -266,8 +266,8 @@ Confirmada antes, mas não achada na hora de usar:
 - você aprovou em outro perfil do Claude Code (outro `CLAUDE_CONFIG_DIR`), que guarda as conversas em
   outra pasta.
 
-Use o botão do board ou copie a linha sem mudar. Uma linha com algo antes dela (`>`, marca de lista) ou
-com maiúsculas diferentes não é reconhecida, e pode ficar sem resposta.
+Use o botão do board ou copie a linha sem mudar. Uma linha com algo antes dela (`>`, marca de lista)
+não é reconhecida e fica sem resposta. Com maiúsculas diferentes, ela é recusada, com o motivo.
 
 ### Jira fora do ar
 

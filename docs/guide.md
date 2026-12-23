@@ -271,7 +271,7 @@ Confirmed before, but not found when it is time to use it:
   conversations in another folder.
 
 Use the board's button, or copy the line unchanged. A line with something before it (`>`, a list
-mark) or with different capital letters is not recognized, and may get no answer.
+mark) is not recognized, and gets no answer. With different capital letters, it is refused, with the reason.
 
 ### When Jira is down
 
