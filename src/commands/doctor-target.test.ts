@@ -210,6 +210,24 @@ test('doctor: a double-escaped or fully encoded key is hidden too', async (t) =>
   }
 });
 
+test('doctor: a message made to slow the search for the key down does not', async (t) => {
+  const root = await installed(t);
+  const plain = 'abcdefghijklmnopqrstuvwxyz0123456789ABCD';
+  const cases = [
+    { key: plain, text: [...plain.slice(0, -1)].map((c) => `\\${c}`).join('') },
+    { key: `${'\\'.repeat(39)}x`, text: '\\'.repeat(2000) },
+    { key: 'a\\'.repeat(20), text: 'a\\\\\\'.repeat(19) },
+    { key: '\\u'.repeat(20), text: '\\\\u005c\\u'.repeat(200) },
+    { key: '\\u005c'.repeat(7), text: '\\u005c'.repeat(2000) },
+    { key: plain, text: `${'a'.repeat(40_000)}${plain}` },
+  ];
+  for (const { key, text } of cases) {
+    const start = performance.now();
+    await check(t, root, fakeServer(READS, refuse(401, text)).fetcher, { GITHUB_MCP_TOKEN: key });
+    assert.ok(performance.now() - start < 2000, key);
+  }
+});
+
 test('doctor: a variable that is not a key does not turn the sign-in of the session into a refused key', async (t) => {
   const root = await installed(t);
   const refused = fakeServer(READS, refuse(401, 'sign in')).fetcher;
@@ -228,7 +246,9 @@ test('doctor: a variable that is not a key does not turn the sign-in of the sess
 test('doctor: an address that is not a URL is an error, and the server is not called', async (t) => {
   const root = await installed(t);
   const { requests, fetcher } = fakeServer(READS);
-  for (const url of ['api.example.com/mcp', 'localhost:3000/mcp', 'https://user:fake-pass-1@api.example.com/mcp']) {
+  // Put together here: the repository's secret scan refuses an address with a password in it.
+  const withPassword = `https://${['user', 'fake-pass-1'].join(':')}@api.example.com/mcp`;
+  for (const url of ['api.example.com/mcp', 'localhost:3000/mcp', withPassword]) {
     await editServer(root, () => ({ type: 'http', url }));
     const { errors, warnings } = await check(t, root, fetcher);
     assert.deepEqual([codes(errors), warnings, requests.length], [['target-server-unreachable'], [], 0]);

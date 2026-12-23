@@ -72,27 +72,61 @@ function notMcp(e: Error): boolean {
 
 const escapeRegExp = (text: string) => text.replace(/[\\^$.*+?()[\]{}|/-]/g, '\\$&');
 
+const RUN = /\\+/g;
+
 /**
- * A secret in any way an error may repeat it: each character as it is, percent-encoded (in a URL) or
- * escaped (in JSON, once or more), since a server may echo the request in its message.
+ * How each character of a secret may come in an error, since a server may echo the request: as it is,
+ * percent-encoded (in a URL) or escaped (in JSON). A run of backslashes counts as one, here and in the
+ * text, so a value escaped more than once is the same as one escaped once.
  */
-function secretPattern(secret: string): RegExp {
+function characterForms(secret: string): RegExp[][] {
   const hex = (code: number, width: number) => code.toString(16).padStart(width, '0');
-  const chars = [...secret].map((c) => {
+  return [...secret.replace(RUN, '\\')].map((c, i, all) => {
+    // After a backslash of the secret, the one of the escape is in the same run.
+    const slash = all[i - 1] === '\\' ? '\\\\?' : '\\\\';
     const percent = [...Buffer.from(c)].map((byte) => `%${hex(byte, 2)}`).join('');
-    const unicode = c.split('').map((unit) => `\\\\+u${hex(unit.charCodeAt(0), 4)}`).join('');
-    // The letter of a JSON escape: the `n` of a line break, or the character itself (`"`, `\`).
-    const letter = JSON.stringify(c).slice(1, -1).at(-1)!;
-    return `(?:${percent}|${unicode}|\\\\*${escapeRegExp(c)}|\\\\+${escapeRegExp(letter)}${c === ' ' ? '|\\+' : ''})`;
+    const unicode = c.split('').map((unit, n) => `${n === 0 ? slash : '\\\\'}u${hex(unit.charCodeAt(0), 4)}`).join('');
+    const forms = [percent, unicode, c === '\\' ? '\\\\' : `\\\\?${escapeRegExp(c)}`];
+    if (c < ' ') forms.push(`${slash}${JSON.stringify(c).slice(1, -1).at(-1)!}`);
+    if (c === ' ') forms.push('\\+');
+    return forms.map((form) => new RegExp(form, 'iy'));
   });
-  return new RegExp(chars.join(''), 'gi');
+}
+
+/** Where a secret that starts at `start` ends, or -1. Every form is followed at once: the time does not grow with the ways to read the text. */
+function secretEnd(text: string, start: number, characters: RegExp[][]): number {
+  let ends = new Set([start]);
+  for (const forms of characters) {
+    const next = new Set<number>();
+    for (const at of ends) {
+      for (const form of forms) {
+        form.lastIndex = at;
+        if (form.test(text)) next.add(form.lastIndex);
+      }
+    }
+    if (next.size === 0) return -1;
+    ends = next;
+  }
+  return Math.max(...ends);
+}
+
+function hideSecret(text: string, secret: string): string {
+  const characters = characterForms(secret);
+  let out = '';
+  let at = 0;
+  while (at < text.length) {
+    const end = secretEnd(text, at, characters);
+    out += end > at ? '***' : text[at];
+    at = end > at ? end : at + 1;
+  }
+  return out;
 }
 
 /** The message in one short line, without any value of the configuration that could be the key. */
 function detailOf(e: Error, secrets: string[]): string {
   const cause = e.cause instanceof Error ? ` (${e.cause.message})` : '';
   // The longest first: a key inside a longer value must not leave the rest of it behind.
-  const clean = [...secrets].sort((a, b) => b.length - a.length).reduce((text, secret) => text.replace(secretPattern(secret), '***'), `${e.message}${cause}`);
+  const clean = [...secrets].sort((a, b) => b.length - a.length).reduce(hideSecret, `${e.message}${cause}`.replace(RUN, '\\'));
   const line = clean.replace(/\s+/g, ' ').trim();
   const status = e instanceof StreamableHTTPError && (e.code ?? 0) > 0 ? `HTTP ${e.code}: ` : '';
   return `${status}${line.length > DETAIL_MAX ? `${line.slice(0, DETAIL_MAX)}…` : line}` || t('commands.doctor.noOutput');
