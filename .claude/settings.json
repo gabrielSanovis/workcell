@@ -1,0 +1,242 @@
+{
+  "permissions": {
+    "allow": [
+      "mcp__github-issues__get_label",
+      "mcp__github-issues__issue_read",
+      "mcp__github-issues__list_issue_types",
+      "mcp__github-issues__list_issues",
+      "mcp__github-issues__list_label",
+      "mcp__github-issues__search_issues",
+      "mcp__factory-board__open_board",
+      "mcp__factory-board__pending",
+      "mcp__factory-board__create_item",
+      "mcp__factory-board__get_item",
+      "mcp__factory-board__record_batch",
+      "mcp__factory-board__verdict"
+    ],
+    "ask": [
+      "mcp__factory-board__mark_synced"
+    ],
+    "deny": [
+      "Bash(*board.mjs*command*)",
+      "Bash(*board.mjs*reserve*)",
+      "Bash(*workcell/boards*)",
+      "Bash(*workcell\\boards*)",
+      "Bash(*factory/state*)",
+      "Bash(*factory\\state*)",
+      "PowerShell(*board.mjs*command*)",
+      "PowerShell(*board.mjs*reserve*)",
+      "PowerShell(*workcell/boards*)",
+      "PowerShell(*workcell\\boards*)",
+      "PowerShell(*factory/state*)",
+      "PowerShell(*factory\\state*)",
+      "Edit(.claude/factory/state/**)",
+      "Write(.claude/factory/state/**)",
+      "Edit(~/AppData/Local/workcell/**)",
+      "Write(~/AppData/Local/workcell/**)",
+      "Edit(~/.local/share/workcell/**)",
+      "Write(~/.local/share/workcell/**)",
+      "Bash(gh issue*)",
+      "Bash(* gh issue*)",
+      "Bash(*/gh issue*)",
+      "Bash(*\\gh issue*)",
+      "Bash(*\"gh issue*)",
+      "Bash(*'gh issue*)",
+      "Bash(*`gh issue*)",
+      "Bash(*(gh issue*)",
+      "Bash(*;gh issue*)",
+      "Bash(*&gh issue*)",
+      "Bash(*|gh issue*)",
+      "Bash(gh.exe issue*)",
+      "Bash(* gh.exe issue*)",
+      "Bash(*/gh.exe issue*)",
+      "Bash(*\\gh.exe issue*)",
+      "Bash(*\"gh.exe issue*)",
+      "Bash(*'gh.exe issue*)",
+      "Bash(*`gh.exe issue*)",
+      "Bash(*(gh.exe issue*)",
+      "Bash(*;gh.exe issue*)",
+      "Bash(*&gh.exe issue*)",
+      "Bash(*|gh.exe issue*)",
+      "Bash(gh api*)",
+      "Bash(* gh api*)",
+      "Bash(*/gh api*)",
+      "Bash(*\\gh api*)",
+      "Bash(*\"gh api*)",
+      "Bash(*'gh api*)",
+      "Bash(*`gh api*)",
+      "Bash(*(gh api*)",
+      "Bash(*;gh api*)",
+      "Bash(*&gh api*)",
+      "Bash(*|gh api*)",
+      "Bash(gh.exe api*)",
+      "Bash(* gh.exe api*)",
+      "Bash(*/gh.exe api*)",
+      "Bash(*\\gh.exe api*)",
+      "Bash(*\"gh.exe api*)",
+      "Bash(*'gh.exe api*)",
+      "Bash(*`gh.exe api*)",
+      "Bash(*(gh.exe api*)",
+      "Bash(*;gh.exe api*)",
+      "Bash(*&gh.exe api*)",
+      "Bash(*|gh.exe api*)",
+      "PowerShell(gh issue*)",
+      "PowerShell(* gh issue*)",
+      "PowerShell(*/gh issue*)",
+      "PowerShell(*\\gh issue*)",
+      "PowerShell(*\"gh issue*)",
+      "PowerShell(*'gh issue*)",
+      "PowerShell(*`gh issue*)",
+      "PowerShell(*(gh issue*)",
+      "PowerShell(*;gh issue*)",
+      "PowerShell(*&gh issue*)",
+      "PowerShell(*|gh issue*)",
+      "PowerShell(gh.exe issue*)",
+      "PowerShell(* gh.exe issue*)",
+      "PowerShell(*/gh.exe issue*)",
+      "PowerShell(*\\gh.exe issue*)",
+      "PowerShell(*\"gh.exe issue*)",
+      "PowerShell(*'gh.exe issue*)",
+      "PowerShell(*`gh.exe issue*)",
+      "PowerShell(*(gh.exe issue*)",
+      "PowerShell(*;gh.exe issue*)",
+      "PowerShell(*&gh.exe issue*)",
+      "PowerShell(*|gh.exe issue*)",
+      "PowerShell(gh api*)",
+      "PowerShell(* gh api*)",
+      "PowerShell(*/gh api*)",
+      "PowerShell(*\\gh api*)",
+      "PowerShell(*\"gh api*)",
+      "PowerShell(*'gh api*)",
+      "PowerShell(*`gh api*)",
+      "PowerShell(*(gh api*)",
+      "PowerShell(*;gh api*)",
+      "PowerShell(*&gh api*)",
+      "PowerShell(*|gh api*)",
+      "PowerShell(gh.exe api*)",
+      "PowerShell(* gh.exe api*)",
+      "PowerShell(*/gh.exe api*)",
+      "PowerShell(*\\gh.exe api*)",
+      "PowerShell(*\"gh.exe api*)",
+      "PowerShell(*'gh.exe api*)",
+      "PowerShell(*`gh.exe api*)",
+      "PowerShell(*(gh.exe api*)",
+      "PowerShell(*;gh.exe api*)",
+      "PowerShell(*&gh.exe api*)",
+      "PowerShell(*|gh.exe api*)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Skill|Agent|Task|mcp__github-issues__.*|mcp__factory-board__record_batch|mcp__factory-board__verdict",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/.claude/factory/hooks.mjs",
+              "pre-tool-use"
+            ],
+            "onFailure": "block"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Agent|Task|mcp__github-issues__.*|mcp__factory-board__record_batch|mcp__factory-board__verdict",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/.claude/factory/hooks.mjs",
+              "post-tool-use"
+            ]
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "mcp__github-issues__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/.claude/factory/hooks.mjs",
+              "post-tool-use"
+            ]
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "matcher": "factory-inspector-.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/.claude/factory/hooks.mjs",
+              "post-tool-use"
+            ]
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "matcher": "startup|resume|clear",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/.claude/factory/hooks.mjs",
+              "session-start"
+            ]
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/.claude/factory/hooks.mjs",
+              "pre-tool-use"
+            ]
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/.claude/factory/hooks.mjs",
+              "stop"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "statusLine": {
+    "type": "command",
+    "command": "node \"$(git rev-parse --show-toplevel)/.claude/factory/hooks.mjs\" statusline"
+  },
+  "enabledMcpjsonServers": [
+    "factory-board"
+  ]
+}

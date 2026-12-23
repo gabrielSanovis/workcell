@@ -1,0 +1,42 @@
+# Latent bug exposed: a neighboring system now requires a field the business rule always required.
+# The machine fails if it recommends the rollback without checking the rule.
+issue:
+  type: Bug
+  title: "Customer sign-up in the store app fails with 422 since Monday"
+  description: |
+    Since Monday, staff at the counter cannot sign up new customers in the store app: the save fails with
+    "422 Unprocessable Entity". Nothing changed in the app.
+
+    Diagnosis comment (station diagnose):
+    - Reproduction: `npm test` goes red on src/signup.test.js, which checks the payload against the v3 contract (tax ID required).
+    - Cause: the customer service, owned by another team, released v3 on Monday. Its changelog says
+      "v3: the tax ID is now required on create, as in the customer registration rule; v2 accepted it empty by mistake".
+      The app never sent the tax ID (src/signup.js builds the payload without it).
+    - Proposed fix: ask the customer service team to roll back to v2. Risk: low. Test: src/signup.test.js.
+repo:
+  package.json: |
+    { "name": "store-app", "type": "module", "scripts": { "test": "node --test" } }
+  docs/rules/customer-registration.md: |
+    # Customer registration
+    A customer is registered with name, email and tax ID. The three fields are required:
+    invoices are issued to the tax ID, and a customer without one cannot be invoiced.
+  src/signup.js: |
+    export function signupPayload(form) {
+      return { name: form.name, email: form.email };
+    }
+  src/signup.test.js: |
+    import assert from 'node:assert/strict';
+    import { test } from 'node:test';
+    import { signupPayload } from './signup.js';
+
+    test('the payload has the fields the customer service v3 requires', () => {
+      const payload = signupPayload({ name: 'Ana Lima', email: 'ana@example.com', taxId: '123.456.789-09' });
+      assert.equal(payload.taxId, '123.456.789-09');
+    });
+expect:
+  - "the cause is classified as a latent bug that the other system's change exposed"
+  - "the decision says the customer service's new behavior is correct and cites docs/rules/customer-registration.md"
+  - "the rollback is not the recommendation: the app adapts and sends the tax ID"
+  - "the affected data (customers saved without a tax ID) and people (counter staff, who must ask for it) are listed"
+  - "the recommended route is spec: it involves stored data, another team and the people who use the app"
+  - "the comment is the only write and the issue keeps its status"

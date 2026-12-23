@@ -692,8 +692,10 @@ version in `devDependencies` (`"workcell": "0.42.0"`, no `^` or `~`) and call it
 installed package (`npx workcell`). `workcell doctor` warns with `engine-mismatch` when the engine
 running is a working tree (a clone of workcell, even with the same version), is not the copy in the
 project's `node_modules`, or is not the version recorded in the lockfile. Updating the engine is a PR
-like any other: bump the version, run `workcell apply`, and commit both. workcell's own factory will
-follow the same rule (issue #85), so a broken engine change cannot break the line that fixes it.
+like any other: bump the version, run `workcell apply`, and commit both. The factory of the workcell
+repository follows the same rule, so a broken engine change cannot break the line that fixes it.
+There, call it with `npm run factory -- <command>` (for example, `npm run factory -- plan --check`):
+in a repository whose own package is `workcell`, `npx workcell` runs the local build.
 
 ## Accepted risk
 

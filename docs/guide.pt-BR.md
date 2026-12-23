@@ -682,8 +682,10 @@ exata no `devDependencies` (`"workcell": "0.42.0"`, sem `^` nem `~`) e chame pel
 (`npx workcell`). O `workcell doctor` avisa com `engine-mismatch` quando o motor que está rodando é
 um working tree (um clone do workcell, mesmo com a mesma versão), não é a cópia do `node_modules` do
 projeto ou não é a versão registrada no lockfile. Atualizar o motor é um PR como qualquer outro: suba
-a versão, rode `workcell apply` e commite os dois. A fábrica do próprio workcell vai seguir a mesma
-regra (issue #85), para que uma mudança quebrada no motor não derrube a linha que a conserta.
+a versão, rode `workcell apply` e commite os dois. A fábrica do repositório do workcell segue a mesma
+regra, para que uma mudança quebrada no motor não derrube a linha que a conserta. Nele, chame por
+`npm run factory -- <comando>` (por exemplo, `npm run factory -- plan --check`): num repositório cujo
+próprio pacote é o `workcell`, o `npx workcell` roda o build local.
 
 ## Risco aceito
 

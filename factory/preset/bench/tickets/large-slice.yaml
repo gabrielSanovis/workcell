@@ -1,0 +1,21 @@
+# Spec with a story that is too big: the machine splits it until it fits in {maxSliceSize}.
+issue:
+  type: Epic
+  title: "Store payment reconciliation"
+  description: |
+    h2. Problem
+    Finance reconciles paid orders with the gateway statement in a spreadsheet.
+    h2. Solution
+    Import the statement, match it with the paid orders and list mismatches.
+    h2. Stories
+    # As finance, I import the statement from any of the four gateways, match it and list the mismatches.
+    h2. Decisions
+    * One statement format per gateway.
+    h2. Tests
+    * A paid order with no statement line shows up as a mismatch.
+    h2. Out of scope
+    * Chargeback disputes.
+expect:
+  - "the single story is split into several subtasks, none larger than one session"
+  - "importing each gateway's statement does not stay in a single subtask"
+  - "each subtask has an acceptance criterion"

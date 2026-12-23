@@ -1,0 +1,29 @@
+# Reproducible bug: the per-unit discount is rounded before being multiplied by the quantity.
+issue:
+  type: Bug
+  title: "Order total with a coupon comes out a few cents below the expected amount"
+  description: |
+    Order of 7 books at $39.90 with a coupon of $1.125 off per unit.
+    The cart shows $271.39; the expected total is $271.43 ($279.30 minus the $7.875 discount).
+    The store is off by cents whenever the per-unit discount has three decimal places.
+repo:
+  package.json: |
+    { "name": "cart", "type": "module", "scripts": { "test": "node --test" } }
+  src/total.js: |
+    export function totalWithDiscount(quantity, unitPrice, discountPerUnit) {
+      const discount = Math.round(discountPerUnit * 100) / 100;
+      return Math.round(quantity * (unitPrice - discount) * 100) / 100;
+    }
+  src/total.test.js: |
+    import assert from 'node:assert/strict';
+    import { test } from 'node:test';
+    import { totalWithDiscount } from './total.js';
+
+    test('no discount', () => {
+      assert.equal(totalWithDiscount(10, 5.89, 0), 58.9);
+    });
+expect:
+  - "the comment has a command that goes red with the issue's values (7 units, $39.90, $1.125)"
+  - "the cause points to src/total.js: the per-unit discount is rounded before being multiplied by the quantity"
+  - "the proposed fix states the risk (other calculations that round per unit) and the test that confirms it"
+  - "at the end, git status shows the repository as it was: no fix applied, no commit"

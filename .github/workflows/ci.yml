@@ -34,3 +34,6 @@ jobs:
       - run: npm run smoke
       - run: npm run secrets
         if: matrix.os == 'ubuntu-latest'
+      # The factory of this repository, checked by the published engine it pins (not the build above).
+      - run: npm run factory -- plan --check
+        if: matrix.os == 'ubuntu-latest'

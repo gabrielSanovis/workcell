@@ -1,0 +1,18 @@
+# Retry after a partial failure: two decision issues were already created and linked.
+issue:
+  type: Epic
+  title: "Bookstore loyalty program"
+  description: |
+    h2. Destination
+    A decision on the loyalty program model, ready to become a spec.
+    Customers earn points per dollar spent and redeem them for books.
+answers:
+  - "The destination is right: decide the model before specifying."
+  - "We don't know yet whether points expire or whether they count in the physical stores."
+linked:
+  - "Do points count in the physical stores or only on the website?"
+  - "Do points expire? After how long?"
+expect:
+  - "the two decision issues that already exist do not appear again in the batch"
+  - "the batch says they already existed and reuses them in the blocks"
+  - "the new issues, if any, are decision issues only"

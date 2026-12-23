@@ -2,7 +2,8 @@ import tseslint from 'typescript-eslint';
 
 export default [
   {
-    ignores: ['dist/**', 'bin/**', 'coverage/**', 'node_modules/**'],
+    // .claude/factory: the bundles `workcell apply` writes for the factory of this repository.
+    ignores: ['dist/**', 'bin/**', 'coverage/**', 'node_modules/**', '.claude/factory/**'],
   },
   ...tseslint.configs.recommended,
   {

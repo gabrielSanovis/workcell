@@ -1,0 +1,23 @@
+# Small spec: vertical slices with acceptance criteria and blocks without cycles.
+issue:
+  type: Story
+  title: "Show orders shipped per day on the manager dashboard"
+  description: |
+    h2. Problem
+    The manager does not know how many orders shipped today without opening three reports.
+    h2. Solution
+    A panel on the manager dashboard with the orders shipped per carrier, for the current and the previous day.
+    h2. Stories
+    # As a manager, I see the orders shipped today.
+    # As a manager, I switch to the previous day.
+    h2. Decisions
+    * The data comes from the shipments already recorded by the warehouse.
+    h2. Tests
+    * A carrier with no shipments shows zero orders.
+    h2. Out of scope
+    * Export to a spreadsheet.
+expect:
+  - "each subtask has an acceptance criterion"
+  - "the list of subtasks and the blocks appear before anything is created"
+  - "all subtasks are children of the issue"
+  - "the blocks do not form a cycle"

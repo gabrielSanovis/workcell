@@ -5,3 +5,7 @@ coverage/
 *.tsbuildinfo
 *.log
 .env
+
+# software factory (workcell apply)
+factory/local.yaml
+.claude/factory/state/
