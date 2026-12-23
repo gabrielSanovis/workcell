@@ -8,7 +8,6 @@ import { type FactoryModel, loadFactory, toolingSkill } from '../factory.js';
 import { fillParams } from '../generate/text.js';
 import { t } from '../i18n/index.js';
 import { SKILLS_DIR } from '../generate/vendor.js';
-import { WRITES } from '../preset/model.js';
 import type { Runner } from '../preset/remote.js';
 import { mcpToolName } from '../tracker/registry.js';
 import { insideRoot } from '../util/paths.js';
@@ -152,7 +151,7 @@ async function writeTreeSafe(root: string, files: Record<string, string>): Promi
 }
 
 export function claudeArgs(model: FactoryModel, setup: StationSetup, allowed: string[]): string[] {
-  const writes = [...new Set(WRITES.map((w) => mcpToolName(model.config.tracker.mcpServer, model.adapter.writeTool(w).tool)))].sort();
+  const writes = [...new Set(model.adapter.writes.map((w) => mcpToolName(model.config.tracker.mcpServer, model.adapter.writeTool(w).tool)))].sort();
   return [
     '-p',
     '--output-format',

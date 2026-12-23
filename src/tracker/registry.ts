@@ -3,9 +3,12 @@ import type { TargetFormat } from './format.js';
 import { builtinAdapters } from './builtin.js';
 import { local } from './local.js';
 
-/** The external targets' adapters: the built-in declarative ones (spec 008, R1). */
-export function getAdapter(type: string): TrackerAdapter | undefined {
-  return Object.hasOwn(builtinAdapters(), type) ? builtinAdapters()[type] : undefined;
+/** The adapters of a preset, by type (spec 008). The engine has no list of them: each caller passes the ones of its factory. */
+export type Adapters = Readonly<Record<string, TrackerAdapter>>;
+
+/** The external targets' adapters: the built-in declarative ones (spec 008, R1), then the preset's. */
+export function getAdapter(type: string, preset: Adapters = {}): TrackerAdapter | undefined {
+  return [builtinAdapters(), preset].find((adapters) => Object.hasOwn(adapters, type))?.[type];
 }
 
 export function adapterTypes(): string[] {
@@ -13,8 +16,8 @@ export function adapterTypes(): string[] {
 }
 
 /** Todo tipo de destino tem um padrão de texto; só os externos têm adaptador de tracker. */
-export function getFormat(type: string): TargetFormat | undefined {
-  return type === local.type ? local : getAdapter(type);
+export function getFormat(type: string, preset: Adapters = {}): TargetFormat | undefined {
+  return type === local.type ? local : getAdapter(type, preset);
 }
 
 export function formatTypes(): string[] {

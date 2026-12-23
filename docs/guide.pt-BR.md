@@ -342,7 +342,8 @@ limits:
   conteúdo do preset (o texto das estações e das máquinas, as checagens) é de quem escreve o preset
   e não é traduzido.
 - **`targets.<nome>`** (`trackers.<nome>` antes da 4): um bloco por destino, sem ordem; o nome do
-  bloco é o tipo (`jira`), a menos que ele diga `type`. Nesta versão há exatamente um destino externo
+  bloco é o tipo (`jira`), a menos que ele diga `type`: um adaptador embutido (`jira`, `github`) ou
+  [um que o preset traz](#um-adaptador-para-outro-tracker). Nesta versão há exatamente um destino externo
   habilitado; `approval` só aceita `ask` (o aval pode ser dado pela conversa ou pelo board).
   `enabled: false` desliga um destino sem apagar o bloco.
 - **`origins.<nome>`:** de onde vêm as issues e o que acorda a fábrica. Nesta versão há exatamente
@@ -668,6 +669,35 @@ planta da `schemaVersion` 1 à 4 funciona com qualquer um dos dois.
   produto nem escrita; uma estação só sai numa MAJOR, depois de depreciada numa MINOR.
 - **Versão:** suba juntas a do `package.json` e a do `preset.yaml`. O pipeline do seu preset pode
   publicar no feed quando a versão é nova; rode `workcell preset-check` antes, contra a anterior.
+
+### Um adaptador para outro tracker
+
+Um preset pode trazer, como dado, o adaptador de um tracker que o motor não conhece:
+
+```text
+adapters/acme/
+  adapter.yaml       # ferramentas, regras de argumento, classe, chamadas e leituras
+  doc.en.md          # o modelo do docs/agents/issue-tracker.md
+  doc.pt-BR.md
+```
+
+O nome da pasta é o `type` que a planta usa em `targets.<nome>`, e não pode ser um dos embutidos. O
+formato está em [contracts/adapter.md](specs/008-declarative-adapter/contracts/adapter.md); o
+[adaptador do GitHub](../src/tracker/adapters/github/adapter.yaml) é um exemplo completo. No
+`preset.yaml`, ponha em `motor` a primeira versão do motor que lê `adapters/`.
+
+- **Toda operação tem uma classe.** Uma escrita no tracker é `external` (inspeção, aval e carimbo) ou
+  `irreversible` (a pessoa confirma na conversa toda vez), nunca menos, e nem as estações do preset
+  nem a planta mudam isso.
+- **As leituras rodam sem aval.** Liste as ferramentas exatas em `reads.tools`; um padrão é recusado.
+  O `workcell validate` e o `workcell plan` mostram a lista a quem usa o preset (`preset-reads`). O
+  motor só conhece a ferramenta pelo nome, então confira que cada uma só lê mesmo.
+- **`workcell preset-check`** também confere os adaptadores que nenhuma planta de `compat/` usa, e
+  passa escritas de amostra por cada um: uma chamada que o hook recusaria, ou que deixa de fora um
+  campo aprovado, é `adapter-not-conformant`. Com `--previous`, tirar um adaptador ou uma operação, ou
+  baixar uma classe ou um `approval: ask` para o aval do board, pede uma MAJOR, e uma leitura nova é sempre listada (`adapter-reads-added`).
+- **`workcell apply`** copia o que roda para `.claude/factory/adapters/<type>.json`, e o lockfile
+  registra o adaptador. Commite os dois; versão nova do adaptador só chega ao projeto pelo `apply`.
 
 ## Distribuição
 

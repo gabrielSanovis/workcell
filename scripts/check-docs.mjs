@@ -52,6 +52,7 @@ const PAIRS = [
       [3, 'Updating the preset and external skill packs', 'Atualizar o preset e as skills externas'],
       [2, 'Changing the line', 'Mudar a linha'],
       [2, 'Maintaining the preset', 'Manter o preset'],
+      [3, 'An adapter for another tracker', 'Um adaptador para outro tracker'],
       [2, 'Distribution', 'Distribuição'],
       [2, 'Accepted risk', 'Risco aceito'],
     ],

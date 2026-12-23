@@ -201,6 +201,7 @@ test('a new adapter is data: another tracker with other tool names works through
   raw.displayName = 'Acme';
   for (const op of Object.values<Loose>(raw.operations)) op.tool = String(op.tool).replace('jira_', 'acme_');
   raw.reads.tools = raw.reads.tools.map((t: string) => t.replace('jira_', 'acme_'));
+  for (const role of ['issue', 'transitions', 'listSubtasks']) raw.reads[role].tool = String(raw.reads[role].tool).replace('jira_', 'acme_');
   raw.reads.pattern = '^acme_(get_|search)';
   const acme = declarativeAdapter(parseAdapter(raw, SOURCES.jira!.docs));
   assert.equal(acme.writeTool('add_comment').tool, 'acme_add_comment');

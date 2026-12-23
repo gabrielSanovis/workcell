@@ -5,8 +5,11 @@ import { Diagnostics } from '../config/diagnostics.js';
 import { CONFIG_FILE, type FactoryConfig, LATEST_SCHEMA, parseFactoryConfig } from '../config/factory-config.js';
 import { ENGLISH_NAMES_SCHEMA, installerFile } from '../config/names.js';
 import { t } from '../i18n/index.js';
+import { adaptersOf } from '../preset/adapters.js';
+import type { Preset } from '../preset/model.js';
 import { loadPreset } from '../preset/preset.js';
 import { parsePresetSource } from '../preset/resolve.js';
+import type { Adapters } from '../tracker/registry.js';
 import { VERSION } from '../version.js';
 import type { CommandOptions } from './context.js';
 import { migrateToProducts, type ProductsMigration } from './migrate-products.js';
@@ -86,10 +89,10 @@ export function migrateText(text: string, order: readonly string[] = []): string
 }
 
 /** The migrated text and the states of disabled targets it left out (src/commands/migrate-products.ts). */
-export function migrate(text: string, order: readonly string[] = []): ProductsMigration | undefined {
+export function migrate(text: string, order: readonly string[] = [], adapters: Adapters = {}): ProductsMigration | undefined {
   const pending = pendingOf(text);
   if (!pending.schema) return undefined;
-  return migrateToProducts(pending.from < ENGLISH_NAMES_SCHEMA ? toEnglishNames(text, pending) : text, order);
+  return migrateToProducts(pending.from < ENGLISH_NAMES_SCHEMA ? toEnglishNames(text, pending) : text, order, adapters);
 }
 
 /** Da 1 ou 2 para a 3, como antes da 4: o formato dos destinos, o número e o `locale`. */
@@ -158,7 +161,8 @@ export async function runMigrate(opts: CommandOptions): Promise<Outcome> {
   const pending = pendingOf(text);
   let migrated: ProductsMigration | undefined;
   try {
-    migrated = migrate(text, await presetProducts(opts.dir, config));
+    const preset = await localPreset(opts.dir, config);
+    migrated = migrate(text, preset?.states, preset && adaptersOf(preset));
   } catch (e) {
     if (!(e instanceof MigrateError)) throw e;
     return cannotMigrate(opts, pending, 'manual-migration', t('migrate.manual', { reason: e.message }), diag);
@@ -184,14 +188,13 @@ function cannotMigrate(opts: CommandOptions, pending: Pending, code: string, rea
 }
 
 /**
- * The preset's products, to write `products` in its order: only for a preset in a local folder, read
- * without the network. Any problem reading it leaves the order of the file, which `validate` does not mind.
+ * The preset, to write `products` in its order and in the words of its adapters: only one in a local
+ * folder, read without the network. Any problem reading it leaves the order of the file, which `validate` does not mind.
  */
-async function presetProducts(dir: string, config: FactoryConfig): Promise<string[]> {
+async function localPreset(dir: string, config: FactoryConfig): Promise<Preset | undefined> {
   const source = parsePresetSource(config.preset.uses);
-  if (source?.kind !== 'local') return [];
-  const preset = await loadPreset(resolve(dir, source.path), source.path, VERSION, new Diagnostics()).catch(() => undefined);
-  return preset?.states ?? [];
+  if (source?.kind !== 'local') return undefined;
+  return loadPreset(resolve(dir, source.path), source.path, VERSION, new Diagnostics()).catch(() => undefined);
 }
 
 const DONE = { both: 'migrate.doneBoth', schema: 'migrate.doneSchema', locale: 'migrate.doneLocale' } as const;
