@@ -63,7 +63,7 @@ const APPLY: Record<LineRequest['kind'], (item: Item, request: LineRequest) => I
     const [, id, lineTarget, hashes = ''] = APPROVE.exec(line) ?? [];
     if (id !== item.id || lineTarget !== target) throw new Refused(tBoard('board.cmd.badLine'));
     checkHashes(item, target, hashes, 'approve');
-    return setTarget(item, target, (tw) => ({ ...tw, approval: { by, at, hashes: Object.values(tw.hashes), used: false, session, message } }));
+    return setTarget(item, target, (tw) => ({ ...tw, approval: { by, at, hashes: Object.values(tw.hashes), used: false, session, message, line } }));
   },
 };
 

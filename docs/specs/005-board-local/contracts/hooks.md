@@ -53,9 +53,14 @@ como `a-subir`. O início de sessão avisa que falta o Node (FR-040).
 
 - O destino de uma ferramenta vem do prefixo `mcp__<servidor>__`, pelo `mcpServer` de cada destino
   no manifest.
-- O aval do board é válido quando existe para o item e o destino, não foi usado, diz a sessão e a
-  mensagem que o confirmaram (um aval de antes da issue #135 não diz, e pergunta), e o sha256 de cada
+- O aval do board é válido quando existe para o item e o destino, não foi usado, diz a sessão, a
+  mensagem e a linha que o confirmaram (um aval de antes da issue #135 não diz, e pergunta), e o sha256 de cada
   campo de conteúdo da chamada (texto normalizado, sem o carimbo) está em `approval.hashes`.
+- Se o aval diz ser desta sessão, o hook procura a mensagem de novo no transcript que ele mesmo recebeu,
+  antes de gastar o aval: um hook chamado à mão pode tê-lo confirmado contra uma pasta de conversas
+  inventada. Sem a mensagem da pessoa, `ask` com o motivo, e o aval nem é gasto nem é citado. O aval de
+  outra sessão vale como está no board, porque este hook não lê o transcript dela: um aval forjado que
+  diga ser de outra sessão ainda passa.
 - Para o aval do board trocar a pergunta por `allow`, as escritas dos destinos externos saem de
   `permissions.ask` no `settings.json`: o hook decide sempre, `ask` ou `allow` (R5). Erro no hook
   continua recusando qualquer ferramenta `mcp__` (spec 004).

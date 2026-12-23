@@ -16,6 +16,12 @@ const REASONS: Record<PersonMessageReason, string> = {
   'line-missing': 'hooks.message.lineMissing',
 };
 
+/** Why this session's conversation does not have the person's message with the line; '' when it has. */
+export function messageRefusal(io: HookIO, manifest: Loose, payload: Loose, of: { message: string; line: string }): string {
+  const answer = getHooksProvider().personMessage({ transcript: s(payload?.transcript_path), session: s(payload?.session_id), ...of, env: io.env });
+  return answer.confirmed ? '' : message(manifest, REASONS[answer.reason]);
+}
+
 export interface Confirmation {
   outcomes: RequestOutcome[];
   /** Why the board could not be used at all. */
