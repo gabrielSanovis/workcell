@@ -1,0 +1,81 @@
+# Contract: `workcell run`, `workcell serve`, `workcell approver`, `doctor --serve`
+
+## Commands
+
+| Command | Does | Exit |
+|---|---|---|
+| `workcell run <line> [--item KEY] [--version V] [--json]` | one run, until it ends or waits; called again with a run of that item waiting, it goes on if there is an approval | 0 ended or waiting (the state is in the output), 1 `failed`, `expired`, `rejected` or `needs-person`, 2 usage, 3 external |
+| `workcell serve [--port N] [--json]` | the triggers and the queue, until stopped; `--json` logs one object per line | 0 stopped by a signal, 1 does not start |
+| `workcell approver` | prints a new key pair: the public one for the plant, the private one for the variable; writes nothing | 0 |
+| `workcell doctor --serve` | the checks of `doctor` and the ones below | as `doctor` |
+
+- `run` on a line with `type` needs `--item`; on one that receives a product, `--version` is optional. `run` counts
+  as the `manual` trigger, which the line must have.
+- `run` has no person in the session either: it refuses a line with a machine that is not `unattended`
+  (`station-needs-person`) or without limits, whatever its triggers.
+- While `serve` holds the lock of the data folder, `run` answers `serve-already-running`.
+- On a stop signal, `serve` takes no new event, gives the processes 30 seconds and ends them; the restart table
+  does the rest.
+- Logs carry ids, states, codes and costs. Never the text of an item, an event or a batch, nor a header.
+
+## HTTP
+
+| Route | Authentication | Answers |
+|---|---|---|
+| `POST /hooks/<origin>` | the origin's `auth` | 202 stored, filtered out or repeated (the body does not say which); 401; 404 unknown origin; 413; 415 not JSON; 429 queue full |
+| `GET /health` | none | 200 with the engine's version, nothing about the lines |
+| `/board/v1/*` (with `serve.url`) | request signed by an approver or reader | the board's store: read, list, update with the version read |
+
+- Listening outside `127.0.0.1` needs `serve.url` with `https`; the TLS is the proxy's.
+- A signed board request covers method, path, body hash, time and a one-time number; 5 minutes of tolerance.
+- A reader's update is 403. An approver's update may add or remove approvals and refusals and record a
+  session's batch; the server checks an approval's signature before it stores it.
+
+## An event, step by step
+
+1. Read up to 1 MiB; check the authentication over those bytes; then parse.
+2. Apply the origin's filter. Out: log and 202.
+3. Compute the deduplication key. Repeated: count and 202.
+4. Store the raw event, then the run as `queued`, for each line and watcher that listens to the origin and
+   whose own filter passes; then 202.
+5. The queue starts runs in order of arrival, within `concurrency`, `runsPerHour` and `usdPerDay`.
+
+## Restart
+
+`serve` reads `runs/` when it starts. A process recorded with a `pid` that is still alive, with the same start
+time, is ended first.
+
+| State found | What happens |
+|---|---|
+| `queued` | stays in the queue |
+| `running`, batch not recorded | the station starts again, once (`attempts`); the second time, `needs-person` |
+| `running`, batch recorded and inspected | `waiting-approval`; the deadline counts from the batch |
+| `waiting-approval` | keeps waiting, or `expired` if the deadline passed |
+| `pushing`, no approval spent | the push starts again |
+| `pushing`, an approval spent and the write not recorded as `pushed` | `needs-person`: "may have reached the target; check it there". Never sent again by itself |
+| `pushing`, every write `pushed` | next station, or `done` |
+| final states, `needs-person` | unchanged |
+
+Schedules due while it was down are not run; the log lists them.
+
+## `doctor`
+
+On the machine that will run `serve`. "Error" stops `serve` too: it runs the same checks at its start.
+
+| Check | Code | Level |
+|---|---|---|
+| The provider's program exists and its version serves headless runs with hooks | `provider-not-headless` | error |
+| A probe run, with the cheapest model and no tools, leaves the proof of the hooks | `hooks-not-running` | error |
+| There is a credential for the model that works without a login in a browser | `model-credential-missing` | error |
+| Every `secretEnv`, `urlEnv`, `accountsEnv` and target key is set | `webhook-secret-unset`, `key-env-unset` | error |
+| The sandbox runs, when some automatic machine has a shell | `sandbox-unavailable` | warn: those runs go without a shell |
+| The sandbox runs, when some line has a scope | `scope-not-enforceable` | error |
+| The data folder accepts writes and locks; no other `serve` has it | `board-folder-not-writable`, `serve-already-running` | error |
+| With `serve.url`, the data folder is not in a temporary or container layer | `data-folder-not-persistent` | warn |
+| `serve.ref` can be fetched, and its generated files match the lockfile | `offline`, `generated-mismatch` | error |
+| Who can merge to `serve.ref` can change approvers: a reminder, with the branch name | — | note |
+
+The probe spends a little of the model's quota, so it runs in `doctor --serve` and at the start of `serve`, never in
+the plain `doctor`. On a **person's** computer, the plain `doctor` gains two checks when the plant has
+`serve`: `WORKCELL_APPROVER_KEY` matches the public key of that person (`approver-key-mismatch`, warn), and
+`serve.url` answers a signed request (`serve-unreachable`, warn).

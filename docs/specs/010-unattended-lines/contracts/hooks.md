@@ -1,0 +1,75 @@
+# Contract: guards in a run without a person
+
+What each guard does when the engine started the provider (`FACTORY_RUN` and `FACTORY_RUN_KIND` in the
+environment). Without those variables nothing here applies: the contracts of
+[005](../../005-board-local/contracts/hooks.md) and
+[008](../../008-declarative-adapter/contracts/guards.md) hold as they are.
+
+## What holds, what depends on a person
+
+| Guard today | Depends on a person? | In a run |
+|---|---|---|
+| Closed by default: unknown tool, argument without a rule | no | the same |
+| The machine can use the tool | no | the same |
+| Inspection: verdict by the inspector's tool, batch equal to the approved one, `maxReturns` | no | the same; a halted station ends the run in `needs-person` |
+| `record_batch` only with the inspected batch | no | the same |
+| Issue text as data | no | the same, and the event's text too |
+| Station started by `/factory-<station>` | yes: typed | the runner writes the station's state before the start; the prompt starts nothing, and the `Skill` tool cannot start another station |
+| `ask` on an external write | yes | `deny` in a station run; a signed approval on the board in a push run |
+| `ask` on an irreversible write | yes | `deny`, always: `hooks.run.needsSession` |
+| Approval lines in the prompt | yes: typed | ignored |
+| `person` of `factory/local.yaml`, in the stamp | yes | not read; the approver's name from the signed approval |
+| Halted station restarted by typing | yes | only a person, in a session |
+| Limits: `enforce` turned off by a person | yes | always on; kept by the runner and by the provider |
+| `mark_synced`, asked by the settings | yes | `deny` |
+| A station of a line with a `scope` | — | runs only here; in a person's session the hook refuses to start it, since that session has no scope ([R15](../research.md#r15-the-scope-of-a-line-is-the-sandbox-of-its-runs)) |
+| Session start: updates the clone, asks the name, warns | partly | checks the lockfile and writes the proof of the hooks; no update, no question |
+
+## Decisions, `FACTORY_RUN_KIND=station`
+
+| Class | Decision |
+|---|---|
+| `read` | pass |
+| `local` | as in 008: `allow` when the machine can and the arguments pass |
+| `external` | `deny`: `hooks.run.batchOnly` ("record the batch; it goes up after a person approves it") |
+| `irreversible` | `deny`: `hooks.run.needsSession` |
+
+## Decisions, `FACTORY_RUN_KIND=push`
+
+"Match" is today's match of the call with an open write of the board, limited to the item and target of the
+run's file.
+
+| Case, `external` with `approval: board` | Decision |
+|---|---|
+| No match | `deny` |
+| Match, no approval, or already used | `deny` |
+| Match, approval without a signature, by someone not listed for the line, for another write, or that does not verify | `deny` |
+| Match, valid signature, past `expiresAt` | `deny` |
+| Match, valid, the issue changed at the source since the batch | `deny` |
+| Match, valid, an argument still `unpinned` | `deny` |
+| Match, valid, everything pinned | reserve, then `allow` + stamp |
+
+| Other cases | Decision |
+|---|---|
+| `external` with `approval: ask`, any approval | `deny`: `hooks.run.needsSession` |
+| `irreversible`, any approval | `deny`: `hooks.run.needsSession`; the approval is not spent |
+| `local` | `deny`: a push run has no station |
+| `read` of the target, board's reads | pass |
+| Shell, file tools, subagents | not given to the process; the hook's matcher does not change |
+
+**Stamp:** `fábrica <f> · estação <s> · máquina <m> · aval de <approver> (board) · execução <run id>`. The new part
+is only in a run.
+
+**Pinned transition:** the after-tool hook stores the answer of the adapter's `transitions` read for the
+issue (id → status). The transition's id is pinned when that map leads to the status of the approved call. A map
+older than the run does not count.
+
+**Reserve:** as today, before the `allow`. A push that dies after it leaves the write open with its approval
+spent, so no later run can repeat it.
+
+## Invariants
+
+- `ask` is never an answer in a run.
+- With the variables, no decision is weaker than without them.
+- An error in the hook denies, as today; without the proof of the hooks, the runner ends the process.
+- Text that came from an event or an issue is never compared with an approval line, a command or an approver.
