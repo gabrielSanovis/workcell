@@ -1,11 +1,12 @@
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { homedir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { isRecord } from '../config/check.js';
 import { FACTORY_PATH_MARK } from '../generate/hooks.js';
 import { SETTINGS } from '../generate/settings-path.js';
 import { compareVersions, parseVersion, type Version } from '../config/semver.js';
 import { t } from '../i18n/index.js';
-import type { HookProbe, ProviderAdapter } from './adapter.js';
+import type { HookProbe, McpServerConfig, ProviderAdapter } from './adapter.js';
 
 /** The hooks' `onFailure: block` (https://code.claude.com/docs/en/hooks) exists from 2.1.295 on. */
 const FAIL_CLOSED_SINCE: Version = parseVersion('2.1.295')!;
@@ -32,13 +33,79 @@ function covers(matcher: unknown, tool: string): boolean {
   }
 }
 
-function readSettings(dir: string): Record<string, unknown> | null {
+function readJson(path: string): Record<string, unknown> | null {
   try {
-    const settings: unknown = JSON.parse(readFileSync(join(dir, SETTINGS), 'utf8'));
-    return isRecord(settings) ? settings : null;
+    const json: unknown = JSON.parse(readFileSync(path, 'utf8'));
+    return isRecord(json) ? json : null;
   } catch {
     return null;
   }
+}
+
+function readSettings(dir: string): Record<string, unknown> | null {
+  return readJson(join(dir, SETTINGS));
+}
+
+const PROJECT_SERVERS = '.mcp.json';
+const USER_SERVERS = '.claude.json';
+
+function sameFolder(a: string, b: string): boolean {
+  const [x, y] = [resolve(a), resolve(b)];
+  return process.platform === 'win32' ? x.toLowerCase() === y.toLowerCase() : x === y;
+}
+
+/** The server `name` of a configuration that has `mcpServers`. */
+function serverIn(config: unknown, name: string): Record<string, unknown> | undefined {
+  const servers = isRecord(config) ? config.mcpServers : undefined;
+  const server = isRecord(servers) && Object.hasOwn(servers, name) ? servers[name] : undefined;
+  return isRecord(server) ? server : undefined;
+}
+
+/** The server's entry, by Claude Code's precedence: this project's local scope, `.mcp.json`, then the user's. */
+function serverEntry(dir: string, name: string, env: NodeJS.ProcessEnv): { where: string; server: Record<string, unknown> } | undefined {
+  const home = (process.platform === 'win32' ? env.USERPROFILE : env.HOME) || homedir();
+  const user = readJson(join(home, USER_SERVERS));
+  const local = isRecord(user?.projects) ? Object.entries(user.projects).find(([path]) => sameFolder(path, dir))?.[1] : undefined;
+  const scopes: [string, unknown][] = [
+    [`~/${USER_SERVERS}`, local],
+    [PROJECT_SERVERS, readJson(join(dir, PROJECT_SERVERS))],
+    [`~/${USER_SERVERS}`, user],
+  ];
+  return scopes.flatMap(([where, config]) => {
+    const server = serverIn(config, name);
+    return server ? [{ where, server }] : [];
+  })[0];
+}
+
+/** `${VAR}` and `${VAR:-default}` as Claude Code fills them; the values used and the names not set are kept apart. */
+function expander(env: NodeJS.ProcessEnv): { expand: (text: string) => string; values: string[]; missing: string[] } {
+  const values: string[] = [];
+  const missing: string[] = [];
+  const expand = (text: string): string =>
+    text.replace(/\$\{(\w+)(?::-([^}]*))?\}/g, (_, name: string, fallback?: string) => {
+      const value = env[name] || fallback;
+      if (!value) missing.push(name);
+      else values.push(value);
+      return value ?? '';
+    });
+  return { expand, values, missing };
+}
+
+/** The header values in the forms an error message may repeat them: whole, and without the scheme (`Bearer`). */
+function headerSecrets(headers: Record<string, string>): string[] {
+  return Object.values(headers).flatMap((v) => [v, v.trim(), v.trim().split(/\s+/).at(-1) ?? '']);
+}
+
+/** A remote server with static headers; one of another kind (a command, SSE, a headers helper) is not opened by the doctor. */
+function serverConfig(where: string, server: Record<string, unknown>, env: NodeJS.ProcessEnv): McpServerConfig {
+  const isHttp = (server.type === 'http' || server.type === 'streamable-http') && typeof server.url === 'string' && server.headersHelper === undefined;
+  if (!isHttp) return { where, hasKey: false, missing: [], secrets: [] };
+  const { expand, values, missing } = expander(env);
+  const url = expand(server.url as string);
+  const headers = Object.fromEntries(Object.entries(isRecord(server.headers) ? server.headers : {}).map(([k, v]) => [k, expand(String(v))]));
+  const hasKey = values.length > 0 || Object.keys(headers).some((h) => h.toLowerCase() === 'authorization');
+  const secrets = [...new Set([...values, ...values.map((v) => v.trim()), ...headerSecrets(headers)])].filter(Boolean);
+  return { where, http: { url, headers }, hasKey, missing, secrets };
 }
 
 /** The factory entry of an event, in order, among those the matcher catches. */
@@ -104,6 +171,11 @@ export const claudeCode: ProviderAdapter = {
     } catch {
       return false;
     }
+  },
+
+  mcpServer(dir, name, env) {
+    const entry = serverEntry(dir, name, env);
+    return entry && serverConfig(entry.where, entry.server, env);
   },
 
   versionCommand: { command: 'claude', args: ['--version'] },

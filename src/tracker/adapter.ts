@@ -53,6 +53,15 @@ export interface ReadContext {
   repository?: string;
 }
 
+/** The smallest read that shows the key reaches the target, for the doctor. */
+export interface AccessProbe {
+  /** The read tool, without the server prefix. */
+  tool: string;
+  args: Record<string, unknown>;
+  /** Whether the tool's error says the key does not reach the target; any other error says nothing about it. */
+  denied(errorText: string): boolean;
+}
+
 /** Como uma escrita abstrata vira uma ferramenta do servidor MCP do tracker. */
 export interface WriteTool {
   /** Nome da ferramenta no servidor MCP (sem o prefixo `mcp__<servidor>__`). */
@@ -158,6 +167,8 @@ export interface TrackerAdapter extends TargetFormat {
    * `undefined` when the call is about another repository than the target's.
    */
   askedKey(input: Record<string, unknown>, project: string, repository?: string): string | undefined;
+  /** How to check the key reads the target; without it, the doctor does not open this target's server. */
+  accessProbe?(target: { project: string; repository?: string }): AccessProbe;
   /** The key a creation returned, read from the tool's response text. */
   createdKey(responseText: string, project: string): string | undefined;
   /** Scheme before the key in the MCP server header (`Bearer`), when the server wants one. */

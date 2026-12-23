@@ -149,6 +149,20 @@ Claude Code, so a hook that cannot start on this computer (for example, `node` m
 PATH) is an error, not a pass. It also warns when Claude Code is older than 2.1.295: before it, a
 hook that cannot start does not stop the write.
 
+With a target whose adapter says how to test the access (GitHub Issues today; Jira is not checked),
+the doctor also opens the target's MCP server, with the address and headers a session would use, and
+lists one issue of the configured `repository`. It never prints the key.
+
+| Code | Level | When |
+|---|---|---|
+| `target-key-refused` | error | the server refused the key (HTTP 401 or 403) |
+| `target-not-readable` | error | the key does not read the `repository`: wrong name, or no access |
+| `target-server-unreachable` | error or warning | the server refused the request (another HTTP 3xx or 4xx: a wrong address, or a malformed key): error; no answer, a server failure or a rate limit: warning, nothing was checked |
+| `target-not-checked` | warning | the access could not be checked, with the reason: a variable not set, a local (command) server, a sign-in only the session does, or another failure of the test read |
+
+It checks reading only: a key that reads the repository but cannot write to it passes, and so does any
+valid key on a public repository.
+
 ## Local board
 
 Inside the chat, the board shows the factory items by state, each item's key and status per target,
@@ -446,6 +460,8 @@ products:
   needs `GITHUB_FEATURES=issues_granular,issue_dependencies` in its environment.
 - **The key:** `keyEnv` names the variable with a GitHub token that can write issues in the
   repository. It goes as `Authorization: Bearer ${GITHUB_MCP_TOKEN}`; `keyHeader` is not needed.
+  `workcell doctor` checks that the server takes it and that it reads the repository
+  (see [Session start](#session-start)).
 - **Products live as labels.** Each product's place is a `label`, and an issue has one of them at a time. A
   status change reads the labels the issue has and sends the whole list with the new one, because the
   call replaces the labels. Create the labels in the repository before the first run.

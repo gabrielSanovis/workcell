@@ -180,6 +180,10 @@ this table in step with `src/config/codes.ts` (a test checks it).
 | `station-outside-route` | `estacao-fora-de-roteiro` |
 | `station-removed` | `estacao-removida` |
 | `syntax-error` | `sintaxe` |
+| `target-key-refused` | — |
+| `target-not-checked` | — |
+| `target-not-readable` | — |
+| `target-server-unreachable` | — |
 | `target-without-server` | `destino-sem-servidor` |
 | `type-not-accepted` | `tipo-nao-aceito` |
 | `undeclared-cycle` | — |

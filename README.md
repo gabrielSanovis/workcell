@@ -139,7 +139,7 @@ The full guide is in [docs/guide.md](docs/guide.md), and the design specs are in
 | `workcell validate [--json]` | Validates configuration, preset, machines, routes, permissions, and invariants. |
 | `workcell plan [--check] [--json]` | Shows what `apply` would change, with a diff, and the plant graph in Mermaid (nodes and edges in `--json`). With `--check`, offline, fails if any generated file does not match config and lockfile (CI). |
 | `workcell apply` | Generates the files and updates `factory/factory.lock.json`. |
-| `workcell doctor [--json]` | Runs the session-start diagnostics in the terminal plus local board checks. |
+| `workcell doctor [--json]` | Runs the session-start diagnostics in the terminal plus local board checks and, for GitHub Issues, the access to the repository. |
 | `workcell migrate [--check] [--json]` | Brings `factory.yaml` up to date (`schemaVersion` 1, 2 or 3 to 4, and `locale: pt-BR` when a plant on 1 or 2 has no `locale`), preserving comments and key order. |
 | `workcell installer [--out <file>]` | Generates the first-time setup script for people who don't use git (product and QA). |
 | `workcell update <pack\|preset> [--to <version>]` | Bumps the version of a skill pack or preset and shows the diff per skill. |

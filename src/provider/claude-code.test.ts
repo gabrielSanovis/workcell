@@ -88,3 +88,19 @@ test('Claude Code: a denied command matches at the start of a word, after a path
   for (const cmd of ['git commit -m "high issue count"', 'echo laugh issue']) assert.ok(!matches(cmd), cmd);
   assert.ok(rules.some((r) => r.startsWith('PowerShell(')));
 });
+
+test('Claude Code: the MCP server of a session, by scope, with the variables filled in and the secrets listed', async (t) => {
+  const root = await tempDir(t);
+  const home = await tempDir(t);
+  const env = { HOME: home, USERPROFILE: home, KEY: 'k-1' };
+  const http = (url: string) => ({ type: 'http', url, headers: { Authorization: 'Bearer ${KEY}', 'X-Mode': '${MODE:-safe}' } });
+  assert.equal(provider.mcpServer(root, 'gh', env), undefined);
+  await writeTree(home, { '.claude.json': JSON.stringify({ mcpServers: { gh: http('https://user.example') } }) });
+  assert.equal(provider.mcpServer(root, 'gh', env)!.http!.url, 'https://user.example');
+  await writeTree(root, { '.mcp.json': JSON.stringify({ mcpServers: { gh: http('https://project.example/${GONE}') } }) });
+  const server = provider.mcpServer(root, 'gh', env)!;
+  assert.deepEqual([server.where, server.http, server.missing, server.hasKey], ['.mcp.json', { url: 'https://project.example/', headers: { Authorization: 'Bearer k-1', 'X-Mode': 'safe' } }, ['GONE'], true]);
+  assert.ok(server.secrets.includes('k-1') && server.secrets.includes('Bearer k-1'));
+  await writeTree(home, { '.claude.json': JSON.stringify({ projects: { [root]: { mcpServers: { gh: { command: 'local' } } } } }) });
+  assert.deepEqual(provider.mcpServer(root, 'gh', env), { where: '~/.claude.json', hasKey: false, missing: [], secrets: [] });
+});

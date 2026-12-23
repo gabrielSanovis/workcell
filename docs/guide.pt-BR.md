@@ -148,6 +148,20 @@ hook que não abre neste computador (o `node` fora do PATH, por exemplo) é erro
 avisa quando o Claude Code é mais antigo que o 2.1.295: antes dele, um hook que não começa não
 segura a escrita.
 
+Com um destino cujo adaptador diz como testar o acesso (hoje, o GitHub Issues; o Jira não é
+conferido), o doctor também abre o servidor MCP do destino, com o endereço e os cabeçalhos que uma
+sessão usaria, e lista uma issue do `repository` configurado. Ele nunca mostra a chave.
+
+| Código | Nível | Quando |
+|---|---|---|
+| `target-key-refused` | erro | o servidor recusou a chave (HTTP 401 ou 403) |
+| `target-not-readable` | erro | a chave não lê o `repository`: nome errado ou sem acesso |
+| `target-server-unreachable` | erro ou aviso | o servidor recusou o pedido (outro HTTP 3xx ou 4xx: endereço errado ou chave malformada): erro; sem resposta, falha do servidor ou limite de uso: aviso, nada foi conferido |
+| `target-not-checked` | aviso | não deu para conferir o acesso, com o motivo: variável não definida, servidor local (por comando), login que só a sessão faz, ou outra falha da leitura de teste |
+
+Ele confere só a leitura: uma chave que lê o repositório mas não grava nele passa, e qualquer chave
+válida passa num repositório público.
+
 ## Board local
 
 O board mostra, dentro da conversa, os itens da fábrica por estado, a chave e a situação de cada
@@ -440,6 +454,8 @@ products:
   local precisa de `GITHUB_FEATURES=issues_granular,issue_dependencies` no ambiente.
 - **A chave:** `keyEnv` é a variável com um token do GitHub que pode escrever issues no repositório.
   Ela vai como `Authorization: Bearer ${GITHUB_MCP_TOKEN}`; não precisa de `keyHeader`.
+  O `workcell doctor` confere que o servidor a aceita e que ela lê o repositório
+  (veja [Início de sessão](#início-de-sessão)).
 - **Os produtos moram como labels.** O lugar de cada produto é um `label`, e a issue tem um deles por vez. A
   mudança de status lê os labels da issue e manda a lista inteira com o novo, porque a chamada
   substitui os labels. Crie os labels no repositório antes da primeira execução.

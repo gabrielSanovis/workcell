@@ -147,6 +147,12 @@ reads:
   transitions: { tool: issue_read }
   listSubtasks: { tool: issue_read, how: subtasksHow }
   askedKey: { arg: issue_number, positiveInt: true, format: '{project}-{value}', sameRepository: true }
+  # The smallest read of the repository, for the doctor. `denied` is what the server says when the key
+  # does not reach it; any other failure (a rate limit, for example) says nothing about the access.
+  access:
+    tool: list_issues
+    call: { owner: '{repository.owner}', repo: '{repository.name}', perPage: 1 }
+    denied: 'Could not resolve to a Repository|404 Not Found|Resource not accessible by|SAML enforcement|Bad credentials'
 
 # The new issue's number, from the JSON number field or the issue URL in the response.
 createdKey:

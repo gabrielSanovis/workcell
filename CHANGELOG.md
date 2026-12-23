@@ -6,6 +6,18 @@ estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração m
 
 ## Unreleased
 
+### The doctor checks the target's MCP server and the access to it (issue #117)
+
+Part of #83. For a GitHub Issues target, `workcell doctor` opens the MCP server a session would open
+and reads the configured `repository` through it. Nothing changes at session start, nor for Jira.
+
+- New codes: `target-key-refused` and `target-not-readable` (errors), `target-server-unreachable`
+  (error when the server refuses the request, warning when it does not answer) and
+  `target-not-checked` (warning, with the reason). What cannot be checked is never reported as fine,
+  and the key is never printed.
+- The adapter file takes an optional `reads.access`: the test read and the errors that mean the key
+  does not reach the target.
+
 ### The guards come from the operation's class (issue #112)
 
 Part 2b of #108, on [contracts/guards.md](docs/specs/008-declarative-adapter/contracts/guards.md).

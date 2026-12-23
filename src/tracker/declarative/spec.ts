@@ -78,6 +78,13 @@ export interface KeyArgSpec {
   sameRepository?: boolean;
 }
 
+/** The smallest read that shows the key reaches the target (the doctor), and the errors that say it does not. */
+export interface AccessSpec {
+  tool: string;
+  call: Record<string, unknown>;
+  denied: string;
+}
+
 export interface AdapterSpec {
   adapterSchema: 1;
   type: string;
@@ -102,6 +109,7 @@ export interface AdapterSpec {
     transitions: { tool: string };
     listSubtasks: { tool: string; how: string };
     askedKey: KeyArgSpec;
+    access?: AccessSpec;
   };
   createdKey: { patterns: string[]; format?: string };
   messages: Record<string, Message>;
@@ -400,16 +408,31 @@ function keyArg(value: unknown, where: string): KeyArgSpec {
   };
 }
 
+/** What an access call may use: there is no batch write behind it. */
+const ACCESS_EXPRESSIONS = ['project', 'repository.owner', 'repository.name'];
+
+/** The access call must be one of the adapter's reads: the doctor never calls a tool that could write. */
+function access(value: unknown, tools: string[]): AccessSpec {
+  const a = obj(value, 'reads.access');
+  const tool = str(a.tool, 'reads.access.tool');
+  if (!tools.includes(tool)) fail('adapter-schema', 'reads.access.tool', 'expectedOneOf', { values: tools.join(', ') });
+  const call = obj(a.call, 'reads.access.call');
+  for (const [key, arg] of Object.entries(call)) if (typeof arg === 'string') checkExpressions(arg, `reads.access.call.${key}`, ACCESS_EXPRESSIONS);
+  return { tool, call, denied: pattern(a.denied, 'reads.access.denied') };
+}
+
 function reads(value: unknown, messages: Record<string, unknown>): AdapterSpec['reads'] {
   const r = obj(value, 'reads');
   const subtasks = obj(r.listSubtasks, 'reads.listSubtasks');
+  const tools = strList(r.tools, 'reads.tools');
   return {
-    tools: strList(r.tools, 'reads.tools'),
+    tools,
     pattern: pattern(r.pattern, 'reads.pattern'),
     issue: issueRead(r.issue),
     transitions: { tool: str(obj(r.transitions, 'reads.transitions').tool, 'reads.transitions.tool') },
     listSubtasks: { tool: str(subtasks.tool, 'reads.listSubtasks.tool'), how: messageKey(subtasks.how, 'reads.listSubtasks.how', messages) },
     askedKey: keyArg(r.askedKey, 'reads.askedKey'),
+    ...(r.access === undefined ? {} : { access: access(r.access, tools) }),
   };
 }
 
