@@ -338,7 +338,7 @@ rebases.
 
 | Part | What | Touches | Needs |
 |---|---|---|---|
-| 1 | The `forge` kind in the adapter format, its floors, rules, expressions, read roles and the steps of a review; the built-in `github-forge`, with a trial of its review tools; the types of the manifest, of the forge writes and of `item.code` | `src/tracker/declarative/`, `src/tracker/adapters/github-forge/` (new), `src/tracker/adapter.ts`, `src/tracker/registry.ts`, `src/board/` (types only) | #113 |
+| 1 | The `forge` kind in the adapter format, its floors, rules, expressions, read roles and the steps of a review; the built-in `github-forge`, with a trial of its review tools; the types of the manifest, of the forge writes and of `item.code` | `src/tracker/declarative/`, `src/tracker/adapters/github-forge/` (new), `src/tracker/adapter.ts`, `src/tracker/registry.ts`, `src/tracker/conformance.ts`, `src/hooks/arg-rules.ts` (the new rules), `src/board/` (types only) | — (#113 is in `main`) |
 | 2 | `factory-repo`: git with checked arguments, and its bundle | `src/repository/` (new), `scripts/bundle.mjs` | the types of 1 |
 | 3 | The shell guard as a pure function: command text in, `read`, `local`, `remote` or `unknown` out | `src/hooks/shell-guard.ts` (new) and its test; the list of programs that run others, shared with `src/provider/` | #125 |
 | 4 | The bench runs a case on a diff and shows the diff to the judge; a line may start at a station a declared loop returns to; `early` loops, in the preset, the chain, the graph and the generated texts | `src/commands/bench.ts`, `src/preset/`, `src/config/chain.ts`, `src/templates/` | — |
@@ -348,8 +348,7 @@ rebases.
 | 8 | `presets/sdlc` with `implement` and `review`, their bench, the end-to-end test and the guide in both languages | `presets/sdlc/` (new), `src/testing/`, `docs/guide.md`, `docs/guide.pt-BR.md`, `scripts/smoke-pack.mjs` | 4, 7 |
 | 9 | The conditions of the merge, `merge_check`, and the station `merge` in `presets/sdlc` | `src/hooks/merge-conditions.ts` (new), `src/repository/`, `presets/sdlc/` | 8 |
 
-- **In parallel:** 1, 3 and 4 (part 1 waits for #113 to merge, since both change
-  `src/tracker/declarative/`, and part 3 for #125, whose list it reuses). Part 2 can be written at the same time, against the JSON of
+- **In parallel:** 1, 3 and 4 (part 3 waits for #125 to merge, whose list it reuses). Part 2 can be written at the same time, against the JSON of
   [contracts/board.md](contracts/board.md), and merges after 1. Then 5 and 6; then 7; then 8; then 9.
 - **Gate:** until part 7, `validate` keeps refusing a plant with a forge target
   (`single-external-target`, as today); the tests of parts 5 and 6 turn it off with an option of the

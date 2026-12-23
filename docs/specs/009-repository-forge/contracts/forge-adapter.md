@@ -35,6 +35,8 @@ pipelines: [".acme/**"]
 denied: [set_auto_merge, commit_files]
 ```
 
+`base` is new in `server.requiredKeys`, which takes only `repository` since #113.
+
 `remotes`, `pipelines` and `shell` exist only in `kind: forge`. `remotes` and `pipelines` are required; a forge
 with no such files writes an empty list.
 
@@ -105,7 +107,7 @@ a tracker one.
 
 ```yaml
 reads:
-  tools: [get_change, get_change_builds, get_change_reviews]
+  tools: [get_change, get_change_builds, get_change_reviews, get_change_threads, get_change_statuses]
   pullRequest:                       # required
     tool: get_change
     sameRepository: true
@@ -148,6 +150,10 @@ createdKey:
   format: "{repository}#{1}"
 ```
 
+- **The read rules of #113 hold here too**, with every tool of the kind in them: the ones of `threads`, `statuses`
+  and `diff` are freed reads like the others, and none may be the tool of an operation, nor of one of its
+  `steps` (`read-tool-is-operation`, `read-pattern-matches-operation`). An adapter of a preset has no
+  `reads.pattern`: the engine writes it from the tools listed (`preset-read-pattern`).
 - `reviews.pending` is required with `steps`: it is how the board sees the draft of the token's owner.
 - `{ match: <path>, pattern: <regex with one group> }`, also new, takes a value out of a text, such as the
   number of a comment out of its address.
