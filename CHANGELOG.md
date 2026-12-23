@@ -23,6 +23,11 @@ estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração m
 - An "Aprovo subir" line is also confirmed at the end of the turn, with no station active, and, when the
   turn was interrupted, on the next message you send, before its own lines (#137). A line still not
   confirmed by then is discarded, and the factory says why and how to approve.
+- A "Sincronizei à mão" line sent in the conversation now goes through the same two steps (#138): the write
+  is closed, with the key, only when your message is confirmed, and each message counts once. While such a
+  line waits, the write asks even with a board approval; once it is confirmed, the write is refused, so that
+  it is not done twice. Two different keys for the same write in one message are both refused. The
+  `mark_synced` tool works as before.
 
 ## 0.43.1
 

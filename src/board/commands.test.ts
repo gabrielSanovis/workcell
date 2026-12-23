@@ -75,7 +75,7 @@ test('recusas: hash que não bate, item ou destino desconhecido, linha fora do f
   assert.match(nobody!.message, /falta o seu nome em factory\/local\.yaml/);
 });
 
-test('informar a chave marca sincronizado à mão, confere o formato e o texto, e liga a chave ao item', async (t) => {
+test('informar a chave deixa um pedido, depois de conferir o formato e o texto; confirmado, marca sincronizado à mão e liga a chave ao item', async (t) => {
   const { store, ctx, line } = await setup(t);
   const sha = `(sha256 ${line})`;
   const [noHash, stale, bad] = await runCommands(ctx, [
@@ -88,11 +88,13 @@ test('informar a chave marca sincronizado à mão, confere o formato e o texto, 
   assert.match(stale!.message, /não é o que a linha informou \(hash diferente\)/);
   assert.deepEqual([bad!.ok, bad!.message], [false, 'a chave demo-1 não tem o formato do Jira']);
   const [ok] = await runCommands(ctx, [`Sincronizei à mão jira-DEMO-1 no jira com a chave DEMO-1 ${sha}.`]);
-  assert.equal(ok!.ok, true, ok!.message);
-  const after = await item(store);
-  assert.deepEqual([after.writes[0]!.targets.jira!.status, after.writes[0]!.targets.jira!.key], ['synced-manually', 'DEMO-1']);
+  assert.deepEqual([ok!.ok, ok!.waiting], [true, true], ok!.message);
+  assert.equal((await item(store)).writes[0]!.targets.jira!.status, 'to-push');
+  await confirm(store);
+  const { status, key, sentAt } = (await item(store)).writes[0]!.targets.jira!;
+  assert.deepEqual([status, key, sentAt], ['synced-manually', 'DEMO-1', ctx.at]);
   assert.equal((await store.readKeys())['jira:DEMO-1'], 'jira-DEMO-1');
-  const [nothing] = await runCommands(ctx, [`Sincronizei à mão jira-DEMO-1 no jira com a chave DEMO-1 ${sha}`]);
+  const [nothing] = await runCommands({ ...ctx, message: 'm2' }, [`Sincronizei à mão jira-DEMO-1 no jira com a chave DEMO-1 ${sha}`]);
   assert.equal(nothing!.message, 'o item jira-DEMO-1 não tem nada a subir para jira');
 });
 

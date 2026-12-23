@@ -1,5 +1,5 @@
 import { tBoard } from '../i18n/board.js';
-import { lineHashes, type Item, type TargetWrite } from './items.js';
+import { lineHashes, moveTarget, type Item, type TargetWrite } from './items.js';
 
 /**
  * The command lines the person sends (docs/specs/005-board-local/contracts/board.md#ações-da-tela), and
@@ -33,6 +33,12 @@ export function setTarget(item: Item, target: string, change: (tw: TargetWrite) 
     return tw && OPEN.has(tw.status) ? { ...w, targets: { ...w.targets, [target]: change(tw) } } : w;
   });
   return { ...item, writes };
+}
+
+/** The item with its open writes in the target closed as synced by hand, and the key the person gave. */
+export function closeByHand(item: Item, target: string, key: string, at: string): Item {
+  const closed = setTarget(item, target, (tw) => moveTarget(tw, 'synced-manually', { key, sentAt: at }));
+  return { ...closed, keys: { ...closed.keys, [target]: key } };
 }
 
 /**

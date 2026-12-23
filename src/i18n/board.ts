@@ -73,7 +73,19 @@ export const en = {
   'board.cmd.noIdentity': 'the item {id} has a write without text and without identity for {target}: approve it in the chat',
   'board.cmd.staleApprove': 'the text of {id} for {target} is not the one the line approved (different hash): open the board again and use the line for the current text',
   'board.cmd.staleInform': 'the text of {id} for {target} is not the one the line reported (different hash): open the board again and use the line for the current text',
-  'board.cmd.received': 'line received; it is still to be confirmed: before the next write, the factory checks by itself that the message with the approval of {id} for {target} is from the person',
+  'board.cmd.received': 'line received; it is still to be confirmed: before the next write or at the end of the turn, the factory checks by itself that the message with the approval of {id} for {target} is from the person',
+  'board.cmd.syncReceived':
+    'line received; it is still to be confirmed: before the next write or at the end of the turn, the factory checks by itself that the message is from the person, and only then marks {id} as synced by hand in {target}, with the key {key}. Until then the write stays open: do not push it',
+  'board.cmd.syncNoMessage':
+    'Claude Code did not say which message the line came in, so it cannot be confirmed: update Claude Code, or ask in the chat to mark the write as synced by hand, with the key',
+  'board.cmd.syncRepeated': 'this message already says that {id} was synced by hand in {target}, with the key {key}: it counts once, and is still to be confirmed',
+  'board.cmd.syncHandled':
+    'this message already said that {id} was synced by hand in {target}, and each line of a message counts only once. If the write is still open on the board, send the line in a new message in the Claude Code conversation',
+  'board.cmd.syncTwoKeys':
+    'this message gives two different keys for {id} in {target}, and neither counts: the write stays open. Send a new message with only the line of the right key',
+  'board.cmd.syncStays': '. The "Sincronizei à mão" line sent for {id} in {target} is not an approval: it was not cancelled and is still to be confirmed',
+  'board.cmd.closedMeanwhile':
+    'the item {id} has nothing left to push to {target}: before this line was confirmed, the write reached the target or was marked as synced by hand. Its status and key did not change',
   'board.cmd.noMessage': 'Claude Code did not say which message the line came in, so it cannot be confirmed: update Claude Code, or approve the write in the chat when it asks',
   'board.cmd.lineRepeated': 'this message already has the approval of {id} for {target}: it counts once, and is still to be confirmed',
   'board.cmd.lineHandled':
@@ -83,7 +95,7 @@ export const en = {
   'board.cmd.badKey': 'the key {key} does not have the {target} format',
   'board.cmd.synced': '{id} marked as synced by hand in {target}, with the key {key}',
   'board.cmd.badLine': 'the line is not in the board format; use the screen button or copy the line unchanged',
-  'board.cmd.noPerson': 'your name is missing from factory/local.yaml (person: "Your Name"): the board approval records who approved',
+  'board.cmd.noPerson': 'your name is missing from factory/local.yaml (person: "Your Name"): the board records who sent the line',
   'board.cmd.noApprovalToUse': 'the item {item} has no unused board approval for {target}',
   'board.cmd.approvalUsed': 'the approval was used by another call',
   'board.terminal.lineRefused':
@@ -230,7 +242,19 @@ export const ptBR: Record<keyof typeof en, string> = {
   'board.cmd.noIdentity': 'o item {id} tem uma escrita sem texto e sem identidade para {target}: aprove-a na conversa',
   'board.cmd.staleApprove': 'o texto de {id} para {target} não é o que a linha aprovou (hash diferente): abra o board de novo e use a linha do texto atual',
   'board.cmd.staleInform': 'o texto de {id} para {target} não é o que a linha informou (hash diferente): abra o board de novo e use a linha do texto atual',
-  'board.cmd.received': 'linha recebida; falta confirmar: antes da próxima escrita, a fábrica confere sozinha que a mensagem com o aval de {id} para {target} é da pessoa',
+  'board.cmd.received': 'linha recebida; falta confirmar: antes da próxima escrita ou no fim do turno, a fábrica confere sozinha que a mensagem com o aval de {id} para {target} é da pessoa',
+  'board.cmd.syncReceived':
+    'linha recebida; falta confirmar: antes da próxima escrita ou no fim do turno, a fábrica confere sozinha que a mensagem é da pessoa, e só então marca {id} como sincronizado à mão no {target}, com a chave {key}. Até lá a escrita continua aberta: não a suba',
+  'board.cmd.syncNoMessage':
+    'o Claude Code não disse de que mensagem é a linha, e ela não pode ser confirmada: atualize o Claude Code, ou peça na conversa para marcar a escrita como sincronizada à mão, com a chave',
+  'board.cmd.syncRepeated': 'esta mensagem já diz que {id} foi sincronizado à mão no {target}, com a chave {key}: ela conta uma vez só, e falta confirmar',
+  'board.cmd.syncHandled':
+    'esta mensagem já disse que {id} foi sincronizado à mão no {target}, e cada linha de uma mensagem vale uma vez só. Se a escrita ainda está aberta no board, envie a linha em uma mensagem nova na conversa do Claude Code',
+  'board.cmd.syncTwoKeys':
+    'esta mensagem traz duas chaves diferentes para {id} no {target}, e nenhuma vale: a escrita continua aberta. Envie uma mensagem nova só com a linha da chave certa',
+  'board.cmd.syncStays': '. A linha "Sincronizei à mão" enviada para {id} no {target} não é um aval: ela não foi cancelada e falta confirmar',
+  'board.cmd.closedMeanwhile':
+    'o item {id} não tem mais nada a subir para {target}: antes de esta linha ser confirmada, a escrita chegou ao destino ou foi marcada como sincronizada à mão. A situação e a chave dela não mudaram',
   'board.cmd.noMessage': 'o Claude Code não disse de que mensagem é a linha, e ela não pode ser confirmada: atualize o Claude Code, ou aprove a escrita na conversa quando ela perguntar',
   'board.cmd.lineRepeated': 'esta mensagem já tem o aval de {id} para {target}: ele conta uma vez só, e falta confirmar',
   'board.cmd.lineHandled':
@@ -240,7 +264,7 @@ export const ptBR: Record<keyof typeof en, string> = {
   'board.cmd.badKey': 'a chave {key} não tem o formato do {target}',
   'board.cmd.synced': '{id} marcado como sincronizado à mão no {target}, com a chave {key}',
   'board.cmd.badLine': 'a linha não está no formato do board; use o botão da tela ou copie a linha sem mudar',
-  'board.cmd.noPerson': 'falta o seu nome em factory/local.yaml (person: "Seu Nome"): o aval do board leva quem aprovou',
+  'board.cmd.noPerson': 'falta o seu nome em factory/local.yaml (person: "Seu Nome"): o board guarda quem enviou a linha',
   'board.cmd.noApprovalToUse': 'o item {item} não tem aval do board por usar para {target}',
   'board.cmd.approvalUsed': 'o aval foi usado por outra chamada',
   'board.terminal.lineRefused':

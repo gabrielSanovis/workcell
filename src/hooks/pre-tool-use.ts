@@ -50,6 +50,9 @@ import { confirmRequests, messageRefusal, settleRequests } from './requests.js';
  */
 const OPEN_STATUSES = ['to-push', 'pending', 'a-subir', 'pendente'];
 
+/** The status of a write synced by hand, in both formats too. */
+const SYNCED_STATUSES = ['synced-manually', 'sincronizado-a-mao'];
+
 interface BoardWrite {
   item: Loose;
   write: Loose;
@@ -435,6 +438,30 @@ class PreToolUse {
     return unused ? ` ${this.msg('hooks.board.noMessageRecord')}` : '';
   }
 
+  /**
+   * The line that says the write was synced by hand was confirmed just now: the write is closed, and letting
+   * the call through would do it twice in the target. The next call finds no open write and is refused too.
+   */
+  private denyIfSynced(found: BoardWrite): void {
+    if (list(found.item.requests).length === 0) return;
+    const now = readJsonFile(join(boardPath(this.manifest, this.io.env), 'items', `${s(found.item.id)}.json`));
+    const target = now?.writes?.[found.index]?.targets?.[found.name];
+    if (SYNCED_STATUSES.includes(s(target?.status))) this.deny(this.msg('hooks.board.syncedNow', { item: found.item.id, target: found.name, key: target.key }));
+  }
+
+  /**
+   * Why a line that says this write was synced by hand did not count (still to confirm, or dropped just now),
+   * from whatever session; '' without such a line. The write may be in the target already, so no approval
+   * lets it through: the person decides. `before`: the write as it was before the requests were confirmed.
+   */
+  private syncDoubt(found: BoardWrite, before: BoardWrite, why: string): string {
+    const { requests } = found.item.id === before.item.id ? before.item : found.item;
+    const lines = list(requests).filter((r) => s(r?.kind) === 'synced' && s(r.target) === found.name);
+    if (lines.length === 0) return '';
+    const mine = lines.some((r) => s(r.session) === s(this.payload.session_id));
+    return ` ${this.msg('hooks.board.syncNotConfirmed', { why: (mine && why) || this.msg('hooks.board.syncWaiting') })}`;
+  }
+
   private machineLabel(stationId: string): string {
     const st = this.manifest.stations?.[stationId];
     return st ? ` · máquina ${s(st.machine)}@${s(st.version)} · ${s(st.model)} ${s(st.effort)}` : '';
@@ -457,8 +484,8 @@ class PreToolUse {
   }
 
   /** What the person should know before confirming a write from the board. */
-  private boardNotes(found: BoardWrite, { cited, refused }: { cited: boolean; refused: string }, why: string): string {
-    let notes = cited ? ` ${this.msg('hooks.board.confirmApproval', { by: found.target.approval.by })}` : this.approvalNote(found, refused, why);
+  private boardNotes(found: BoardWrite, { cited, refused, doubt }: { cited: boolean; refused: string; doubt: string }, why: string): string {
+    let notes = cited ? ` ${this.msg('hooks.board.confirmApproval', { by: found.target.approval.by })}` : doubt || this.approvalNote(found, refused, why);
     if (found.item.changedAtSource) notes += ` ${this.msg('hooks.board.changedAtSource')}`;
     if (found.unpinned.length > 0) notes += ` ${this.msg('hooks.board.unpinned', { args: found.unpinned.join(', ') })}`;
     return notes;
@@ -474,8 +501,10 @@ class PreToolUse {
     const person = s(this.localConfig.person);
     if (person === '') this.deny(this.msg('hooks.write.noPerson'));
     const { found, why, seen } = await this.confirmFound(onBoard, toolInput, write);
+    this.denyIfSynced(found);
+    const doubt = this.syncDoubt(found, onBoard, why);
     const stationId = s(found.write.station);
-    const { byBoard, cited, refused } = await this.boardDecision(found, toolInput, write, seen);
+    const { byBoard, cited, refused } = doubt === '' ? await this.boardDecision(found, toolInput, write, seen) : { byBoard: false, cited: false, refused: '' };
     const who = byBoard ? `aval de ${s(found.target.approval.by)} (board)` : `aval de ${person} (conversa)${cited ? ` · aval do board de ${s(found.target.approval.by)}` : ''}`;
     const stamp = `fábrica ${s(this.manifest.factory)} · estação ${stationId}${this.machineLabel(stationId)} · ${who}`;
     if (!this.addStamp(toolInput, write, s(target.stampFormat).replaceAll('{stamp}', stamp))) this.deny(this.msg('hooks.write.noStampField', { field: write.textField }));
@@ -483,7 +512,7 @@ class PreToolUse {
     const factory = this.manifest.factory;
     const reason = byBoard
       ? this.msg('hooks.board.allow', { factory, item, by: found.target.approval.by, stamp })
-      : this.msg('hooks.board.ask', { factory, item, notes: this.boardNotes(found, { cited, refused }, why), stamp });
+      : this.msg('hooks.board.ask', { factory, item, notes: this.boardNotes(found, { cited, refused, doubt }, why), stamp });
     this.output({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: byBoard ? 'allow' : 'ask', permissionDecisionReason: reason, updatedInput: toolInput } });
   }
 
