@@ -6,7 +6,7 @@ import { BoardBusyError, BoardReadOnlyError, type BoardStore } from './store.js'
 
 /**
  * As linhas que a pessoa envia na conversa, vindas da tela (docs/specs/005-board-local/contracts/
- * board.md#ações-da-tela). O hook `UserPromptSubmit` as manda para `board.mjs command`: aprovar,
+ * board.md#ações-da-tela). O hook `UserPromptSubmit` as manda para o comando `command`: aprovar,
  * retirar o aval e informar a chave não passam pelo modelo, que não escreve mensagens da pessoa (R10).
  */
 
@@ -14,6 +14,7 @@ export const COMMAND_LINE = /^\s*(Aprovo subir|Retiro o aval de|Sincronizei à m
 
 const APPROVE = /^\s*Aprovo subir (\S+) para (\S+) \(sha256 ([0-9a-f,\s]*)\)\s*\.?\s*$/;
 const REVOKE = /^\s*Retiro o aval de (\S+) para (\S+?)\.?\s*$/;
+const WITHDRAWAL = /^\s*Retiro o aval de\s/;
 const SYNCED = /^\s*Sincronizei à mão (\S+) no (\S+) com a chave (\S+) \(sha256 ([0-9a-f,\s]*)\)\s*\.?\s*$/;
 
 export interface CommandResult {
@@ -28,6 +29,8 @@ export interface CommandContext {
   /** Quem enviou as linhas (`person` do `factory/local.yaml`). */
   person: string;
   at: string;
+  /** The board's command line: only withdrawals run. Set by the code path, never from the input. */
+  withdrawOnly?: boolean;
 }
 
 class Refused extends Error {}
@@ -157,7 +160,7 @@ export interface ReserveInput {
 }
 
 /**
- * `board.mjs reserve`: o hook gasta o aval do board antes de liberar a chamada (FR-028). Um aval libera
+ * O comando `reserve`: o hook gasta o aval do board antes de liberar a chamada (FR-028). Um aval libera
  * uma chamada só, mesmo se o registro do resultado falhar depois; sem aval válido, nada muda.
  */
 export async function reserveApproval(store: BoardStore, input: ReserveInput, at: string): Promise<{ reserved: boolean; why?: string }> {
@@ -188,6 +191,10 @@ export async function reserveApproval(store: BoardStore, input: ReserveInput, at
 export async function runCommands(ctx: CommandContext, lines: string[]): Promise<CommandResult[]> {
   const results: CommandResult[] = [];
   for (const line of lines.filter((l) => COMMAND_LINE.test(l))) {
+    if (ctx.withdrawOnly && !WITHDRAWAL.test(line)) {
+      results.push({ line, ok: false, message: tBoard('board.terminal.lineRefused') });
+      continue;
+    }
     if (!ctx.person) {
       results.push({ line, ok: false, message: tBoard('board.cmd.noPerson') });
       continue;

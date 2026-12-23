@@ -30,7 +30,7 @@ pelo texto (R2: a leitura do `mcp-atlassian` não devolve o texto igual ao grava
 Matcher nas ferramentas de escrita de todos os destinos. Chama `board.mjs result` com a ferramenta,
 a entrada e a resposta: o board marca a escrita como `enviado` e guarda a chave devolvida, ou como
 `pendente` com o motivo do erro. O aval do board que liberou a escrita já foi gasto no PreToolUse
-(`board.mjs reserve`); o `result` só confirma.
+(comando `reserve`, no processo do hook); o `result` só confirma.
 A falha da ferramenta usa o evento de falha do Claude Code, se existir (R5); sem ele, a escrita
 fica `a-subir`.
 
@@ -47,7 +47,7 @@ como `a-subir`. O início de sessão avisa que falta o Node (FR-040).
 | outras ferramentas do `factory-board` | seguem |
 | escrita num destino externo, com estação ativa | regras da spec 004 (máquina, limites, argumentos), mas o conteúdo é conferido em `inspection.rendered.<destino>`; `renderError` recusa tudo; sem `inspection.recorded` (o lote ainda não foi ao board), `deny` |
 | escrita num destino externo, sem estação ativa (ou que não confere com a estação ativa) | procura em todos os itens do board uma escrita `a-subir` ou `pendente` daquele destino, da mesma ferramenta, em que o conteúdo da chamada está nos `fields` e os outros argumentos (chaves, projeto, tipo, pai, link, transição) são os de `call.args`, sem faltar nem sobrar nenhum; a marca `<chave de X no destino>` vale a chave que o board já guardou do item X criado no mesmo lote. Sem escrita, `deny` com o motivo da estação. O carimbo leva a estação e a máquina da escrita, e a resposta avisa quando o item mudou na origem (FR-026) |
-| escrita achada e há aval do board válido | o hook gasta o aval (`board.mjs reserve`) e responde `allow` com o carimbo (`aval de <pessoa> (board)`) em `updatedInput` |
+| escrita achada e há aval do board válido | o hook gasta o aval (comando `reserve`, no próprio processo) e responde `allow` com o carimbo (`aval de <pessoa> (board)`) em `updatedInput` |
 | escrita achada e não há aval do board, ele não pôde ser gasto, ou a chamada tem argumento que o hook não confere (o id da transição, que só o destino sabe; a marca de um item que ainda não tem chave) | `ask` com o carimbo (`aval de <pessoa> (conversa)`), como hoje, e o aviso do que a fábrica não conferiu |
 
 - O destino de uma ferramenta vem do prefixo `mcp__<servidor>__`, pelo `mcpServer` de cada destino
@@ -62,7 +62,7 @@ como `a-subir`. O início de sessão avisa que falta o Node (FR-040).
 
 O hook procura, na mensagem enviada pela pessoa, as linhas de comando de
 [board.md](board.md#ações-da-tela): aprovar, retirar o aval e informar a chave. Se houver alguma,
-chama `node .claude/factory/board.mjs command` com essas linhas e devolve no
+chama o comando `command` do board, no próprio processo, com essas linhas e devolve no
 `additionalContext` o resultado de cada uma (gravada ou recusada com o motivo). O resto da mensagem
 segue para o modelo sem mudança.
 
