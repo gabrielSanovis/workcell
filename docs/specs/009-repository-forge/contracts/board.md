@@ -23,7 +23,8 @@ LOTE>>>
 - `start_branch`, `commit` and `push_branch` are `local`: they are not in the batch, and a batch with one is
   refused.
 - `commit` is the full hash, in lower case. All writes of a batch that have one name the same commit.
-- `path` is relative to the repository, and `line` a positive integer.
+- `submit_review` has `finding` elements, the only ones nested in a write ([review.md](review.md#in-the-batch)).
+  `path` is relative to the repository, and `line` a positive integer.
 - A batch without a forge target refuses these operations, as it refuses an unknown one today.
 - A batch may mix writes of the tracker and of the forge. **Each write goes only to the targets whose
   kind has its operation** (FR-019); the inspector and the board show both.
@@ -40,6 +41,8 @@ LOTE>>>
 | `open_pull_request`, and the item already has an open pull request | refused: use `update_pull_request` |
 | `update_pull_request` or `submit_review` with no pull request on the board | waits, with the reason |
 | `submit_review` or `merge` of a commit that is not the head the board read | refused (`stale-pull-request`) |
+| `submit_review`, and the token's owner has a pending review | waits (`pending-review-exists`) |
+| `reply_review_comment` to a comment the board has not read on this pull request | refused |
 | `update_pull_request`, and the body has a broken block | refused (`broken-block`) |
 | a write whose `commit` the board does not have in `code.commits` nor read as the head of the pull request | refused |
 
@@ -81,7 +84,8 @@ Who fills it: `PostToolUse` gives the call and its answer to the board, as today
 | `push_branch` | `remote` |
 | `open_pull_request` | `pullRequest` (number, address, what was sent), `keys.<target>`, `deliveries`; the write is `pushed` |
 | `update_pull_request` | `deliveries`; the write is `pushed` |
-| `submit_review`, comments | the write is `pushed`; the review enters `reviews`, with its `route` if it has one |
+| a step of `submit_review` | `openReview`; with `submit`, the write is `pushed` and the review enters `reviews`, with its `route` if it has one |
+| answers and comments | the write is `pushed` |
 | `merge` | `pullRequest.state: merged`; the write is `pushed` |
 | the read roles | `pullRequest`, `checks`; a read review never enters `reviews`, which is only what the factory published |
 
@@ -134,7 +138,7 @@ The format is today's (`stationStamp`), placed by the adapter's `text.stamp`:
 | Where | How |
 |---|---|
 | pull request body | inside the station's block, before the end marker, after a line with the commit delivered; the marker names the station |
-| review, comment | at the end of the text |
+| review, each finding, answer, comment | at the end of the text |
 | merge | at the end of the commit message |
 | commit | trailers, with no approval ([repository-server.md](repository-server.md#commit)) |
 | push | nowhere: it has no text and no approval. The trailers of its commits say where they came from |

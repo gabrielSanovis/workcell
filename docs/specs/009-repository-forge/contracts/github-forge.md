@@ -39,7 +39,8 @@ denied:
   - enable_pull_request_auto_merge
   - update_pull_request_state
   - update_pull_request_branch
-  - submit_pending_pull_request_review
+  - delete_pending_pull_request_review
+  - resolve_review_thread
   - push_files
   - create_or_update_file
   - delete_file
@@ -74,17 +75,52 @@ operations:
       pullNumber: "{pullRequest}"
       body: "{block:description}"
   submit_review:
-    tool: create_pull_request_review
+    class: external
+    sides: { new: RIGHT, old: LEFT }
+    steps:
+      open:                          # no event: GitHub keeps it pending, only its owner sees it
+        tool: create_pull_request_review
+        args: { owner: repoOwner, repo: repoName, pullNumber: pullNumber, commitID: commit }
+        call:
+          owner: "{repository.owner}"
+          repo: "{repository.name}"
+          pullNumber: "{pullRequest}"
+          commitID: "{commit}"
+      comment:
+        tool: add_pull_request_review_comment
+        textField: body
+        args: { owner: repoOwner, repo: repoName, pullNumber: pullNumber, path: diffPath, line: diffLine, startLine: diffLine, side: { oneOf: [LEFT, RIGHT] }, startSide: { oneOf: [LEFT, RIGHT] }, subjectType: { oneOf: [LINE] }, body: content }
+        call:
+          owner: "{repository.owner}"
+          repo: "{repository.name}"
+          pullNumber: "{pullRequest}"
+          path: "{path}"
+          line: "{line}"
+          startLine: "{startLine}"
+          side: "{side}"
+          subjectType: LINE
+          body: "{finding}"
+      submit:
+        tool: submit_pending_pull_request_review
+        textField: body
+        args: { owner: repoOwner, repo: repoName, pullNumber: pullNumber, event: { oneOf: [COMMENT] }, body: content }
+        call:
+          owner: "{repository.owner}"
+          repo: "{repository.name}"
+          pullNumber: "{pullRequest}"
+          event: COMMENT             # never APPROVE nor REQUEST_CHANGES (R9)
+          body: "{review}"
+  reply_review_comment:
+    tool: add_reply_to_pull_request_comment
     class: external
     textField: body
-    args: { owner: repoOwner, repo: repoName, pullNumber: pullNumber, body: content, event: { oneOf: [COMMENT] }, commitID: commit }
+    args: { owner: repoOwner, repo: repoName, pullNumber: pullNumber, commentId: reviewComment, body: content }
     call:
       owner: "{repository.owner}"
       repo: "{repository.name}"
       pullNumber: "{pullRequest}"
+      commentId: "{to}"
       body: "{field:comment}"
-      event: COMMENT                 # never APPROVE nor REQUEST_CHANGES (R9)
-      commitID: "{commit}"
   merge:
     tool: merge_pull_request
     class: irreversible
@@ -140,7 +176,28 @@ reads:
     only: { arg: method, in: [get_reviews] }
     sameRepository: true
     list: []
-    fields: { author: [[user, login]], sha: [[commit_id]], body: [[body]] }
+    with: { perPage: 100 }
+    fields:
+      id: [[id]]
+      url: [[html_url]]
+      author: [[user, login]]
+      sha: [[commit_id]]
+      body: [[body]]
+      pending: [{ map: [state], values: { PENDING: "true" }, else: "false" }]
+  threads:
+    tool: pull_request_read
+    only: { arg: method, in: [get_review_comments] }
+    sameRepository: true
+    list: [review_threads]
+    total: [totalCount]
+    comments: [comments]
+    fields:
+      comment: [{ match: [html_url], pattern: '#discussion_r(\d+)$' }]
+      path: [[path]]
+      line: [[line], [original_line]]
+      author: [[author]]
+      url: [[html_url]]
+      resolved: [[is_resolved]]
   diff: { tool: pull_request_read, only: { arg: method, in: [get_diff] } }
 
 createdKey:
@@ -167,7 +224,12 @@ createdKey:
 - **`pull_request_comment` is not mapped yet.** On GitHub it is `add_issue_comment`, of the issues toolset, so
   the target's address has to bring one more toolset. #91 is the first to need it and decides the
   address; the operation, its floor and its rules are already in the kind.
-- **`review_comment` is not mapped** ([R9](../research.md#r9-one-review-per-call-and-never-an-approval)).
+- **A review in three steps** ([review.md](review.md#publishing)). No tool of the server takes the comments
+  with the review. It finds the pending review as "the latest of this user" and gives no number for it, so
+  the board takes the number from a read of the reviews after `open`.
+- **A line the diff does not have** is refused by `add_pull_request_review_comment`. The engine has already put
+  such findings in the summary.
+- **`reaction` in `add_reply_to_pull_request_comment`** is not in `args`, so it is refused.
 - **The tracker's `add_issue_comment` also reaches a pull request**, since GitHub numbers both together. It
   stays guarded as a tracker write: approved text, stamp and approval.
 - **The token:** fine-grained, one repository, *Pull requests: read and write*, *Checks* and *Contents:

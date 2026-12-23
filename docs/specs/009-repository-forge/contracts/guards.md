@@ -14,7 +14,7 @@ write going up from the board, the item of that write.
 | a read of the adapter, `branch_status` | pass | pass | pass | pass |
 | `start_branch`, `commit`, `push_branch` | deny | deny | deny | allow, if the arguments pass |
 | `open_pull_request`, `update_pull_request`, `submit_review`, comments | deny | deny | deny | the `external` row of 008, below |
-| `merge` | deny | deny | deny | deny unless every condition of [merge.md](merge.md) holds; then the `irreversible` row of 008: never `allow` (Q3b is open) |
+| `merge` | deny | deny | deny | deny unless every condition of [merge.md](merge.md) holds; then the `irreversible` row of 008: never `allow` |
 | any other tool of the forge's server or of `factory-repo` | deny | deny | deny | deny |
 
 For the external and irreversible ones, in the station as from the board:
@@ -26,7 +26,9 @@ For the external and irreversible ones, in the station as from the board:
 3. the board has not marked the write as stale, nor read the pull request as closed or merged
    ([board.md](board.md#recording));
 4. for a write with a commit, the branch on the remote is at it (`code.remote.sha`);
-5. then the class decides: `ask` with the stamp, or `allow` with an unused board approval for an
+5. for a step of a review, the write is approved and the step is the next one
+   ([review.md](review.md#publishing));
+6. then the class decides: `ask` with the stamp, or `allow` with an unused board approval for an
    `external` one.
 
 What the person sees in the `ask` of a pull request: the repository, the branch, the short commit, how many
@@ -43,6 +45,7 @@ found.
 | `hooks.forge.otherCommit` | the branch on the remote is not at the commit of the write |
 | `hooks.forge.stale` | the pull request changed after the call was built (`stale-pull-request` on the board) |
 | `hooks.forge.closed` | the pull request is closed or merged |
+| `hooks.forge.reviewStep` | a step of a review out of order, or of a write nobody approved |
 | `hooks.forge.brokenBlock` | the body has the block's marker without its pair, or twice |
 | `hooks.shell.write` | a git or forge write in the shell, in a station; names the tool to use |
 | `hooks.shell.unreadable` | in a station, a command the guard cannot read |
@@ -132,7 +135,7 @@ the commit and the push refuse the result, and `plan --check` shows a generated 
 ## Invariants
 
 - No tool, argument, plant key or preset key names the branch or the remote of a push.
-- The hook never answers `allow` for a merge (Q3b is open), nor for a shell command.
+- The hook never answers `allow` for a merge, nor for a shell command.
 - What opens, updates, reviews or merges a pull request always carries the commit that was inspected. A push
   does not: it carries a commit of the item.
 - No station of any preset can lower a floor of the kind (008 R6 and R7).

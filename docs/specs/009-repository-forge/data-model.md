@@ -34,8 +34,8 @@ lists.
 | `push_branch` | engine | `local` | not in the batch | — |
 | `open_pull_request` | adapter, required | `external` | `issue`, `commit` | `summary` (the title), `description` (the block) |
 | `update_pull_request` | adapter, required | `external` | `issue`, `commit` | `description` (the block) |
-| `submit_review` | adapter, required | `external` | `issue`, `commit` | `comment` |
-| `review_comment` | adapter, optional | `external` | `issue`, `commit`, `path`, `line` | `comment` |
+| `submit_review` | adapter, required | `external` | `issue`, `commit`; `finding` elements | `comment` (the summary); per finding, `summary` and `comment` |
+| `reply_review_comment` | adapter, optional | `external` | `issue`, `to` | `comment` |
 | `pull_request_comment` | adapter, optional | `external` | `issue` | `comment` |
 | `merge` | adapter, optional | `irreversible` | `issue`, `commit` | — |
 
@@ -44,6 +44,7 @@ lists.
 | `pullRequest` | yes | number, address, title, body, state, draft, head branch and commit, base, updated |
 | `checks` | yes | the checks of the head commit |
 | `reviews` | yes | the reviews: author, commit, body |
+| `threads` | when `reply_review_comment` is mapped, or the review is published by steps | the review comments, with their number and address |
 | `diff` | no | nothing on the board; the station reads the diff with git when it is absent |
 
 `branch_status`, a tool of `factory-repo`, is a read of the engine and no operation.
@@ -66,7 +67,9 @@ lists.
 | `remote` | `{ sha, at }` | `push_branch` went through |
 | `pullRequest` | `{ number, url, state, draft, headSha, title, body, updated, readAt }` | created, or read |
 | `checks` | `{ sha?, state, failing[], readAt }` | read; `state` is `pending`, `passing` or `failing`; `sha` only when it is known ([contracts/board.md](contracts/board.md#the-commit-of-the-checks)) |
-| `reviews[]` | `{ sha, station, session, at, route?, url? }` | `submit_review` went through |
+| `reviews[]` | `{ sha, station, session, at, route?, url?, findings[] }` | `submit_review` went through; a finding is `{ id, severity, path?, line?, comment?, url? }` |
+| `openReview` | `{ write, sha, id?, done[] }` | while the steps of a review run |
+| `threads[]` | `{ comment, path, line, author, resolved, url }` | read |
 
 `pullRequest.state` is `open`, `closed` or `merged`.
 

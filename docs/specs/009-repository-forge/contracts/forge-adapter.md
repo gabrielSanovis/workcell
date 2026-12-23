@@ -41,7 +41,7 @@ with no such files writes an empty list.
 ## Operations
 
 `open_pull_request`, `update_pull_request` and `submit_review` are required (`missing-operation`);
-`merge`, `review_comment` and `pull_request_comment` are optional. `start_branch`, `commit`
+`merge`, `reply_review_comment` and `pull_request_comment` are optional. `start_branch`, `commit`
 and `push_branch` are refused (`engine-operation`): they are of
 [repository-server.md](repository-server.md).
 
@@ -49,12 +49,22 @@ Keys per operation as in 008 (`tool`, `class`, `approval`, `textField`, `args`, 
 `note`), with:
 
 - `textField` is required in `open_pull_request`, `update_pull_request`, `submit_review`,
-  `review_comment` and `pull_request_comment`: each carries the stamp.
+  `reply_review_comment` and `pull_request_comment`: each carries the stamp.
 - `merge`, if mapped: one argument must have the rule `commit` (`merge-without-head`). A forge whose tool
   cannot take the expected head leaves it out, and the tool is refused like any unknown one.
 - `submit_review`: the argument that says the verdict, if the tool has one, must be fixed to a plain
   comment with `oneOf` of one value. The engine cannot tell from a name what a value does; the
   conformance suite prints the fixed arguments of `submit_review` for the preset's reviewer.
+
+### Reviews
+
+`submit_review` has one of two shapes ([review.md](review.md#publishing)):
+
+- **one call,** as any operation, for a tool that takes the whole review. `{findings}` in `call` is the list,
+  each item written with the template `finding`. Without `{findings}`, every finding goes in the summary;
+- **`steps`,** in place of `tool`, `args`, `call` and `textField`: `open`, `comment` and `submit`, each with these four
+  keys (`textField` is optional in `open`). The class and the approval are of the operation, and the hook
+  accepts a step only as part of the write.
 
 ### Argument rules
 
@@ -67,7 +77,9 @@ New ones, checked by the hook against the item of the call:
 | `pullNumber` | the number of the item's pull request on the board |
 | `commit` | the full hash of the approved write, which is also the head of the pull request on the board |
 | `block` | the body: outside the station's block, what the board read; inside, the approved text and the commit it delivers ([R8](../research.md#r8-the-pull-request-body-is-written-by-blocks)) |
-| `diffPath` | a path of the repository, relative, with no `..` |
+| `diffPath` | the path of the finding |
+| `diffLine` | the line, or the first line, of the finding |
+| `reviewComment` | a comment the board read on the item's pull request |
 
 `repoOwner`, `repoName`, `free`, `oneOf`, `json`, `content` and `contentList` are 008's. `issueKey`,
 `projectKey` and `issueNumber` are the tracker's: `unknown-arg-rule` in a forge adapter, as these are in
@@ -82,6 +94,10 @@ a tracker one.
 | `{branch}`, `{base}` | the item's branch, the target's base |
 | `{pullRequest}` | the number of the item's pull request; without one, the write waits (as a key does today) |
 | `{commit}` | the write's `commit` |
+| `{path}`, `{line}`, `{startLine}`, `{side}` | the place of the finding, in the step `comment` or in the template `finding`; `side` is `new` or `old`, translated by `sides` of the adapter |
+| `{review}` | the summary: heading, the station's text and the list of findings with their links |
+| `{finding}` | the text of the finding: severity, title and comment |
+| `{to}` | the comment being answered |
 | `{draft}` | `true` when the product the station delivers lives in `pullRequest: draft` |
 | `{block:<field>}` | the whole body with the station's block replaced by the converted field |
 
@@ -114,7 +130,12 @@ reads:
   reviews:                           # required
     tool: get_change_reviews
     list: []                         # the response is the list
-    fields: { author: [[user, name]], sha: [[commit]], body: [[text]] }
+    fields: { id: [[id]], url: [[link]], author: [[user, name]], sha: [[commit]], body: [[text]], pending: [[is_draft]] }
+  threads:                           # required to answer comments, and with `steps`
+    tool: get_change_threads
+    list: [threads]
+    comments: [notes]                # the list of comments inside each thread
+    fields: { comment: [[id]], path: [[file]], line: [[line]], author: [[user, name]], url: [[link]], resolved: [[resolved]] }
   statuses:                          # optional: a second kind of check, same keys as `checks`
     tool: get_change_statuses
     list: [statuses]
@@ -127,7 +148,10 @@ createdKey:
   format: "{repository}#{1}"
 ```
 
-- Two extractors are new: `{ map: <path>, values: {...}, else? }`, a closed translation, where the
+- `reviews.pending` is required with `steps`: it is how the board sees the draft of the token's owner.
+- `{ match: <path>, pattern: <regex with one group> }`, also new, takes a value out of a text, such as the
+  number of a comment out of its address.
+- Two more extractors are new: `{ map: <path>, values: {...}, else? }`, a closed translation, where the
   value is compared as text (`true`, `open`), one outside `values` and without `else` gives nothing, and
   `else` does not apply to an absent value; and a path that ends in a boolean, which `draft`
   takes as such. `list` is the path of the list in the response.
@@ -160,8 +184,9 @@ Besides those of 008, which all apply:
 | `merge-without-head` | `merge` has no argument with the rule `commit` |
 | `class-below-floor` (008) | a class below the floors of the [data model](../data-model.md#kind-forge) |
 | `adapter-schema` (008) | `remotes` or `pipelines` missing, or one of these or `shell` in a `tracker` |
+| `incomplete-review-steps` | `steps` without `open`, `comment` or `submit`, or without `reviews.pending` and `threads` |
 | `invalid-pattern` (008) | a `remotes` pattern that does not compile or has not exactly one group |
-| `unknown-extractor` (008) | an extractor outside 008's set and `map` |
+| `unknown-extractor` (008) | an extractor outside 008's set, `map` and `match` |
 
 ## Conformance
 

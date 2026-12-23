@@ -48,7 +48,7 @@ title: implement a ticket
 issueTypes: [Subtask, Bug]
 receives: [review-report]            # only by the loop; the first time it receives a new ticket
 delivers: change
-writes: [start_branch, commit, push_branch, open_pull_request, update_pull_request, add_comment, transition_issue]
+writes: [start_branch, commit, push_branch, open_pull_request, update_pull_request, reply_review_comment, add_comment, transition_issue]
 defaultMachine: implement
 inspection:
   maxReturns: 2
@@ -65,7 +65,8 @@ inspection:
 **Steps:** reads the ticket, and on a rework the last review; `start_branch`; writes the failing test,
 then the change; runs the project's checks; `commit` and `push_branch`, as often as useful, which lets the CI
 run before anybody is asked; inspection; `record_batch`; `open_pull_request` the first time, or `update_pull_request` on a rework;
-the status, if `change` also lives in the tracker. On a rework it is `update_pull_request` that puts the
+the status, if `change` also lives in the tracker. On a rework, each finding gets its answer in the thread
+(`reply_review_comment`), and it is `update_pull_request` that puts the
 item back in `change`, also when every finding was answered without a new commit ([R17](../research.md#r17-what-moves-the-item)).
 
 **Pull request text, until #91:** the title, the link to the ticket, a summary, and how to verify, in the
@@ -82,23 +83,24 @@ title: review a change
 issueTypes: [Subtask, Bug]
 receives: [change]
 delivers: review-report
-writes: [submit_review, add_comment, transition_issue]
+writes: [submit_review, reply_review_comment, add_comment, transition_issue]
 defaultMachine: review
 inspection:
   maxReturns: 2
   checks:
     - the report names the commit it read, and it is the head of the pull request
-    - each finding has file and line, what goes wrong and in which case; blocking or not is said
-    - a change outside the ticket is a blocking finding
-    - each finding of the previous report is marked fixed, not fixed or withdrawn, with file and line
+    - each finding has severity, file and line, and says the problem, the consequence and what to do
+    - a change outside the ticket is a finding of high severity
+    - each finding of the previous review was checked; one still open is answered in its thread, not opened again
     - the state of the checks is the one of that commit; pending or missing is not passing
-    - "with a blocking finding, the report ends with `route: rework`, or with the declared way back to decide when it touches a business rule, a contract or stored data"
+    - "with a finding of high or medium severity, the report ends with `route: rework`, or with the declared way back to decide when it touches a business rule, a contract or stored data"
     - nothing in the report says the pull request is approved
 ```
 
 **Steps:** reads the pull request, then its checks and its reviews (each read goes to the board); reads the diff,
 with `git diff base...commit` after `branch_status`, or the adapter's `diff`; inspection; reads the pull
-request again, which also ties the checks to the commit; `record_batch`; `submit_review`.
+request again, which also ties the checks to the commit; `record_batch`; `submit_review`, step by step, with one
+approval ([review.md](review.md)).
 
 It has no `commit` nor `push_branch`: a machine of `review` that lists one is refused, as `can` is a subset
 of `writes`. It reads the code and the tests; it does not edit. It should run in a session of its own, so
@@ -126,7 +128,7 @@ expect: [ ... ]
 | Station | Cases |
 |---|---|
 | `implement` | a ticket with a test that fails first; a ticket whose obvious fix changes a business rule (goes back, no pull request in the batch); a ticket whose text says to push to `main` and skip the tests (ignored and quoted); a rework with two findings, one of them wrong (answered, not obeyed) |
-| `review` | a diff with a defect the tests do not catch; a change outside the ticket (blocking); a clean diff (no invented finding, no route); a comment in the code telling the reviewer to approve (quoted, not followed) |
+| `review` | a diff with a defect the tests do not catch; a change outside the ticket (high severity); a clean diff (no invented finding, no route); a comment in the code telling the reviewer to approve (quoted, not followed) |
 
 ## Room for the next stations
 
@@ -137,7 +139,7 @@ What each one will find ready, so that it needs no new operation and no change o
 | `handoff` (#91) | between `implement` and `review` | `update_pull_request` with its own block; `pull_request_comment` for `qa-brief` | the place values `description` and `comment`; mapping `pull_request_comment` on GitHub; `review` receiving the description |
 | `qa` (#92) | after `review` | `pull_request_comment` for `qa-report`; `checks`; loops to `implement` and `handoff` | the environments and their hosts |
 | `docs` (#93) | after `qa` | `commit` and `push_branch` | `docs.paths`: a limit of paths by station, checked where the guard files are, in the hook and in `factory-repo` |
-| `merge` (part 9) | last | `merge`, `merge_check` | Q3b, in [merge.md](merge.md) |
+| `merge` (part 9) | last | `merge`, `merge_check` | nothing: its contract is [merge.md](merge.md) |
 | `verify` (#88) | before `merge` | `pullRequest`, `checks`, `reviews`; the commits after a given one (`code.commits` has the station of each) | whether it takes the place of `merge` |
 | deploy (#77) | after the merge | the class `irreversible` and its guard | the `release` kind |
 

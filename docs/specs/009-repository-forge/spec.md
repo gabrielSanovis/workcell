@@ -142,7 +142,8 @@ is refused by the hook; a review of a commit that is no longer the head is refus
 **Acceptance Scenarios**:
 
 1. **Given** a pull request whose head is `A` on the board, **When** the station publishes a review of
-   `A`, **Then** it goes up as a comment review, with the stamp at the end.
+   `A`, **Then** one comment review goes up, with a summary and each finding on its line of the diff, stamped,
+   with a single approval.
 2. **Given** a push after the inspection, **When** the station tries to publish the review of `A`,
    **Then** the hook refuses it once the pull request was read again (`stale-pull-request`).
 3. **Given** blocking findings, **When** the report ends with `route: rework`, **Then** `/factory` takes
@@ -206,7 +207,7 @@ number in place of the pull request number runs the same station tests with no e
 **Classes and guards**
 
 - **FR-006**: The floors MUST be: `start_branch`, `commit` and `push_branch`, `local`;
-  `open_pull_request`, `update_pull_request`, `submit_review`, `review_comment` and
+  `open_pull_request`, `update_pull_request`, `submit_review`, `reply_review_comment` and
   `pull_request_comment`, `external`; `merge`, `irreversible`.
 - **FR-007**: A session's station MUST be bound to one item when it starts, and every forge operation
   MUST be on that item (`hooks.forge.otherItem`), or on the item of the board write it goes up from.
@@ -224,13 +225,18 @@ number in place of the pull request number runs the same station tests with no e
   ([contracts/guards.md](contracts/guards.md#guard-files)), and `commit` MUST refuse them.
 - **FR-013**: `merge` MUST be `irreversible` in every adapter, with the reviewed commit as the
   expected head. The hook MUST refuse it unless every condition of [contracts/merge.md](contracts/merge.md)
-  holds: reviewed by another session at that commit, checks passing on it, and only paths of low impact.
+  holds: reviewed by another session at that commit, checks passing on it, and only paths of low impact. When they hold, a person MUST still
+  confirm it: the hook answers `ask`, never `allow`.
 - **FR-029**: The impact of a change MUST be computed by the engine from the paths of the diff and the
   levels committed in the base branch. A path with no level MUST count as high.
 - **FR-030**: The board MUST record the session that made each commit, delivery and review, as the
   provider gives it to the hook.
 - **FR-014**: A review MUST NOT approve or block the pull request in the forge: the built-in adapter
   sends comment reviews only.
+- **FR-031**: A review MUST be published as in [contracts/review.md](contracts/review.md): a summary, and each
+  finding on its line of the diff, or in the summary when it has none there. One approval MUST cover it.
+- **FR-032**: The factory MUST NOT add to, submit or discard a pending review it did not open
+  (`pending-review-exists`).
 
 **Credentials**
 
@@ -306,6 +312,9 @@ All without network (principle VII).
   forge): one draft pull request, one comment review, both stamped, the board as in
   [contracts/board.md](contracts/board.md), and the merge refused at every point. The same test takes the
   item through `rework` and a second review, and another through `rethink-change` back to `decide`.
+- **SC-010**: Against a fake forge with one pending review per person, a draft of the person is never
+  published nor changed: with a draft before the first step, with one that appears before `open`, with a
+  comment added during the steps, and when the steps stop in the middle and start again.
 - **SC-009**: Each condition of [contracts/merge.md](contracts/merge.md) has a test where only it fails and the
   merge is denied, and one where all hold. The impact cases include a path with no level, a file moved
   from a high to a low folder, and levels changed in the pull request itself.
@@ -321,15 +330,15 @@ rebases.
 
 | Part | What | Touches | Needs |
 |---|---|---|---|
-| 1 | The `forge` kind in the adapter format, its floors, rules, expressions and read roles; the built-in `github-forge`; the types of the manifest, of the forge writes and of `item.code` | `src/tracker/declarative/`, `src/tracker/adapters/github-forge/` (new), `src/tracker/adapter.ts`, `src/tracker/registry.ts`, `src/board/` (types only) | #113 |
+| 1 | The `forge` kind in the adapter format, its floors, rules, expressions, read roles and the steps of a review; the built-in `github-forge`, with a trial of its review tools; the types of the manifest, of the forge writes and of `item.code` | `src/tracker/declarative/`, `src/tracker/adapters/github-forge/` (new), `src/tracker/adapter.ts`, `src/tracker/registry.ts`, `src/board/` (types only) | #113 |
 | 2 | `factory-repo`: git with checked arguments, and its bundle | `src/repository/` (new), `scripts/bundle.mjs` | the types of 1 |
 | 3 | The shell guard as a pure function: command text in, `read`, `local`, `remote` or `unknown` out | `src/hooks/shell-guard.ts` (new) and its test | — |
 | 4 | The bench runs a case on a diff and shows the diff to the judge; a line may start at a station a declared loop returns to; `early` loops, in the preset, the chain, the graph and the generated texts | `src/commands/bench.ts`, `src/preset/`, `src/config/chain.ts`, `src/templates/` | — |
 | 5 | The plant and the generators with a second target: keys, `impact`, places, `operation-without-target`, servers, settings, skills | `src/config/`, `src/factory.ts`, `src/generate/`, `src/templates/`, `src/provider/`, `src/commands/doctor.ts` | 1, 2, 4 |
-| 6 | The board: forge writes in the batch, each write to the targets of its kind, `item.code` with the sessions, blocks of the body, results | `src/lote/envelope.ts`, `src/board/` (except the types of part 1) | 1 |
-| 7 | The hook: the item of the station, forge decisions, the shell guard and the guard files wired; `session-start` with two servers. Lifts the gate below | `src/hooks/` | 3, 5, 6 |
+| 6 | The board: forge writes in the batch, findings and their steps, each write to the targets of its kind, `item.code` with the sessions, blocks of the body, results | `src/lote/envelope.ts`, `src/board/` (except the types of part 1) | 1 |
+| 7 | The hook: the item of the station, forge decisions, one approval for the steps of a review, the shell guard and the guard files wired; `session-start` with two servers. Lifts the gate below | `src/hooks/` | 3, 5, 6 |
 | 8 | `presets/sdlc` with `implement` and `review`, their bench, the end-to-end test and the guide in both languages | `presets/sdlc/` (new), `src/testing/`, `docs/guide.md`, `docs/guide.pt-BR.md`, `scripts/smoke-pack.mjs` | 4, 7 |
-| 9 | The conditions of the merge, `merge_check`, and the station `merge` in `presets/sdlc` | `src/hooks/merge-conditions.ts` (new), `src/repository/`, `presets/sdlc/` | 8, and the answer to Q3b |
+| 9 | The conditions of the merge, `merge_check`, and the station `merge` in `presets/sdlc` | `src/hooks/merge-conditions.ts` (new), `src/repository/`, `presets/sdlc/` | 8 |
 
 - **In parallel:** 1, 3 and 4 (part 1 waits for #113 to merge, since both change
   `src/tracker/declarative/`). Part 2 can be written at the same time, against the JSON of
@@ -349,7 +358,8 @@ rebases.
 |---|---|---|
 | Q1 | Is the push of the item's branch approved or free? | **Free**, with the limits in code of [R3](research.md#r3-the-class-of-each-operation) |
 | Q2 | Outside a station, does a shell `git push` or merge get `ask` or `deny`? | **`ask`** |
-| Q3 | Does the factory merge? | **Yes, if** another session reviewed the pull request and it touches nothing of medium or high impact ([contracts/merge.md](contracts/merge.md)). Whether a person confirms is Q3b |
+| Q3 | Does the factory merge? | **Yes, if** another session reviewed the pull request and it touches nothing of medium or high impact ([contracts/merge.md](contracts/merge.md)). **A person confirms each one** |
+| Q4 | How are the findings of a review published? | **As in PR 45 of this repository**: one comment review, a summary on top, each finding on its line, answers in the threads ([contracts/review.md](contracts/review.md)) |
 | Q6 | Where do the stations live? | **`presets/sdlc`** |
 | Q7 | Product names | **`change` and `review-report`** |
 
@@ -359,8 +369,6 @@ Each has a recommendation, and the spec is written as if it were accepted, excep
 
 | # | Question | Recommendation | If the answer is the other one |
 |---|---|---|---|
-| Q3b | When every condition of the merge holds, does it go without a person's confirmation? | **A person confirms**, for now ([the open point](contracts/merge.md#open-point-does-a-person-confirm-this-merge)). Without it, #74, spec 008 R5 and R6, principle II and #88 need an exception | the exception is written there, and the plant turns it on |
-| Q4 | Do findings go inline, on the lines of the diff, on GitHub? | **Not now.** One review with file and line in the text; inline would go through the person's own pending review ([R9](research.md#r9-one-review-per-call-and-never-an-approval)) | two more operations and a check for an open pending review |
 | Q5 | Is `keyEnv` accepted for the forge, knowing the agent's shell can read the variable? | **Yes, with a warning** and a token limited to one repository: on GitHub's server it is the documented way today | `keyEnv` on a forge target becomes an error, and GitHub waits for a sign-in or for #78 |
 | Q8 | Is the push still free when it changes what the CI runs (`.github/workflows/`)? | **No: ask a person.** The CI would run what the agent wrote, with the project's secrets, before anybody saw it. The spec as written follows Q1 to the letter, so today it is free | nothing changes |
 
@@ -370,7 +378,7 @@ Each has a recommendation, and the spec is written as if it were accepted, excep
   ([contracts/stations.md](contracts/stations.md#room-for-the-next-stations)).
 - Deploy and the `release` kind (#77); events, schedules and runs without a person (#78).
 - More than one repository per plant, and pull requests from forks.
-- Marking a pull request as ready, requesting reviewers, resolving threads, replying to comments.
+- Marking a pull request as ready, requesting reviewers, resolving threads.
 - Creating or changing branch protection. The guide says what to configure; the factory does not hold a
   token that could.
 - Follow-ups of the review as new issues (#88): `create_issue` already exists; the product is #88's.

@@ -29,7 +29,7 @@ GitHub Issues would get the forge's guards without asking.
 | Group | Operations | Who maps them |
 |---|---|---|
 | git | `start_branch`, `commit`, `push_branch` | the engine, through its own MCP server, `factory-repo` |
-| forge | `open_pull_request`, `update_pull_request`, `submit_review`, `review_comment`, `pull_request_comment`, `merge` | the adapter, on the forge's MCP server |
+| forge | `open_pull_request`, `update_pull_request`, `submit_review`, `reply_review_comment`, `pull_request_comment`, `merge` | the adapter, on the forge's MCP server |
 
 `factory-repo` is a Node bundle (`.claude/factory/repo.mjs`), started by the provider over stdio like
 the board, and generated only in a plant with a forge target. It runs the installed `git` with fixed
@@ -63,7 +63,7 @@ second layer, not as the way in.
 |---|---|---|
 | `start_branch`, `commit` | `local` | they change only this computer's repository, and git undoes them |
 | `push_branch` | `local` | decided by the owner, see below |
-| `open_pull_request`, `update_pull_request`, `submit_review`, `review_comment`, `pull_request_comment` | `external` | they ask for other people's attention, in the project's name |
+| `open_pull_request`, `update_pull_request`, `submit_review`, `reply_review_comment`, `pull_request_comment` | `external` | they ask for other people's attention, in the project's name |
 | `merge` | `irreversible` | it changes the base branch everyone builds on; a revert is a new change |
 
 Editing files is not an operation of the target: it is the agent's own tool, inside the machine's
@@ -103,8 +103,9 @@ the approval, and the person would approve without its result.
 
 **Decision:** the factory may merge a pull request that another session reviewed and that touches nothing of
 medium or high impact (the owner, Q3). The engine checks it, with the checks passing, all for the commit
-to be merged ([contracts/merge.md](contracts/merge.md)). A condition that fails denies the call. Whether a
-person also confirms is open (Q3b); until then the class decides, and the hook asks.
+to be merged ([contracts/merge.md](contracts/merge.md)). A condition that fails denies the call. When all hold,
+**a person still confirms** (the owner, Q3): `merge` is `irreversible`, and the rule of #74 and spec 008, that
+nothing turns that approval off, stays whole.
 
 **Why the engine and not a station's inspection:** an inspector is a model reading a text. "Another session"
 and "low impact" are facts the engine has: the session id comes from the provider, and the paths from git.
@@ -255,17 +256,32 @@ way to write in blocks. If `implement` wrote the whole body now, `handoff` would
 
 **Rejected:** the stamp as a separate comment. The body would be a factory text with no stamp.
 
-## R9. One review per call, and never an approval
+## R9. One review, with each finding on its line, and never an approval
 
-**Decision:** `submit_review` publishes a whole review in one call: the text, with each finding as
-`path:line`, the commit it read, and the event fixed to comment. On GitHub that is
-`create_pull_request_review` with `event: COMMENT`. `review_comment` (a comment on a line of the diff)
-is in the kind for forges that take it on its own; `github-forge` does not map it.
+**Decision (the owner, Q4):** `submit_review` publishes one review: a summary on top, with a short verdict and
+the list of findings by severity, and each finding as a comment on its line of the diff. Answers go in the
+thread. A finding with no line in the diff goes in the summary. The format, the steps and the guards are in
+[contracts/review.md](contracts/review.md).
 
-**Why not inline on GitHub now:** its tool adds the comment to the *pending review* of the token's owner,
-to be submitted later. When the token is the person's, a review they are writing by hand is that same
-pending review: the station would add to it, and submitting it would publish their drafts under the
-factory's stamp. It also turns one approval into one per finding.
+**One tool call would be better, and GitHub's server does not have it.** `create_pull_request_review` takes no
+comments; the only tool that comments on a line adds to the *pending review* of the token's owner. So on
+GitHub a review is a sequence: open, comment, submit. The adapter says the shape, and a forge with a tool
+that takes everything uses one call.
+
+**The risk and its guard:** when the token is the person's, a review they are writing by hand is that same
+pending review, and submitting would publish their draft. So the factory only comments on a pending review it
+opened itself in the same write, refuses to start when there is one already (`pending-review-exists`), and
+never discards one. The forge helps: it accepts one pending review per person on a pull request, so
+opening fails if a draft appeared in between.
+
+**Why one approval and not one per finding:** the person approves a review, not a comment. The board stores
+the whole write with its steps, and the hook lets through only those, in order.
+
+**Rejected:** calling GitHub's API from the engine, where one call takes the comments. The engine would become
+a client of the forge and hold its token (R6).
+
+**Rejected:** everything in the summary, which this spec proposed before the owner's answer. The reader has to go
+find each line, and there is no thread to answer in.
 
 **Why never `APPROVE` or `REQUEST_CHANGES`:** the review goes out with somebody's token. An approval
 would count as that person's in the branch protection, and the guard we rely on in R5 would be
@@ -328,7 +344,8 @@ operation is refused (`unmapped-operation`). `adapterSchema` stays 1: an older e
 and is merged at a known commit. A forge that calls it a merge request fits: `pullRequest` is the
 factory's word, `displayName` and the document use the forge's.
 
-**A forge with no review with a body** maps `submit_review` to its comment tool. A forge that cannot
+**A forge with no review with a body** maps `submit_review` to its comment tool, in one call, with every
+finding in the summary. A forge that cannot
 take the expected head on a merge cannot map `merge` (`merge-without-head`), and then the plant has no
 merge operation, which is a valid factory.
 
@@ -378,7 +395,7 @@ one adds the note there:
 
 In `validate` and `preset-check`: `single-forge-target`, `invalid-branch-template`,
 `operation-without-target`, `engine-operation`, `missing-operation`, `missing-read-role`,
-`merge-without-head`, `invalid-impact`, `impact-all-low` (warning), `invalid-place-value`, `place-without-write`, `key-visible-to-shell` (warning).
+`merge-without-head`, `incomplete-review-steps`, `invalid-impact`, `impact-all-low` (warning), `invalid-place-value`, `place-without-write`, `key-visible-to-shell` (warning).
 In `doctor`: `git-missing`, `credential-in-remote`, `remote-mismatch`, `other-forge-server` (warning). All go in the
 glossary table (FR-026). `factory-repo`, the board and the hook answer with messages, not diagnostics;
 their keys are in the contracts.
@@ -421,7 +438,7 @@ item on the board.
 **A rework is always delivered by `update_pull_request`**, with the commit it delivers. The engine writes that
 commit in the station's block, next to the stamp, so the text always says which commit it describes and
 nobody has to invent a change in it. When every finding was answered and none needed new code, the commit
-is the same, and the update carries the answers.
+is the same, and the answers are in the threads of the review.
 
 **Why not the push:** it is free, and happens before the inspection, many times. A push that moved the item
 would send to `review` a change nobody inspected or approved.
