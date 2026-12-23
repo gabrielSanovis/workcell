@@ -34,6 +34,7 @@ shell:
   reads: [pr view, pr diff, pr checks, pr list, pr status, run view, run list, repo view]
 
 pipelines: [".github/**"]           # workflows, actions, CODEOWNERS
+ci: [".github/workflows/**", ".github/actions/**"]
 
 denied:
   - enable_pull_request_auto_merge

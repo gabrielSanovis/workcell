@@ -67,7 +67,7 @@ targets:
 - **A path no pattern matches is `high`.** Without `impact`, everything is, and the factory never merges.
 - A path that matches patterns of two levels has the higher one. The change has the level of its highest path.
 - **Always `high`, and no plant lowers it:** the [guard files](guards.md#guard-files), and the paths the
-  adapter lists in `pipelines` (what the forge runs or obeys, such as `.github/**`).
+  adapter lists in `pipelines` and `ci` (what the forge runs or obeys, such as `.github/**`).
 - Patterns use `/`, are relative to the root, and compare case. `*` does not cross a folder, `**` does.
 
 **The paths come from git, not from the agent:** `git diff --no-renames --name-only <base>...<commit>`, run by

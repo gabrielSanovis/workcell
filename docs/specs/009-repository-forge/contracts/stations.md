@@ -64,7 +64,7 @@ inspection:
 
 **Steps:** reads the ticket, and on a rework the last review; `start_branch`; writes the failing test,
 then the change; runs the project's checks; `commit` and `push_branch`, as often as useful, which lets the CI
-run before anybody is asked; inspection; `record_batch`; `open_pull_request` the first time, or `update_pull_request` on a rework;
+run before anybody is asked (a push that changes the CI's own files asks a person); inspection; `record_batch`; `open_pull_request` the first time, or `update_pull_request` on a rework;
 the status, if `change` also lives in the tracker. On a rework, each finding gets its answer in the thread
 (`reply_review_comment`), and it is `update_pull_request` that puts the
 item back in `change`, also when every finding was answered without a new commit ([R17](../research.md#r17-what-moves-the-item)).

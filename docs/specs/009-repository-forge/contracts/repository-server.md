@@ -53,7 +53,8 @@ A message that already has a line starting with `Factory-` is refused.
 
 ### `push_branch`
 
-Free: no inspection, approval or stamp ([R3](../research.md#r3-the-class-of-each-operation)). Its limits are
+Free: no inspection, approval or stamp ([R3](../research.md#r3-the-class-of-each-operation)), except for
+[the files of the CI](#files-of-the-ci). Its limits are
 checked here even though the hook has checked them, because this process is the last one before the
 network:
 
@@ -92,6 +93,29 @@ elsewhere.
 Check 3 makes a commit made in the shell, outside `commit`, stop at the push: it is not on the record of
 the item. A person who commits by hand on the branch (a fix during the review) pushes it by hand, and
 the next `start_branch` takes it up, since what the remote already has is not checked again.
+
+### Files of the CI
+
+**Decided by the owner (Q8):** a push that changes what the CI runs asks a person. The hook answers `ask` in place of
+`allow`, and the question shows the commit and the files.
+
+- **Who says which files:** the forge's adapter, in `ci` ([forge-adapter.md](forge-adapter.md#what-is-new)), with the
+  same patterns as `impact`. On GitHub, `.github/workflows/**` and `.github/actions/**`.
+- **Compared with what:** the commit the item's branch has **on the remote** at that moment. On the first push,
+  where the branch leaves [the base's commit on the remote](#the-base). Both are hashes asked of the checked
+  address, never local refs. So the question comes once for each change, and not again on every later push.
+- The paths come from git, with the arguments of [merge.md](merge.md#impact): a file moved or deleted counts.
+- If the remote does not answer, the hook denies: it cannot tell, and the push would fail too.
+- The accepted push is of that commit. Another commit is another call, asked again if it changes the files again.
+- It is not an approval of the board, gets no stamp and stays `local`. Only the hook asks: `factory-repo` cannot
+  know what the person answered.
+
+**What it does not cover:** a script of the project that the CI calls (`npm test`, `package.json`). The agent can
+change it and push freely, and the CI runs it. What limits that is the forge: which secrets it gives to a branch,
+and the approval of environments.
+
+**With no person in the session** there is nobody to ask. That case belongs to spec 010 (#78, its own Q8), not
+decided here.
 
 ### Secrets
 

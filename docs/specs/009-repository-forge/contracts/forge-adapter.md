@@ -30,6 +30,9 @@ shell:
 # What the forge runs or obeys: always high impact (merge.md).
 pipelines: [".acme/**"]
 
+# Of those, the files that say what the CI runs: a push that changes one asks a person (repository-server.md).
+ci: [".acme/builds/**"]
+
 # Tools known to be dangerous, for the document and the refusal's message. Closed by default refuses
 # them with or without this list.
 denied: [set_auto_merge, commit_files]
@@ -37,8 +40,9 @@ denied: [set_auto_merge, commit_files]
 
 `base` is new in `server.requiredKeys`, which takes only `repository` since #113.
 
-`remotes`, `pipelines` and `shell` exist only in `kind: forge`. `remotes` and `pipelines` are required; a forge
-with no such files writes an empty list.
+`remotes`, `pipelines`, `ci` and `shell` exist only in `kind: forge`. `remotes`, `pipelines` and `ci` are required; a
+forge with no such files writes an empty list. The paths of `ci` count as `pipelines` too. The engine has no path of
+a forge in its code, and `preset-check` lists `ci` for the reviewer of an adapter that comes in a preset.
 
 ## Operations
 
@@ -189,7 +193,7 @@ Besides those of 008, which all apply:
 | `missing-read-role` | `pullRequest`, `checks` or `reviews` is missing |
 | `merge-without-head` | `merge` has no argument with the rule `commit` |
 | `class-below-floor` (008) | a class below the floors of the [data model](../data-model.md#kind-forge) |
-| `adapter-schema` (008) | `remotes` or `pipelines` missing, or one of these or `shell` in a `tracker` |
+| `adapter-schema` (008) | `remotes`, `pipelines` or `ci` missing, or one of these or `shell` in a `tracker` |
 | `incomplete-review-steps` | `steps` without `open`, `comment` or `submit`, or without `reviews.pending` and `threads` |
 | `invalid-pattern` (008) | a `remotes` pattern that does not compile or has not exactly one group |
 | `unknown-extractor` (008) | an extractor outside 008's set, `map` and `match` |

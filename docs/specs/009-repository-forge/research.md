@@ -62,7 +62,7 @@ second layer, not as the way in.
 | Operation | Floor | Why |
 |---|---|---|
 | `start_branch`, `commit` | `local` | they change only this computer's repository, and git undoes them |
-| `push_branch` | `local` | decided by the owner, see below |
+| `push_branch` | `local`, and asks a person when it changes the CI's files | decided by the owner, see below |
 | `open_pull_request`, `update_pull_request`, `submit_review`, `reply_review_comment`, `pull_request_comment` | `external` | they ask for other people's attention, in the project's name |
 | `merge` | `irreversible` | it changes the base branch everyone builds on; a revert is a new change |
 
@@ -81,7 +81,7 @@ II. The limits stay in code, in the hook and again in `factory-repo`:
 | | With approval (rejected by the owner) | Free (decided) |
 |---|---|---|
 | What people can read on the branch | only what was inspected and approved | everything the station committed, right or wrong, before any inspection. A secret is stopped only when the code recognises it |
-| Who starts the CI | a person | the agent, at each push |
+| Who starts the CI | a person | the agent, at each push; a person, when the push changes the CI's files |
 | An open pull request | changes only with an approval | gets the commits as they are pushed; its text, its state and the item's state still need one |
 | What the approval of the pull request covers | the push too | the pull request **at one commit**: with another one on the branch, it is refused |
 
@@ -90,8 +90,15 @@ inspector read. If the branch on the remote is at another one, the call is refus
 prepares the batch again. So what was delivered to `review` is always what a person approved.
 
 **The CI is the cost.** On a branch of the same repository it usually has the project's secrets. A push that
-changes the CI's own files makes it run what the agent wrote. This is Q8 of
-[spec.md](spec.md#open).
+changes the CI's own files makes it run what the agent wrote, before anybody saw it. So **that push asks a
+person** (the owner, Q8). The adapter says which files they are, and the comparison is with what the remote has
+([contracts/repository-server.md](contracts/repository-server.md#files-of-the-ci)).
+
+**Rejected:** comparing every push with the base. After one accepted change to the CI, each later push of the item
+would ask again about the same change, and people would learn to click without reading.
+
+**Rejected:** asking for all of `pipelines`. An issue template is there because it matters for the merge, and the CI
+does not run it.
 
 **Rejected:** the class depending on the state (free before the pull request exists, approved after). The
 hook would decide by something it reads from the board, and the same call would sometimes ask and

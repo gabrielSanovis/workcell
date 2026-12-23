@@ -31,7 +31,7 @@ lists.
 |---|---|---|---|---|
 | `start_branch` | engine | `local` | not in the batch | — |
 | `commit` | engine | `local` | not in the batch | — |
-| `push_branch` | engine | `local` | not in the batch | — |
+| `push_branch` | engine | `local`; asks a person when it changes the adapter's `ci` files | not in the batch | — |
 | `open_pull_request` | adapter, required | `external` | `issue`, `commit` | `summary` (the title), `description` (the block) |
 | `update_pull_request` | adapter, required | `external` | `issue`, `commit` | `description` (the block) |
 | `submit_review` | adapter, required | `external` | `issue`, `commit`; `finding` elements | `comment` (the summary); per finding, `summary` and `comment` |

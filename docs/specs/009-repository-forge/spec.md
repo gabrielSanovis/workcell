@@ -34,7 +34,7 @@ cannot), where the credentials are, what the board records, and the contract of 
   engine (`factory-repo`), so a commit or a push is a tool call with checked arguments, not a shell
   command.
 - Principle II: no external write without a person's approval. **One exception, decided by the owner:** the
-  push of the item's own branch is free ([R3](research.md#r3-the-class-of-each-operation)). Opening and
+  push of the item's own branch is free, except when it changes the CI's files ([R3](research.md#r3-the-class-of-each-operation)). Opening and
   updating the pull request, reviewing it and merging it are not.
 - Principle IV: the core does not know the forge. Everything of GitHub stays in the adapter; git is
   the same for every forge and is the engine's.
@@ -91,7 +91,7 @@ board item with [contracts/board.md](contracts/board.md).
    factory's trailers.
 2. **Given** the same station, **When** it calls `push_branch`, **Then** the hook allows it without asking,
    and only the item's branch changes on the remote. A commit made in the shell, outside `commit`, is
-   refused.
+   refused. When the push changes a file of the CI, a person is asked first.
 3. **Given** an approved batch that opens the pull request with commit `A`, **When** the agent pushes `B`
    first, **Then** opening is refused: the person approved `A`, and the station prepares the batch again.
 4. **Given** a Bug that `decide` sent on, whose change turns out to touch a business rule, **When** `implement` records a
@@ -218,6 +218,9 @@ number in place of the pull request number runs the same station tests with no e
   would still rewrite, or read as the name of another remote, MUST be refused. A commit with a known format
   of secret, or with the value of a key variable, MUST be refused by `commit` and by `push_branch`, without
   repeating the value ([contracts/repository-server.md](contracts/repository-server.md#secrets)).
+- **FR-032**: A `push_branch` that changes a file the adapter lists in `ci` MUST be confirmed by a person. The change
+  MUST be compared with what the item's branch has on the remote or, on the first push, with where it leaves the
+  base ([contracts/repository-server.md](contracts/repository-server.md#files-of-the-ci)).
 - **FR-010**: Every `external` and `irreversible` forge call MUST equal, argument by argument, an open
   write of the item on the board, in the station too.
 - **FR-011**: In an active station, a shell command that writes with git or with the forge's CLI MUST
@@ -310,6 +313,9 @@ All without network (principle VII).
   `pushurl`, with `insteadOf`, with two chained `insteadOf` rules, with a `pushInsteadOf` rule on the
   resolved address, and with another remote named as that address. Others have a secret in a file, in the
   message, added by a project's hook, and added then removed in a later commit: nothing reaches the remote.
+- **SC-011**: With a fake adapter whose `ci` is not GitHub's, a push gets `ask` when it adds, changes, moves or deletes
+  one of those files, on the first push and on a later one, and with the local refs moved to hide it. It gets
+  `allow` when it changes none of them, also when an earlier push did.
 - **SC-005**: With a sentinel value in the forge's key variable and in the credential helper, the
   sentinel appears in no generated file, tool answer, hook message, board file or environment of a git
   process. A command the hook rewrote, run in Bash and in PowerShell, does not have the variable, and no
@@ -344,7 +350,7 @@ rebases.
 | 4 | The bench runs a case on a diff and shows the diff to the judge; a line may start at a station a declared loop returns to; `early` loops, in the preset, the chain, the graph and the generated texts | `src/commands/bench.ts`, `src/preset/`, `src/config/chain.ts`, `src/templates/` | — |
 | 5 | The plant and the generators with a second target: keys, `impact`, places, `operation-without-target`, servers, settings, skills | `src/config/`, `src/factory.ts`, `src/generate/`, `src/templates/`, `src/provider/`, `src/commands/doctor.ts` | 1, 2, 4 |
 | 6 | The board: forge writes in the batch, findings and their steps, each write to the targets of its kind, `item.code` with the sessions, blocks of the body, results | `src/lote/envelope.ts`, `src/board/` (except the types of part 1) | 1 |
-| 7 | The hook: the item of the station, forge decisions, one approval for the steps of a review, the key variables out of each command (confirmed in a real session, also with the variable in the Windows registry), the shell guard and the guard files wired; `session-start` with two servers. Lifts the gate below | `src/hooks/` | 3, 5, 6 |
+| 7 | The hook: the item of the station, forge decisions, one approval for the steps of a review, the question of a push that changes the CI, the key variables out of each command (confirmed in a real session, also with the variable in the Windows registry), the shell guard and the guard files wired; `session-start` with two servers. Lifts the gate below | `src/hooks/` | 3, 5, 6 |
 | 8 | `presets/sdlc` with `implement` and `review`, their bench, the end-to-end test and the guide in both languages | `presets/sdlc/` (new), `src/testing/`, `docs/guide.md`, `docs/guide.pt-BR.md`, `scripts/smoke-pack.mjs` | 4, 7 |
 | 9 | The conditions of the merge, `merge_check`, and the station `merge` in `presets/sdlc` | `src/hooks/merge-conditions.ts` (new), `src/repository/`, `presets/sdlc/` | 8 |
 
@@ -359,8 +365,6 @@ rebases.
 
 ## Decisions of the owner
 
-### Answered
-
 | # | Question | Answer |
 |---|---|---|
 | Q1 | Is the push of the item's branch approved or free? | **Free**, with the limits in code of [R3](research.md#r3-the-class-of-each-operation) |
@@ -370,14 +374,9 @@ rebases.
 | Q5 | May the forge's token be in an environment variable (`keyEnv`)? | **Yes.** On Windows a variable of the user can still be read from the registry. The hook removes it from the environment of each command, `permissions.deny` refuses the forms that read it, and the token is limited to one repository ([R6](research.md#r6-credentials-out-of-the-agent)) |
 | Q6 | Where do the stations live? | **`presets/sdlc`** |
 | Q7 | Product names | **`change` and `review-report`** |
+| Q8 | Is the push still free when it changes what the CI runs? | **No: a person confirms it.** The forge's adapter says which files, and the change is compared with what the remote has ([R3](research.md#r3-the-class-of-each-operation)) |
 
-### Open
-
-The spec is written as the answer to Q1 says, without the exception recommended here.
-
-| # | Question | Recommendation | If the answer is the other one |
-|---|---|---|---|
-| Q8 | Is the push still free when it changes what the CI runs (`.github/workflows/`)? | **No: ask a person.** The CI would run what the agent wrote, with the project's secrets, before anybody saw it. The spec as written follows Q1 to the letter, so today it is free | nothing changes |
+Nothing is open.
 
 ## Out of scope
 

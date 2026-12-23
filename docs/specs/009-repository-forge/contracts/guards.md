@@ -12,7 +12,7 @@ write going up from the board, the item of that write.
 | Call | No station, no board write | Station with no item, or another item | Machine cannot | Machine can |
 |---|---|---|---|---|
 | a read of the adapter, `branch_status` | pass | pass | pass | pass |
-| `start_branch`, `commit`, `push_branch` | deny | deny | deny | allow, if the arguments pass |
+| `start_branch`, `commit`, `push_branch` | deny | deny | deny | allow, if the arguments pass; `ask` for a `push_branch` that [changes what the CI runs](repository-server.md#files-of-the-ci) |
 | `open_pull_request`, `update_pull_request`, `submit_review`, comments | deny | deny | deny | the `external` row of 008, below |
 | `merge` | deny | deny | deny | deny unless every condition of [merge.md](merge.md) holds; then the `irreversible` row of 008: never `allow` |
 | any other tool of the forge's server or of `factory-repo` | deny | deny | deny | deny |
@@ -47,6 +47,7 @@ found.
 | `hooks.forge.closed` | the pull request is closed or merged |
 | `hooks.forge.reviewStep` | a step of a review out of order, or of a write nobody approved |
 | `hooks.forge.brokenBlock` | the body has the block's marker without its pair, or twice |
+| `hooks.forge.ciPush` | the question of a push that changes the CI's files: the commit, and each file |
 | `hooks.shell.write` | a git or forge write in the shell, in a station; names the tool to use |
 | `hooks.shell.unreadable` | in a station, a command the guard cannot read |
 | `hooks.shell.ask` | a push or a write to the forge, outside a station |
