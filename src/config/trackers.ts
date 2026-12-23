@@ -1,4 +1,3 @@
-import { formatTypes, getAdapter } from '../tracker/registry.js';
 import { t } from '../i18n/index.js';
 import { looksLikeSecret, type Reader } from './check.js';
 
@@ -34,6 +33,18 @@ export interface ExternalTarget {
   repository?: string;
   /** Onde o bloco está no `factory.yaml`, para os erros apontarem o campo certo. */
   path: string;
+  /** Places read before the adapter is known, checked once the preset is loaded (`schemaVersion` 4 with a preset adapter). */
+  places?: PendingPlace[];
+}
+
+/** A product's place in a target whose word (`status`, `label`) only the preset's adapter tells (spec 008, "Load order"). */
+export interface PendingPlace {
+  product: string;
+  field: string;
+  /** The words the plant used, besides `byType`. */
+  keys: string[];
+  /** Neither a place nor one by type. */
+  empty: boolean;
 }
 
 /** O cabeçalho da chave quando o destino não diz outro (o do Azure API Management). */
@@ -71,8 +82,8 @@ interface Dialect {
 
 const TRACKERS: Dialect = { root: 'trackers', keys: V2_KEYS, localKeys: ['type', 'states', 'enabled'], states: true };
 const TARGETS: Dialect = { root: 'targets', keys: V2_KEYS.filter((k) => !MOVED_IN_V4.includes(k)), localKeys: ['type', 'enabled'], states: false };
-/** GitHub `owner/name`: the owner has letters, digits and hyphens; the name also dots and underscores. */
-const REPOSITORY = /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\/[A-Za-z0-9._-]+$/;
+/** Reserved for a later version, where a plant could raise an operation's class or approval (spec 008, R6). */
+const RESERVED_OPERATIONS = 'operations';
 /** Chave de projeto do destino: também entra no instalador gerado, que é PowerShell. */
 const PROJECT_KEY = /^[A-Za-z][A-Za-z0-9_-]*$/;
 const HEADER = /^[A-Za-z0-9][A-Za-z0-9-]*$/;
@@ -147,16 +158,9 @@ function readStatesByType(r: Reader, value: unknown, field: string): Record<stri
   return out;
 }
 
-/** What the adapter needs in the MCP address (the GitHub features), checked once the address is valid. */
-function checkAdapterUrl(r: Reader, mcpUrl: string | undefined, type: string | undefined, field: string): void {
-  const problem = mcpUrl && type ? getAdapter(type)?.mcpUrlProblem?.(new URL(mcpUrl)) : undefined;
-  if (problem) r.diag.error(r.file, field, 'invalid-url', problem);
-}
-
-function readTargetBase(r: Reader, block: Record<string, unknown>, path: string, type?: string, withStates = true): TargetBase | undefined {
+function readTargetBase(r: Reader, block: Record<string, unknown>, path: string, withStates = true): TargetBase | undefined {
   const mcpServer = r.string(block.mcpServer, `${path}.mcpServer`);
   const mcpUrl = readMcpUrl(r, block.mcpUrl, `${path}.mcpUrl`);
-  checkAdapterUrl(r, mcpUrl, type, `${path}.mcpUrl`);
   const project = readProject(r, block.project, `${path}.project`);
   const issueTypes = block.issueTypes === undefined ? undefined : readTextMap(r, block.issueTypes, `${path}.issueTypes`);
   const states = withStates ? readTextMap(r, block.states, `${path}.states`) : {};
@@ -191,35 +195,15 @@ function readLocal(r: Reader, value: unknown, dialect: Dialect): LocalTarget | u
   return states ? { states } : undefined;
 }
 
+/** The type is only a name here: which adapter it is, of the engine or of the preset, is known once the preset is loaded (spec 008). */
 function readType(r: Reader, value: unknown, name: string, path: string): string | undefined {
-  const type = value === undefined ? name : r.string(value, `${path}.type`);
-  if (type === undefined) return undefined;
-  const known = formatTypes().filter((f) => f !== LOCAL);
-  if (known.includes(type)) return type;
-  r.diag.error(r.file, `${path}.type`, 'unknown-type', t('config.trackers.typeUnknown', { type, known: known.join(', ') }));
-  return undefined;
+  return value === undefined ? name : r.string(value, `${path}.type`);
 }
 
-/** `repository`: required by the trackers that need it (GitHub), refused by the others. */
-function readRepository(r: Reader, block: Record<string, unknown>, type: string | undefined, path: string): string | undefined | false {
-  const field = `${path}.repository`;
-  const needs = type !== undefined && (getAdapter(type)?.requiredKeys ?? []).includes('repository');
-  if (!needs) {
-    if (block.repository !== undefined && type !== undefined) r.diag.error(r.file, field, 'unknown-field', t('config.trackers.repositoryNotUsed', { type }));
-    return undefined;
-  }
-  const repository = r.string(block.repository, field);
-  if (repository === undefined) return false;
-  if (REPOSITORY.test(repository)) return repository;
-  r.diag.error(r.file, field, 'invalid-value', t('config.trackers.repositoryInvalid'));
-  return false;
-}
-
-/** The optional keys of a target: the states by type and the repository; `undefined` when one is refused. */
-function readExtra(r: Reader, block: Record<string, unknown>, type: string | undefined, path: string): Pick<ExternalTarget, 'statesByType' | 'repository'> | undefined {
+/** The optional keys of a target. Whether it takes a `repository` is the adapter's: src/config/target-adapters.ts. */
+function readExtra(r: Reader, block: Record<string, unknown>, path: string): Pick<ExternalTarget, 'statesByType' | 'repository'> {
   const statesByType = block.statesByType === undefined ? undefined : readStatesByType(r, block.statesByType, `${path}.statesByType`);
-  const repository = readRepository(r, block, type, path);
-  if (repository === false) return undefined;
+  const repository = r.string(block.repository, `${path}.repository`, false);
   return { ...(repository ? { repository } : {}), ...(statesByType ? { statesByType } : {}) };
 }
 
@@ -229,20 +213,26 @@ function readApproval(r: Reader, value: unknown, path: string): 'ask' | undefine
   return undefined;
 }
 
+function checkKeys(r: Reader, block: Record<string, unknown>, path: string, dialect: Dialect): void {
+  const reserved = !dialect.states && block[RESERVED_OPERATIONS] !== undefined;
+  if (reserved) r.diag.error(r.file, `${path}.${RESERVED_OPERATIONS}`, 'plant-operations-reserved', t('config.trackers.operationsReserved'));
+  r.onlyKeys(block, path, reserved ? [...dialect.keys, RESERVED_OPERATIONS] : dialect.keys);
+}
+
 function readExternal(r: Reader, name: string, value: unknown, dialect: Dialect): ExternalTarget | undefined {
   const path = `${dialect.root}.${name}`;
   if (!TARGET_NAME.test(name)) r.diag.error(r.file, path, 'invalid-name', t('config.trackers.nameInvalid'));
   const block = r.record(value, path);
   if (!block) return undefined;
-  r.onlyKeys(block, path, dialect.keys);
+  checkKeys(r, block, path, dialect);
   const type = readType(r, block.type, name, path);
   const approval = readApproval(r, block.approval, path);
   const enabled = r.boolean(block.enabled, `${path}.enabled`, false) ?? true;
   // In 4 the origin says which target is the source (src/config/products.ts); every block starts as one.
   const source = r.boolean(block.source, `${path}.source`, false) ?? true;
-  const base = readTargetBase(r, block, path, type, dialect.states);
-  const extra = readExtra(r, block, type, path);
-  if (!type || !approval || !base || !extra) return undefined;
+  const base = readTargetBase(r, block, path, dialect.states);
+  const extra = readExtra(r, block, path);
+  if (!type || !approval || !base) return undefined;
   return { name, type, enabled, source, approval, ...base, ...extra };
 }
 

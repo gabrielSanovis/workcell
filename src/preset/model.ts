@@ -1,3 +1,5 @@
+import type { PresetAdapter } from './adapters.js';
+
 /** Escritas abstratas que uma estação pode fazer no tracker; o adaptador traduz cada uma. */
 export const WRITES = ['update_issue', 'create_issue', 'create_subtask', 'link_issues', 'transition_issue', 'add_comment'] as const;
 export type Write = (typeof WRITES)[number];
@@ -145,4 +147,6 @@ export interface Preset {
   prices: Record<string, { input: number; output: number }>;
   stations: Station[];
   machines: Machine[];
+  /** The preset's own adapters (spec 008): each one read, or with the problem found in it. */
+  adapters: PresetAdapter[];
 }

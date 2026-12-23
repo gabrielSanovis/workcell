@@ -14,6 +14,7 @@ import { generateGraphDoc } from './graph.js';
 import { buildLock, lockText, ownedPaths, projectSkillHashes } from './lock.js';
 import { generateHooks } from './hooks.js';
 import { applyBlock, applyJson, applyLines, BLOCK_KEY, managedOutput, ownedKeys, SharedFileError } from './managed.js';
+import { generateAdapter } from './adapter.js';
 import { generateManifest } from './manifest.js';
 import { generateSkills } from './skills.js';
 import { lineDiff } from './text.js';
@@ -53,7 +54,7 @@ async function readText(root: string, path: string): Promise<string | undefined>
 }
 
 function generatedFiles(model: FactoryModel): OwnedFile[] {
-  return [...generateSkills(model), ...generateAgents(model), ...generateDocs(model), ...generateGraphDoc(model), ...generateManifest(model), ...generateHooks(), ...generateBoard(model)].map((f) => {
+  return [...generateSkills(model), ...generateAgents(model), ...generateDocs(model), ...generateGraphDoc(model), ...generateManifest(model), ...generateAdapter(model), ...generateHooks(), ...generateBoard(model)].map((f) => {
     const content = Buffer.from(f.content, 'utf8');
     return { path: f.path, content, sha256: sha256Text(content), origin: 'gerado' as const };
   });

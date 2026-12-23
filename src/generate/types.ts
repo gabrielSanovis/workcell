@@ -65,6 +65,11 @@ export interface Lock {
    */
   schemaVersion?: number;
   presetSchema?: number;
+  /**
+   * The preset's adapter of the plant's target (spec 008, R10), by type: its folder in the preset and the
+   * hash of it. Absent with a built-in adapter, which `motor` covers.
+   */
+  adapters?: Record<string, { path: string; sha256: string }>;
 }
 
 export const LOCK_FILE = 'factory/factory.lock.json';

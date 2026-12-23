@@ -148,6 +148,22 @@ hook que não abre neste computador (o `node` fora do PATH, por exemplo) é erro
 avisa quando o Claude Code é mais antigo que o 2.1.295: antes dele, um hook que não começa não
 segura a escrita.
 
+Com um destino cujo adaptador diz como testar o acesso (o GitHub Issues, ou um adaptador do preset com
+`reads.access`; o Jira não é conferido), o doctor também abre o servidor MCP do destino, com o endereço
+e os cabeçalhos que uma sessão usaria, e faz essa leitura de teste: no GitHub, lista uma issue do
+`repository` configurado. Ele nunca mostra a chave.
+
+| Código | Nível | Quando |
+|---|---|---|
+| `target-key-not-sent` | erro | a chave está numa variável que o Claude Code sempre manda vazia a um servidor remoto, como `NPM_TOKEN` ou `ANTHROPIC_API_KEY` |
+| `target-key-refused` | erro | o servidor recusou a chave (HTTP 401 ou 403) |
+| `target-not-readable` | erro | a chave não lê o `repository` (ou o `project`): nome errado ou sem acesso |
+| `target-server-unreachable` | erro ou aviso | o endereço não é uma URL válida, ou o servidor recusou o pedido (outro HTTP 3xx ou 4xx: endereço errado ou chave malformada): erro; sem resposta, uma resposta que não é MCP (a página de login de uma rede, por exemplo), falha do servidor ou limite de uso: aviso, nada foi conferido |
+| `target-not-checked` | aviso | não deu para conferir o acesso, com o motivo: variável não definida, variável que o Claude Code pode mandar vazia (parece uma credencial do Claude, de nuvem ou de proxy, ou o `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` está ligado), servidor local (por comando), login que só a sessão faz, adaptador do preset com a cópia em `.claude/factory/adapters/` ausente ou inválida, ou outra falha da leitura de teste |
+
+Ele confere só a leitura: uma chave que lê o repositório mas não grava nele passa, e qualquer chave
+válida passa num repositório público.
+
 ## Board local
 
 O board mostra, dentro da conversa, os itens da fábrica por estado, a chave e a situação de cada
@@ -342,7 +358,8 @@ limits:
   conteúdo do preset (o texto das estações e das máquinas, as checagens) é de quem escreve o preset
   e não é traduzido.
 - **`targets.<nome>`** (`trackers.<nome>` antes da 4): um bloco por destino, sem ordem; o nome do
-  bloco é o tipo (`jira`), a menos que ele diga `type`. Nesta versão há exatamente um destino externo
+  bloco é o tipo (`jira`), a menos que ele diga `type`: um adaptador embutido (`jira`, `github`) ou
+  [um que o preset traz](#um-adaptador-para-outro-tracker). Nesta versão há exatamente um destino externo
   habilitado; `approval` só aceita `ask` (o aval pode ser dado pela conversa ou pelo board).
   `enabled: false` desliga um destino sem apagar o bloco.
 - **`origins.<nome>`:** de onde vêm as issues e o que acorda a fábrica. Nesta versão há exatamente
@@ -440,6 +457,8 @@ products:
   local precisa de `GITHUB_FEATURES=issues_granular,issue_dependencies` no ambiente.
 - **A chave:** `keyEnv` é a variável com um token do GitHub que pode escrever issues no repositório.
   Ela vai como `Authorization: Bearer ${GITHUB_MCP_TOKEN}`; não precisa de `keyHeader`.
+  O `workcell doctor` confere que o servidor a aceita e que ela lê o repositório
+  (veja [Início de sessão](#início-de-sessão)).
 - **Os produtos moram como labels.** O lugar de cada produto é um `label`, e a issue tem um deles por vez. A
   mudança de status lê os labels da issue e manda a lista inteira com o novo, porque a chamada
   substitui os labels. Crie os labels no repositório antes da primeira execução.
@@ -454,8 +473,9 @@ products:
   e a leitura de outro repositório não mexe no board. Mudança de status e dependência não têm texto,
   então não levam carimbo: o comentário do lote leva.
 - **Outros caminhos de escrita no GitHub passam por fora da fábrica.** O `settings.json` gerado recusa
-  comandos de shell que rodam `gh issue` ou `gh api` (no começo do comando, depois de um caminho ou de
-  outra palavra, como `cmd /c`, e também como `gh.exe`). O início de sessão avisa sobre outro servidor
+  comandos de shell que rodam `gh issue` ou `gh api`, também pelo caminho do `gh`, como `gh.exe` ou por
+  outro programa (`bash -c`, `cmd /c`, `xargs`, o `&` e o `iex` do PowerShell). Um comando que só cita
+  os dois, como uma mensagem de commit, roda. O início de sessão avisa sobre outro servidor
   MCP do GitHub no `.mcp.json`, no escopo de usuário do `~/.claude.json` ou no escopo deste projeto
   nele: o geral, `https://api.githubcopilot.com/mcp/`, um `github-mcp-server` local ou o de referência,
   `@modelcontextprotocol/server-github`. **Um servidor que vem de um plugin do Claude Code (o plugin do
@@ -668,6 +688,37 @@ planta da `schemaVersion` 1 à 4 funciona com qualquer um dos dois.
 - **Versão:** suba juntas a do `package.json` e a do `preset.yaml`. O pipeline do seu preset pode
   publicar no feed quando a versão é nova; rode `workcell preset-check` antes, contra a anterior.
 
+### Um adaptador para outro tracker
+
+Um preset pode trazer, como dado, o adaptador de um tracker que o motor não conhece:
+
+```text
+adapters/acme/
+  adapter.yaml       # ferramentas, regras de argumento, classe, chamadas e leituras
+  doc.en.md          # o modelo do docs/agents/issue-tracker.md
+  doc.pt-BR.md
+```
+
+O nome da pasta é o `type` que a planta usa em `targets.<nome>`, e não pode ser um dos embutidos. O
+formato está em [contracts/adapter.md](specs/008-declarative-adapter/contracts/adapter.md); o
+[adaptador do GitHub](../src/tracker/adapters/github/adapter.yaml) é um exemplo completo. No
+`preset.yaml`, ponha em `motor` a primeira versão do motor que lê `adapters/`.
+
+- **Toda operação tem uma classe.** Uma escrita no tracker é `external` (inspeção, aval e carimbo) ou
+  `irreversible` (a pessoa confirma na conversa toda vez), nunca menos, e nem as estações do preset
+  nem a planta mudam isso.
+- **As leituras rodam sem aval.** Liste as ferramentas exatas em `reads.tools`; um padrão é recusado.
+  O `workcell validate` e o `workcell plan` mostram a lista a quem usa o preset (`preset-reads`). O
+  motor só conhece a ferramenta pelo nome, então confira que cada uma só lê mesmo.
+- **`reads.access` é opcional:** a leitura que o `workcell doctor` faz para conferir a chave. Sem ela, o
+  doctor não diz nada sobre o acesso deste destino.
+- **`workcell preset-check`** também confere os adaptadores que nenhuma planta de `compat/` usa, e
+  passa escritas de amostra por cada um: uma chamada que o hook recusaria, ou que deixa de fora um
+  campo aprovado, é `adapter-not-conformant`. Com `--previous`, tirar um adaptador ou uma operação, ou
+  baixar uma classe ou um `approval: ask` para o aval do board, pede uma MAJOR, e uma leitura nova é sempre listada (`adapter-reads-added`).
+- **`workcell apply`** copia o que roda para `.claude/factory/adapters/<type>.json`, e o lockfile
+  registra o adaptador. Commite os dois; versão nova do adaptador só chega ao projeto pelo `apply`.
+
 ## Distribuição
 
 O motor sai no npm como `workcell`, num arquivo só, com o board, os hooks e o instalador embutidos
@@ -678,7 +729,7 @@ No pipeline de cada projeto, `workcell plan --check` falha se um arquivo gerado 
 no do preset, `workcell preset-check` confere as regras de versão antes de publicar.
 
 A fábrica roda sobre o motor publicado, nunca sobre um working tree: fixe o `workcell` com versão
-exata no `devDependencies` (`"workcell": "0.42.0"`, sem `^` nem `~`) e chame pelo pacote instalado
+exata no `devDependencies` (`"workcell": "0.43.0"`, sem `^` nem `~`) e chame pelo pacote instalado
 (`npx workcell`). O `workcell doctor` avisa com `engine-mismatch` quando o motor que está rodando é
 um working tree (um clone do workcell, mesmo com a mesma versão), não é a cópia do `node_modules` do
 projeto ou não é a versão registrada no lockfile. Atualizar o motor é um PR como qualquer outro: suba

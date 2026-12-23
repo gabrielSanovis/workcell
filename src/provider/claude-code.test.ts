@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { tempDir, writeTree } from '../testing/fixtures.js';
+import { FAKE_GITHUB_TOKEN, tempDir, writeTree } from '../testing/fixtures.js';
 import { setLocale } from '../i18n/index.js';
 import { getProvider } from './registry.js';
 
@@ -79,12 +79,69 @@ test('Claude Code: before 2.1.295, a hook that cannot start does not block (fail
   }
 });
 
-test('Claude Code: a denied command matches at the start of a word, after a path, quote or subcommand, and with .exe; not inside another word', () => {
-  const rules = getProvider().shellDenyRules(['gh issue']);
-  const bash = rules.filter((r) => r.startsWith('Bash(')).map((r) => r.slice(5, -1));
-  const matches = (cmd: string) => bash.some((glob) => new RegExp(`^${glob.replace(/[.\\/()|$^+?{}[\]]/g, (c) => `\\${c}`).replaceAll('*', '.*')}$`).test(cmd));
-  for (const cmd of ['gh issue edit 83 --body x', 'cmd /c gh issue list', '/usr/bin/gh issue comment 1', 'gh.exe issue edit 1', 'C:\\tools\\gh.exe issue edit 1',
-    'bash -c "gh issue edit 83 --body x"', "sh -c 'gh issue edit 83 --body x'", 'echo $(gh issue view 1)', 'echo `gh issue view 1`', 'true;gh issue edit 1', 'true&&gh issue edit 1', 'cat x|gh issue comment 1 -F -']) assert.ok(matches(cmd), cmd);
-  for (const cmd of ['git commit -m "high issue count"', 'echo laugh issue']) assert.ok(!matches(cmd), cmd);
-  assert.ok(rules.some((r) => r.startsWith('PowerShell(')));
+test('Claude Code: a denied command matches the program that runs, by path, with .exe and through another program; not a text that quotes it', () => {
+  const rules = getProvider().shellDenyRules(['gh issue', 'gh api']);
+  const glob = (rule: string) => new RegExp(`^${rule.replace(/[.\\/()|$^+?{}[\]]/g, (c) => `\\${c}`).replaceAll('*', '[^]*')}$`);
+  for (const tool of ['Bash', 'PowerShell']) {
+    const globs = rules.filter((r) => r.startsWith(`${tool}(`)).map((r) => glob(r.slice(tool.length + 1, -1)));
+    const matches = (cmd: string) => globs.some((g) => g.test(cmd));
+    // One subcommand each: Claude Code splits `a && b`, `a | b` and `$(a)` and drops `FOO=1` and `timeout 5` before it compares.
+    for (const cmd of ['gh issue create --title x', 'gh issue edit 83 --body x', 'gh api repos/o/r/issues', 'gh.exe issue edit 1', '/usr/bin/gh issue comment 1', '~/bin/gh issue list', './gh issue list',
+      'C:\\tools\\gh.exe issue edit 1', 'C:/tools/gh.exe issue edit 1', '"C:\\Program Files\\GitHub CLI\\gh.exe" issue edit 1', '& "C:\\Program Files\\GitHub CLI\\gh.exe" issue edit 1',
+      'cmd /c gh issue list', 'cmd.exe /c gh issue list', 'bash -c "gh issue edit 83 --body x"', "sh -c 'gh issue edit 83 --body x'", '/bin/bash -c "cd x; gh api y"', 'pwsh -Command "gh issue list"',
+      'xargs -n1 gh issue close', 'sudo gh issue list', 'env X=1 gh api x', 'find . -name x -exec gh issue close {} +',
+      // PowerShell's call operator and eval, more programs that run another, and the runners by path.
+      '& gh issue close 1', 'iex "gh issue close 1"', 'Invoke-Expression "gh api x"', 'watch -n5 gh issue list', 'setsid gh issue close 1', 'ionice -c3 gh api x', 'flock /tmp/l gh issue close 1',
+      'nohup gh api x', '/usr/bin/env gh api x', '/usr/bin/sudo gh api x', 'C:\\Windows\\System32\\cmd.exe /c gh api x', 'C:/Windows/System32/cmd.exe /c gh api x', 'dash -c "gh api x"', 'wsl gh issue close 1',
+      './scripts/gh issue list', '.\\gh.exe issue list']) assert.ok(matches(cmd), `${tool}: ${cmd}`);
+    for (const cmd of ['git commit -m "fix(hooks): deny gh issue in a pipe"', 'git commit -m "docs: `gh api`"', 'gh pr comment 1 --body "usa gh api"', 'gh pr comment 1 --body-file x.md', 'gh pr view 118',
+      'grep -rn "gh issue" src', "rg 'gh api' docs/", 'git commit -m "high issue count"', 'echo laugh issue', 'git commit -m "first line\n\ngh issue in the body"',
+      // A script by its relative path that only quotes the text.
+      './scripts/lint.sh "gh issue"', '..\\tools\\check.ps1 "gh api"']) assert.ok(!matches(cmd), `${tool}: ${cmd}`);
+  }
+});
+
+test('Claude Code: the MCP server of a session, by scope, with the variables filled in and the secrets listed', async (t) => {
+  const root = await tempDir(t);
+  const home = await tempDir(t);
+  const env = { HOME: home, USERPROFILE: home, KEY: 'k-1' };
+  const http = (url: string) => ({ type: 'http', url, headers: { Authorization: 'Bearer ${KEY}', 'X-Mode': '${MODE:-safe}' } });
+  assert.equal(provider.mcpServer(root, 'gh', env), undefined);
+  await writeTree(home, { '.claude.json': JSON.stringify({ mcpServers: { gh: http('https://user.example') } }) });
+  assert.equal(provider.mcpServer(root, 'gh', env)!.http!.url, 'https://user.example');
+  await writeTree(root, { '.mcp.json': JSON.stringify({ mcpServers: { gh: http('https://project.example/${GONE}') } }) });
+  const server = provider.mcpServer(root, 'gh', env)!;
+  assert.deepEqual([server.where, server.http, server.missing, server.hasKey], ['.mcp.json', { url: 'https://project.example/', headers: { Authorization: 'Bearer k-1', 'X-Mode': 'safe' } }, ['GONE'], true]);
+  assert.ok(server.secrets.includes('k-1') && server.secrets.includes('Bearer k-1'));
+  await writeTree(home, { '.claude.json': JSON.stringify({ projects: { [root]: { mcpServers: { gh: { command: 'local' } } } } }) });
+  assert.deepEqual(provider.mcpServer(root, 'gh', env), { where: '~/.claude.json', hasKey: false, variables: [], missing: [], secrets: [] });
+});
+
+test('Claude Code: a variable the session sends empty to a remote server is reported, set or not', async (t) => {
+  setLocale('en');
+  const root = await tempDir(t);
+  const home = await tempDir(t);
+  const held = async (name: string, env: NodeJS.ProcessEnv = {}) => {
+    await writeTree(root, { '.mcp.json': JSON.stringify({ mcpServers: { gh: { type: 'http', url: 'https://x.example/mcp', headers: { Authorization: `Bearer \${${name}:-d}` } } } }) });
+    return provider.mcpServer(root, 'gh', { HOME: home, USERPROFILE: home, [name]: 'v', ...env })!.withheld;
+  };
+  for (const name of ['NPM_TOKEN', 'ANTHROPIC_API_KEY', 'HTTPS_PROXY']) assert.equal((await held(name))?.certain, true, name);
+  for (const name of ['AWS_SECRET_ACCESS_KEY', 'CLAUDE_CODE_OAUTH_TOKEN', 'HTTP_PROXY']) assert.equal((await held(name))?.certain, false, name);
+  for (const name of ['GITHUB_MCP_TOKEN', 'API_KEY', 'ANTHROPIC_BASE_URL']) assert.equal(await held(name), undefined, name);
+
+  const scrub = { CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: '1' };
+  for (const name of ['GITHUB_MCP_TOKEN', 'ACME_MCP_KEY']) assert.match((await held(name, scrub))!.reason, new RegExp(`may send ${name} empty`));
+  assert.equal((await held('PLAIN', { ...scrub, PLAIN: FAKE_GITHUB_TOKEN }))?.certain, false, 'the scrub also goes by the value');
+  for (const name of ['GITHUB_TOKEN', 'PLAIN']) assert.equal(await held(name, scrub), undefined, name);
+  assert.equal(await held('ACME_MCP_KEY', { CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: '0' }), undefined);
+  await writeTree(root, { '.claude/settings.local.json': JSON.stringify({ env: scrub }) });
+  assert.ok(await held('ACME_MCP_KEY'), 'the scrub may come from a settings file');
+});
+
+test('Claude Code: a variable set to an empty text does not take the default', async (t) => {
+  const root = await tempDir(t);
+  await writeTree(root, { '.mcp.json': JSON.stringify({ mcpServers: { gh: { type: 'http', url: 'https://${HOST:-d.example}/mcp' } } }) });
+  const server = (env: NodeJS.ProcessEnv) => provider.mcpServer(root, 'gh', { HOME: root, USERPROFILE: root, ...env })!;
+  assert.deepEqual([server({}).http!.url, server({}).missing], ['https://d.example/mcp', []]);
+  assert.deepEqual(server({ HOST: '' }).missing, ['HOST']);
 });

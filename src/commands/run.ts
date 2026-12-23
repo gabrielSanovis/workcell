@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path';
 import { BOARD_BUNDLE } from '../board/config.js';
 import { HOOKS_BUNDLE } from '../generate/hooks.js';
 import { looksLikeSecret } from '../config/check.js';
+import { CONFIG_FILE } from '../config/factory-config.js';
 import { Diagnostics } from '../config/diagnostics.js';
 import { type FactoryModel, loadFactory } from '../factory.js';
 import { readLock } from '../generate/lock.js';
@@ -11,6 +12,7 @@ import { type Change, computePlan, type Plan } from '../generate/plan.js';
 import { LOCK_FILE } from '../generate/types.js';
 import { vendorFromLock, vendorOnline } from '../generate/vendor.js';
 import type { PackDeps } from '../packs/packs.js';
+import { presetAdapter, warnReads } from '../preset/adapters.js';
 import { t } from '../i18n/index.js';
 import { insideRoot } from '../util/paths.js';
 import { type CommandDeps, type CommandOptions, loadDeps } from './context.js';
@@ -33,11 +35,20 @@ function packDeps(opts: CommandOptions, deps: CommandDeps): PackDeps {
   return { git: deps.git, cacheDir: deps.cacheDir, ...(opts.refreshPack ? { refresh: new Set([opts.refreshPack]) } : {}) };
 }
 
+/** `validate` and `plan` list the reads the target's preset adapter frees, for whoever adopts the preset (spec 008, R7). */
+function listReads(model: FactoryModel, diag: Diagnostics): void {
+  const { tracker } = model.config;
+  const own = presetAdapter(model.preset, tracker.type);
+  if (own) warnReads(own, CONFIG_FILE, `${tracker.path}.type`, diag);
+}
+
 /** validate: configuration, preset, machines, and the skills requested in the packs. */
 export async function runValidate(opts: CommandOptions, deps: CommandDeps): Promise<Outcome> {
   const diag = new Diagnostics();
   const model = await loadFactory(opts.dir, loadDeps(opts, deps), diag);
-  if (model) await vendorOnline(model, packDeps(opts, deps), diag, await readLock(opts.dir, diag));
+  if (!model) return { diag, model };
+  listReads(model, diag);
+  await vendorOnline(model, packDeps(opts, deps), diag, await readLock(opts.dir, diag));
   return { diag, model };
 }
 
@@ -46,6 +57,7 @@ export async function runPlan(opts: CommandOptions, deps: CommandDeps): Promise<
   const diag = new Diagnostics();
   const model = await loadFactory(opts.dir, loadDeps(opts, deps), diag);
   if (!model) return { diag };
+  listReads(model, diag);
   const oldLock = await readLock(opts.dir, diag);
   if (opts.check && !oldLock && diag.ok) diag.error(LOCK_FILE, '', 'missing-lockfile', t('commands.run.noLockfile'));
   if (!diag.ok) return { diag, model };

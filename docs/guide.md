@@ -149,6 +149,22 @@ Claude Code, so a hook that cannot start on this computer (for example, `node` m
 PATH) is an error, not a pass. It also warns when Claude Code is older than 2.1.295: before it, a
 hook that cannot start does not stop the write.
 
+With a target whose adapter says how to test the access (GitHub Issues, or a preset adapter with
+`reads.access`; Jira is not checked), the doctor also opens the target's MCP server, with the address
+and headers a session would use, and runs that test read: for GitHub, it lists one issue of the
+configured `repository`. It never prints the key.
+
+| Code | Level | When |
+|---|---|---|
+| `target-key-not-sent` | error | the key is in a variable Claude Code always sends empty to a remote server, such as `NPM_TOKEN` or `ANTHROPIC_API_KEY` |
+| `target-key-refused` | error | the server refused the key (HTTP 401 or 403) |
+| `target-not-readable` | error | the key does not read the `repository` (or the `project`): wrong name, or no access |
+| `target-server-unreachable` | error or warning | the address is not a valid URL, or the server refused the request (another HTTP 3xx or 4xx: a wrong address, or a malformed key): error; no answer, an answer that is not MCP (a network sign-in page, for example), a server failure or a rate limit: warning, nothing was checked |
+| `target-not-checked` | warning | the access could not be checked, with the reason: a variable not set, a variable Claude Code may send empty (it looks like a credential of Claude, of a cloud or of a proxy, or `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` is on), a local (command) server, a sign-in only the session does, a preset adapter whose copy in `.claude/factory/adapters/` is missing or not valid, or another failure of the test read |
+
+It checks reading only: a key that reads the repository but cannot write to it passes, and so does any
+valid key on a public repository.
+
 ## Local board
 
 Inside the chat, the board shows the factory items by state, each item's key and status per target,
@@ -344,7 +360,8 @@ limits:
   `workcell plan --check` fails until you run `workcell apply` and commit the result. The preset
   content (station and machine text, checks) is the preset author's and is not translated.
 - **`targets.<name>`** (`trackers.<name>` before 4): one block per target, in any order; the block
-  name is the type (`jira`) unless it specifies `type`. In this version there is exactly one enabled
+  name is the type (`jira`) unless it specifies `type`: a built-in adapter (`jira`, `github`) or
+  [one the preset brings](#an-adapter-for-another-tracker). In this version there is exactly one enabled
   external target; `approval` only accepts `ask` (approval can be given in chat or from the board).
   `enabled: false` disables a target without deleting its block.
 - **`origins.<name>`:** where issues come from and what wakes the factory. In this version there is
@@ -446,6 +463,8 @@ products:
   needs `GITHUB_FEATURES=issues_granular,issue_dependencies` in its environment.
 - **The key:** `keyEnv` names the variable with a GitHub token that can write issues in the
   repository. It goes as `Authorization: Bearer ${GITHUB_MCP_TOKEN}`; `keyHeader` is not needed.
+  `workcell doctor` checks that the server takes it and that it reads the repository
+  (see [Session start](#session-start)).
 - **Products live as labels.** Each product's place is a `label`, and an issue has one of them at a time. A
   status change reads the labels the issue has and sends the whole list with the new one, because the
   call replaces the labels. Create the labels in the repository before the first run.
@@ -460,8 +479,9 @@ products:
   refused, and a read of another repository does not touch the board. Status changes and
   dependencies have no text, so they carry no stamp: the batch's comment does.
 - **Other ways to write to GitHub skip the factory.** The generated `settings.json` denies shell
-  commands that run `gh issue` or `gh api` (at the start of the command, after a path or after
-  another word such as `cmd /c`, also as `gh.exe`). The session start warns about another GitHub MCP
+  commands that run `gh issue` or `gh api`, also by the path of `gh`, as `gh.exe` or through another
+  program (`bash -c`, `cmd /c`, `xargs`, PowerShell's `&` and `iex`). A command that only quotes them,
+  such as a commit message, runs. The session start warns about another GitHub MCP
   server in `.mcp.json`, in the user scope of `~/.claude.json` or in this project's scope there: the
   general `https://api.githubcopilot.com/mcp/`, a local `github-mcp-server`, or the reference
   `@modelcontextprotocol/server-github`. **A server that comes from a Claude Code plugin (the GitHub
@@ -677,6 +697,37 @@ plant from `schemaVersion` 1 to 4 works with either.
 - **Version:** bump `package.json` and `preset.yaml` together. Your preset's CI can publish to the
   registry when the version changes; run `workcell preset-check` first against the previous version.
 
+### An adapter for another tracker
+
+A preset can bring the adapter of a tracker the engine does not know, as data:
+
+```text
+adapters/acme/
+  adapter.yaml       # tools, argument rules, class, calls and reads
+  doc.en.md          # the template of docs/agents/issue-tracker.md
+  doc.pt-BR.md
+```
+
+The folder name is the `type` a plant uses in `targets.<name>`, and cannot be a built-in one. The
+format is in [contracts/adapter.md](specs/008-declarative-adapter/contracts/adapter.md); the
+[GitHub adapter](../src/tracker/adapters/github/adapter.yaml) is a complete example. Set `motor` in
+`preset.yaml` to the first engine version that reads `adapters/`.
+
+- **Every operation has a class.** A tracker write is `external` (inspection, approval and stamp) or
+  `irreversible` (the person confirms in chat every time), never less, and neither the preset's
+  stations nor the plant can change it.
+- **The reads run with no approval.** List the exact tools in `reads.tools`; a pattern is refused.
+  `workcell validate` and `workcell plan` show the list to whoever uses the preset (`preset-reads`).
+  The engine only knows a tool by its name, so check that each one really only reads.
+- **`reads.access` is optional:** the read `workcell doctor` runs to check the key. Without it, the
+  doctor says nothing about this target's access.
+- **`workcell preset-check`** also checks the adapters no `compat/` plant uses, and runs sample writes
+  through each one: a call that the hook would refuse, or that leaves out an approved field, is
+  `adapter-not-conformant`. With `--previous`, removing an adapter or an operation, or lowering a
+  class or an `approval: ask` to the board's approval, needs a MAJOR, and a new read is always listed (`adapter-reads-added`).
+- **`workcell apply`** copies what runs into `.claude/factory/adapters/<type>.json`, and the lockfile
+  records the adapter. Commit both; a new version of the adapter reaches the project only by `apply`.
+
 ## Distribution
 
 The engine ships on npm as `workcell`, in a single bundled file with the board, hooks, and
@@ -688,7 +739,7 @@ each project's CI, `workcell plan --check` fails if a generated file was edited 
 preset's CI, `workcell preset-check` checks semver rules before publishing.
 
 A factory runs on the published engine, never on a working tree: pin `workcell` with an exact
-version in `devDependencies` (`"workcell": "0.42.0"`, no `^` or `~`) and call it through the
+version in `devDependencies` (`"workcell": "0.43.0"`, no `^` or `~`) and call it through the
 installed package (`npx workcell`). `workcell doctor` warns with `engine-mismatch` when the engine
 running is a working tree (a clone of workcell, even with the same version), is not the copy in the
 project's `node_modules`, or is not the version recorded in the lockfile. Updating the engine is a PR

@@ -4,6 +4,7 @@ import { isRecord } from '../config/check.js';
 import type { Diagnostics } from '../config/diagnostics.js';
 import { PRODUCTS_SCHEMA } from '../config/schema-version.js';
 import type { FactoryModel } from '../factory.js';
+import { presetAdapter } from '../preset/adapters.js';
 import { stableJson } from './text.js';
 import { isSafeRelative } from '../util/paths.js';
 import { CLAUDE_MD, GITIGNORE, MCP_JSON, SETTINGS } from './managed.js';
@@ -73,7 +74,9 @@ export interface LockParts {
 
 export function buildLock(model: FactoryModel, { projectSkills, ...parts }: LockParts): Lock {
   const { presetRef, preset } = model;
+  const own = presetAdapter(preset, model.config.tracker.type);
   return {
+    ...(own ? { adapters: { [own.type]: { path: own.path, sha256: own.sha256 } } } : {}),
     ...(projectSkills && Object.keys(projectSkills).length > 0 ? { projectSkills } : {}),
     ...(model.config.schemaVersion >= PRODUCTS_SCHEMA ? { schemaVersion: model.config.schemaVersion, presetSchema: preset.presetSchema } : {}),
     lockVersion: 1,

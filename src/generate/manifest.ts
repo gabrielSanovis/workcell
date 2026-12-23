@@ -2,7 +2,6 @@ import { MANIFEST_VERSION, type Manifest, type ManifestTarget, type ManifestWrit
 import { issueTypeName, SUBTASK_TYPE } from '../config/factory-config.js';
 import type { FactoryModel } from '../factory.js';
 import { hookMessages } from '../i18n/index.js';
-import { WRITES } from '../preset/model.js';
 import { inspectorName } from '../config/names.js';
 import { allowedWriteTools } from '../templates/station.js';
 import { mcpToolName } from '../tracker/registry.js';
@@ -20,7 +19,7 @@ function targetManifest(model: FactoryModel): ManifestTarget {
   const tool = (t: string) => mcpToolName(target.mcpServer, t);
   const writeTools: Record<string, ManifestWriteTool> = {};
   const ops: Record<string, string> = {};
-  for (const w of WRITES) {
+  for (const w of adapter.writes) {
     const write = adapter.writeTool(w);
     ops[w] = tool(write.tool);
     writeTools[tool(write.tool)] = manifestWriteTool(write);
@@ -40,7 +39,7 @@ function targetManifest(model: FactoryModel): ManifestTarget {
     issueUpdatedField: adapter.issueUpdatedField,
     ops,
     writeTools,
-    transitionTool: ops.transition_issue!,
+    ...(ops.transition_issue ? { transitionTool: ops.transition_issue } : {}),
     stampFormat: adapter.formatStamp('{stamp}'),
     states: target.states,
     // Pelo nome real do tipo: o board resolve o status pelo tipo da issue lida na origem.

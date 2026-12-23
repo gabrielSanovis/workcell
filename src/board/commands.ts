@@ -108,7 +108,7 @@ async function revoke(ctx: CommandContext, id: string, target: string): Promise<
 async function markSynced(ctx: CommandContext, id: string, target: string, key: string, list?: string): Promise<string> {
   const item = await load(ctx, id, target);
   if (list !== undefined) checkHashes(item, target, list, 'inform');
-  const format = getFormat(ctx.manifest.targets[target]!.type);
+  const format = getFormat(ctx.manifest.targets[target]!.type, ctx.manifest.adapters);
   if (format && !new RegExp(format.keyPattern).test(key)) throw new Refused(tBoard('board.cmd.badKey', { key, target: format.displayName }));
   await ctx.store.updateItem<Item>(id, (current) => {
     if (list !== undefined) checkHashes(current ?? item, target, list, 'inform');

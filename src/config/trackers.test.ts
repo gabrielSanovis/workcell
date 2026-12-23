@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { runApply } from '../commands/run.js';
+import { loadFactory } from '../factory.js';
 import { fakeGit, PROJECT_CONFIG, PROJECT_CONFIG_V2, PROJECT_CONFIG_V3, projectFixture, tempDir, writeTree } from '../testing/fixtures.js';
 import { listFiles } from '../util/hash.js';
 import { Diagnostics } from './diagnostics.js';
@@ -17,6 +18,15 @@ function parse(text: string) {
   const diag = new Diagnostics();
   const config = parseFactoryConfig(text, diag);
   return { config, diag, codes: diag.errors.map((e) => `${e.field}|${e.code}`).sort() };
+}
+
+/** The plant checked against the mini preset, whose loading tells what the target's type needs. */
+async function validated(t: Parameters<typeof tempDir>[0], text: string) {
+  const root = await tempDir(t);
+  await writeTree(root, projectFixture(text.replace('uses: ./p', 'uses: ./factory/preset')));
+  const diag = new Diagnostics();
+  await loadFactory(root, { motorVersion: '0.1.0' }, diag);
+  return { diag, codes: diag.errors.map((e) => `${e.field}|${e.code}`).sort() };
 }
 
 const v2 = (trackers: string) => `schemaVersion: 3\nname: exemplo\npreset: {uses: ./p}\ntrackers:\n${trackers}`;
@@ -68,8 +78,9 @@ test('schemaVersion 1 vira o mesmo modelo da 2', () => {
 test('recusas da schemaVersion 2', () => {
   assert.deepEqual(parse(v2(`  local:\n    enabled: false\n${JIRA}`)).codes, ['trackers.local.enabled|local-board-required']);
   assert.deepEqual(parse(v2(JIRA.replace('  jira:\n', '  jira:\n    approval: auto\n'))).codes, ['trackers.jira.approval|approval-required']);
-  assert.deepEqual(parse(v2(JIRA.replace('  jira:\n', '  jira:\n    type: trello\n'))).codes, ['trackers.jira.type|unknown-type']);
-  assert.deepEqual(parse(v2(JIRA.replace('  jira:\n', '  Jira:\n'))).codes, ['trackers.Jira.type|unknown-type', 'trackers.Jira|invalid-name']);
+  // Whether the type has an adapter is only known with the preset (spec 008): src/preset/adapters.test.ts.
+  assert.deepEqual(parse(v2(JIRA.replace('  jira:\n', '  jira:\n    type: trello\n'))).codes, []);
+  assert.deepEqual(parse(v2(JIRA.replace('  jira:\n', '  Jira:\n'))).codes, ['trackers.Jira|invalid-name']);
   assert.deepEqual(parse(`schemaVersion: 2\nname: e\npreset: {uses: ./p}\ntracker:\n  type: jira\ntrackers:\n${JIRA}`).codes, ['tracker|use-trackers']);
   assert.deepEqual(parse(`schemaVersion: 1\nname: e\npreset: {uses: ./p}\ntrackers:\n${JIRA}`).codes, ['trackers|unknown-field', 'tracker|required-field']);
 });
@@ -125,20 +136,27 @@ test('contra o preset: cada destino habilitado traduz todo estado produzido; o l
 
 const GITHUB = '  github:\n    mcpServer: github\n    project: DEMO\n    repository: octo-org/app\n    states: {refined: "factory:refined", ready: "factory:ready"}\n';
 
-test('GitHub: repository is owner/name, required for github and refused elsewhere', () => {
+test('GitHub: repository is owner/name, required for github and refused elsewhere, once the preset is loaded', async (t) => {
   const ok = parse(v2(GITHUB));
   assert.deepEqual(ok.diag.errors, []);
   assert.equal(ok.config?.tracker.type, 'github');
   assert.equal(ok.config?.tracker.repository, 'octo-org/app');
-  assert.deepEqual(parse(v2(GITHUB.replace('    repository: octo-org/app\n', ''))).codes, ['trackers.github.repository|required-field']);
-  assert.deepEqual(parse(v2(GITHUB.replace('octo-org/app', 'octo-org'))).codes, ['trackers.github.repository|invalid-value']);
-  assert.deepEqual(parse(v2(GITHUB.replace('octo-org/app', 'https://github.com/octo-org/app'))).codes, ['trackers.github.repository|invalid-value']);
-  assert.deepEqual(parse(v2(JIRA.replace('    project: DEMO\n', '    project: DEMO\n    repository: octo-org/app\n'))).codes, ['trackers.jira.repository|unknown-field']);
+  assert.deepEqual((await validated(t, v2(GITHUB.replace('    repository: octo-org/app\n', '')))).codes, ['trackers.github.repository|required-field']);
+  assert.deepEqual((await validated(t, v2(GITHUB.replace('octo-org/app', 'octo-org')))).codes, ['trackers.github.repository|invalid-value']);
+  assert.deepEqual((await validated(t, v2(GITHUB.replace('octo-org/app', 'https://github.com/octo-org/app')))).codes, ['trackers.github.repository|invalid-value']);
+  assert.deepEqual((await validated(t, v2(JIRA.replace('    project: DEMO\n', '    project: DEMO\n    repository: octo-org/app\n')))).codes, ['trackers.jira.repository|unknown-field']);
 });
 
-test('GitHub: the remote server address must turn on the granular tools', () => {
+test('GitHub on schemaVersion 1: read as before, with no repository (User Story 4); migrate brings it', async (t) => {
+  const v1 = 'schemaVersion: 1\nname: exemplo\npreset: {uses: ./p}\ntracker:\n  type: github\n  mcpServer: github\n  project: DEMO\n  states: {refined: "factory:refined", ready: "factory:ready"}\n';
+  assert.deepEqual((await validated(t, v1)).codes, []);
+  // Nor is the address checked against the adapter, as before #113.
+  assert.deepEqual((await validated(t, v1.replace('  project: DEMO\n', '  mcpUrl: https://api.githubcopilot.com/mcp/x/issues\n  project: DEMO\n'))).codes, []);
+});
+
+test('GitHub: the remote server address must turn on the granular tools', async (t) => {
   const url = (features: string) => v2(GITHUB.replace('    project: DEMO\n', `    mcpUrl: https://api.githubcopilot.com/mcp/x/issues${features}\n    project: DEMO\n`));
-  assert.deepEqual(parse(url('?features=issues_granular,issue_dependencies')).codes, []);
-  assert.deepEqual(parse(url('')).codes, ['trackers.github.mcpUrl|invalid-url']);
-  assert.match(parse(url('?features=issues_granular')).diag.errors[0]!.message, /issue_dependencies/);
+  assert.deepEqual((await validated(t, url('?features=issues_granular,issue_dependencies'))).codes, []);
+  assert.deepEqual((await validated(t, url(''))).codes, ['trackers.github.mcpUrl|invalid-url']);
+  assert.match((await validated(t, url('?features=issues_granular'))).diag.errors[0]!.message, /issue_dependencies/);
 });

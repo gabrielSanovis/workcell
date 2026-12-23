@@ -115,8 +115,8 @@ test('a GitHub tool that is neither a read nor a factory write is refused; a rea
 test('settings deny the gh CLI paths that write to issues; a Jira factory does not get them', async (t) => {
   const root = await project(t);
   const settings = JSON.parse(await readFile(join(root, '.claude/settings.json'), 'utf8'));
-  for (const rule of ['Bash(gh issue*)', 'Bash(* gh api*)', 'Bash(*/gh.exe issue*)', 'PowerShell(gh.exe api*)']) assert.ok(settings.permissions.deny.includes(rule), rule);
-  assert.ok(!settings.permissions.deny.some((r: string) => r.includes('*gh issue') && !/\(\*[ /\\]gh/.test(r)), 'no rule matches gh issue in the middle of a word');
+  for (const rule of ['Bash(gh issue*)', 'Bash(bash *gh api*)', 'Bash(/*/gh issue*)', 'PowerShell(gh.exe api*)']) assert.ok(settings.permissions.deny.includes(rule), rule);
+  assert.ok(!settings.permissions.deny.some((r: string) => /\(\*[^:/]?gh(\.exe)? /.test(r)), 'no rule matches gh issue in the middle of a text');
   const jira = await tempDir(t);
   await writeTree(jira, { ...projectFixture(PROJECT_CONFIG_V3), 'factory/local.yaml': 'person: "Ana Souza"\n' });
   const { diag } = await runApply({ dir: jira, json: false, check: false }, { out: () => {}, err: () => {}, git: fakeGit().git, cacheDir: await tempDir(t), motorVersion: '0.1.0' });

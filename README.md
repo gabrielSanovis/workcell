@@ -81,7 +81,9 @@ routes, batches, and the local board stay independent from any single vendor:
 - **Operating system:** Windows, macOS, and Linux, from the same committed `.claude/settings.json`.
   The hooks and the status line run `node .claude/factory/hooks.mjs <hook>`.
 - **Issue tracker:** Jira (via `mcp-atlassian` or a compatible MCP server) or GitHub Issues (via the
-  official GitHub MCP server), alongside the built-in local board.
+  official GitHub MCP server), alongside the built-in local board. Your preset can bring the adapter
+  of another tracker that has an MCP server
+  ([how](docs/guide.md#an-adapter-for-another-tracker)).
 
 ## Getting started
 
@@ -139,7 +141,7 @@ The full guide is in [docs/guide.md](docs/guide.md), and the design specs are in
 | `workcell validate [--json]` | Validates configuration, preset, machines, routes, permissions, and invariants. |
 | `workcell plan [--check] [--json]` | Shows what `apply` would change, with a diff, and the plant graph in Mermaid (nodes and edges in `--json`). With `--check`, offline, fails if any generated file does not match config and lockfile (CI). |
 | `workcell apply` | Generates the files and updates `factory/factory.lock.json`. |
-| `workcell doctor [--json]` | Runs the session-start diagnostics in the terminal plus local board checks. |
+| `workcell doctor [--json]` | Runs the session-start diagnostics in the terminal plus local board checks and, for GitHub Issues or a preset adapter with a test read, the access to the target. |
 | `workcell migrate [--check] [--json]` | Brings `factory.yaml` up to date (`schemaVersion` 1, 2 or 3 to 4, and `locale: pt-BR` when a plant on 1 or 2 has no `locale`), preserving comments and key order. |
 | `workcell installer [--out <file>]` | Generates the first-time setup script for people who don't use git (product and QA). |
 | `workcell update <pack\|preset> [--to <version>]` | Bumps the version of a skill pack or preset and shows the diff per skill. |
@@ -162,7 +164,7 @@ All commands accept `--dir <folder>`. Exit codes: `0` ok, `1` validation error o
 3. `packs/` and `generate/vendor.ts`: copies external skills from a shallow tag clone in the cache.
 4. `generate/`: entry skills, inspectors, hooks, manifest, and the factory's entries in shared files; `plan.ts` diffs against disk and the lockfile.
 5. `hooks/`: the hooks and the status line (approval, stamp, inspection, limits, session start, board approval), bundled into `.claude/factory/hooks.mjs`. They only read the generated `manifest.json`, `factory/local.yaml`, and the board, never the factory YAML, and call the board commands in the same process.
-6. `tracker/`: the adapter interface, the declarative adapters as data (`adapters/jira/` and `adapters/github/`, read by `declarative/`), and the converters from the batch's HTML to each target's markup.
+6. `tracker/`: the adapter interface, the declarative adapters as data (`adapters/jira/` and `adapters/github/`, read by `declarative/`, like the ones a preset brings), the conformance suite, and the converters from the batch's HTML to each target's markup.
 7. `lote/`: the batch envelope and restricted-HTML parser, normalization, and text hashing.
 8. `board/`: the board MCP server, the UI (MCP App), JSON storage, and the commands invoked by hooks.
 

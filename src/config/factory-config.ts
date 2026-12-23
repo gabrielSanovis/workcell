@@ -10,6 +10,8 @@ import { checkChain } from './chain.js';
 import { checkMachineFitsStation, readEngine } from './machine.js';
 import { LATEST_SCHEMA, PRODUCTS_SCHEMA, SCHEMA_VERSIONS, type SchemaVersion } from './schema-version.js';
 import { type Origin, originOf, readOrigins, readProducts } from './products.js';
+import { checkOperations, checkTargetAdapters } from './target-adapters.js';
+import { adaptersOf } from '../preset/adapters.js';
 import { type ExternalTarget, type LocalTarget, readTargetsV4, readTrackersV1, readTrackersV2, type Targets } from './trackers.js';
 
 export const CONFIG_FILE = 'factory/factory.yaml';
@@ -337,6 +339,8 @@ export function checkAgainstPreset(
 ): StationSetup[] {
   const r = new Reader(diag, CONFIG_FILE);
   const catalog = machineCatalog(preset, projectMachines, diag);
+  checkTargetAdapters(r, config.trackers, preset, presetLabel, config.schemaVersion === 1);
+  checkOperations(r, config.tracker, preset, preset.stations);
   checkStationIds(config, preset, presetLabel, diag);
   checkStates(config, preset, diag);
   if (config.schemaVersion === PRODUCTS_SCHEMA) checkChain(preset, config.origin, presetLabel, diag);
@@ -488,7 +492,7 @@ function checkStates(config: FactoryConfig, preset: Preset, diag: Diagnostics): 
   for (const target of Object.values(config.trackers).filter((t) => t.enabled)) {
     if (!config.products) checkUnknownStates(target.states, target.path, preset, diag);
     checkStatesByType(config, target, preset, diag);
-    for (const state of produced.filter((s) => !isMapped(target, preset, s))) reportUnmapped(config, target, state, diag);
+    for (const state of produced.filter((s) => !isMapped(target, preset, s))) reportUnmapped(config, target, preset, state, diag);
   }
 }
 
@@ -504,12 +508,12 @@ function isMapped(target: ExternalTarget, preset: Preset, state: string): boolea
 }
 
 /** `unmapped-state` before 4; `unmapped-product` in 4, at the product's place (spec 007 R5). */
-function reportUnmapped(config: FactoryConfig, target: ExternalTarget, state: string, diag: Diagnostics): void {
+function reportUnmapped(config: FactoryConfig, target: ExternalTarget, preset: Preset, state: string, diag: Diagnostics): void {
   if (!config.products) {
     diag.error(CONFIG_FILE, `${target.path}.states.${state}`, 'unmapped-state', t('config.stateUntranslated', { tracker: target.type, state }));
     return;
   }
-  const word = getFormat(target.type)?.place ?? '';
+  const word = getFormat(target.type, adaptersOf(preset))?.place ?? '';
   diag.error(CONFIG_FILE, `products.${state}.lives.${target.name}`, 'unmapped-product', t('config.productUnmapped', { product: state, target: target.name, word }));
 }
 
