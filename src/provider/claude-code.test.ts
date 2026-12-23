@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { tempDir, writeTree } from '../testing/fixtures.js';
+import { FAKE_GITHUB_TOKEN, tempDir, writeTree } from '../testing/fixtures.js';
 import { setLocale } from '../i18n/index.js';
 import { getProvider } from './registry.js';
 
@@ -99,4 +99,49 @@ test('Claude Code: a denied command matches the program that runs, by path, with
       // A script by its relative path that only quotes the text.
       './scripts/lint.sh "gh issue"', '..\\tools\\check.ps1 "gh api"']) assert.ok(!matches(cmd), `${tool}: ${cmd}`);
   }
+});
+
+test('Claude Code: the MCP server of a session, by scope, with the variables filled in and the secrets listed', async (t) => {
+  const root = await tempDir(t);
+  const home = await tempDir(t);
+  const env = { HOME: home, USERPROFILE: home, KEY: 'k-1' };
+  const http = (url: string) => ({ type: 'http', url, headers: { Authorization: 'Bearer ${KEY}', 'X-Mode': '${MODE:-safe}' } });
+  assert.equal(provider.mcpServer(root, 'gh', env), undefined);
+  await writeTree(home, { '.claude.json': JSON.stringify({ mcpServers: { gh: http('https://user.example') } }) });
+  assert.equal(provider.mcpServer(root, 'gh', env)!.http!.url, 'https://user.example');
+  await writeTree(root, { '.mcp.json': JSON.stringify({ mcpServers: { gh: http('https://project.example/${GONE}') } }) });
+  const server = provider.mcpServer(root, 'gh', env)!;
+  assert.deepEqual([server.where, server.http, server.missing, server.hasKey], ['.mcp.json', { url: 'https://project.example/', headers: { Authorization: 'Bearer k-1', 'X-Mode': 'safe' } }, ['GONE'], true]);
+  assert.ok(server.secrets.includes('k-1') && server.secrets.includes('Bearer k-1'));
+  await writeTree(home, { '.claude.json': JSON.stringify({ projects: { [root]: { mcpServers: { gh: { command: 'local' } } } } }) });
+  assert.deepEqual(provider.mcpServer(root, 'gh', env), { where: '~/.claude.json', hasKey: false, variables: [], missing: [], secrets: [] });
+});
+
+test('Claude Code: a variable the session sends empty to a remote server is reported, set or not', async (t) => {
+  setLocale('en');
+  const root = await tempDir(t);
+  const home = await tempDir(t);
+  const held = async (name: string, env: NodeJS.ProcessEnv = {}) => {
+    await writeTree(root, { '.mcp.json': JSON.stringify({ mcpServers: { gh: { type: 'http', url: 'https://x.example/mcp', headers: { Authorization: `Bearer \${${name}:-d}` } } } }) });
+    return provider.mcpServer(root, 'gh', { HOME: home, USERPROFILE: home, [name]: 'v', ...env })!.withheld;
+  };
+  for (const name of ['NPM_TOKEN', 'ANTHROPIC_API_KEY', 'HTTPS_PROXY']) assert.equal((await held(name))?.certain, true, name);
+  for (const name of ['AWS_SECRET_ACCESS_KEY', 'CLAUDE_CODE_OAUTH_TOKEN', 'HTTP_PROXY']) assert.equal((await held(name))?.certain, false, name);
+  for (const name of ['GITHUB_MCP_TOKEN', 'API_KEY', 'ANTHROPIC_BASE_URL']) assert.equal(await held(name), undefined, name);
+
+  const scrub = { CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: '1' };
+  for (const name of ['GITHUB_MCP_TOKEN', 'ACME_MCP_KEY']) assert.match((await held(name, scrub))!.reason, new RegExp(`may send ${name} empty`));
+  assert.equal((await held('PLAIN', { ...scrub, PLAIN: FAKE_GITHUB_TOKEN }))?.certain, false, 'the scrub also goes by the value');
+  for (const name of ['GITHUB_TOKEN', 'PLAIN']) assert.equal(await held(name, scrub), undefined, name);
+  assert.equal(await held('ACME_MCP_KEY', { CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: '0' }), undefined);
+  await writeTree(root, { '.claude/settings.local.json': JSON.stringify({ env: scrub }) });
+  assert.ok(await held('ACME_MCP_KEY'), 'the scrub may come from a settings file');
+});
+
+test('Claude Code: a variable set to an empty text does not take the default', async (t) => {
+  const root = await tempDir(t);
+  await writeTree(root, { '.mcp.json': JSON.stringify({ mcpServers: { gh: { type: 'http', url: 'https://${HOST:-d.example}/mcp' } } }) });
+  const server = (env: NodeJS.ProcessEnv) => provider.mcpServer(root, 'gh', { HOME: root, USERPROFILE: root, ...env })!;
+  assert.deepEqual([server({}).http!.url, server({}).missing], ['https://d.example/mcp', []]);
+  assert.deepEqual(server({ HOST: '' }).missing, ['HOST']);
 });

@@ -1,12 +1,12 @@
 import { type Write, WRITES } from '../../preset/model.js';
 import { getLocale, type Locale } from '../../i18n/locale.js';
 import { ACCEPTED_TAGS } from '../../lote/html.js';
-import { type BuiltCall, type CallContext, type CallFields, mcpToolName, type TrackerAdapter, type TrackerDocContext, UnsupportedWrite, type WriteTool } from '../adapter.js';
+import { type AccessProbe, type BuiltCall, type CallContext, type CallFields, mcpToolName, type TrackerAdapter, type TrackerDocContext, UnsupportedWrite, type WriteTool } from '../adapter.js';
 import { generatedMd } from '../../generate/types.js';
 import { CONVERTERS } from './converters.js';
 import { askedKey, createdKey, readIssue } from './reads.js';
 import { tGenerated } from '../../i18n/generated.js';
-import { type AdapterSpec, type Condition, defaultApproval, FLOORS, type Kind, type Message, type OperationSpec } from './spec.js';
+import { type AccessSpec, type AdapterSpec, type Condition, defaultApproval, FLOORS, type Kind, type Message, type OperationSpec } from './spec.js';
 import { callValue, type CallInput, expressionsIn, fillArgs, fillText, sub } from './template.js';
 
 /**
@@ -102,8 +102,16 @@ function mcpUrlProblem(spec: AdapterSpec, url: URL): string | undefined {
   return undefined;
 }
 
+function accessProbe({ tool, call, denied }: AccessSpec, target: { project: string; repository?: string }): AccessProbe {
+  // The call uses only the target's own expressions (parseAdapter checks): the rest of the context is never read.
+  const same = (value: string) => value;
+  const ctx: CallContext = { ...target, subtaskType: '', issueType: same, key: same, status: same };
+  return { tool, args: fillArgs(call, { attrs: {}, fields: {}, ctx }, { placeholder: false }), denied: (text) => new RegExp(denied, 'i').test(text) };
+}
+
 export function declarativeAdapter(spec: AdapterSpec): TrackerAdapter {
   const { server, reads, text } = spec;
+  const { access } = reads;
   return {
     type: spec.type,
     displayName: spec.displayName,
@@ -125,6 +133,7 @@ export function declarativeAdapter(spec: AdapterSpec): TrackerAdapter {
     readIssue: (input, issue, ctx) => readIssue(spec, input, issue, ctx),
     askedKey: (input, project, repository) => askedKey(reads.askedKey, input, project, repository),
     createdKey: (responseText, project) => createdKey(spec, responseText, project),
+    ...(access ? { accessProbe: (target: { project: string; repository?: string }) => accessProbe(access, target) } : {}),
     ...(server.keyScheme ? { keyScheme: server.keyScheme } : {}),
     ...(server.keyHeader ? { keyHeader: server.keyHeader } : {}),
     ...(server.urlQuery ? { mcpUrlProblem: (url: URL) => mcpUrlProblem(spec, url) } : {}),

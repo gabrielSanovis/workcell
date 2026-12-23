@@ -77,6 +77,9 @@ targets:
   class raised, is compatible. A read added is listed apart, in any version (`adapter-reads-added`,
   a warning), so the preset's reviewer sees it.
 
+`workcell doctor` checks the access with the adapter's `reads.access`, when it has one
+([adapter.md](adapter.md)); `preset-check` checks its shape, not the read, which needs the network.
+
 `validate` refuses only the adapter the plant's target uses: a broken adapter that no target uses
 does not stop a plant.
 

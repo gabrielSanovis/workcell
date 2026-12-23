@@ -148,6 +148,22 @@ hook que não abre neste computador (o `node` fora do PATH, por exemplo) é erro
 avisa quando o Claude Code é mais antigo que o 2.1.295: antes dele, um hook que não começa não
 segura a escrita.
 
+Com um destino cujo adaptador diz como testar o acesso (o GitHub Issues, ou um adaptador do preset com
+`reads.access`; o Jira não é conferido), o doctor também abre o servidor MCP do destino, com o endereço
+e os cabeçalhos que uma sessão usaria, e faz essa leitura de teste: no GitHub, lista uma issue do
+`repository` configurado. Ele nunca mostra a chave.
+
+| Código | Nível | Quando |
+|---|---|---|
+| `target-key-not-sent` | erro | a chave está numa variável que o Claude Code sempre manda vazia a um servidor remoto, como `NPM_TOKEN` ou `ANTHROPIC_API_KEY` |
+| `target-key-refused` | erro | o servidor recusou a chave (HTTP 401 ou 403) |
+| `target-not-readable` | erro | a chave não lê o `repository` (ou o `project`): nome errado ou sem acesso |
+| `target-server-unreachable` | erro ou aviso | o endereço não é uma URL válida, ou o servidor recusou o pedido (outro HTTP 3xx ou 4xx: endereço errado ou chave malformada): erro; sem resposta, uma resposta que não é MCP (a página de login de uma rede, por exemplo), falha do servidor ou limite de uso: aviso, nada foi conferido |
+| `target-not-checked` | aviso | não deu para conferir o acesso, com o motivo: variável não definida, variável que o Claude Code pode mandar vazia (parece uma credencial do Claude, de nuvem ou de proxy, ou o `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` está ligado), servidor local (por comando), login que só a sessão faz, adaptador do preset com a cópia em `.claude/factory/adapters/` ausente ou inválida, ou outra falha da leitura de teste |
+
+Ele confere só a leitura: uma chave que lê o repositório mas não grava nele passa, e qualquer chave
+válida passa num repositório público.
+
 ## Board local
 
 O board mostra, dentro da conversa, os itens da fábrica por estado, a chave e a situação de cada
@@ -441,6 +457,8 @@ products:
   local precisa de `GITHUB_FEATURES=issues_granular,issue_dependencies` no ambiente.
 - **A chave:** `keyEnv` é a variável com um token do GitHub que pode escrever issues no repositório.
   Ela vai como `Authorization: Bearer ${GITHUB_MCP_TOKEN}`; não precisa de `keyHeader`.
+  O `workcell doctor` confere que o servidor a aceita e que ela lê o repositório
+  (veja [Início de sessão](#início-de-sessão)).
 - **Os produtos moram como labels.** O lugar de cada produto é um `label`, e a issue tem um deles por vez. A
   mudança de status lê os labels da issue e manda a lista inteira com o novo, porque a chamada
   substitui os labels. Crie os labels no repositório antes da primeira execução.
@@ -692,6 +710,8 @@ formato está em [contracts/adapter.md](specs/008-declarative-adapter/contracts/
 - **As leituras rodam sem aval.** Liste as ferramentas exatas em `reads.tools`; um padrão é recusado.
   O `workcell validate` e o `workcell plan` mostram a lista a quem usa o preset (`preset-reads`). O
   motor só conhece a ferramenta pelo nome, então confira que cada uma só lê mesmo.
+- **`reads.access` é opcional:** a leitura que o `workcell doctor` faz para conferir a chave. Sem ela, o
+  doctor não diz nada sobre o acesso deste destino.
 - **`workcell preset-check`** também confere os adaptadores que nenhuma planta de `compat/` usa, e
   passa escritas de amostra por cada um: uma chamada que o hook recusaria, ou que deixa de fora um
   campo aprovado, é `adapter-not-conformant`. Com `--previous`, tirar um adaptador ou uma operação, ou

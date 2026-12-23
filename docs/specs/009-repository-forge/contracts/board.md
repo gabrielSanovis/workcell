@@ -1,0 +1,147 @@
+# Contract: the batch and the board with a forge
+
+Only what changes from [005/contracts/lote.md](../../005-board-local/contracts/lote.md) and
+[005/contracts/board.md](../../005-board-local/contracts/board.md).
+
+## The batch
+
+New writes, with the attributes and fields of the [data model](../data-model.md#kind-forge). The field
+names are today's, so the restricted HTML and the converters do not change.
+
+```html
+<<<LOTE
+<write op="open_pull_request" issue="SHOP-12" commit="4f1c0a9d2b7e8c6a5d3f1e0b9c8a7d6e5f4a3b2c">
+  <field name="summary">Accept a pasted email with spaces around it</field>
+  <field name="description"><p>Trims the value before validating. Ticket: SHOP-12.</p></field>
+</write>
+<write op="add_comment" issue="SHOP-12">
+  <field name="comment"><p>Implemented; the change is in the pull request.</p></field>
+</write>
+LOTE>>>
+```
+
+- `start_branch`, `commit` and `push_branch` are `local`: they are not in the batch, and a batch with one is
+  refused.
+- `commit` is the full hash, in lower case. All writes of a batch that have one name the same commit.
+- `submit_review` has `finding` elements, the only ones nested in a write ([review.md](review.md#in-the-batch)).
+  `path` is relative to the repository, and `line` a positive integer.
+- A batch without a forge target refuses these operations, as it refuses an unknown one today.
+- A batch may mix writes of the tracker and of the forge. **Each write goes only to the targets whose
+  kind has its operation** (FR-019); the inspector and the board show both.
+
+## Recording
+
+`record_batch` builds each forge call from the item: the branch and the pull request come from
+`item.code`, never from the batch.
+
+| Situation | The write |
+|---|---|
+| `open_pull_request` or `update_pull_request`, and the remote's branch does not have its `commit` yet | recorded with its call; the hook lets it go only after the push |
+| the same, and the remote's branch went past its `commit` | refused; if it was recorded, it becomes `pending` with `stale-pull-request` |
+| `open_pull_request`, and the item already has an open pull request | refused: use `update_pull_request` |
+| `update_pull_request` or `submit_review` with no pull request on the board | waits, with the reason |
+| `submit_review` or `merge` of a commit that is not the head the board read | refused (`stale-pull-request`) |
+| `submit_review`, and the token's owner has a pending review | waits (`pending-review-exists`) |
+| `reply_review_comment` to a comment the board has not read on this pull request | refused |
+| `update_pull_request`, and the body has a broken block | refused (`broken-block`) |
+| a write whose `commit` the board does not have in `code.commits` nor read as the head of the pull request | refused |
+
+The board stores in the write when the pull request it was built on was read (`basedOn`); a later read
+with another body, another state, or a head that is neither that one nor the write's `commit`,
+marks the write `pending` with `stale-pull-request`, and the station prepares the batch again. A new
+comment or a check that finished does not. An
+approval does not pass to the new write unless its text and arguments are the same (today's
+`keepApproval`, now also comparing the arguments of a forge call).
+
+## The item
+
+```json
+{
+  "id": "jira-SHOP-12",
+  "keys": { "jira": "SHOP-12", "code": "acme/shop#57" },
+  "code": {
+    "target": "code",
+    "branch": "factory/shop-12",
+    "base": "main",
+    "baseCommit": "9a8b…",
+    "commits": [{ "sha": "4f1c…", "at": "2026-12-23T14:02:11Z", "station": "implement", "session": "a1…", "subject": "fix: accept a pasted email" }],
+    "deliveries": [{ "sha": "4f1c…", "at": "2026-12-23T14:11:02Z", "station": "implement", "session": "a1…" }],
+    "remote": { "sha": "4f1c…", "at": "2026-12-23T14:10:40Z" },
+    "pullRequest": { "number": 57, "url": "https://github.com/acme/shop/pull/57", "state": "open", "draft": true, "headSha": "4f1c…", "title": "…", "body": "…", "updated": "2026-12-23T14:11:02Z", "readAt": "2026-12-23T14:11:05Z" },
+    "checks": { "sha": "4f1c…", "state": "passing", "failing": [], "readAt": "2026-12-23T14:20:00Z" },
+    "reviews": [{ "sha": "4f1c…", "station": "review", "session": "b7…", "at": "2026-12-23T14:31:19Z" }]
+  }
+}
+```
+
+Who fills it: `PostToolUse` gives the call and its answer to the board, as today
+(`src/board/result.ts`).
+
+| Result of | Changes |
+|---|---|
+| `start_branch` | `target`, `branch`, `base`, `baseCommit` |
+| `commit` | adds to `commits` |
+| `push_branch` | `remote` |
+| `open_pull_request` | `pullRequest` (number, address, what was sent), `keys.<target>`, `deliveries`; the write is `pushed` |
+| `update_pull_request` | `deliveries`; the write is `pushed` |
+| a step of `submit_review` | `openReview`; with `submit`, the write is `pushed` and the review enters `reviews`, with its `route` if it has one |
+| answers and comments | the write is `pushed` |
+| `merge` | `pullRequest.state: merged`; the write is `pushed` |
+| the read roles | `pullRequest`, `checks`; a read review never enters `reviews`, which is only what the factory published |
+
+A local operation has no write on the board: `commits` is its record. A failure of `push_branch` leaves
+the write `pending` with git's message.
+
+### The state of the item
+
+For a product that lives in the forge, `state` (the column) changes when the product is there
+([R17](../research.md#r17-what-moves-the-item)), from the result of a write:
+
+| Result of | `state` |
+|---|---|
+| `push_branch` | does not change |
+| `open_pull_request`, `update_pull_request` | the product the station delivers |
+| `submit_review` | the product the station delivers |
+
+If the product also lives in the tracker, `transition_issue` moves the issue's status there, and not
+`state`. For a product that lives only in the tracker, nothing changes from today.
+
+### Routes
+
+The `route: <name>` line is the last line of a `submit_review` or an `add_comment`; the board refuses a batch
+with two, or with one in a pull request body. With an `early` loop
+([R16](../research.md#r16-leaving-a-station-before-the-delivery)), the batch has only `add_comment`, and the
+board refuses any other write in it (`board.batch.earlyRoute`). `state` does not change, and `/factory` goes to
+the loop's `to` because the item's last write is that comment.
+
+### The commit of the checks
+
+`checks.sha` is the commit the read says. When the forge does not say it (GitHub), the board uses the two
+pull request reads around it:
+
+1. a read of the checks is kept with the head the board had at that moment, without `sha` and as `pending`;
+2. the next read of the pull request with the same head gives it that `sha` and its state. With another head,
+   the board drops the checks read.
+
+Since the factory never forces a push, a head that is the same before and after was the same in between. A
+person who forces the branch away and back in that interval is not detected. `review` already reads the
+pull request at the start and right before recording, so this asks for no extra call.
+
+
+The screen shows, on the card, the branch, the pull request with its state, and the checks with the commit
+they are of; in the detail, the commits. Every text that came from the forge is shown as data.
+
+## Stamp
+
+The format is today's (`stationStamp`), placed by the adapter's `text.stamp`:
+
+| Where | How |
+|---|---|
+| pull request body | inside the station's block, before the end marker, after a line with the commit delivered; the marker names the station |
+| review, each finding, answer, comment | at the end of the text |
+| merge | at the end of the commit message |
+| commit | trailers, with no approval ([repository-server.md](repository-server.md#commit)) |
+| push | nowhere: it has no text and no approval. The trailers of its commits say where they came from |
+
+When the board compares the call made with the call stored, the stamp inside the block is discounted as
+the one at the end is today (`sameText` in `src/board/result.ts`).
