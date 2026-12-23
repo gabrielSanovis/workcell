@@ -58,7 +58,7 @@ test('apply: the GitHub server goes in .mcp.json with Bearer, and the docs and m
   assert.deepEqual(mcp.mcpServers.github, {
     type: 'http',
     url: 'https://api.githubcopilot.com/mcp/x/issues?features=issues_granular,issue_dependencies',
-    headers: { Authorization: 'Bearer ${GITHUB_MCP_TOKEN}' },
+    headers: { 'X-MCP-Features': 'issues_granular,issue_dependencies', Authorization: 'Bearer ${GITHUB_MCP_TOKEN}' },
   });
   const manifest = JSON.parse(await readFile(join(root, '.claude/factory/manifest.json'), 'utf8'));
   assert.equal(manifest.targets.github.repository, 'octo-org/app');

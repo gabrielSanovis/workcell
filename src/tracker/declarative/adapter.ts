@@ -102,6 +102,12 @@ function mcpUrlProblem(spec: AdapterSpec, url: URL): string | undefined {
   return undefined;
 }
 
+/** The address's own values, not only the required ones: the server may let the header replace the parameter. */
+function mcpUrlHeaders(headers: Record<string, string>, url: URL): Record<string, string> {
+  const values = (param: string) => (url.searchParams.get(param) ?? '').split(',').map((v) => v.trim()).filter(Boolean).join(',');
+  return Object.fromEntries(Object.entries(headers).map(([param, name]) => [name, values(param)]).filter(([, value]) => value));
+}
+
 function accessProbe({ tool, call, denied }: AccessSpec, target: { project: string; repository?: string }): AccessProbe {
   // The call uses only the target's own expressions (parseAdapter checks): the rest of the context is never read.
   const same = (value: string) => value;
@@ -137,6 +143,7 @@ export function declarativeAdapter(spec: AdapterSpec): TrackerAdapter {
     ...(server.keyScheme ? { keyScheme: server.keyScheme } : {}),
     ...(server.keyHeader ? { keyHeader: server.keyHeader } : {}),
     ...(server.urlQuery ? { mcpUrlProblem: (url: URL) => mcpUrlProblem(spec, url) } : {}),
+    ...(server.urlQueryHeaders ? { mcpUrlHeaders: (url: URL) => mcpUrlHeaders(server.urlQueryHeaders!, url) } : {}),
     ...(spec.shellDenied ? { shellDenied: spec.shellDenied } : {}),
     ...(server.otherServers ? { otherServerPattern: server.otherServers } : {}),
     ...(server.requiredKeys ? { requiredKeys: server.requiredKeys } : {}),

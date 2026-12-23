@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { loadModel, PROJECT_CONFIG, projectFixture, tempDir, writeTree } from '../testing/fixtures.js';
+import { loadModel, PROJECT_CONFIG, PROJECT_CONFIG_GITHUB, projectFixture, tempDir, writeTree } from '../testing/fixtures.js';
 import type { FactoryModel } from '../factory.js';
 import { applyBlock, applyJson, applyLines, managedOutput, ownedKeys, SharedFileError } from './managed.js';
 import { generateManifest } from './manifest.js';
@@ -60,6 +60,18 @@ test('.mcp.json: o servidor do board e o do tracker, com a chave só por nome de
   assert.deepEqual(semUrl.json[1]!.items.map((i) => i.key), ['mcpServers.factory-board']);
   const semChave = await output(t, PROJECT_CONFIG.replace('access:\n  apimKeyEnv: TRACKER_MCP_KEY\n', ''));
   assert.deepEqual(semChave.json[1]!.items[1]!.value, { type: 'http', url: 'https://example.invalid/mcp' });
+});
+
+test('.mcp.json on GitHub: the features also go in X-MCP-Features, which wins over ?features= when the client sends its own', async (t) => {
+  const headersOf = async (config: string) => {
+    const out = await output(t, config);
+    return (out.json.find((j) => j.file === '.mcp.json')!.items[1]!.value as { headers?: Record<string, string> }).headers;
+  };
+  const features = 'issues_granular,issue_dependencies';
+  assert.deepEqual(await headersOf(PROJECT_CONFIG_GITHUB), { 'X-MCP-Features': features, Authorization: 'Bearer ${GITHUB_MCP_TOKEN}' });
+  assert.deepEqual(await headersOf(PROJECT_CONFIG_GITHUB.replace('    keyEnv: GITHUB_MCP_TOKEN\n', '')), { 'X-MCP-Features': features });
+  // The header replaces the query in the server: a feature the person added to the address must be in it too.
+  assert.deepEqual((await headersOf(PROJECT_CONFIG_GITHUB.replace(features, `${features},csv_output`)))!['X-MCP-Features'], `${features},csv_output`);
 });
 
 test('applyJson mexe só nas chaves da fábrica e preserva o resto', () => {

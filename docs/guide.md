@@ -460,7 +460,9 @@ products:
   tool of its own (`update_issue_body`, `create_issue`, `issue_dependency_write`,
   `update_issue_labels`, `add_issue_comment`), which is how the hook tells a status change from an
   edit. With `mcpUrl`, `validate` refuses an address without `?features=` for both; a local server
-  needs `GITHUB_FEATURES=issues_granular,issue_dependencies` in its environment.
+  needs `GITHUB_FEATURES=issues_granular,issue_dependencies` in its environment. The generated
+  `.mcp.json` repeats the features of the address in the `X-MCP-Features` header: in GitHub's server the
+  header wins over the address, and the Claude desktop app sends its own.
 - **The key:** `keyEnv` names the variable with a GitHub token that can write issues in the
   repository. It goes as `Authorization: Bearer ${GITHUB_MCP_TOKEN}`; `keyHeader` is not needed.
   `workcell doctor` checks that the server takes it and that it reads the repository
@@ -721,6 +723,9 @@ format is in [contracts/adapter.md](specs/008-declarative-adapter/contracts/adap
   The engine only knows a tool by its name, so check that each one really only reads.
 - **`reads.access` is optional:** the read `workcell doctor` runs to check the key. Without it, the
   doctor says nothing about this target's access.
+- **`server.urlQueryHeaders` is optional:** for a server that also takes a `urlQuery` parameter in a
+  header, and where the header wins. `apply` writes the header with the values of the address. An older
+  engine ignores the field without a warning, so set `motor` to the first version that reads it.
 - **`workcell preset-check`** also checks the adapters no `compat/` plant uses, and runs sample writes
   through each one: a call that the hook would refuse, or that leaves out an approved field, is
   `adapter-not-conformant`. With `--previous`, removing an adapter or an operation, or lowering a

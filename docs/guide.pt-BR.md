@@ -454,7 +454,9 @@ products:
   uma ferramenta própria (`update_issue_body`, `create_issue`, `issue_dependency_write`,
   `update_issue_labels`, `add_issue_comment`), e é assim que o hook separa uma mudança de status de
   uma edição. Com `mcpUrl`, o `validate` recusa um endereço sem `?features=` para as duas; um servidor
-  local precisa de `GITHUB_FEATURES=issues_granular,issue_dependencies` no ambiente.
+  local precisa de `GITHUB_FEATURES=issues_granular,issue_dependencies` no ambiente. O `.mcp.json`
+  gerado repete as features do endereço no cabeçalho `X-MCP-Features`: no servidor do GitHub o
+  cabeçalho vence o endereço, e o app desktop do Claude envia o dele.
 - **A chave:** `keyEnv` é a variável com um token do GitHub que pode escrever issues no repositório.
   Ela vai como `Authorization: Bearer ${GITHUB_MCP_TOKEN}`; não precisa de `keyHeader`.
   O `workcell doctor` confere que o servidor a aceita e que ela lê o repositório
@@ -712,6 +714,9 @@ formato está em [contracts/adapter.md](specs/008-declarative-adapter/contracts/
   motor só conhece a ferramenta pelo nome, então confira que cada uma só lê mesmo.
 - **`reads.access` é opcional:** a leitura que o `workcell doctor` faz para conferir a chave. Sem ela, o
   doctor não diz nada sobre o acesso deste destino.
+- **`server.urlQueryHeaders` é opcional:** para um servidor que também recebe um parâmetro do `urlQuery`
+  num cabeçalho, e em que o cabeçalho vence. O `apply` escreve o cabeçalho com os valores do endereço.
+  Um motor anterior ignora o campo sem avisar, então ponha em `motor` a primeira versão que o lê.
 - **`workcell preset-check`** também confere os adaptadores que nenhuma planta de `compat/` usa, e
   passa escritas de amostra por cada um: uma chamada que o hook recusaria, ou que deixa de fora um
   campo aprovado, é `adapter-not-conformant`. Com `--previous`, tirar um adaptador ou uma operação, ou

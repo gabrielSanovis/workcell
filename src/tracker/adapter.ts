@@ -183,6 +183,11 @@ export interface TrackerAdapter extends TargetFormat {
    */
   mcpUrlProblem?(url: URL): string | undefined;
   /**
+   * Headers that repeat parameters of the MCP server address, for a server where the header wins over the
+   * parameter: a client that sends its own (`X-MCP-Features` on GitHub) would turn the address's off.
+   */
+  mcpUrlHeaders?(url: URL): Record<string, string>;
+  /**
    * Shell commands (program and subcommand) that write to this tracker without going through its MCP
    * server and the factory hook (the `gh` CLI on GitHub). The provider refuses them by text pattern: a
    * defense in depth, not a boundary.
