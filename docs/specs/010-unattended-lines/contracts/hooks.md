@@ -17,7 +17,7 @@ environment). Without those variables nothing here applies: the contracts of
 | Station started by `/factory-<station>` | yes: typed | the runner writes the station's state before the start; the prompt starts nothing, and the `Skill` tool cannot start another station |
 | `ask` on an external write | yes | `deny` in a station run; a signed approval on the board in a push run |
 | `ask` on an irreversible write | yes | `deny`, always: `hooks.run.needsSession` |
-| Lines in the prompt (approve, refuse, close, resume) | yes: typed | ignored |
+| Lines in the prompt (approve a write or a branch, refuse, close, resume) | yes: typed | ignored |
 | `person` of `factory/local.yaml`, in the stamp | yes | not read; the approver's name from the signed approval |
 | Halted station restarted by typing | yes | only a person, in a session |
 | Limits: `enforce` turned off by a person | yes | always on; kept by the runner and by the provider |
@@ -56,7 +56,8 @@ run's file.
 |---|---|
 | `external` with `approval: ask`, any approval | `deny`: `hooks.run.needsSession` |
 | `irreversible`, any approval | `deny`: `hooks.run.needsSession`; the approval is not spent |
-| `local` | `deny`: a push run has no station. With part 13, `push_branch` of the run's item is the one exception ([R19](../research.md#r19-with-the-repository-target-of-76)) |
+| `local` | `deny`: a push run has no station. With part 13, `push_branch` is the one exception, in the next row |
+| `push_branch` (part 13) | `allow` only for the run's item, with a signed approval of that branch **and commit**, valid, not expired and not in the ledger; reserve first. Otherwise `deny`. It gets no stamp, as in spec 009. A push that changes the CI's files follows this row too: the approval showed them ([R19](../research.md#r19-with-the-repository-target-of-76)) |
 | `read` of the target, board's reads | pass |
 | Shell, file tools, subagents | not given to the process; the hook's matcher does not change |
 

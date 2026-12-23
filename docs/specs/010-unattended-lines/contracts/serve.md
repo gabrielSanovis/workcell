@@ -60,6 +60,7 @@ time, is ended first.
 | `waiting-approval` | keeps waiting, or `expired` if the deadline passed |
 | `pushing`, no approval of the batch in the ledger | the push starts again |
 | `pushing`, an approval in the ledger and its write not recorded as `pushed` | `needs-person`: "may have reached the target; check it there". Never sent again by itself |
+| `pushing` the branch (part 13), its approval in the ledger and the remote not at that commit, or not known | `needs-person` |
 | `pushing`, every write `pushed` | next station, or `done` |
 | `needs-person` | keeps waiting, or `expired` if the deadline passed |
 | final states | unchanged |

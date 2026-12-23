@@ -91,7 +91,7 @@ A board without `runs/` is a board of today: the board's format does not change.
 | `reason` | code and text for `needs-person`, `failed`, `expired` |
 | `commit` | the checkout of the last process |
 | `processes[]` | `{ kind, session, pid, startedAt, endedAt, costUsd, end }` |
-| `waiting` | `{ kind: batch \| person, since, expiresAt, writes?, held }`; `held` counts the events and schedules it held back |
+| `waiting` | `{ kind: batch \| person, since, expiresAt, writes?, branch?, held }`; `branch` is `{ name, commit }`, with part 13; `held` counts the events and schedules it held back |
 | `attempts` | of the current station |
 | `notBefore` | when a `queued` run may start: the reset of the plan's usage limit ([R17](research.md#r17-cost-and-time)) |
 
@@ -133,6 +133,16 @@ SHA-256 of this signed text, not of the signature, is in `ledger.jsonl`
 ([R9](research.md#r9-an-approval-is-signed-by-the-approver)); `used` on the board is only what the screen shows.
 
 An approval with no signature keeps working in a person's session, as today.
+
+### Approval of a branch
+
+With part 13 ([R19](research.md#r19-with-the-repository-target-of-76)). It is in the run's file, and follows the rules above
+for the signature, the ledger and the deadline:
+
+```text
+workcell-branch/1
+<factory> <item> <target> <branch> <commit> <by> <at> <expiresAt>
+```
 
 ## Headless run
 

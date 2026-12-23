@@ -210,8 +210,8 @@ reach the hosts of its scope.
   ([contracts/hooks.md](contracts/hooks.md)).
 - **FR-010**: A **station run** MUST NOT be able to write to an external target at all. Only a **push
   run**, which has no shell and no file tools, may, and only the calls that were approved
-  ([R4](research.md#r4-two-kinds-of-run-the-station-and-the-push)). The push of an item's branch, which spec 009 makes
-  free of approval, also goes only in a push run, and only from part 13 on
+  ([R4](research.md#r4-two-kinds-of-run-the-station-and-the-push)). The push of an item's branch also
+  goes only in a push run, with a signed approval of that branch and commit, and only from part 13 on
   ([R19](research.md#r19-with-the-repository-target-of-76)).
 - **FR-011**: An `irreversible` operation, and an `external` one with `approval: ask`, MUST NOT run
   without a person in a session. No key of the plant, the preset or `serve` changes that. The merge of a
@@ -290,7 +290,8 @@ by the hooks, the clock is injected, and HTTP is on `127.0.0.1` with a free port
 - **SC-005**: A forged approval is denied in a test for each: edited board file, unknown key, another write's signature,
   expired, a call whose arguments changed with the old `id` kept, an item key changed on the board, `used` set back to
   `false` after a push, the same with the signature written in another form that decodes to the same bytes, and a
-  deleted ledger.
+  deleted ledger. With part 13: an approval of a branch used for another commit, item or branch, and one of a write used
+  for a branch.
 - **SC-006**: Every refusal of [contracts/configuration.md](contracts/configuration.md#rules) has a
   fixture that `validate` refuses with its code.
 - **SC-007**: Existing plant fixtures generate the same files as before (FR-020).
@@ -328,16 +329,9 @@ Answered on 2026-12-23.
 | Q6b | How many provider processes at the same time? | **Up to 2** by default ([R1](research.md#r1-one-process-one-runner-two-commands)) |
 | Q6c | Must the plant say how much `serve` may spend per day? | **No**: `usdPerDay` has a default, US$ 10. On a monthly plan it is a brake, not money ([R17](research.md#r17-cost-and-time)) |
 | Q7 | May the security lab test production? | **Not for now**: only test environments ([R15](research.md#r15-the-scope-of-a-line-is-the-sandbox-of-its-runs)) |
+| Q8 | The push of the item's branch is free with a person in the session (spec 009). Also without one? | **No**: it needs an approval of the branch, with its commit. Recorded in [a comment of PR 123](https://github.com/gabrielSanovis/workcell/pull/123#issuecomment-7979867908) ([R19](research.md#r19-with-the-repository-target-of-76)) |
 
 And one of spec 009, on the same day: a person always confirms the factory's merge, so FR-011 has no exception.
-
-## Open questions for the owner
-
-Not decided. The recommendation is in the text of part 13, which waits for the answer.
-
-| # | Question | Recommendation | What each answer does |
-|---|---|---|---|
-| Q8 | Spec 009 makes the push of the item's branch free. Also when no person is in the session? It affects only part 13 | No: there, one approval of the branch, with its commit | Free there too: faster, but a hostile text can reach the project's CI, and its secrets, before anyone looks; a branch that changes the CI files is still refused. With approval: a person looks at the branch before the CI runs it ([R19](research.md#r19-with-the-repository-target-of-76)) |
 
 ## Implementation parts
 
@@ -357,7 +351,7 @@ Each part is one pull request. "Parallel" means no shared files with the parts n
 | 10 | #80 | Lines that receive a product: `delivered`, the delivery log, products that live on the board, `visibility` | `src/config/{products,chain}.ts`, `src/board/batch.ts`, `src/lote/envelope.ts`, `src/serve/deliveries.ts` (new) | 6; a real `release` needs #77 | 7, 8, 11 |
 | 11 | #80 | Scope: the sandbox of a run, refusals, the stamp, the check of the computer | `src/config/scope.ts` (new), `src/provider/*` | 1, 4 | 5 to 10 |
 | 12 | #80 | The `security` line in the example preset, with a vulnerable application in the bench | `presets/example/**` | 10, 11 | 7, 8, 9 |
-| 13 | #78 | Stations of the repository target without a person: hooks from a copy outside the checkout, the branch's push run and its credential | `src/serve/checkout.ts`, `src/provider/*` | 5, #76 implemented, and the answer to Q8 | 7, 8, 9, 10 |
+| 13 | #78 | Stations of the repository target without a person: hooks from a copy outside the checkout, the branch's push run, its approval and its credential | `src/serve/checkout.ts`, `src/provider/*` | 5, and #76 implemented | 7, 8, 9, 10 |
 
 - Parts 9 and 10 both touch the graph and `src/config`: one after the other, in any order.
 - Only part 13 waits for #76 ([R19](research.md#r19-with-the-repository-target-of-76)). But the parts of spec 009

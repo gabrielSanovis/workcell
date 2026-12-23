@@ -103,7 +103,7 @@ conversation.
 | Event or issue text | yes, as data | the approved call, and the issue read again to see whether it changed ([R10](#r10-the-board-is-the-first-approval-channel)). It is still hostile text, and all this run can do with it is send an approved call, unchanged |
 | Repeats after an interruption | yes, once | never by itself |
 
-The push of an item's branch (spec 009) also goes in a push run, once part 13 exists
+The push of an item's branch (spec 009) also goes in a push run, with an approval of its own, once part 13 exists
 ([R19](#r19-with-the-repository-target-of-76)).
 
 Between them, the runner, which is code, checks the approvals and decides the next station. A `route`
@@ -526,11 +526,13 @@ At run time and in `doctor --serve`: `serve-already-running`, `hooks-not-running
 ## R19. With the repository target of #76
 
 Spec 009 (the repository and forge target, written at the same time as this one) binds a station to one item and
-commits through the engine's own MCP server, `factory-repo`. On 2026-12-23 the owner took two decisions on it, and
-its text has them:
+commits through the engine's own MCP server, `factory-repo`. On 2026-12-23 the owner decided:
 
-1. the push of the **item's branch** is free: class `local`, with no approval;
-2. the factory may merge a pull request, and a person **always** confirms that merge.
+1. with a person in the session, the push of the **item's branch** is free: class `local`, with no approval, except
+   that a push that changes the files the CI runs asks that person (spec 009);
+2. with **no person in the session**, the push of the item's branch needs an approval, for the branch with its commit
+   (Q8, recorded in [a comment of PR 123](https://github.com/gabrielSanovis/workcell/pull/123#issuecomment-7979867908));
+3. the factory may merge a pull request, and a person **always** confirms that merge (spec 009).
 
 **The merge** changes nothing here. It is `irreversible`, so every run denies it (FR-011, with no exception): the
 line stops in `needs-person`, and the person confirms it in a session.
@@ -540,20 +542,31 @@ session. Opening or updating the pull request and the review are `external`: the
 outlive the checkout, because git worktrees share the repository, and `factory-repo` makes them outside the sandbox,
 which cannot write to `.git` (R7).
 
-**The free push goes in a push run, never in the station run.** After the station records its batch, the runner
-starts a push run that may call only `push_branch`, for the branch that `factory-repo` computes from the item. So a
-station run still writes nothing outside (FR-010 has no exception), and the credential that writes to the
-repository is only in the environment of a process that has no shell and no file tools. On a computer with a person
-it may be their git credential; in the cloud it is a variable named in the plant, limited to that repository, and
-never given to a station run.
+**The push of the branch goes in a push run, never in the station run.** So a station run still writes nothing outside
+(FR-010 has no exception), and the credential that writes to the repository is only in the environment of a process that
+has no shell and no file tools. On a computer with a person it may be their git credential; in the cloud it is a
+variable named in the plant, limited to that repository, and never given to a station run.
 
-**What a free push means with nobody watching:** a push to the project's own repository starts its CI with the
-workflow files **of that branch**, and possibly the project's secrets. A station that read a hostile text could
-change a workflow, or a script that a workflow calls, and have it run outside the sandbox, with network. Whether the
-owner's decision also covers this case is a question of its own, Q8 in
-[spec.md](spec.md#open-questions-for-the-owner). The recommendation is an approval of the branch, with its commit in
-the signed text, when no person is in the session. If the push stays free there too, a branch that changes the
-forge's CI files is refused, and the scripts those files call remain an accepted risk, to be written in the guide.
+**The approval of the branch.** When a station ends with commits that the remote does not have, the run waits for an
+approval of the branch, together with the one of the batch, if there is a batch:
+
+- **What the person sees** on the board: the branch, the commit, the commits to send and the changed files. The ones the
+  forge's adapter lists in `ci` come first, marked: "the CI will run what this changes".
+- **The line they send:** `Aprovo enviar a branch de <item> (commit <full hash>)`. It is signed like the others, with a
+  text of its own ([data-model.md](data-model.md#approval-of-a-branch)), so it never serves as an approval of a write.
+- **Who checks:** the hook of the push run. It takes the branch and the commit from `factory-repo`'s rules and from the
+  call, not from the board. Another commit needs another approval. It is spent in the ledger (R9), and expires as any other.
+- **Order:** the branch goes first and the batch after it, because a pull request names a commit that must be on the
+  remote. If the branch is refused, the batch does not go either: the run ends as `rejected`.
+
+**The CI's files** need no second question here. With a person in the session, spec 009 asks only when the push changes
+them. In a run every push waits for a person, who sees those files marked, and that approval is the confirmation.
+
+**Why, when it is free with a person present:** a push to the project's own repository starts its CI with the workflow
+files **of that branch**, and possibly the project's secrets. A station that read a hostile text could change a
+workflow, or a script that a workflow calls, and have it run outside the sandbox, with network, before anyone looked.
+
+**Rejected:** a free push that only refuses changes to the CI's files. The scripts those files call would stay open.
 
 **What does not fit yet:** starting the item's branch switches the checkout to it, and from then on the hooks
 and the manifest are the branch's, not those of `serve.ref` (R2). Blocking writes (R7) does not help, because the
@@ -565,7 +578,7 @@ one that checks.
 
 **Decision:** until that is done, a machine that can do an operation of the forge or of git cannot be
 `unattended` (`station-needs-person`), so `implement` and `review` need a person in the session. Part 13 of the spec
-lifts it. It depends on 009 implemented and on the answer to Q8.
+lifts it, after 009 is implemented.
 
 **Rejected:** trusting the item's branch because the factory made it. A person or another pull request can
 push to it.
