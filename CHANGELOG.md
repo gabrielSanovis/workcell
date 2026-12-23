@@ -20,6 +20,9 @@ estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração m
 - Before using an approval, the hook looks for its message again in the transcript of the session that
   gave it (#136), so one confirmed against an invented conversations folder asks instead. An approval
   whose conversation was deleted asks again.
+- An "Aprovo subir" line is also confirmed at the end of the turn, with no station active, and, when the
+  turn was interrupted, on the next message you send, before its own lines (#137). A line still not
+  confirmed by then is discarded, and the factory says why and how to approve.
 
 ## 0.43.1
 

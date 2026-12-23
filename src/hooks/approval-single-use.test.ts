@@ -89,6 +89,17 @@ test('replay: a line whose request was dropped is refused too', async (t) => {
   assert.deepEqual(await has(p), NOTHING);
 });
 
+test('replay: a line discarded by the next message is refused when its message comes again, even if it is now in the transcript', async (t) => {
+  const p = await boardProject(t);
+  const line = await p.line();
+  const { message } = p.chat.submit(line);
+  p.chat.say('Continue.');
+  assert.deepEqual((await p.item()).requests ?? [], [], 'discarded');
+  p.chat.arrive(line, message);
+  assert.match(answerOf(p.chat.submit(line, message)), AGAIN['pt-BR']);
+  assert.equal(p.push().permissionDecision, 'ask');
+});
+
 test('replay: recording the same batch again keeps the line handled', async (t) => {
   const p = await boardProject(t);
   const { message } = p.chat.say(await p.line());
@@ -141,8 +152,8 @@ for (const [name, withdraw] of Object.entries(WITHDRAW)) {
     const p = await boardProject(t, { github: true });
     p.chat.say(`${await p.line('jira')}\n${await p.line('github')}`);
     withdraw(p);
-    assert.deepEqual([await has(p, 'jira'), await has(p, 'github')], [NOTHING, { requests: 1, approved: false }]);
-    await confirm(p);
+    assert.deepEqual([await has(p, 'jira'), await has(p, 'github')], [NOTHING, name === 'terminal' ? { requests: 1, approved: false } : { requests: 0, approved: true }], 'a message first confirms the requests before it');
+    if (name === 'terminal') await confirm(p);
     p.chat.say(await p.line('jira'));
     withdraw(p);
     assert.deepEqual([await has(p, 'jira'), await has(p, 'github')], [NOTHING, { requests: 0, approved: true }]);
@@ -240,7 +251,7 @@ test('a board from before the single use: withdrawing an approval and a request 
     delete item!.handledLines;
     return item!;
   });
-  p.chat.say(withdrawal());
+  WITHDRAW.terminal!(p);
   for (const { message } of [approved, waiting]) assert.match(answerOf(p.chat.submit(line, message)), AGAIN['pt-BR']);
   assert.deepEqual(await has(p), NOTHING);
 });
