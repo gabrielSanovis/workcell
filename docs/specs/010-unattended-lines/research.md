@@ -4,7 +4,7 @@ Decisions for [spec.md](spec.md), numbered so the code can cite them (`010 R4`).
 
 Sources: the official Claude Code documentation (`https://code.claude.com/docs/en/`, pages `headless`,
 `hooks`, `cli-reference`, `permission-modes`, `permissions`, `settings`, `settings-reference`,
-`sandboxing`, `sandbox-reference`, `env-vars`, `skills`, `statusline`), read on 2026-12-23. What the
+`sandboxing`, `sandbox-reference`, `sandbox-setup`, `env-vars`, `skills`, `statusline`), read on 2026-12-23. What the
 documentation does not say is listed in [R16](#r16-what-the-documentation-does-not-say), with how the
 design avoids depending on it.
 
@@ -32,7 +32,8 @@ board, `run` warns with `ephemeral-board`; the way out is a remote board (R11) o
 ## R2. Each run gets a fresh checkout of one trusted ref
 
 **Decision:** before each provider process, the runner fetches `serve.ref` and makes a detached git
-worktree at that commit, in the data folder. It is removed after the process ends. The run records the
+worktree at that commit, in the user's cache folder, **outside** the data folder: the station cannot reach the data
+folder (R7), and a deny rule of the provider wins over any narrower allow. It is removed after the process ends. The run records the
 commit. The generated files must match the lockfile there (`generated-mismatch` otherwise, as at session
 start). A station that works on an item branch (#76) would leave that ref, so it is
 not in the first cut ([R19](#r19-with-the-repository-target-of-76)).
@@ -41,8 +42,8 @@ not in the first cut ([R19](#r19-with-the-repository-target-of-76)).
 without asking. Whoever controls the checkout controls the hooks. A pull request's branch could bring a
 `hooks.mjs` that allows everything. And a person's working tree may have half-done work.
 
-**Why a new one for the push:** a station run can edit files, so it could edit the hook in its own
-checkout. The push run starts from a clean one.
+**Why a new one for the push:** a station run can edit files, so what it leaves behind is not trusted. The push run
+starts from a clean one. During the station run itself, R7 protects the guards' files.
 
 **Rejected:** one permanent clone, cleaned between runs. A missed file is a leak between items, and two
 runs could not work at the same time.
@@ -50,7 +51,8 @@ runs could not work at the same time.
 ## R3. A run is a state on disk, not a session that waits
 
 **Decision:** the run is a JSON file next to the board ([data-model.md](data-model.md#run)). After a
-station records its batch, the provider process ends. The wait costs nothing and survives a restart, a
+station records its batch, the provider process ends. Every open state has an end: a deadline, or its turn in the
+queue ([R20](#r20-how-a-run-leaves-needs-person)). The wait costs nothing and survives a restart, a
 new engine and a new provider version. The next process starts from the board, never from the old
 conversation.
 
@@ -77,17 +79,17 @@ conversation.
 | Prompt | fixed text with the station and the item's id | fixed text with the item's id and the target |
 | External and irreversible writes | denied, always | only a call that matches an approved write on the board; irreversible denied |
 | Tools | the machine's, the board, the target's reads | the target's tools, the board's reads; no shell, no file tools, no subagent |
-| Event or issue text | yes, as data | only what the approved call carries |
+| Event or issue text | yes, as data | the approved call, and the issue read again to see whether it changed ([R10](#r10-the-board-is-the-first-approval-channel)). It is still hostile text, and all this run can do with it is send an approved call, unchanged |
 | Repeats after an interruption | yes, once | never by itself |
 
-The push of an item's branch is `local` in spec 009, and is the one thing a station run may send out, once part 13
-exists ([R19](#r19-with-the-repository-target-of-76)).
+The push of an item's branch (spec 009) also goes in a push run, once part 13 exists
+([R19](#r19-with-the-repository-target-of-76)).
 
 Between them, the runner, which is code, checks the approvals and decides the next station. A `route`
 (spec 007, R16) is read by the runner from the approved batch.
 
-**Why:** the run that reads hostile text cannot write outside, and the run that writes outside does no
-thinking over hostile text. This also makes the hook simpler: in a station run there is no case that ends
+**Why:** the run that works on hostile text cannot write outside, and the run that writes outside can only
+repeat what was approved. This also makes the hook simpler: in a station run there is no case that ends
 in an external `allow`.
 
 **Why an agent pushes, and not the engine:** Principle I and spec 005 (FR-021): the write goes through the
@@ -157,6 +159,28 @@ working folder that no rule allows is denied, and deny rules name the data folde
 model's credential and the key variables of the servers of that run (as `benchEnv` does), never a
 webhook secret.
 
+**The guards' own files.** The hooks, the manifest and the settings are files of the checkout, and the hooks run
+**outside** the sandbox. By default the sandbox lets a command write in the working folder, so a station with a shell
+could replace `hooks.mjs` with one that answers `allow`. So in every station run these paths are closed for writing,
+in the sandbox (`denyWrite`) and by deny rules for the file tools:
+
+- `.claude/`, `.mcp.json` and `factory/` of the checkout;
+- the checkout's `.git` file and the **main repository's `.git` folder**, where a linked worktree keeps its data. A
+  command could leave there something that runs at the runner's next `git`. The provider's documentation recommends
+  this block for worktrees. A `git commit` from the shell fails; commits go through `factory-repo` (R19).
+
+The provider protects some of these by itself. The design does not count on it: for the shell, its documentation
+gives examples, not a full list, and does not name `hooks.mjs`.
+
+**Commands that are not the factory's.** The project's settings may have their own hooks, status line or credential
+helper. They too run outside the sandbox, and may call a script that the station can edit. The engine cannot tell
+which files they use, so a run does not start with them: `foreign-command-in-run`. Moving them out of the project's
+settings, or keeping that line for sessions, is the project's choice.
+
+**Rejected for now:** running the hooks from a copy outside the checkout already in part 5. It needs a second way to
+load the settings, and it is not enough alone: the `.git` folder and the project's own commands stay open. Part 13
+does it, because there the files change with the branch.
+
 **Why:** the guide accepts today that a shell command built with care can pass the text rules that
 protect the board, because a person is in the session. Here the text comes from outside and nobody
 watches.
@@ -177,7 +201,7 @@ log does.
   not match. No expressions.
 - **Deduplication:** `dedupe.key` is a header or a path, `sha256` of the body by default, within
   `dedupe.window` (24 h). While a run for that key is open, a repeated event only adds to its count,
-  whatever the window.
+  whatever the window. Every open run ends (R3), so it cannot silence an alert forever.
 - **Content as data:** `fields` maps the few paths the item needs to names. They become the item's
   text, cut at 4,000 characters each. The rest stays in the event's file, which the agent does not read.
 
@@ -195,11 +219,28 @@ hook records the approval and, if the plant has approvers, signs it. In a push r
 signature with the manifest's public keys before it spends the approval.
 
 The signature covers: factory, item, target, the write's identity, its text hashes, the person, the time and
-the deadline. The write's identity already covers the call (spec 005), so changing any argument breaks it.
+the deadline. The write's identity (`withIds`, spec 005) is a hash that covers the call's arguments.
+
+**What a signature alone does not stop**, and what does, in the hook of the push run:
+
+- **A changed call.** The identity is stored next to the call, so a changed call could keep the old identity. The hook
+  computes the identity and the text hashes again, from the stored write that the call matches, and compares them
+  with the signed ones. It never trusts the stored value.
+- **A changed key.** A call may carry the mark of an item that gets its key in the same batch, and today the hook
+  takes that key from the board. In a push run it takes it only from the ledger below, where the after-tool hook
+  writes what the target answered.
+- **A repeated call.** `approval.used` is in the board's file and is not signed, so setting it back to `false` would
+  send the same write again until the deadline. The spent approvals are in a **ledger**, `ledger.jsonl`, which only
+  the hooks of a push run and the runner write. An entry has the hash of the signature, the run and the time, and is
+  on disk before the `allow`. An approval whose signature is there is spent, whatever the board says.
+
+The ledger is in the data folder, which the tools of a run do not reach, and is not part of the board's API, so a
+remote board cannot change it. If it is missing or cannot be read while some run already has a push, every push
+is denied: `ledger-missing`. To send again on purpose, the person approves again: a new time, a new signature.
 
 **Why:** the name in `factory/local.yaml` is free text, enough while the person is in front of the
 computer. For `serve` it is the only thing between hostile text and an external write. With a signature,
-whoever writes in the board's folder, the agent included, can delete an approval but not make one. And
+whoever writes in the board's files can delete an approval, but not make one, change one or use one twice. And
 the server holds no secret that approves.
 
 **Who may approve:** the names in `serve.approvers`; `lines.<name>.approvers` may narrow the list. Adding
@@ -211,7 +252,8 @@ have the key and its tools do not leave the checkout (R7), but a separate system
 the guide will say so.
 
 **Accepted risk:** on the approver's own computer, a shell of their interactive session could read the
-variable and sign. That is today's accepted risk of the board approval, not a new one.
+variable and sign, and with a local `serve` it could also edit the ledger. The first is today's accepted risk of the
+board approval; the separate system user closes the second.
 
 **Rejected:** a shared token kept by the server (the server, and whoever reads its environment, could
 approve); the login of a forge or of a company directory (a dependency and a browser flow, for a list that
@@ -220,8 +262,8 @@ is small; it can come later as another kind of approver).
 ## R10. The board is the first approval channel
 
 **Decision:** the first cut has one channel, the board, with the lines and the hook that exist today. The
-person gains one more line, to refuse (`Recuso subir <item> para <target>`), which ends the run as
-`rejected`. The tracker comes later as an optional part, with these rules: the comment is read from an
+person gains a line to refuse (`Recuso subir <item> para <target>`), which ends the run as `rejected`, and two for a
+run that needs a person ([R20](#r20-how-a-run-leaves-needs-person)). The tracker comes later as an optional part, with these rules: the comment is read from an
 authenticated webhook, by code; its text is exactly `workcell approve <code>`, with a code made of the
 write's identity; the author is mapped to an approver in the plant; the account the factory writes
 with can never approve; and it never serves a `restricted` product.
@@ -230,7 +272,7 @@ with can never approve; and it never serves a `restricted` product.
 maintainer the factory often writes with that same account: the agent's own comment would come from an
 "approver". The board channel has no such case.
 
-**Expiry:** 72 h by default. At the deadline the run ends as `expired`; its writes stay on the board as a
+**Expiry:** 72 h by default (Q6a). At the deadline the run ends as `expired`; its writes stay on the board as a
 record, but only a person in a session can send them. To go on, the line runs again and its text is new.
 There is no reminder that turns into consent and no default answer.
 
@@ -326,7 +368,8 @@ to an external target needs `restricted: true` on that place, so that a public i
 **Decision:** `lines.<name>.scope.hosts` becomes the sandbox's allowed domains, in the settings of that run
 only. The web tools are off, and the only MCP servers are the board and the target. Hosts are exact names or
 `*.name` with at least two labels after the star; addresses, `localhost` and a star alone are
-`scope-too-wide`. A host with `production: true` makes each run wait for a signed approval before it starts.
+`scope-too-wide`. A host with `production: true` makes each run wait for a signed approval before it starts
+([R21](#r21-the-approval-of-a-production-scope), only if the answer to Q7 is yes).
 A line with a scope runs only through the runner: the hook refuses its stations in a person's session, where
 that sandbox does not exist.
 
@@ -336,6 +379,14 @@ feed the same list. So a scope is only real if the project's settings add no hos
 
 **Where it cannot be imposed** (native Windows, no sandbox installed): `scope-not-enforceable`, at the start of
 the run and in `doctor`. Never a warning.
+
+**The stamp** says what was tested and where, as #80 asks: the product with its version, and the scope's hosts
+([contracts/hooks.md](contracts/hooks.md#decisions-factory_run_kindpush)).
+
+**A change of #80's criterion.** #80 asks for a test that shows a host out of the scope being refused. The automated
+tests cannot show it: they run without the real provider (Principle VII), and the refusal is the sandbox's. So the
+criterion becomes two: a test that the settings of the run list exactly the scope's hosts, and a manual check of the
+refusal by the real sandbox on Linux, recorded in the pull request of part 11 with the provider's version (SC-010).
 
 **Limits to write in the guide:** the sandbox decides by name, so an allowed host that forwards to another
 service is inside the scope. Test accounts are variables named in `scope.accountsEnv`; the engine cannot tell
@@ -350,11 +401,17 @@ calls that a defense, not a boundary.
 |---|---|---|
 | Whether the user-prompt hook runs with `-p` | the runner writes the station's state; the hook does nothing in a run (R6) | part 1 |
 | Whether the status line runs with `-p` (it records today's cost) | the cost comes from `--max-budget-usd` and the result | part 1 |
-| Whether a hook's `allow` runs a tool under `dontAsk` | **needed by the push run**; if not, the push run uses the default mode, where a call nobody approves is denied in `-p` | part 1, before 5 |
 | Whether the sandbox lists merge like the others | assumed so, and refused (`scope-widened-by-settings`) | part 11 |
 | The result's `subtype` when the budget ends | any end without a batch is `needs-person` | part 1 |
-| Whether file tools outside the working folder are denied under `dontAsk` | deny rules for the data folder and the user's profile files | part 1 |
 | Whether a hook's `deny` holds in every mode | the runner uses one mode only, and the write tools are in no allow list | part 1 |
+
+**Documented, and still checked in part 1**, because the push run and R7 stand on them (page `permission-modes`):
+
+- under `dontAsk`, most calls that a before-tool hook approves run. One of the listed exceptions matters here: an MCP
+  tool that its server marks as needing the person's interaction is always denied. A target with such a write tool
+  cannot be used without a person;
+- under `dontAsk`, every call that would ask is denied, which includes a file tool writing outside the working folder;
+  writes to protected paths (`.claude`, `.git`, `.mcp.json`) are denied even with an allow rule.
 
 Part 1 brings a short script, outside the test suite, that checks these against the installed provider, and
 records the version it ran on.
@@ -374,17 +431,20 @@ records the version it ran on.
 **Why today's hook limits are not enough:** the cost comes from the status line, which may not run here, and
 a hook only acts at the next tool call, so a process that hangs is never stopped.
 
+A station whose `usdPerRun` is greater than `usdPerDay` would wait in the queue forever: `budget-never-fits`.
+
 **Rejected:** a default for `usdPerDay`. Whoever pays should write the number.
 
 ## R18. New diagnostic codes
 
 In `validate`: `webhook-without-auth`, `unknown-origin`, `unknown-line`, `unused-origin`,
 `invalid-trigger`, `invalid-schedule`, `line-without-trigger`, `duplicate-trigger`, `trigger-cycle`,
-`station-needs-person`, `unattended-without-limits`, `irreversible-unattended` (warning),
+`station-needs-person`, `unattended-without-limits`, `budget-never-fits`, `irreversible-unattended` (warning),
 `approvers-required`, `unknown-approver`, `invalid-approver-key`, `unknown-watched-product`,
 `scope-too-wide`, `scope-widened-by-settings`, `restricted-place`.
 
-At run time and in `doctor --serve`: `serve-already-running`, `hooks-not-running`, `scope-not-enforceable`,
+At run time and in `doctor --serve`: `serve-already-running`, `hooks-not-running`,
+`foreign-command-in-run`, `ledger-missing`, `checkout-in-data-folder`, `scope-not-enforceable`,
 `sandbox-unavailable`, `provider-not-headless`, `model-credential-missing`, `webhook-secret-unset`,
 `approver-key-mismatch`, `ephemeral-board`, `data-folder-not-persistent` (warning), `serve-unreachable`.
 
@@ -398,36 +458,87 @@ commits through the engine's own MCP server, `factory-repo`. On 2026-12-23 the o
 its text may not have yet:
 
 1. the push of the **item's branch** is free: class `local`, with no approval;
-2. the factory may **merge** a pull request that another session reviewed, when the change touches no part of
-   high or medium impact. Whether a person still confirms that merge is **not answered**.
+2. the factory may merge a pull request, and a person **always** confirms that merge.
+
+**The merge** changes nothing here. It is `irreversible`, so every run denies it (FR-011, with no exception): the
+line stops in `needs-person`, and the person confirms it in a session.
 
 **What fits as it is:** the runner writes the item in the station's state, as the person's command does in a
-session. Opening or updating the pull request and the review are `external`: they go up in the push run, the only
-process with the forge's key. The commits outlive the checkout, because git worktrees share the repository.
+session. Opening or updating the pull request and the review are `external`: they go up in a push run. The commits
+outlive the checkout, because git worktrees share the repository, and `factory-repo` makes them outside the sandbox,
+which cannot write to `.git` (R7).
 
-**The free push:** as a `local` operation, it happens in the **station run**, by the same row of
-[contracts/hooks.md](contracts/hooks.md) as a commit. So for these stations "a station run writes nothing outside"
-(R4) has one exception, the item's branch, and nothing else: `factory-repo` computes the branch and the repository,
-the agent does not name them, and the shell has no network. What it means without a person: the branch of a run
-that read an event's text can be public, and start the project's CI, before anyone looks at it.
+**The free push goes in a push run, never in the station run.** After the station records its batch, the runner
+starts a push run that may call only `push_branch`, for the branch that `factory-repo` computes from the item. So a
+station run still writes nothing outside (FR-010 has no exception), and the credential that writes to the
+repository is only in the environment of a process that has no shell and no file tools. On a computer with a person
+it may be their git credential; in the cloud it is a variable named in the plant, limited to that repository, and
+never given to a station run.
 
-**The merge:** it is `irreversible`, so FR-011 denies it in every run.
-
-| Answer in spec 009 | What changes here |
-|---|---|
-| A person confirms the merge | nothing: the line stops in `needs-person`, and the person confirms in a session |
-| No person confirms it | FR-011, the `irreversible` rows of the hooks contract, SC-002, and spec 008 (FR-007 and R6) need an exception for this one operation, with its conditions checked by code: reviewed by another session, on that same commit, checks passing, and paths out of the high and medium impact list. It is a change of rule, not of configuration, and needs its own decision |
-
-Until it is answered, this spec keeps the rule: no irreversible operation without a person.
+**What a free push means with nobody watching:** a push to the project's own repository starts its CI with the
+workflow files **of that branch**, and possibly the project's secrets. A station that read a hostile text could
+change a workflow, or a script that a workflow calls, and have it run outside the sandbox, with network. Whether the
+owner's decision also covers this case is a question of its own, Q8 in
+[spec.md](spec.md#open-questions-for-the-owner). The recommendation is an approval of the branch, with its commit in
+the signed text, when no person is in the session. If the push stays free there too, a branch that changes the
+forge's CI files is refused, and the scripts those files call remain an accepted risk, to be written in the guide.
 
 **What does not fit yet:** starting the item's branch switches the checkout to it, and from then on the hooks
-and the manifest are the branch's, not those of `serve.ref` (R2). The engine must first run the hooks from a
-copy outside the checkout. With a free push this matters more, since a branch reaches the remote with no
-person in between.
+and the manifest are the branch's, not those of `serve.ref` (R2). Blocking writes (R7) does not help, because the
+files change with the branch. The engine must first run the hooks from a copy outside the checkout.
 
 **Decision:** until that is done, a machine that can do an operation of the forge or of git cannot be
 `unattended` (`station-needs-person`), so `implement` and `review` need a person in the session. Part 13 of the spec
-lifts it. It depends on 009 implemented and on the answer about the merge.
+lifts it. It depends on 009 implemented and on the answer to Q8.
 
 **Rejected:** trusting the item's branch because the factory made it. A person or another pull request can
 push to it.
+
+## R20. How a run leaves `needs-person`
+
+**Decision:** a run in `needs-person` is on the board's screen, with its reason, how many events and schedules it
+held back, and two lines to copy, sent in the chat like today's approval lines:
+
+| Line | Effect |
+|---|---|
+| `Encerro a execução <run id>` | the run ends as `closed` |
+| `Retomo a execução <run id>` | accepted only when every write of the run's last batch is `pushed` or `synced-manually`: the run goes on to the next station, or to `done`. Otherwise it is refused, with the open writes in the answer |
+
+The hook records them from the prompt of a person's session, and in no run (R6). With `serve.approvers`, the line is
+signed like an approval, and the runner checks the signature. `workcell run --close <run id>` does the same as the
+first line from a terminal, with the same key.
+
+**If nobody does either**, the run ends as `expired` after the same time as an approval, counted from its entry in
+`needs-person`, and keeps its reason. So a forgotten run holds a line for a limited time, and the next event or
+schedule starts a new one. If the answer to Q6a is "no limit", this state keeps a limit of 72 h of its own.
+
+**Why it is safe to expire:** expiring sends nothing and approves nothing. A new run can only write after a new
+approval, and the board shows the person the write whose result is not known.
+
+**Rejected:** an automatic new try. The state exists because code could not decide.
+
+## R21. The approval of a production scope
+
+Applies only if the answer to Q7 is **yes**. If it is **no**, this decision, the `production` key, the row in the
+restart table and `workcell-scope/1` leave the spec, and there is no way to declare a production host.
+
+**Decision:** before the first station, a run whose scope has a production host stops in `waiting-approval` with
+`waiting.kind: scope`. There is no write yet, so the approval of a batch does not fit: this one is of the **run**.
+
+- **What the person sees** on the board: line, run, commit, product and version under test, every host with the
+  production ones marked, and the deadline.
+- **The line they send:** `Aprovo rodar <run id> (sha256 <hash>)`, where the hash is of the scope text in
+  [data-model.md](data-model.md#approval-of-a-production-scope). It is signed with the same key, with a first line of
+  its own, so an approval of a write never serves as one of a scope, nor the opposite.
+- **Who may:** the approvers of the line, or all of `serve.approvers`.
+- **Who checks:** the runner, before it writes the sandbox's settings and starts the provider. It computes the text
+  again from the current checkout, so another host, commit or version makes the approval worthless and the run
+  waits again. No agent takes part.
+- **How many times:** once. The runner writes the signature in the ledger (R9) before the start. A station of such a
+  run that is interrupted does not start again by itself: the run waits for a new approval, since the test already
+  touched production.
+
+Refusing (`Recuso rodar <run id>`) ends the run as `rejected`, and the deadline as `expired`.
+
+**Rejected:** a standing approval for the schedule. #80 asks for an approval for production, and the one who approves
+must know that the test happens now.

@@ -51,8 +51,8 @@ into the manifest, for the hook.
 
 ## On disk
 
-Everything is in the board's folder of spec 005 (`WORKCELL_DATA_DIR` changes its parent), with the same
-atomic writes and locks:
+Everything but the checkouts is in the board's folder of spec 005 (`WORKCELL_DATA_DIR` changes its parent), with the
+same atomic writes and locks:
 
 ```text
 <factory>/
@@ -60,11 +60,20 @@ atomic writes and locks:
   serve.lock                          the process that owns the runs
   runs/<run id>.json                  one per run
   runs/<run id>/hooks-on              the proof of the hooks
-  events/<sha256>.json                the raw event, kept 30 days
+  events/<dedupe key hash>.json       the raw event, kept 30 days
+  ledger.jsonl                        spent approvals and keys the target returned; append only
   dedupe.json  spend.json  schedule.json
   deliveries/<product>.jsonl          one line per delivery (#80)
-  checkouts/<run id>/                 while a process runs
 ```
+
+```text
+<user's cache folder>/workcell/checkouts/<factory>/<run id>/     while a process runs
+```
+
+The checkouts are outside because a run's tools are denied the whole data folder
+([R7](research.md#r7-a-shell-without-a-person-only-in-the-sandbox)). `serve` and `run` do not start if one folder is
+inside the other: `checkout-in-data-folder`. Nothing in a checkout needs to survive a restart. The ledger
+([R9](research.md#r9-an-approval-is-signed-by-the-approver)) is no part of the board's API nor of its tools.
 
 A board without `runs/` is a board of today: the board's format does not change.
 
@@ -79,7 +88,7 @@ A board without `runs/` is a board of today: the board's format does not change.
 | `reason` | code and text for `needs-person`, `failed`, `expired` |
 | `commit` | the checkout of the last process |
 | `processes[]` | `{ kind, session, pid, startedAt, endedAt, costUsd, end }` |
-| `waiting` | `{ since, expiresAt, writes }` |
+| `waiting` | `{ kind: batch \| scope \| person, since, expiresAt, writes?, held }`; `held` counts the events and schedules it held back |
 | `attempts` | of the current station |
 
 ```text
@@ -90,10 +99,13 @@ queued ─► running ─► waiting-approval ─► pushing ─► (next statio
    └── waiting-approval (production scope)   │
                             ├─► rejected  the person refused
                             └─► expired   nobody answered
+
+needs-person ─► closed | (next station) running | done | expired
 ```
 
-`done`, `rejected`, `expired` and `failed` are final. `needs-person` ends when a person closes it on the
-board, after acting in a session; the runner never leaves it alone. A batch with only `local` writes skips
+`done`, `rejected`, `expired`, `closed` and `failed` are final. A person closes or resumes a run in `needs-person`, and
+without an answer it expires ([R20](research.md#r20-how-a-run-leaves-needs-person)). The runner never sends anything
+from that state by itself. A batch with only `local` writes skips
 the wait.
 
 ### Item from an event
@@ -112,7 +124,21 @@ workcell-approval/1
 <factory> <item> <target> <write id> <hashes, sorted> <by> <at> <expiresAt>
 ```
 
+`write id` and `hashes` are what the hook computes again, never the stored values. The approval is spent when the
+SHA-256 of its signature is in `ledger.jsonl`; `used` on the board is only what the screen shows.
+
 An approval with no signature keeps working in a person's session, as today.
+
+### Approval of a production scope
+
+Only if Q7 is answered yes ([R21](research.md#r21-the-approval-of-a-production-scope)). It is stored in the run's file.
+The hash in the person's line is of the first two lines; the signature covers the three:
+
+```text
+workcell-scope/1
+<factory> <run id> <line> <commit> <product@version or -> <hosts, sorted, production ones with !>
+<by> <at> <expiresAt>
+```
 
 ## Headless run
 
@@ -124,7 +150,8 @@ What the engine asks of `ProviderAdapter` ([R5](research.md#r5-the-provider-adap
 | `model`, `effort`, `usd` | from the machine and the limits |
 | `tools` | `station` (what the machine may do) or `push` |
 | `servers` | the MCP servers of this run |
-| `shell` | `none` \| `{ hosts, hidden }` |
+| `shell` | `none` \| `{ hosts }` |
+| `hidden`, `readOnly` | for the shell and the file tools: the data folder, and the guards' files ([R7](research.md#r7-a-shell-without-a-person-only-in-the-sandbox)) |
 | `env` | already filtered |
 
 It returns `{ command, args, env, input }`, or a refusal when this computer cannot give what was asked

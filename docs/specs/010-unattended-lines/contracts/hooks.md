@@ -17,7 +17,7 @@ environment). Without those variables nothing here applies: the contracts of
 | Station started by `/factory-<station>` | yes: typed | the runner writes the station's state before the start; the prompt starts nothing, and the `Skill` tool cannot start another station |
 | `ask` on an external write | yes | `deny` in a station run; a signed approval on the board in a push run |
 | `ask` on an irreversible write | yes | `deny`, always: `hooks.run.needsSession` |
-| Approval lines in the prompt | yes: typed | ignored |
+| Lines in the prompt (approve, refuse, close, resume) | yes: typed | ignored |
 | `person` of `factory/local.yaml`, in the stamp | yes | not read; the approver's name from the signed approval |
 | Halted station restarted by typing | yes | only a person, in a session |
 | Limits: `enforce` turned off by a person | yes | always on; kept by the runner and by the provider |
@@ -42,34 +42,44 @@ run's file.
 | Case, `external` with `approval: board` | Decision |
 |---|---|
 | No match | `deny` |
-| Match, no approval, or already used | `deny` |
+| Match, no approval | `deny` |
+| Match, the write's identity or text hashes, computed again by the hook, are not the signed ones | `deny` |
+| Match, the approval's signature is already in the ledger, whatever `used` says on the board | `deny` |
+| Match, the ledger is missing or cannot be read, and some run already has a push | `deny`: `ledger-missing` |
 | Match, approval without a signature, by someone not listed for the line, for another write, or that does not verify | `deny` |
 | Match, valid signature, past `expiresAt` | `deny` |
 | Match, valid, the issue changed at the source since the batch | `deny` |
-| Match, valid, an argument still `unpinned` | `deny` |
+| Match, valid, an argument still `unpinned`, or the mark of an item whose key is not in the ledger | `deny` |
 | Match, valid, everything pinned | reserve, then `allow` + stamp |
 
 | Other cases | Decision |
 |---|---|
 | `external` with `approval: ask`, any approval | `deny`: `hooks.run.needsSession` |
 | `irreversible`, any approval | `deny`: `hooks.run.needsSession`; the approval is not spent |
-| `local` | `deny`: a push run has no station |
+| `local` | `deny`: a push run has no station. With part 13, `push_branch` of the run's item is the one exception ([R19](../research.md#r19-with-the-repository-target-of-76)) |
 | `read` of the target, board's reads | pass |
 | Shell, file tools, subagents | not given to the process; the hook's matcher does not change |
 
 **Stamp:** `fábrica <f> · estação <s> · máquina <m> · aval de <approver> (board) · execução <run id>`. The new part
-is only in a run.
+is only in a run. A run that receives a product adds `· sobre <product> <version>`, and one with a scope adds
+`· escopo <hosts>`: `sobre release 1.4.2 · escopo staging.shop.example`. With more than three hosts, the first three and
+`+N`; the run on the board has them all.
 
 **Pinned transition:** the after-tool hook stores the answer of the adapter's `transitions` read for the
 issue (id → status). The transition's id is pinned when that map leads to the status of the approved call. A map
 older than the run does not count.
 
-**Reserve:** as today, before the `allow`. A push that dies after it leaves the write open with its approval
+**Reserve:** before the `allow`, in the ledger first and then on the board as today. The after-tool hook adds to the ledger
+the key that the target returned for a created item. A push that dies after it leaves the write open with its approval
 spent, so no later run can repeat it.
 
 ## Invariants
 
 - `ask` is never an answer in a run.
-- With the variables, no decision is weaker than without them.
+- With the variables, no decision is weaker than without them, with one exception: the pinned transition. In a session
+  the hook asks about its id; in a push run it answers `allow`, because it checked the id against the target's own
+  list, which the session's hook does not do. No other argument gets this.
+- No tool of a station run can write the files that decide: the hooks, the manifest, the settings, the ledger and the
+  repository's `.git` ([R7](../research.md#r7-a-shell-without-a-person-only-in-the-sandbox)).
 - An error in the hook denies, as today; without the proof of the hooks, the runner ends the process.
 - Text that came from an event or an issue is never compared with an approval line, a command or an approver.

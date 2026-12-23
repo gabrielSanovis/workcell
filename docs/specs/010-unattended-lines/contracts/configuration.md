@@ -45,7 +45,8 @@ watchers:                                        # #79
 ```
 
 An origin wakes a line in one way only: `when: event` and a watcher on the same origin for the same line are
-`duplicate-trigger`. The example leaves out the products and the line that deliver `release` (#77).
+`duplicate-trigger`. `production: true` exists only if the answer to Q7 is yes
+([R21](../research.md#r21-the-approval-of-a-production-scope)). The example leaves out the products and the line that deliver `release` (#77).
 
 ### `serve`
 
@@ -109,7 +110,8 @@ Errors, unless marked.
 | `trigger-cycle` | `delivered` triggers that come back to the same line |
 | `station-needs-person` | a line with an automatic trigger has a station whose machine is not `unattended`; or an `unattended` machine can do an operation of git or of a forge ([R19](../research.md#r19-with-the-repository-target-of-76)) |
 | `unattended-without-limits` | such a station without both limits, or no `serve.limits.usdPerDay` |
-| `approvers-required` | a line with an automatic trigger can do an external write, or has a production host, and there are no approvers |
+| `budget-never-fits` | a station of such a line has `usdPerRun` greater than `serve.limits.usdPerDay` |
+| `approvers-required` | a line with an automatic trigger can do an external write, or has a production host, and there are no approvers. `workcell run` checks the same for any line it starts |
 | `unknown-approver`, `invalid-approver-key` | a name out of the list; a key that is not Ed25519 |
 | `irreversible-unattended` | such a line can do an irreversible write (warning: it will stop there for a person) |
 | `unknown-watched-product` | `observes` a product no line delivers |
