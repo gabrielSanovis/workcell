@@ -298,7 +298,7 @@ by the hooks, the clock is injected, and HTTP is on `127.0.0.1` with a free port
 - **SC-009**: With a fake clock: a tick during an open run is skipped, a missed tick is not run late,
   the approval expires on time, and the day's budget holds the queue and releases it the next day. With two
   places: two runs of one item never overlap, two pushes never overlap, and two stations whose limits together pass the
-  day do not both start. A fake provider that ends with the plan's usage limit sends the run back to the queue until the
+  day do not both start, and the table of [R17](research.md#r17-cost-and-time) holds row by row. A fake provider that ends with the plan's usage limit sends the run back to the queue until the
   reset, with no attempt counted.
 - **SC-010**: The settings generated for a run with a scope list exactly the scope's hosts. The refusal
   of another host by the real sandbox is a manual check on Linux, recorded in the pull request. This **changes the
@@ -324,7 +324,7 @@ Answered on 2026-12-23.
 | Q5 | May `serve` send a notification that a line is waiting? | **Yes**: a fixed text without content, to one address declared in the plant ([R12](research.md#r12-a-notice-with-no-content)) |
 | Q6a | How long does a batch wait for an approval? | **72 h**, then the line ends as `expired` ([R10](research.md#r10-the-board-is-the-first-approval-channel)) |
 | Q6b | How many provider processes at the same time? | **Up to 2** by default ([R1](research.md#r1-one-process-one-runner-two-commands)) |
-| Q6c | Must the plant say how much `serve` may spend per day? | **No**: `usdPerDay` has a default. On a monthly plan it is a brake, not money ([R17](research.md#r17-cost-and-time)) |
+| Q6c | Must the plant say how much `serve` may spend per day? | **No**: `usdPerDay` has a default, US$ 10. On a monthly plan it is a brake, not money ([R17](research.md#r17-cost-and-time)) |
 | Q7 | May the security lab test production? | **Not for now**: only test environments ([R15](research.md#r15-the-scope-of-a-line-is-the-sandbox-of-its-runs)) |
 
 And one of spec 009, on the same day: a person always confirms the factory's merge, so FR-011 has no exception.
@@ -337,16 +337,13 @@ Not decided. The recommendation is in the text of part 13, which waits for the a
 |---|---|---|---|
 | Q8 | Spec 009 makes the push of the item's branch free. Also when no person is in the session? It affects only part 13 | No: there, one approval of the branch, with its commit | Free there too: faster, but a hostile text can reach the project's CI, and its secrets, before anyone looks; a branch that changes the CI files is still refused. With approval: a person looks at the branch before the CI runs it ([R19](research.md#r19-with-the-repository-target-of-76)) |
 
-And one number: the default of `usdPerDay`. The owner suggested a value and asked to be told if it is too low; the
-provisional one is in [contracts/configuration.md](contracts/configuration.md#serve), and no other text depends on it.
-
 ## Implementation parts
 
 Each part is one pull request. "Parallel" means no shared files with the parts named.
 
 | Part | Issue | What | Main files | Depends on | Parallel with |
 |---|---|---|---|---|---|
-| 1 | #78 | The provider adapter starts a headless run and reads its result; `bench` uses it | `src/provider/*`, `src/commands/bench.ts` | — | 2, 3, 4 |
+| 1 | #78 | The provider adapter starts a headless run and reads its result; `bench` uses it | `src/provider/*`, `src/commands/bench.ts` | #113 (PR 118) merged: it changes `bench.ts` too | 2, 3, 4 |
 | 2 | #78 | Guards without a person: run environment, `ask` → `deny`, prompt lines off, hook proof, pinned transition | `src/hooks/*`, `src/i18n/hooks.ts` | #113 (PR 118) merged | 1, 4 |
 | 3 | #78 | Signed approvals, the ledger, refusal, closing, resuming and expiry on the board | `src/board/{commands,items,hook-commands}.ts`, `src/board/ledger.ts` (new), `src/hooks/pre-tool-use.ts` | 2 (same hook file) | 1, 4 |
 | 4 | #78 | Plant model: event origins, `lines`, `when`, `receives`, `serve`, `unattended`; `validate` and the graph | `src/config/{products,factory-config,chain,machine}.ts`, `src/preset/preset-v2.ts`, `src/generate/{graph,manifest}.ts` | #113 (PR 118) merged | 1, 2, 3 |

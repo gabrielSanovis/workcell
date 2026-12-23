@@ -463,10 +463,20 @@ and waiting for the next day could let the approval expire.
 On a monthly plan nothing is charged by it: it is a brake against a line that got out of control. It can go a little
 over, because the provider checks it between calls.
 
-**`usdPerDay` has a default** (Q6c), so a project on a monthly plan does not have to guess a number. The default is
-written only in the contract. A default equal to the `usdPerRun` of a station lets that station start only on a day when
-nothing was spent yet, and leaves no room for two at the same time; the guide says to use a few times the cost of one
-run. A station whose `usdPerRun` is greater than `usdPerDay` would wait forever: `budget-never-fits`.
+**`usdPerDay` has a default** (Q6c), US$ 10, so a project on a monthly plan does not have to guess a number. With
+`usdPerRun: 5`, the value of the guide, the day holds two runs at their limit, which is what `concurrency: 2` needs:
+
+| Spent today | Reserved | A station of US$ 5 wants to start | |
+|---|---|---|---|
+| 0 | 0 | 0 + 0 + 5 ≤ 10 | starts |
+| 0 | 5 | 0 + 5 + 5 ≤ 10 | starts: two at the same time |
+| 2 (each one cost 1) | 0 | 2 + 0 + 5 ≤ 10 | starts |
+| 2 | 5 | 2 + 5 + 5 > 10 | waits for the other one to end, not for the next day |
+| 6 | 0 | 6 + 0 + 5 > 10 | waits for the next day |
+
+So two run together only while nothing was spent, and the last part of the day's limit, smaller than one `usdPerRun`, is
+not used by stations. A project that wants more raises `usdPerDay`, or lowers the `usdPerRun` of its stations.
+A station whose `usdPerRun` is greater than `usdPerDay` would wait forever: `budget-never-fits`.
 
 **When the usage limit of the plan itself ends** in the middle of a run (the session's or the week's), the provider
 refuses every request until a reset time, and the process ends with an error. This is not a failure of the line:
@@ -507,8 +517,8 @@ At run time and in `doctor --serve`: `serve-already-running`, `hooks-not-running
 ## R19. With the repository target of #76
 
 Spec 009 (the repository and forge target, written at the same time as this one) binds a station to one item and
-commits through the engine's own MCP server, `factory-repo`. On 2026-12-23 the owner took two decisions on it, which
-its text may not have yet:
+commits through the engine's own MCP server, `factory-repo`. On 2026-12-23 the owner took two decisions on it, and
+its text has them:
 
 1. the push of the **item's branch** is free: class `local`, with no approval;
 2. the factory may merge a pull request, and a person **always** confirms that merge.
@@ -538,7 +548,9 @@ forge's CI files is refused, and the scripts those files call remain an accepted
 
 **What does not fit yet:** starting the item's branch switches the checkout to it, and from then on the hooks
 and the manifest are the branch's, not those of `serve.ref` (R2). Blocking writes (R7) does not help, because the
-files change with the branch. The engine must first run the hooks from a copy outside the checkout.
+files change with the branch. The engine must first run the hooks from a copy outside the checkout. And the project's own
+git hooks run at each commit of `factory-repo`, outside the sandbox: a script they call could have been edited by the
+station. Without a person they must not run, and the CI is the one that checks.
 
 **Decision:** until that is done, a machine that can do an operation of the forge or of git cannot be
 `unattended` (`station-needs-person`), so `implement` and `review` need a person in the session. Part 13 of the spec

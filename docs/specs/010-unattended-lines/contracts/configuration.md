@@ -60,7 +60,7 @@ serve:
     ana: { publicKey: "ed25519:MCowBQYDK2VwAyEA..." }
   readers: {}                        # same format; read the board, approve nothing
   approval: { expiresIn: 72h }
-  limits: { runsPerHour: 6, maxPending: 100 }     # and usdPerDay, below
+  limits: { usdPerDay: 10, runsPerHour: 6, maxPending: 100 }
   notify: { urlEnv: FACTORY_NOTIFY_URL }
 ```
 
@@ -68,7 +68,7 @@ Defaults: `concurrency` 2, `approval.expiresIn` 72h, `limits.runsPerHour` 6, `li
 
 | Key | Default | Notes |
 |---|---|---|
-| `limits.usdPerDay` | **5** | **provisional**: the owner will confirm the number. This is the only place where it is written. An estimate from the tokens, not a charge ([R17](../research.md#r17-cost-and-time)) |
+| `limits.usdPerDay` | **10** | an estimate from the tokens, not a charge. Two stations with `usdPerRun: 5` fit at the same time ([R17](../research.md#r17-cost-and-time)) |
 
 ## Preset
 
