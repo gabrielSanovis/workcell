@@ -408,14 +408,14 @@ class PreToolUse {
   }
 
   /**
-   * Why an approval said to be of this session is not backed by its conversation; '' when it is. A hook
+   * Why the approval is not backed by the conversation of the session it names; '' when it is. A hook
    * called by hand can confirm against an invented conversations folder, so this hook looks in its own.
-   * It cannot read the conversation of another session: that approval counts as the board has it.
    */
   private approvalRefusal(found: BoardWrite, seen: string[]): string {
-    const { session, message: id, line } = found.target.approval;
-    if (s(session) !== s(this.payload.session_id) || seen.includes(s(id))) return '';
-    return messageRefusal(this.io, this.manifest, this.payload, { message: s(id), line: s(line) });
+    const approval = found.target.approval;
+    const of = { session: s(approval.session), message: s(approval.message), line: s(approval.line) };
+    if (of.session === s(this.payload.session_id) && seen.includes(of.message)) return '';
+    return messageRefusal(this.io, this.manifest, this.payload, of);
   }
 
   /** Why what the person sent does not count as an approval of this write, and how to go on; '' when there is nothing to say. */
@@ -436,8 +436,8 @@ class PreToolUse {
   /**
    * Whether the board approval lets the call through without asking. An irreversible operation (or one
    * whose approval is `ask`) is confirmed by the person at the moment of the call: the board approval is
-   * named (`cited`), not reserved, so a refusal leaves it unused (spec 008, R5). `refused`: why this
-   * session's conversation does not back the approval, which is then neither spent nor named.
+   * named (`cited`), not reserved, so a refusal leaves it unused (spec 008, R5). `refused`: why the
+   * conversation does not back the approval, which is then neither spent nor named.
    */
   private async boardDecision(found: BoardWrite, toolInput: Loose, write: Loose, seen: string[]): Promise<{ byBoard: boolean; cited: boolean; refused: string }> {
     const covered = this.boardApproval(found, toolInput, write);

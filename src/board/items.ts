@@ -28,7 +28,7 @@ export interface Approval {
   /** The session and the message that confirmed it; without them, it does not release a write. */
   session?: string;
   message?: string;
-  /** The line of the message, so that a hook of the same session can look for it again. */
+  /** The line of the message, so that the hook can look for it again before using the approval. */
   line?: string;
 }
 

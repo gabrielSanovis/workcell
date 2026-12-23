@@ -17,9 +17,9 @@ estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração m
 - Each "Aprovo subir" line of a message now counts only once: the same message sent to the hook again is
   refused, even after the approval was used or withdrawn (#136). "Retiro o aval de" also removes the lines
   still to be confirmed, and works without your name in `factory/local.yaml`.
-- Before using an approval given in the same session, the hook looks for its message in the transcript
-  again (#136), so one confirmed against an invented conversations folder asks instead. An approval of
-  another session is still used as the board has it.
+- Before using an approval, the hook looks for its message again in the transcript of the session that
+  gave it (#136), so one confirmed against an invented conversations folder asks instead. An approval
+  whose conversation was deleted asks again.
 
 ## 0.43.1
 

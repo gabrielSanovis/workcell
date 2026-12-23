@@ -1,4 +1,4 @@
-import { closeSync, fstatSync, openSync, readSync, realpathSync } from 'node:fs';
+import { closeSync, fstatSync, openSync, readdirSync, readSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import type { PersonMessageAnswer, PersonMessageQuery, PersonMessageReason } from './adapter.js';
@@ -18,6 +18,9 @@ const NEWLINE = 0x0a;
 const DESKTOP = 'claude-desktop';
 
 type Entry = Record<string, unknown>;
+
+/** A question about a file that is already known. */
+type FileQuery = PersonMessageQuery & { transcript: string };
 
 const isRecord = (value: unknown): value is Entry => typeof value === 'object' && value !== null && !Array.isArray(value);
 
@@ -44,7 +47,7 @@ function realPath(path: string): string | undefined {
  * The transcript's real path, once it is this session's: exactly `<conversations>/<project>/<session>.jsonl`,
  * with the links followed. A deeper file (`<session>/subagents/...`) is not the main conversation.
  */
-function locate({ transcript, session, env }: PersonMessageQuery): { path: string } | { reason: PersonMessageReason } {
+function locate({ transcript, session, env }: FileQuery): { path: string } | { reason: PersonMessageReason } {
   if (!/^[\w-]+$/.test(session) || !transcript || transcript.includes('\0')) return { reason: 'path-refused' };
   const root = conversationsDir(env);
   const isTheSessions = (path: string, conversations: string): boolean =>
@@ -198,8 +201,8 @@ function search(fd: number, query: PersonMessageQuery): PersonMessageAnswer {
   return no(reason);
 }
 
-/** `ProviderAdapter.personMessage` for Claude Code. A damaged line on the way to the answer recognises nothing. */
-export function personMessage(query: PersonMessageQuery): PersonMessageAnswer {
+/** Looks in one file. A damaged line on the way to the answer recognises nothing. */
+function inFile(query: FileQuery): PersonMessageAnswer {
   let fd: number | undefined;
   try {
     const found = locate(query);
@@ -212,4 +215,33 @@ export function personMessage(query: PersonMessageQuery): PersonMessageAnswer {
   } finally {
     if (fd !== undefined) closeSync(fd);
   }
+}
+
+/**
+ * Looks for the session in every project of the conversations folder: a worktree is another project. Only
+ * a file with the session's name is opened. The same session may be in more than one project (moved to a
+ * worktree, copied): one with the person's message is enough, since each one goes through the same checks.
+ */
+function inAnyProject(query: PersonMessageQuery): PersonMessageAnswer {
+  if (!/^[\w-]+$/.test(query.session)) return no('path-refused');
+  const root = conversationsDir(query.env);
+  let projects: string[];
+  try {
+    projects = readdirSync(root);
+  } catch (e) {
+    return no((e as NodeJS.ErrnoException).code === 'ENOENT' ? 'missing' : 'unreadable');
+  }
+  let answer = no('missing');
+  for (const project of projects) {
+    const found = inFile({ ...query, transcript: join(root, project, `${query.session}.jsonl`) });
+    if (found.confirmed) return found;
+    if (found.reason !== 'missing') answer = found;
+  }
+  return answer;
+}
+
+/** `ProviderAdapter.personMessage` for Claude Code. */
+export function personMessage(query: PersonMessageQuery): PersonMessageAnswer {
+  const { transcript } = query;
+  return transcript === undefined ? inAnyProject(query) : inFile({ ...query, transcript });
 }

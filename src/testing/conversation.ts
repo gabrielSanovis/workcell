@@ -54,9 +54,16 @@ export function notByThePerson(chat: Conversation, text: string, message: string
   };
 }
 
-export async function conversation(t: Parameters<typeof tempDir>[0], root: string, projectEnv: Record<string, string>, session: string = randomUUID()): Promise<Conversation> {
-  const config = await tempDir(t);
-  const transcript = join(config, 'projects', 'C--work-example', `${session}.jsonl`);
+/** `config` puts the session in the conversations folder of another one, and `project` in another project of it. */
+export async function conversation(
+  t: Parameters<typeof tempDir>[0],
+  root: string,
+  projectEnv: Record<string, string>,
+  session: string = randomUUID(),
+  place: { config?: string; project?: string } = {},
+): Promise<Conversation> {
+  const config = place.config ?? (await tempDir(t));
+  const transcript = join(config, 'projects', place.project ?? 'C--work-example', `${session}.jsonl`);
   const env = { ...projectEnv, CLAUDE_CONFIG_DIR: config };
 
   const hook: Conversation['hook'] = (name, input) => runHook(root, name, { session_id: session, transcript_path: transcript, cwd: root, ...input }, env);
