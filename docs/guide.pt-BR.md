@@ -197,12 +197,77 @@ porque lê só o armazenamento local.
 
 No detalhe de um item, para cada destino, a tela mostra o texto já convertido e os botões
 "Aprovar para <destino>", "Retirar aval" e "Subir para <destino>". Cada botão escreve uma linha na
-sua caixa de entrada, e nada acontece até você enviar. As linhas de aval ("Aprovo subir…", "Retiro
-o aval de…", "Sincronizei à mão…") ficam em português em qualquer idioma: o hook da fábrica as
-reconhece por esse texto. A linha de aval leva o hash do texto que a tela mostrou: a fábrica grava o
-aval sem passar pelo modelo e só se o texto ainda for aquele. Com o aval, a subida para aquele
-destino não pergunta de novo, e o carimbo diz `(board)`; se o texto mudar, a pergunta volta. O aval
-vale até a escrita chegar ao destino.
+sua caixa de entrada, e nada acontece até você enviar. As linhas do board ("Aprovo subir…" para
+aprovar, "Retiro o aval de…" para retirar, "Sincronizei à mão…" para dizer que você já gravou no
+destino) ficam em português em qualquer idioma: o hook da fábrica as reconhece por esse texto. A linha
+de aval leva o hash do texto que a tela mostrou, um código que muda quando o texto muda.
+
+Você só envia a linha. A fábrica faz o resto em duas etapas, sem passar pelo modelo:
+
+1. **Pedido.** No envio, a fábrica confere o item, o destino e o texto. Uma linha errada é recusada,
+   com o motivo. Uma linha certa volta como "recebida, a confirmar": ela ainda não vale.
+2. **Confirmação.** A fábrica procura a sua mensagem no transcript da sessão, o arquivo em que o
+   Claude Code guarda a conversa. Se acha a mensagem, escrita por você e com a linha inteira, o pedido
+   vira aval. Ela procura antes de uma escrita daquele item subir do board, no fim do turno e quando
+   você envia a mensagem seguinte na mesma conversa (isso cobre um turno que você interrompeu). O
+   pedido que não se confirma até esse último momento é descartado, e a fábrica diz por quê.
+
+Com o aval, a subida para aquele destino não pergunta de novo, e o carimbo diz `(board)`. O que saber
+sobre ele:
+
+- **É usado uma vez.** O aval cobre as escritas do item abertas para aquele destino, uma chamada para
+  cada uma. Se o texto mudar, ou se o destino falhar depois de a chamada sair, a fábrica volta a perguntar.
+- **Algumas escritas sempre perguntam:** uma operação irreversível, uma que o adaptador marca com
+  `approval: ask`, uma chamada com algo que a fábrica não confere, como o id de uma transição do Jira, e
+  uma escrita do lote de uma estação ainda ativa nesta sessão. Para esta, aprove na conversa ou suba-a
+  numa sessão nova.
+- **Cada mensagem vale uma vez.** Para aprovar a mesma coisa de novo, envie a linha numa mensagem nova.
+- **"Sincronizei à mão…" passa pelas mesmas duas etapas.** Até ser confirmada, a escrita fica aberta, e
+  subi-la pergunta mesmo com aval. Depois de confirmada, a escrita fecha de vez, com a chave.
+- **"Retiro o aval de…" vale na hora.** Ela remove o aval e as linhas de aval ainda a confirmar, de
+  qualquer conversa. Ela não cancela uma linha "Sincronizei à mão…". É também a única linha que o
+  terminal (`board.mjs command`) aceita: aprovar e sincronizar à mão são recusados ali, mesmo quando é
+  você quem roda o comando.
+- **O board mostra o que está à espera:** "aval a confirmar" ou "sincronização à mão a confirmar", com
+  a hora do envio. Até lá, a escrita não aparece como aprovada. Só a conversa em que você enviou a linha
+  a confirma; para seguir em outra, envie a linha de novo lá.
+- **Um aval de antes desta versão volta a perguntar.** Ele não diz que mensagem o deu, e o board mostra
+  "aval sem a mensagem que o deu, não vale". Envie a linha de novo.
+
+### Quando uma linha de aval não vale
+
+Nenhuma escrita sobe por causa dela: a escrita pergunta, e você pode confirmar na conversa. A fábrica
+diz o motivo quando recusa a linha, pergunta ou a descarta.
+
+Recusada no envio:
+
+- o texto mudou desde que a tela o mostrou, o item ou o destino não existe, ou não há mais nada a
+  subir;
+- a linha foi editada e saiu do formato do board;
+- a mesma mensagem já foi tratada, ou traz duas chaves diferentes para a mesma escrita;
+- falta o seu nome no `factory/local.yaml`, ou o Claude Code não disse em que mensagem a linha veio
+  (atualize o Claude Code).
+
+Recebida, mas não confirmada:
+
+- a linha está dentro de um texto que você colou, quando o Claude Code o marca como colado, ou numa
+  mensagem que é um comando de barra (`/factory-…`). Envie a linha numa mensagem só dela;
+- a mensagem foi entregue com o Claude ainda trabalhando. O Claude Code pode gravá-la sem o
+  identificador que a fábrica procura. Espere o fim do turno e envie de novo;
+- a sessão não tem interface (`claude -p`, ou um programa feito com o Agent SDK). Ela nunca conta, de
+  propósito: o modelo pode iniciar uma sessão dessas já com a linha;
+- não dá para ler o transcript, ou a fábrica não conhece o formato dele. O formato é interno do Claude
+  Code e pode mudar numa atualização. Ele foi medido no app desktop (2.1.355, no Windows); o do
+  terminal interativo ainda não foi medido.
+
+Confirmada antes, mas não achada na hora de usar:
+
+- a conversa em que você aprovou foi apagada, por você ou pela limpeza do próprio Claude Code;
+- você aprovou em outro perfil do Claude Code (outro `CLAUDE_CONFIG_DIR`), que guarda as conversas em
+  outra pasta.
+
+Use o botão do board ou copie a linha sem mudar. Uma linha com algo antes dela (`>`, marca de lista) ou
+com maiúsculas diferentes não é reconhecida, e pode ficar sem resposta.
 
 ### Jira fora do ar
 
@@ -749,9 +814,50 @@ Com o instalador, o código-fonte do projeto fica no computador de pessoas de pr
 costumam ter com ele o mesmo cuidado que dev e QA. A direção é levar as estações de
 produto/descoberta para um serviço que tenha o acesso ao código, no lugar do computador de cada um.
 
-O aval pelo board vale porque o modelo não escreve as mensagens da pessoa: as linhas "Aprovo subir…"
-chegam ao board pelo hook da mensagem. O `settings.json` gerado barra, em `permissions.deny`, chamar o
-`board.mjs` com `command` ou `reserve` pelo Bash e gravar com Write ou Edit no estado da estação
-(`.claude/factory/state/`) e na pasta do board. São regras por padrão de texto: um comando montado de
-outro jeito no Bash ainda passa por elas. Por isso o texto das issues é tratado como dado, nunca como
-instrução, e uma injeção numa issue que tente aprovar sozinha esbarra nessa defesa, não numa garantia.
+### O que o aval pelo board garante
+
+O aval pelo board se apoia numa coisa: o modelo não escreve as suas mensagens na conversa. A fábrica só
+aceita uma linha que ela acha no transcript como mensagem sua, e procura a mensagem de novo antes de
+usar o aval. Por isso o `board.mjs` não aprova em seu nome, e uma linha escrita pelo modelo, por uma
+ferramenta ou por um subagente, ou dentro de uma issue, não conta.
+
+Isso dificulta forjar um aval. **Não é uma garantia contra um programa que roda com o seu usuário** no
+seu computador: ele pode fazer o que você pode. Os caminhos que restam:
+
+- **Forjar a conversa:** acrescentar uma mensagem falsa ao transcript verdadeiro, ou um arquivo de
+  sessão falso à pasta de conversas verdadeira.
+- **Escrever direto nos arquivos do board**, por exemplo um aval que aponta para qualquer mensagem que
+  você enviou.
+- **Trocar a pasta de conversas:** abrir o Claude Code com um `CLAUDE_CONFIG_DIR` que aponta para uma
+  pasta inventada. Os hooks dessa sessão confiam nessa pasta.
+- **Digitar por você:** um script que controla um terminal interativo e envia a linha parece você.
+- **Pular a fábrica:** mudar os hooks gerados, ou chamar o destino direto com a sua chave.
+
+O programa dos hooks, `.claude/factory/hooks.mjs`, também pode ser chamado à mão com uma entrada
+inventada:
+
+- Ele pode gastar ou retirar um aval, ou descartar uma linha ainda a confirmar. O efeito é a fábrica
+  voltar a perguntar.
+- Com uma pasta de conversas inventada, ele pode confirmar um aval falso. O board pode mostrá-lo como
+  aprovado, mas a escrita ainda pergunta: o hook da própria sessão procura de novo, na pasta dele.
+- Com o mesmo truque, ele pode fechar uma escrita como sincronizada à mão. **Esta não é conferida de
+  novo:** o board deixa de oferecer uma escrita que nunca chegou ao destino.
+- Com um resultado de ferramenta inventado (`PostToolUse`), ele pode marcar uma escrita como enviada e
+  gastar o aval dela. O efeito é o mesmo: a escrita fecha sem estar no destino.
+
+Se uma escrita aparece como enviada ou sincronizada à mão e você não a reconhece, confira o destino. Se
+ela não está lá, rode a estação de novo para gravar um lote novo.
+
+O `settings.json` gerado põe mais uma barreira, em `permissions.deny`. Ele barra os comandos de shell
+que chamam o `board.mjs` com `command`, `reserve` ou `result`, ou que citam a pasta do board ou o estado
+da estação (`.claude/factory/state/`), e barra Write e Edit nessas pastas. São regras por texto: um
+comando montado de outro jeito ainda passa. **Elas cobrem o `board.mjs` e não cobrem o `hooks.mjs`:**
+nenhuma regra da fábrica barra um comando de shell que o chame direto.
+
+Por isso o texto das issues é tratado como dado, nunca como instrução. Uma injeção numa issue que tente
+aprovar sozinha esbarra nessas defesas, não numa garantia.
+
+**Recomendação: uma chave por pessoa no destino.** Não divida uma chave entre o time. Com uma chave para
+cada pessoa, o destino registra que usuário fez cada escrita, e dá para cancelar uma chave sem parar as
+outras. A chave identifica o usuário, mas **não distingue a pessoa do modelo**: o Claude grava com a
+mesma chave que você.

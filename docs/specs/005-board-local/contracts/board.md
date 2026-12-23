@@ -37,7 +37,9 @@ ferramenta nenhuma: na aba Code, a chamada da tela ao servidor não chega (R1, R
 | `mark_synced` | modelo (pedido da pessoa na conversa) | `item`, `target`, `key` | o item | `permissions.ask`: a pessoa confirma cada chamada, porque ela fecha a escrita sem ir ao destino; confere o formato da chave pelo adaptador (FR-033) |
 
 Aprovar e retirar o aval não são ferramentas: são linhas que a pessoa envia na conversa, gravadas
-pelo hook `UserPromptSubmit` (abaixo). Assim o modelo não tem como aprovar.
+pelo hook `UserPromptSubmit` (abaixo). O modelo não escreve essas mensagens, e nenhuma ferramenta dele
+aprova. O que isso garante e o que não garante está no
+[guia](../../../guide.pt-BR.md#o-que-o-aval-pelo-board-garante).
 
 - `record_batch` grava o lote no item (e cria os itens das escritas com `ref`), muda o estado da
   fábrica, guarda o carimbo e marca cada destino externo habilitado como "a subir". Ele recusa o
@@ -100,7 +102,8 @@ confirmação. Se nada mais está aberto na hora de confirmar, o pedido sai com 
 não mudam. O mesmo vale para um aval confirmado depois dela: não há mais o que aprovar.
 
 Confirmar um pedido não é comando: só os hooks fazem isso, no próprio processo, com a função
-`confirmRequests`.
+`confirmRequests`. O `hooks.mjs` chamado à mão ainda chega ao `command`, ao `reserve` e ao `result`: o que
+sobra desse risco está em [hooks.md](hooks.md#hook-chamado-à-mão).
 
 O aval é gasto antes da chamada sair (`reserve`), não depois: um aval do board libera uma chamada
 só, mesmo se o registro do resultado falhar (Node com erro, board ocupado, chamada interrompida).

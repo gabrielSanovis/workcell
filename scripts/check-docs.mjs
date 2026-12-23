@@ -40,6 +40,7 @@ const PAIRS = [
       [3, 'Session start', 'Início de sessão'],
       [2, 'Local board', 'Board local'],
       [3, 'Approving from the board', 'Aval pelo board'],
+      [3, 'When an approval line does not count', 'Quando uma linha de aval não vale'],
       [3, 'When Jira is down', 'Jira fora do ar'],
       [3, 'The batch', 'O lote'],
       [2, 'First-time setup (product and QA)', 'Primeiro acesso (produto e QA)'],
@@ -55,6 +56,7 @@ const PAIRS = [
       [3, 'An adapter for another tracker', 'Um adaptador para outro tracker'],
       [2, 'Distribution', 'Distribuição'],
       [2, 'Accepted risk', 'Risco aceito'],
+      [3, 'What board approval guarantees', 'O que o aval pelo board garante'],
     ],
   },
 ];
