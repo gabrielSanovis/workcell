@@ -73,6 +73,12 @@ function itemsToSettle(manifest: Loose, env: NodeJS.ProcessEnv, session: string)
   });
 }
 
+/** What to tell the person about the requests that were dropped; '' when none was. */
+export function droppedNotice(manifest: Loose, outcomes: RequestOutcome[]): string {
+  const dropped = outcomes.flatMap((o) => (o.result === 'dropped' ? [message(manifest, 'hooks.board.droppedRequest', { item: o.item, target: o.request.target, why: o.reason })] : []));
+  return dropped.length === 0 ? '' : [message(manifest, 'hooks.board.dropped'), ...dropped].join('\n');
+}
+
 /** When the requests are settled outside a write: at the end of the turn, or on the submit of the message `sending`. */
 export type SettleMoment = { hook: 'stop' } | { hook: 'pre-tool-use'; sending: string };
 
@@ -82,17 +88,15 @@ export type SettleMoment = { hook: 'stop' } | { hook: 'pre-tool-use'; sending: s
  */
 export async function settleRequests(io: HookIO, project: string, manifest: Loose, payload: Loose, { hook, ...of }: SettleMoment): Promise<string> {
   const log = (why: string) => io.err(`${message(manifest, 'hooks.log', { hook, message: why })}\n`);
-  const dropped: string[] = [];
+  const settled: RequestOutcome[] = [];
   try {
     for (const item of itemsToSettle(manifest, io.env, s(payload?.session_id))) {
       const { outcomes, error } = await confirmRequests(io, project, manifest, payload, { ...of, item });
       if (error !== undefined) log(error);
-      for (const o of outcomes) {
-        if (o.result === 'dropped') dropped.push(message(manifest, 'hooks.board.droppedRequest', { item, target: o.request.target, why: o.reason }));
-      }
+      settled.push(...outcomes);
     }
   } catch (e) {
     log((e as Error).message);
   }
-  return dropped.length === 0 ? '' : [message(manifest, 'hooks.board.dropped'), ...dropped].join('\n');
+  return droppedNotice(manifest, settled);
 }

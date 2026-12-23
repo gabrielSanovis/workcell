@@ -1,5 +1,6 @@
 import { tBoardUi } from '../../i18n/board-ui.js';
 import type { TargetStatus } from '../items.js';
+import { newestByKind, waitingNote, type WaitingLine } from '../approval-state.js';
 import type { BoardData, Card } from '../view.js';
 
 /**
@@ -57,6 +58,29 @@ export function openTargets(card: Card, target: string): NonNullable<Card['write
     const tw = w.targets[target];
     return tw && OPEN.has(tw.status) ? [tw] : [];
   });
+}
+
+/** The lines still to confirm for the target. */
+export const waitingLines = (card: Card, target: string): WaitingLine[] => newestByKind(openTargets(card, target).flatMap((tw) => tw.waiting ?? []));
+
+/** Whether the target shows as approved: not while any of its writes waits for a line to be confirmed. */
+export const isApproved = (card: Card, target: string): boolean => waitingLines(card, target).length === 0 && openTargets(card, target).some((tw) => tw.approved);
+
+export const canWithdraw = (card: Card, target: string): boolean => openTargets(card, target).some((tw) => tw.withdrawable);
+
+/** What the person should know about the lines sent for the target. */
+export function approvalNotes(card: Card, target: string): string[] {
+  const old = openTargets(card, target).some((tw) => tw.noMessageRecord);
+  return [...waitingLines(card, target).map((w) => waitingNote(w, formatDate(w.at))), ...(old ? [tBoardUi('boardUi.noMessageRecordNote')] : [])];
+}
+
+/**
+ * The text of the approve button. It stays while a line waits, because the conversation of that line may
+ * not go on and another one can send it again; the text says it is again.
+ */
+export function approveLabel(card: Card, target: string, name: string): string {
+  const again = waitingLines(card, target).some((w) => w.kind === 'approve');
+  return tBoardUi(again ? 'boardUi.approveAgainFor' : 'boardUi.approveFor', { target: name });
 }
 
 /** Destinos com algo a subir neste item. */

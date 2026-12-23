@@ -36,7 +36,7 @@ import {
   agentName,
   writeJsonFile,
 } from './common.js';
-import { confirmRequests, messageRefusal, settleRequests } from './requests.js';
+import { confirmRequests, droppedNotice, messageRefusal, settleRequests } from './requests.js';
 
 /**
  * The factory's PreToolUse (and UserPromptSubmit) hook: station start, limits, machine permissions,
@@ -105,6 +105,8 @@ class PreToolUse {
   private targetProject = '';
   private targetRepository = '';
   private unpinned: string[] = [];
+  /** For the person, beside the decision: requests for other targets that were dropped on the way. */
+  private notice = '';
 
   constructor(private readonly io: HookIO) {}
 
@@ -112,8 +114,8 @@ class PreToolUse {
     return message(this.manifest, key, params);
   }
 
-  private output(value: unknown): never {
-    this.io.out(JSON.stringify(value));
+  private output(value: Record<string, unknown>): never {
+    this.io.out(JSON.stringify({ ...value, ...(this.notice && { systemMessage: this.notice }) }));
     throw new HookExit();
   }
 
@@ -403,11 +405,13 @@ class PreToolUse {
   /**
    * Turns this session's requests for the item into approvals, now that the conversation should have the
    * person's message. Returns the write as the board has it after that, and why a request for its target
-   * did not count. `seen`: the messages this call has just found in the conversation.
+   * did not count; a dropped request for another target goes to `notice`, because it is not about this
+   * write. `seen`: the messages this call has just found in the conversation.
    */
   private async confirmFound(found: BoardWrite, toolInput: Loose, write: Loose): Promise<{ found: BoardWrite; why: string; seen: string[] }> {
     if (list(found.item.requests).length === 0) return { found, why: '', seen: [] };
     const { outcomes, error } = await confirmRequests(this.io, this.project, this.manifest, this.payload, { item: s(found.item.id) });
+    this.notice = droppedNotice(this.manifest, outcomes.filter((o) => o.request.target !== found.name));
     const reasons = outcomes.flatMap((o) => (o.result === 'confirmed' || o.request.target !== found.name ? [] : [o.reason]));
     const why = [...new Set(error === undefined ? reasons : [error])].join('; ');
     const seen = outcomes.flatMap((o) => (o.result === 'confirmed' && o.request.target === found.name ? [o.request.message] : []));

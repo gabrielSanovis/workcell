@@ -1,6 +1,7 @@
 import { tBoard } from '../i18n/board.js';
 import { tBoardUi } from '../i18n/board-ui.js';
 import { getLocale, type Locale } from '../i18n/locale.js';
+import { approvalState, newestByKind, waitingLabel, waitingNote, type ApprovalState, type WaitingLine } from './approval-state.js';
 import type { BoardConfig as FullConfig } from './config.js';
 import { lineHashes, TARGET_STATUSES, type Item, type TargetStatus } from './items.js';
 
@@ -34,12 +35,10 @@ export interface CardWrite {
 }
 
 /** A escrita num destino, para a tela. No detalhe, o texto convertido e os hashes que o aval do board prende. */
-export interface CardTarget {
+export interface CardTarget extends ApprovalState {
   status: TargetStatus;
   key?: string;
   reason?: string;
-  /** Há aval do board ainda não usado. */
-  approved?: boolean;
   fields?: Record<string, string | string[]>;
   hashes?: string[];
   /** No detalhe, o texto pronto para colar à mão no destino, com o carimbo (FR-032). */
@@ -121,19 +120,22 @@ export function copyText(write: Item['writes'][number], tw: Item['writes'][numbe
   return `${fields.join('\n\n')}${stamp}`;
 }
 
-function cardTarget(write: Item['writes'][number], name: string, detail: boolean, copy?: CopyContext): CardTarget {
+/** Only an open write waits for something or can use an approval. */
+const openState = (item: Item, name: string, tw: Item['writes'][number]['targets'][string]): ApprovalState => (OPEN.includes(tw.status) ? approvalState(item, name, tw) : {});
+
+function cardTarget(item: Item, write: Item['writes'][number], name: string, detail: boolean, copy?: CopyContext): CardTarget {
   const tw = write.targets[name]!;
   const out: CardTarget = { status: tw.status };
   if (tw.key) out.key = tw.key;
   if (tw.reason) out.reason = tw.reason;
-  if (tw.approval && !tw.approval.used) out.approved = true;
+  Object.assign(out, openState(item, name, tw));
   if (detail) Object.assign(out, { fields: tw.fields, hashes: lineHashes(tw) });
   if (detail && copy && OPEN.includes(tw.status)) out.copy = copyText(write, tw, name, copy);
   return out;
 }
 
-function cardWrite(write: Item['writes'][number], detail: boolean, copy?: CopyContext): CardWrite {
-  const targets = Object.fromEntries(Object.keys(write.targets).map((name) => [name, cardTarget(write, name, detail, copy)]));
+function cardWrite(item: Item, write: Item['writes'][number], detail: boolean, copy?: CopyContext): CardWrite {
+  const targets = Object.fromEntries(Object.keys(write.targets).map((name) => [name, cardTarget(item, write, name, detail, copy)]));
   return { at: write.at, station: write.station, stamp: write.stamp, op: write.op, targets, ...(detail ? { html: write.html } : {}) };
 }
 
@@ -151,7 +153,7 @@ export function toCard(item: Item, detail = false, copy?: CopyContext): Card {
     keys: item.keys,
     targets: targetStatuses(item),
     updatedAt: updatedAt(item),
-    writes: item.writes.map((w) => cardWrite(w, detail, copy)),
+    writes: item.writes.map((w) => cardWrite(item, w, detail, copy)),
   };
   const source = cardSource(item, detail);
   if (source) card.source = source;
@@ -201,9 +203,29 @@ function filterText(filter: BoardFilter): string {
   return parts.length ? tBoard('board.view.filter', { parts: parts.join(', ') }) : '';
 }
 
+/** The lines still to confirm of an item in a target. */
+const cardWaiting = (card: Card, target: string): WaitingLine[] => newestByKind(card.writes.flatMap((w) => w.targets[target]?.waiting ?? []));
+
+/** How many items have each kind of line to confirm in the target. */
+function waitingCounts(data: BoardData, target: string): [string, number][] {
+  const counts = new Map<string, number>();
+  for (const label of data.items.flatMap((c) => cardWaiting(c, target)).map(waitingLabel)) counts.set(label, (counts.get(label) ?? 0) + 1);
+  return [...counts];
+}
+
+/** What the model must not do about the lines shown: it does not approve or confirm in the person's place. */
+function lineRules(states: Pick<ApprovalState, 'waiting' | 'noMessageRecord'>[]): string[] {
+  const waiting = states.flatMap((s) => s.waiting ?? []);
+  return [
+    ...(waiting.length > 0 || states.some((s) => s.noMessageRecord) ? [tBoard('board.view.lineRule')] : []),
+    ...(waiting.some((w) => w.kind !== 'approve') ? [tBoard('board.view.syncedRule')] : []),
+  ];
+}
+
 function targetLine(data: BoardData, target: BoardConfig['targets'][number]): string {
-  const counts = TARGET_STATUSES.map((s) => [s, data.items.filter((c) => c.targets[target.name] === s).length] as const).filter(([, n]) => n > 0);
-  const text = counts.length ? counts.map(([s, n]) => `${statusLabel(s)}: ${n}`).join(', ') : tBoard('board.view.nothingWritten');
+  const statuses = TARGET_STATUSES.map((s): [string, number] => [statusLabel(s), data.items.filter((c) => c.targets[target.name] === s).length]).filter(([, n]) => n > 0);
+  const counts = [...statuses, ...waitingCounts(data, target.name)];
+  const text = counts.length ? counts.map(([label, n]) => `${label}: ${n}`).join(', ') : tBoard('board.view.nothingWritten');
   return `- ${target.displayName} (${target.name}): ${text}`;
 }
 
@@ -221,14 +243,33 @@ export function summaryText(data: BoardData): string {
   lines.push(tBoard('board.view.columns'), ...data.columns.map((c) => `- ${c.name}: ${data.items.filter((i) => i.state === c.state).length}`));
   if (data.targets.length) lines.push(tBoard('board.view.targets'), ...data.targets.map((t) => targetLine(data, t)));
   if (data.filter.item !== undefined && data.items[0]) lines.push(itemText(data.items[0]));
+  lines.push(...lineRules(data.items.flatMap((c) => c.writes.flatMap((w) => Object.values(w.targets)))));
   lines.push(tBoard('board.view.dontRepeat'));
   return lines.join('\n');
 }
 
+/** The status of a write in a target and, when it has one, the state of its approval. */
+function writeStatus(tw: CardTarget): string {
+  const state = [
+    ...(tw.approved ? [tBoardUi('boardUi.approved')] : []),
+    ...(tw.waiting ?? []).map(waitingLabel),
+    ...(tw.noMessageRecord ? [tBoardUi('boardUi.noMessageRecord')] : []),
+  ];
+  return `${statusLabel(tw.status)}${state.length ? ` (${state.join(', ')})` : ''}`;
+}
+
+const stateNotes = (state: ApprovalState): string[] => [...(state.waiting ?? []).map((w) => waitingNote(w, w.at)), ...(state.noMessageRecord ? [tBoardUi('boardUi.noMessageRecordNote')] : [])];
+
+/** What the lines of the item still depend on, once for each target. */
+function itemNotes(card: Card): string[] {
+  const targets = card.writes.flatMap((w) => Object.entries(w.targets));
+  return [...new Set(targets.flatMap(([name, tw]) => stateNotes(tw).map((note) => `- ${name}: ${note}`)))];
+}
+
 function itemText(card: Card): string {
   const keys = Object.entries(card.keys).map(([t, k]) => `${t} ${k}`).join(', ');
-  const writes = card.writes.map((w) => `- ${w.at} ${w.station} ${w.op}: ${Object.entries(w.targets).map(([t, s]) => `${t} ${statusLabel(s.status)}`).join(', ')}`);
-  return [tBoard('board.view.itemLine', { id: card.id, keys: keys || tBoard('board.view.noKey'), title: card.title }), ...writes].join('\n');
+  const writes = card.writes.map((w) => `- ${w.at} ${w.station} ${w.op}: ${Object.entries(w.targets).map(([t, s]) => `${t} ${writeStatus(s)}`).join(', ')}`);
+  return [tBoard('board.view.itemLine', { id: card.id, keys: keys || tBoard('board.view.noKey'), title: card.title }), ...writes, ...itemNotes(card)].join('\n');
 }
 
 export interface PendingWrite {
@@ -244,8 +285,12 @@ export interface PendingWrite {
   fields: Record<string, string | string[]>;
   /** A chamada pronta para o destino; sem ela, a escrita espera a chave de outro item. */
   call?: { tool: string; args: Record<string, unknown>; note?: string };
-  /** Há aval do board ainda não usado: a gravação não pergunta de novo. */
+  /** Há aval do board confirmado e ainda não usado: a gravação não pergunta de novo. */
   approved?: boolean;
+  /** The lines received and not confirmed yet, which are not approvals. */
+  waiting?: (WaitingLine & { note: string })[];
+  /** Why the board approval of this write does not count. */
+  approvalNote?: string;
   /** O texto pronto para colar à mão no destino, com o carimbo (FR-032). */
   copy?: string;
 }
@@ -254,6 +299,15 @@ export interface PendingFilter {
   target?: string;
   item?: string;
   status?: TargetStatus;
+}
+
+/** The approval state as the model reads it, with what each part means. */
+function pendingState({ approved, waiting, noMessageRecord }: ApprovalState): Pick<PendingWrite, 'approved' | 'waiting' | 'approvalNote'> {
+  return {
+    ...(approved !== undefined && { approved }),
+    ...(waiting && { waiting: waiting.map((w) => ({ ...w, note: waitingNote(w, w.at) })) }),
+    ...(noMessageRecord && { approvalNote: tBoardUi('boardUi.noMessageRecordNote') }),
+  };
 }
 
 function pendingEntry(item: Item, write: Item['writes'][number], name: string, copy?: CopyContext): PendingWrite {
@@ -270,7 +324,7 @@ function pendingEntry(item: Item, write: Item['writes'][number], name: string, c
     stamp: write.stamp,
     fields: tw.fields,
     ...(tw.call ? { call: tw.call } : {}),
-    ...(tw.approval && !tw.approval.used ? { approved: true } : {}),
+    ...pendingState(openState(item, name, tw)),
     ...(copy ? { copy: copyText(write, tw, name, copy) } : {}),
   };
 }
@@ -288,7 +342,8 @@ export function pendingWrites(items: Item[], filter: PendingFilter = {}, copy?: 
 export function pendingText(list: PendingWrite[]): string {
   if (list.length === 0) return tBoard('board.view.nothingPending');
   const json = JSON.stringify(list, null, 2);
-  return list.length === 1 ? tBoard('board.view.pendingOne', { list: json }) : tBoard('board.view.pendingMany', { count: list.length, list: json });
+  const text = list.length === 1 ? tBoard('board.view.pendingOne', { list: json }) : tBoard('board.view.pendingMany', { count: list.length, list: json });
+  return [...lineRules(list.map((p) => ({ waiting: p.waiting ?? [], ...(p.approvalNote && { noMessageRecord: true }) }))), text].join('\n');
 }
 
 /** O item inteiro em texto, para a estação ler um item do board como leria a issue na origem. */

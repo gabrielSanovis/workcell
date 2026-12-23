@@ -30,7 +30,7 @@ ferramenta nenhuma: na aba Code, a chamada da tela ao servidor não chega (R1, R
 |---|---|---|---|---|
 | `open_board` | modelo (skill `/factory`) | `filter?` (estado, destino, situação) | resumo em texto (o que aparece quando o Claude Code não desenha a tela), os itens compactos em `structuredContent` (no máximo 200) e a tela `ui://factory-board/board.html` | livre |
 | `record_batch` | modelo (estação, depois da inspeção) | `station`, `issue`, `lote` (o envelope completo) | por escrita e por destino: a ferramenta e os argumentos prontos para chamar, já convertidos | só com inspeção `APPROVED` e o `lote` igual ao aprovado; sem pergunta (FR-020) |
-| `pending` | modelo | `target?`, `item?` (id ou chave num destino), `status?` | por escrita a subir ou pendente: a chamada pronta (`call`), se há aval do board (`approved`) e o texto para colar à mão (`copy`), com o carimbo no formato do destino e a origem "(à mão)" | livre |
+| `pending` | modelo | `target?`, `item?` (id ou chave num destino), `status?` | por escrita a subir ou pendente: a chamada pronta (`call`), se há aval do board (`approved`), as linhas a confirmar (`waiting`) ou por que o aval não vale (`approvalNote`), e o texto para colar à mão (`copy`), com o carimbo no formato do destino e a origem "(à mão)" | livre |
 | `create_item` | modelo (skill `/factory`, tarefa colada sem chave) | `title`, `type` (inferido), `text` (como veio) | a chave `local-<n>`; grava só no board | livre (não é lote; é o registro da origem, como a leitura de uma issue) |
 | `get_item` | modelo (estação e inspetor, chave `local-<n>`) | `item` (chave local, id ou chave num destino) | o item em texto: título, tipo, texto da origem, estado e escritas | livre |
 | `verdict` | subagente inspetor da estação, uma vez por inspeção | `code` (`APPROVED` ou `REJECTED`), `reasons` (o relatório, um item por checagem) | o texto do veredito: a primeira linha sai do código, num `switch`, e os motivos vêm abaixo, em lista; código fora do enum e `REJECTED` sem motivo são recusados; não grava nada | o hook só deixa o do inspetor da estação ativa e recusa o segundo da mesma inspeção; o `PostToolUse` registra o `code` (spec 004, contracts/hooks.md) |
@@ -98,9 +98,32 @@ Escrita que falha volta a pedir o aval, na tela ou na conversa.
 
 O aval vale para todas as escritas abertas (a subir ou pendentes) daquele item e destino, e a
 linha precisa trazer o hash de cada campo de texto delas. O `pending` devolve, por escrita, a
-chamada pronta (`call`) e se há aval do board (`approved`); o detalhe do `open_board`
+chamada pronta (`call`) e a situação do aval (abaixo); o detalhe do `open_board`
 (`filter.item`) traz, por destino, o texto convertido (`fields`) e os hashes que a tela põe na
 linha de aval.
+
+### Situação do aval
+
+O `pending` e o `open_board` dizem, em cada escrita aberta, o que já se sabe da linha que a pessoa enviou:
+
+| Situação | `approved` | O que mais aparece |
+|---|---|---|
+| nada enviado, ou aval já usado | ausente | nada |
+| linha recebida, a confirmar | `false` | `waiting`: uma entrada por tipo de linha (`kind`), a mais nova, com a hora do envio (`at`); no `pending`, também o que ela quer dizer (`note`) |
+| aval confirmado e sem uso | `true` | nada |
+| aval sem o registro da mensagem que o deu | `false` | no `pending`, o motivo em `approvalNote`; no `open_board`, `noMessageRecord` |
+
+- O pedido vale para o item e o destino, e por isso aparece em cada escrita aberta daquele destino.
+- Só a conversa em que a linha foi enviada a confirma ou descarta, e não há prazo. O board não sabe se ela
+  vai continuar: ele mostra quando a linha foi enviada e diz como seguir (enviar a linha de novo em outra
+  conversa, ou retirar o aval).
+- Um aval confirmado esconde um pedido de aval, como o que ficou de outra conversa: a escrita já tem o que
+  ele pede. Retirar o aval remove os dois.
+- Uma linha de outro tipo (a sincronização à mão) aparece sempre, e enquanto espera a escrita não consta como
+  aprovada. Retirar o aval não se aplica a ela.
+- No detalhe do `open_board`, `withdrawable` diz que há um aval ou um pedido de aval a retirar.
+- A sessão, o identificador da mensagem e a linha não saem nas respostas. O texto lembra ao modelo que ele não
+  aprova nem confirma, e que não deve enviar a linha pela pessoa.
 
 Os hooks não leem o armazenamento por conta própria, com uma exceção: o `pre-tool-use.ps1` lê o
 arquivo do item para achar o aval do board e o texto aprovado de um item pendente (contracts/
@@ -116,6 +139,8 @@ Recurso `ui://factory-board/board.html`: um arquivo HTML com tudo embutido (sem 
 - Os dados vêm só do resultado de `open_board` (`ontoolresult`); filtro por situação e destino
   na própria tela. Sem `filter.item`, cada item vem sem o texto das escritas (para o resultado
   caber); o detalhe mostra o histórico e o botão "Ver o texto das escritas".
+- Uma linha a confirmar aparece como marca no cartão, ao lado da situação do destino, e no detalhe com a hora
+  do envio e como seguir. O detalhe também diz quando um aval não vale por não ter a mensagem que o deu.
 - Para cada pendente: "copiar texto", que copia o texto convertido com o carimbo.
 - Os botões de ação escrevem uma mensagem na caixa de entrada da pessoa (`ui/message`), e nada
   acontece até ela enviar. Se o host recusar a mensagem (clique de menos de 5 s atrás, ou outro
@@ -131,7 +156,8 @@ são pedidos ao Claude.
 | Botão | Linha | Quem trata |
 |---|---|---|
 | Aprovar para `<destino>` | `Aprovo subir <item> para <destino> (sha256 <h1>,<h2>...)` | comando: deixa um pedido de aval se os hashes baterem com os campos atuais da escrita (FR-028); ele vira aval quando a mensagem é confirmada ([hooks.md](hooks.md)) |
-| Retirar aval | `Retiro o aval de <item> para <destino>` | comando: remove o aval e os pedidos a confirmar |
+| Aprovar de novo para `<destino>` | a mesma linha de aprovar | o botão de aprovar, enquanto uma linha de aval espera: serve para enviá-la em outra conversa |
+| Retirar aval (com um aval ou um pedido de aval) | `Retiro o aval de <item> para <destino>` | comando: remove o aval e os pedidos a confirmar |
 | Informar chave | `Sincronizei à mão <item> no <destino> com a chave <chave> (sha256 <h1>,<h2>...)` | comando: confere os hashes, como no aval, e o `keyPattern`, e marca `synced-manually` (FR-033) |
 | Subir | `Suba <item> para <destino>.` | Claude: `pending`, depois a escrita no destino com o hook do R5 |
 | Reler | `Releia na origem: <chave>, <chave>...` | Claude: ferramenta de leitura da origem |

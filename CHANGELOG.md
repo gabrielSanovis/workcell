@@ -23,6 +23,11 @@ estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração m
 - An "Aprovo subir" line is also confirmed at the end of the turn, with no station active, and, when the
   turn was interrupted, on the next message you send, before its own lines (#137). A line still not
   confirmed by then is discarded, and the factory says why and how to approve.
+- The board shows a line that is still to be confirmed (#139): `pending`, `open_board` and the screen say when
+  it was sent and how to go on, and do not show the write as approved. An approval that does not say which
+  message gave it no longer shows as approved either. Both can be withdrawn on the screen.
+- When a write discards a line sent for another target of the same item, because its text changed, the person
+  is told (#139).
 
 ## 0.43.1
 

@@ -22,7 +22,7 @@ export const en = {
     'Opens the factory\'s local board in the chat: items by state, the key and status in each target, and the history of writes. Call it whenever the person asks to see the board, in any wording (e.g. "show me how the board looks"), with or without /factory. It reads only the local storage; it does not query Jira. Use filter for a state, target, status or item.',
   'board.pending.title': 'Writes to push or pending',
   'board.pending.description':
-    'Lists the board writes that have not reached an external target yet (to push or pending): the call ready to push, whether there is a board approval, and the converted text with the stamp, ready to paste by hand into the target.',
+    'Lists the board writes that have not reached an external target yet (to push or pending): the call ready to push, whether there is a board approval or a line of the person still to be confirmed, and the converted text with the stamp, ready to paste by hand into the target.',
   'board.markSynced.title': 'Mark as synced by hand',
   'board.markSynced.description':
     'The person wrote by hand in the target what was pending: stores the key they gave, checking the target\'s format, and marks the item\'s open writes for that target as synced by hand. Use only when the person asks in the chat; Claude Code asks them first.',
@@ -150,6 +150,9 @@ export const en = {
   'board.view.nothingPending': 'Nothing to push or pending on the board.',
   'board.view.pendingOne': '1 write to push or pending:\n{list}',
   'board.view.pendingMany': '{count} writes to push or pending:\n{list}',
+  'board.view.lineRule':
+    'A line still to be confirmed, or an approval without its message, is not an approval: do not say the write is approved. Only a message the person sends in the conversation counts, and the factory checks it by itself; you cannot approve or confirm, and must not send the line for them.',
+  'board.view.syncedRule': 'Do not push a write with a sync by hand to be confirmed: the person said it is already in the target.',
   'board.view.sourceType': 'type {type}',
   'board.view.sourceStatus': 'status {status}',
   'board.view.sourceLine': 'Source: {name} {key}{extra} · read on {readAt}',
@@ -179,7 +182,7 @@ export const ptBR: Record<keyof typeof en, string> = {
     'Abre o board local da fábrica na conversa: os itens por estado, a chave e a situação em cada destino e o histórico das escritas. Chame sempre que a pessoa pedir para ver o board, em qualquer palavra (ex.: "me mostre como está o board"), com ou sem /factory. Lê só o armazenamento local; não consulta o Jira. Use filter para um estado, destino, situação ou item.',
   'board.pending.title': 'Escritas a subir ou pendentes',
   'board.pending.description':
-    'Lista as escritas do board que ainda não chegaram a um destino externo (a subir ou pendentes): a chamada pronta para subir, se há aval do board e o texto convertido com o carimbo, pronto para colar à mão no destino.',
+    'Lista as escritas do board que ainda não chegaram a um destino externo (a subir ou pendentes): a chamada pronta para subir, se há aval do board ou uma linha da pessoa ainda a confirmar, e o texto convertido com o carimbo, pronto para colar à mão no destino.',
   'board.markSynced.title': 'Marcar como sincronizado à mão',
   'board.markSynced.description':
     'A pessoa gravou à mão no destino o que estava pendente: guarda a chave que ela informou, conferindo o formato do destino, e marca as escritas abertas do item naquele destino como sincronizadas à mão. Use só quando a pessoa pedir na conversa; o Claude Code pergunta a ela antes.',
@@ -307,6 +310,9 @@ export const ptBR: Record<keyof typeof en, string> = {
   'board.view.nothingPending': 'Nada a subir nem pendente no board.',
   'board.view.pendingOne': '1 escrita a subir ou pendentes:\n{list}',
   'board.view.pendingMany': '{count} escritas a subir ou pendentes:\n{list}',
+  'board.view.lineRule':
+    'Uma linha a confirmar, ou um aval sem a mensagem que o deu, não é aval: não diga que a escrita está aprovada. Só vale a mensagem que a pessoa envia na conversa, e a fábrica a confere sozinha; você não pode aprovar nem confirmar, e não deve enviar a linha por ela.',
+  'board.view.syncedRule': 'Não suba uma escrita com sincronização à mão a confirmar: a pessoa disse que ela já está no destino.',
   'board.view.sourceType': 'tipo {type}',
   'board.view.sourceStatus': 'status {status}',
   'board.view.sourceLine': 'Origem: {name} {key}{extra} · lida em {readAt}',

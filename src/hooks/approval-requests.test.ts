@@ -45,8 +45,8 @@ for (const locale of ['pt-BR', 'en'] as const) {
     assert.deepEqual(item.requests, [{ kind: 'approve', target: 'jira', line, session: p.chat.session, message: sent.message, by: 'Ana', at: request!.at }]);
     assert.ok(Date.parse(request!.at) >= before);
     assert.equal(item.writes[0]!.targets.jira!.approval, undefined);
-    assert.deepEqual(pendingWrites([item]).map((w) => w.approved), [undefined]);
-    assert.equal(toCard(item, true).writes[0]!.targets.jira!.approved, undefined);
+    assert.deepEqual(pendingWrites([item]).map((w) => w.approved), [false]);
+    assert.equal(toCard(item, true).writes[0]!.targets.jira!.approved, false);
     p.chat.submit(`${line}\n${line}`, sent.message);
     assert.equal((await p.item()).requests!.length, 1, 'the same line of the same message is one request');
   });
