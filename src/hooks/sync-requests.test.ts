@@ -263,6 +263,21 @@ test('an approval does not let the write through while a sync line of it waits, 
   assert.equal(q.push().permissionDecision, 'ask');
 });
 
+test('a sync line left by a conversation that ended says nothing about a later write of the item', async (t) => {
+  const p = await boardProject(t);
+  const other = await conversation(t, p.root, p.chat.env);
+  other.submit(await syncLine(p));
+  assert.equal(p.push().permissionDecision, 'ask', 'the line is about this write');
+  await pushed(p);
+  const [call] = await p.record(LOTE.replace('Ação no caixa.', 'Outro texto.'), '2026-11-28T11:00:00.000Z');
+  assert.deepEqual((await p.item()).requests?.map((r) => r.kind), ['synced'], 'the old request is still there');
+  p.chat.say(await p.line());
+  const run = p.chat.use(call!.tool, call!.args);
+  const { permissionDecision, permissionDecisionReason } = (run.json as { hookSpecificOutput: Record<string, string> }).hookSpecificOutput;
+  assert.equal(permissionDecision, 'allow', permissionDecisionReason);
+  assert.doesNotMatch(answerOf(p.chat.submit(WITHDRAW)), /Sincronizei à mão/);
+});
+
 test('the map of keys busy: nothing is closed and the request waits; the next end of turn records both', async (t) => {
   const p = await boardProject(t);
   p.chat.say(await syncLine(p));
