@@ -36,7 +36,7 @@ import {
   agentName,
   writeJsonFile,
 } from './common.js';
-import { confirmRequests } from './requests.js';
+import { confirmRequests, settleRequests } from './requests.js';
 
 /**
  * The factory's PreToolUse (and UserPromptSubmit) hook: station start, limits, machine permissions,
@@ -158,12 +158,19 @@ class PreToolUse {
     await this.targetWrite(state);
   }
 
-  /** A station started by the person with /factory-<station>, and the board command lines. */
+  /**
+   * A station started by the person with /factory-<station>, which does not depend on the board; then the
+   * requests of the earlier messages, confirmed or dropped, and only after them the board command lines of
+   * this one. A dropped request is told to the person directly and through the model.
+   */
   private async userPrompt(): Promise<void> {
     const prompt = s(this.payload.prompt);
     const m = /^\s*\/factory-([a-z0-9-]+)/i.exec(prompt);
     if (m) this.startStation(m[1]!);
-    await this.boardCommands(prompt);
+    const dropped = await settleRequests(this.io, this.project, this.manifest, this.payload, { hook: 'pre-tool-use', sending: s(this.payload.prompt_id) });
+    const context = [dropped && `${dropped}\n${this.msg('hooks.board.tellDropped')}`, await this.boardCommands(prompt)].filter((text) => text !== '');
+    if (context.length === 0) return;
+    this.io.out(JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: context.join('\n\n') }, ...(dropped && { systemMessage: dropped }) }));
   }
 
   private startStation(id: string): void {
@@ -400,7 +407,7 @@ class PreToolUse {
    */
   private async confirmFound(found: BoardWrite, toolInput: Loose, write: Loose): Promise<{ found: BoardWrite; why: string }> {
     if (list(found.item.requests).length === 0) return { found, why: '' };
-    const { outcomes, error } = await confirmRequests(this.io, this.project, this.manifest, this.payload, s(found.item.id));
+    const { outcomes, error } = await confirmRequests(this.io, this.project, this.manifest, this.payload, { item: s(found.item.id) });
     const reasons = outcomes.flatMap((o) => (o.result === 'confirmed' || o.request.target !== found.name ? [] : [o.reason]));
     const why = [...new Set(error === undefined ? reasons : [error])].join('; ');
     return { found: this.findBoardWrite(toolInput, write, found.name) ?? found, why };
@@ -466,19 +473,18 @@ class PreToolUse {
 
   /**
    * Board command lines in the person's message (approve, withdraw the approval, give the key): the
-   * board handles them, and each line's result comes back as context (R10). An approval only becomes a
+   * board handles them, and each line's result comes back as context, '' without any (R10). An approval only becomes a
    * request here: the conversation does not have the message yet (issue #33). The model does not write
    * the person's messages; calling board.mjs directly through Bash or editing the board files is blocked
    * by the permissions.deny rules of the generated settings.json.
    */
-  private async boardCommands(prompt: string): Promise<void> {
-    if (!/^\s*(Aprovo subir|Retiro o aval de|Sincronizei à mão)\s/im.test(prompt)) return;
+  private async boardCommands(prompt: string): Promise<string> {
+    if (!/^\s*(Aprovo subir|Retiro o aval de|Sincronizei à mão)\s/im.test(prompt)) return '';
     const r = await invokeBoard(this.project, 'command', JSON.stringify({ prompt, person: s(this.localConfig.person), session: s(this.payload.session_id), message: s(this.payload.prompt_id) }), this.io.env);
     const lines = r.ok
       ? list(r.results).map((res) => `- ${this.lineLabel(res)} (${s(res.line).trim()}): ${s(res.message)}`)
       : [`- ${this.msg('hooks.board.noLineRecorded', { error: r.error })}`];
-    const context = `${this.msg('hooks.board.commandsContext')}\n${lines.join('\n')}`;
-    this.io.out(JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: context } }));
+    return `${this.msg('hooks.board.commandsContext')}\n${lines.join('\n')}`;
   }
 
   private lineLabel(result: Loose): string {

@@ -70,7 +70,22 @@ mensagem segue para o modelo sem mudança.
 
 A linha de aprovar é só recebida: nesta hora a mensagem ainda não está no transcript. Ela fica no item
 como pedido, com a sessão e o identificador da mensagem (`session_id` e `prompt_id` da entrada; sem um
-deles, é recusada), e só vira aval quando o `PreToolUse` a confirma.
+deles, é recusada), e só vira aval quando um hook a confirma: o `PreToolUse`, o `Stop` ou o
+`UserPromptSubmit` da mensagem seguinte.
+
+A ordem, em toda mensagem da sessão, também sem linha de comando:
+
+1. a estação começa, se a mensagem for `/factory-<estação>`; não depende do board;
+2. os pedidos das mensagens anteriores desta sessão, em todos os itens, são confirmados, e os que não se
+   confirmam são descartados. Um pedido da própria mensagem (o mesmo `prompt_id`) não é mexido: ela ainda
+   não está no transcript;
+3. as linhas novas são tratadas.
+
+O descarte vai no `additionalContext`, com o motivo, como aprovar e o pedido para o modelo avisar a
+pessoa, e também direto à pessoa, em `systemMessage`. Sem descarte e sem linha de comando, a saída é vazia.
+Se o board está ocupado, só para leitura ou com erro, nada é descartado, porque a causa não é a mensagem:
+o pedido fica, sem valer como aval, a próxima escrita pergunta com o motivo, e o próximo hook tenta de
+novo.
 
 - **Origem da linha:** só a mensagem da pessoa é lida. Texto de ferramenta, de issue ou do modelo
   nunca chega a este evento. Um hook chamado à mão com uma mensagem inventada deixa um pedido que não se
@@ -88,6 +103,16 @@ Acrescenta, como aviso (a sessão segue):
 | `board-desatualizado` | o `board.json` tem uma versão de formato maior que a do bundle |
 | `destino-sem-servidor` | um destino habilitado tem `mcpServer` que não está no `.mcp.json` |
 
-## `statusline.ps1` e `stop.ps1`
+## `stop.ps1` (`Stop`)
+
+Antes do resumo de consumo da spec 004, e com ou sem estação ativa, confirma os pedidos de aval desta
+sessão em todos os itens. O pedido cuja mensagem não foi achada fica, sem aviso; o que saiu porque o texto
+da escrita mudou é dito à pessoa em `systemMessage`, com o resumo na mesma saída quando há os dois. Um
+problema do board não faz o hook falhar nem barra o fim do turno: o pedido fica.
+
+O `Stop` e o `UserPromptSubmit` só abrem o board e o transcript quando o arquivo de algum item tem um
+pedido desta sessão.
+
+## `statusline.ps1`
 
 Sem mudança.
