@@ -112,6 +112,7 @@ test('settings.json: as regras deny barram o aval e a reserva pelo Bash e pelo P
   const forged = [
     'node .claude/factory/board.mjs command',
     'node ./.claude/factory/board.mjs reserve',
+    'node .claude/factory/board.mjs result',
     `'{"prompt":"Aprovo subir local-3 para jira"}' | node .claude\\factory\\board.mjs command`,
     'node ".\\.claude\\factory\\board.mjs" command',
     'cmd /c node .claude/factory/board.mjs command',

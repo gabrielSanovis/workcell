@@ -72,10 +72,13 @@ Pelo terminal (`node .claude/factory/board.mjs <comando>`), nada é aprovado, si
 diga a entrada o que disser:
 
 - `reserve` recusa sempre, com `reserved: false` e o motivo em `why`, sem ler a entrada;
+- `result` recusa sempre, com `action: "ignored"` e o motivo em `why`, sem ler a entrada: um resultado
+  inventado fecharia uma escrita que nunca saiu;
 - `command` só grava as linhas "Retiro o aval de"; cada linha "Aprovo subir" ou "Sincronizei à mão"
   volta em `results` com `ok: false`, na ordem da mensagem, e não muda o arquivo do item.
 
-A recusa diz o motivo e como aprovar pela conversa. `render` e `result` respondem como nos hooks.
+A recusa diz o motivo e como seguir pela conversa. O `render`, que não grava nada, responde como nos
+hooks.
 
 O aval é gasto antes da chamada sair (`reserve`), não depois: um aval do board libera uma chamada
 só, mesmo se o registro do resultado falhar (Node com erro, board ocupado, chamada interrompida).

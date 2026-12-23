@@ -42,7 +42,8 @@ Sources: the official Claude Code documentation (`https://code.claude.com/docs/e
   (`node-missing`), with how to install it.
 - **Board in the same process:** the board commands the hooks use (`render`, `result`, `command`,
   `reserve`) now run inside the hook (`src/board/hook-commands.ts`), without starting another Node.
-  `board.mjs` still exposes them on the command line for callers outside the hooks.
+  On the command line, since #133, `board.mjs` only runs `render` and the withdrawals of `command`: it
+  refuses to approve, to use an approval and to record a result.
 - **Text hash:** the hook and the board use the same `normalizeText` and `textHash`
   (`src/lote/normalize.ts`). This ends the duplication with the old `common.ps1`, which had to mimic
   the .NET `\s` whitespace class.

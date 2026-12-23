@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { generateManifest } from '../generate/manifest.js';
 import { loadModel, PROJECT_CONFIG, projectFixture, tempDir, writeTree } from '../testing/fixtures.js';
 import { MANIFEST_FILE } from './config.js';
+import { boardCommand } from './hook-commands.js';
 import { BOARD_COMMANDS, main, type MainDeps } from './main.js';
 import { setLocale } from '../i18n/locale.js';
 
@@ -44,15 +45,14 @@ test('render: por destino, o texto convertido e normalizado; ou o erro do parser
 });
 
 test('result e render sem manifest, ou com entrada que não é JSON: erro em JSON, saída 0', async (t) => {
-  const empty = deps({ root: await tempDir(t), stdin: async () => '{"tool_name":"x"}' });
-  assert.equal(await main(['result'], empty), 0);
-  assert.match(JSON.parse(empty.output[0]!).error, /^board-unavailable: o projeto não tem/);
+  // `result` as the hook calls it: the terminal refuses it (terminal.test.ts).
+  const empty = await boardCommand('result', '{"tool_name":"x"}', await tempDir(t), {});
+  assert.match(String(empty.error), /^board-unavailable: o projeto não tem/);
   const root = await projectWithManifest(t);
   const garbage = deps({ root, stdin: async () => 'não é json' });
   await main(['render'], garbage);
   assert.match(JSON.parse(garbage.output[0]!).error, /^invalid-input: a entrada não é JSON/);
   const data = await tempDir(t);
-  const ignored = deps({ root, env: { LOCALAPPDATA: data, XDG_DATA_HOME: data }, stdin: async () => '{"tool_name":"mcp__outro__x"}' });
-  await main(['result'], ignored);
-  assert.deepEqual(JSON.parse(ignored.output[0]!), { ok: true, action: 'ignored', why: 'mcp__outro__x não é de um destino da fábrica' });
+  const ignored = await boardCommand('result', '{"tool_name":"mcp__outro__x"}', root, { LOCALAPPDATA: data, XDG_DATA_HOME: data });
+  assert.deepEqual(ignored, { ok: true, action: 'ignored', why: 'mcp__outro__x não é de um destino da fábrica' });
 });

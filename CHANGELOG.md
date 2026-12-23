@@ -6,9 +6,10 @@ estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração m
 
 ## Unreleased
 
-- The board's command line no longer approves, marks as synced by hand or uses an approval (#133).
-  `board.mjs reserve` always refuses, and `board.mjs command` runs only the "Retiro o aval de" lines. The
-  refusal says why and how to approve in the conversation, where nothing changes.
+- The board's command line no longer approves, marks as synced by hand, uses an approval or records a
+  result (#133). `board.mjs reserve` and `board.mjs result` always refuse, and `board.mjs command` runs
+  only the "Retiro o aval de" lines. The refusal says why and how to go on in the conversation, where
+  nothing changes. The generated `permissions.deny` now covers `result` too.
 
 ## 0.43.1
 

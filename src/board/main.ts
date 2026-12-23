@@ -7,8 +7,8 @@ import { serve } from './server.js';
 /**
  * Entrada do bundle do board (`.claude/factory/board.mjs` no projeto): `serve` é o servidor MCP por
  * stdio; os outros comandos usam JSON na entrada e na saída (docs/specs/005-board-local/contracts/board.md).
- * The hooks call the board in their own process, never through here: this entry does not approve, sync by
- * hand or use an approval, whatever the input says.
+ * The hooks call the board in their own process, never through here: this entry does not approve, close
+ * a write or use an approval, whatever the input says.
  */
 export const BOARD_COMMANDS = ['serve', 'render', 'result', 'command', 'reserve'] as const;
 type BoardCommand = (typeof BOARD_COMMANDS)[number];
@@ -35,14 +35,22 @@ const DEFAULT_DEPS: MainDeps = {
   env: process.env,
 };
 
+/** What only a hook can do: use an approval, and record what a target answered (which closes the write). */
+function terminalRefusal(command: HookCommand): Record<string, unknown> | undefined {
+  if (command === 'reserve') return { reserved: false, why: tBoard('board.terminal.reserveRefused') };
+  if (command === 'result') return { action: 'ignored', why: tBoard('board.terminal.resultRefused') };
+  return undefined;
+}
+
 /**
  * Quem chama lê a saída como JSON: todo erro sai como JSON, com o código. Erro conhecido sai com 0;
  * defeito do board sai como `internal-error`, com o detalhe no stderr e saída 1.
  */
 async function runCommand(command: HookCommand, deps: MainDeps): Promise<number> {
   // Refused before reading the input: nothing in it changes the answer.
-  if (command === 'reserve') {
-    deps.out(JSON.stringify({ ok: true, reserved: false, why: tBoard('board.terminal.reserveRefused') }));
+  const refusal = terminalRefusal(command);
+  if (refusal) {
+    deps.out(JSON.stringify({ ok: true, ...refusal }));
     return 0;
   }
   const text = await deps.stdin();
