@@ -80,6 +80,9 @@ conversation.
 | Event or issue text | yes, as data | only what the approved call carries |
 | Repeats after an interruption | yes, once | never by itself |
 
+The push of an item's branch is `local` in spec 009, and is the one thing a station run may send out, once part 13
+exists ([R19](#r19-with-the-repository-target-of-76)).
+
 Between them, the runner, which is code, checks the approvals and decides the next station. A `route`
 (spec 007, R16) is read by the runner from the approved batch.
 
@@ -390,19 +393,41 @@ At run time and in `doctor --serve`: `serve-already-running`, `hooks-not-running
 
 ## R19. With the repository target of #76
 
-Spec 009 (the repository and forge target, written at the same time as this one) binds a station to one item,
-commits through the engine's own MCP server and makes the push of a branch `external`.
+Spec 009 (the repository and forge target, written at the same time as this one) binds a station to one item and
+commits through the engine's own MCP server, `factory-repo`. On 2026-12-23 the owner took two decisions on it, which
+its text may not have yet:
+
+1. the push of the **item's branch** is free: class `local`, with no approval;
+2. the factory may **merge** a pull request that another session reviewed, when the change touches no part of
+   high or medium impact. Whether a person still confirms that merge is **not answered**.
 
 **What fits as it is:** the runner writes the item in the station's state, as the person's command does in a
-session. The branch push and the pull request go up in the push run, which has no shell and is the only process
-with the forge's key. The commits outlive the checkout, because git worktrees share the repository.
+session. Opening or updating the pull request and the review are `external`: they go up in the push run, the only
+process with the forge's key. The commits outlive the checkout, because git worktrees share the repository.
+
+**The free push:** as a `local` operation, it happens in the **station run**, by the same row of
+[contracts/hooks.md](contracts/hooks.md) as a commit. So for these stations "a station run writes nothing outside"
+(R4) has one exception, the item's branch, and nothing else: `factory-repo` computes the branch and the repository,
+the agent does not name them, and the shell has no network. What it means without a person: the branch of a run
+that read an event's text can be public, and start the project's CI, before anyone looks at it.
+
+**The merge:** it is `irreversible`, so FR-011 denies it in every run.
+
+| Answer in spec 009 | What changes here |
+|---|---|
+| A person confirms the merge | nothing: the line stops in `needs-person`, and the person confirms in a session |
+| No person confirms it | FR-011, the `irreversible` rows of the hooks contract, SC-002, and spec 008 (FR-007 and R6) need an exception for this one operation, with its conditions checked by code: reviewed by another session, on that same commit, checks passing, and paths out of the high and medium impact list. It is a change of rule, not of configuration, and needs its own decision |
+
+Until it is answered, this spec keeps the rule: no irreversible operation without a person.
 
 **What does not fit yet:** starting the item's branch switches the checkout to it, and from then on the hooks
 and the manifest are the branch's, not those of `serve.ref` (R2). The engine must first run the hooks from a
-copy outside the checkout.
+copy outside the checkout. With a free push this matters more, since a branch reaches the remote with no
+person in between.
 
 **Decision:** until that is done, a machine that can do an operation of the forge or of git cannot be
-`unattended` (`station-needs-person`). Part 13 of the spec does it, after 009 is implemented.
+`unattended` (`station-needs-person`), so `implement` and `review` need a person in the session. Part 13 of the spec
+lifts it. It depends on 009 implemented and on the answer about the merge.
 
 **Rejected:** trusting the item's branch because the factory made it. A person or another pull request can
 push to it.

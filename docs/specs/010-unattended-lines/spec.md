@@ -202,7 +202,8 @@ reach the hosts of its scope.
   run**, which has no shell and no file tools, may, and only the calls that were approved
   ([R4](research.md#r4-two-kinds-of-run-the-station-and-the-push)).
 - **FR-011**: An `irreversible` operation, and an `external` one with `approval: ask`, MUST NOT run
-  without a person in a session. No key of the plant, the preset or `serve` changes that.
+  without a person in a session. No key of the plant, the preset or `serve` changes that. (The merge of a
+  pull request is the one case under discussion: [R19](research.md#r19-with-the-repository-target-of-76).)
 - **FR-012**: A machine MUST declare `unattended: true` to be used by a line with an automatic trigger, or by
   `workcell run`.
 - **FR-013**: In a station run, a shell MUST run inside the provider's sandbox, or not at all
@@ -278,19 +279,31 @@ by the hooks, the clock is injected, and HTTP is on `127.0.0.1` with a free port
 - **SC-010**: The settings generated for a run with a scope list exactly the scope's hosts. The refusal
   of another host by the real sandbox is a manual check on Linux, recorded in the pull request.
 
-## Questions for the user
+## Decisions of the owner
 
-Each has a recommendation, and the spec is written as if it were accepted.
+Answered on 2026-12-23, all with the recommendation.
 
-| # | Question | Recommendation | If the answer is another one |
+| # | Question | Decision |
+|---|---|---|
+| Q1 | Must an approval used by a run be signed with the approver's key? | **Yes**, also when `serve` is local ([R9](research.md#r9-an-approval-is-signed-by-the-approver)) |
+| Q2 | Approval by a comment in the tracker now or later? | **Later**, as part 8; the board first ([R10](research.md#r10-the-board-is-the-first-approval-channel)) |
+| Q3 | In the cloud, does the board live in the folder of `serve`, reached through its API? | **Yes** ([R11](research.md#r11-in-the-cloud-the-board-lives-with-serve)) |
+| Q4 | On native Windows, where the sandbox does not run, does an unattended station lose the shell? | **Yes**; a station that needs one runs in WSL2 ([R7](research.md#r7-a-shell-without-a-person-only-in-the-sandbox)) |
+| Q5 | May `serve` send a notification that a line is waiting? | **Yes**: a fixed text without content, to one address declared in the plant ([R12](research.md#r12-a-notice-with-no-content)) |
+
+## Open questions for the owner
+
+Not decided. The rest of the spec is written with the recommendation, and changes if the answer is another one.
+
+| # | Question | Recommendation | What each answer does |
 |---|---|---|---|
-| Q1 | Must an approval used by a run be **signed** with the approver's key? | Yes, also when `serve` is local: the board is a file the agent's user can write, and nobody is watching ([R9](research.md#r9-an-approval-is-signed-by-the-approver)) | Trusting the name in `factory/local.yaml` is simpler, and safe only when the machine has no shell |
-| Q2 | Approval by a **comment in the tracker** now or later? | Later, as its own part: the board first ([R10](research.md#r10-the-board-is-the-first-approval-channel)) | Part 8 joins the first cut, with the rule that the factory's own account cannot approve |
-| Q3 | In the cloud, does the board live **in the folder of `serve`**, reached through its API? | Yes ([R11](research.md#r11-in-the-cloud-the-board-lives-with-serve)) | Stop at the local `serve` and leave part 7 out |
-| Q4 | On native Windows, where the sandbox does not run, does an unattended station **lose the shell**? | Yes; use WSL2 for stations that need one | Allowing it means an alert's text can steer a shell nobody watches |
-| Q5 | May `serve` send a **notification** that a line is waiting? | Yes: a fixed text without content, to one address declared in the plant ([R12](research.md#r12-a-notice-with-no-content)) | Without it, people find out when they open the board |
-| Q6 | Defaults: wait of 72 h, one run at a time, and **no default for the daily cost** (required)? | Yes | Other numbers change no contract |
-| Q7 | May a scope include **production**, with an approval before each run? | Yes, as #80 says | Refuse production always: simpler, and the lab only sees staging |
+| Q6a | How long does a batch wait for an approval before the line ends as `expired`? | 72 h, so an alert of Friday night can still be approved on Monday | Shorter: less risk of approving old work, more lines to run again. Longer: the opposite. No limit: old batches pile up, and a schedule of that line stays skipped |
+| Q6b | How many provider processes at the same time? | 1 | One: a second alert waits for the first station to end; a line waiting for approval takes no place. More: faster, and the cost and the load of the computer add up |
+| Q6c | Must the plant say how much `serve` may spend per day? | Yes, required and with no default: `serve` does not start without it | A default: starts sooner, with a number nobody chose. No limit: a burst of alerts spends without a ceiling |
+| Q7 | May the security lab test production, or only test environments? | Yes, only on hosts marked `production: true`, with an approval before **each** run | Yes: finds what exists only in production; a test can disturb real users, and the Monday run waits for a person. Never: `validate` refuses such a host, and the lab only sees staging |
+
+One more answer is pending in spec 009 and changes this one: whether the factory's merge needs a person's
+confirmation ([R19](research.md#r19-with-the-repository-target-of-76)).
 
 ## Implementation parts
 
@@ -305,12 +318,12 @@ Each part is one pull request. "Parallel" means no shared files with the parts n
 | 5 | #78 | `workcell run <line>`: the run's states, checkout, station run, wait, push run, limits | `src/serve/{run,runner,checkout}.ts` (new), `src/cli.ts` | 1, 2, 3, 4 | 11 |
 | 6 | #78 | `workcell serve`: HTTP, authentication, filter, deduplication, schedule, queue, restart; `doctor --serve` | `src/serve/{server,events,schedule,queue}.ts` (new), `src/commands/doctor-serve.ts` (new) | 5 | 11 |
 | 7 | #78 | The board of a remote `serve`: signed API and remote store | `src/board/store.ts`, `src/board/remote-store.ts` (new), `src/serve/board-api.ts` (new) | 3, 6 | 9, 10, 11 |
-| 8 | #78 | Optional (Q2): approval by a tracker comment | `src/serve/tracker-approval.ts` (new), adapters | 6 | 9, 10, 11 |
+| 8 | #78 | After the first cut (Q2): approval by a tracker comment | `src/serve/tracker-approval.ts` (new), adapters | 6 | 9, 10, 11 |
 | 9 | #79 | Watchers: model, `validate`, graph, version of the observed product, example | `src/config/watchers.ts` (new), `src/generate/graph.ts`, `src/serve/events.ts` | 6; a real `release` needs #77 | 7, 8, 11 |
 | 10 | #80 | Lines that receive a product: `delivered`, the delivery log, products that live on the board, `visibility` | `src/config/{products,chain}.ts`, `src/board/batch.ts`, `src/lote/envelope.ts`, `src/serve/deliveries.ts` (new) | 6; a real `release` needs #77 | 7, 8, 11 |
 | 11 | #80 | Scope: the sandbox of a run, refusals, the check of the computer | `src/config/scope.ts` (new), `src/provider/*` | 1, 4 | 5 to 10 |
 | 12 | #80 | The `security` line in the example preset, with a vulnerable application in the bench | `presets/example/**` | 10, 11 | 7, 8, 9 |
-| 13 | #78 | Stations of the repository target without a person: hooks from a copy outside the checkout | `src/serve/checkout.ts`, `src/provider/*` | 5, and #76 implemented | 7, 8, 9, 10 |
+| 13 | #78 | Stations of the repository target without a person: hooks from a copy outside the checkout | `src/serve/checkout.ts`, `src/provider/*` | 5, #76 implemented, and the answer about the merge (R19) | 7, 8, 9, 10 |
 
 - Parts 9 and 10 both touch the graph and `src/config`: one after the other, in any order.
 - Only part 13 waits for #76 ([R19](research.md#r19-with-the-repository-target-of-76)). But the parts of spec 009
@@ -325,7 +338,8 @@ Each part is one pull request. "Parallel" means no shared files with the parts n
 
 - A distributed queue, runners on several machines and high availability (#72).
 - Measuring the product: a watcher subscribes to signals of the tool the plant chose.
-- An approval by anything other than a person, for any class.
+- An approval by anything other than a person, for any class. Whether the factory's merge is an exception is
+  decided in spec 009 ([R19](research.md#r19-with-the-repository-target-of-76)).
 - A webhook from the tracker that starts a line from an issue: reserved
   ([R13](research.md#r13-event-origins-bring-a-product-not-an-issue)).
 - `requires` between lines (#77), and the item branch (#76, spec 009).
