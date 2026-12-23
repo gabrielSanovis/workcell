@@ -186,18 +186,48 @@ function probe(hook: Hook | undefined, dir: string, input: Record<string, unknow
   return { command: expand(hook.command), args: (hook.args as unknown[]).map((a) => expand(String(a))), input: JSON.stringify(input) };
 }
 
-/**
- * The forms of a command the deny rules cover: at the start of the command, after a space (`cmd /c`,
- * `npx`), after a path (`/usr/bin/gh`), after a quote (`bash -c "gh issue ..."`), inside a
- * subcommand (`$(gh ...)`, `` `gh ...` ``) or after `;`, `&` and `|`, each with and without `.exe`
- * on the program. A word that only ends in the program (`high issue`) does not match.
- */
-const BEFORE = [' ', '/', '\\', '"', "'", '`', '(', ';', '&', '|'];
+/** Unix programs, by name or by path (`/usr/bin/env`, `/bin/dash`). */
+const UNIX_RUNNERS = ['sh', 'bash', 'dash', 'zsh', 'ksh', 'env', 'sudo', 'xargs', 'nohup', 'watch', 'setsid', 'ionice', 'flock', 'eval', 'exec', 'npx'];
+/** Windows programs, by name or by path, with or without `.exe` (`C:\Windows\System32\cmd.exe /c`). */
+const WINDOWS_RUNNERS = ['cmd', 'powershell', 'pwsh', 'bash', 'wsl', 'winpty'];
+/** PowerShell's own: the call operator (`& gh issue ...`), its `eval` (`iex`, `Invoke-Expression`) and `start`. */
+const POWERSHELL_RUNNERS = ['&', 'iex', 'Invoke-Expression', 'start'];
 
+/**
+ * Programs that run the command they get as arguments (`bash -c "gh issue ..."`, `cmd /c gh issue ...`),
+ * as the start of a rule, by name and by path. Claude Code does not look inside them. The list is
+ * closed: one not in it (`docker exec`, `ssh`, `node -e`) passes, a limit of a defense by text.
+ */
+const RUNNERS = [
+  ...UNIX_RUNNERS.flatMap((n) => [`${n} `, `*/${n} `]),
+  ...WINDOWS_RUNNERS.flatMap((n) => [n, `${n}.exe`].flatMap((p) => [`${p} `, `*\\${p} `, `*/${p} `])),
+  ...POWERSHELL_RUNNERS.map((n) => `${n} `),
+  'npx.cmd ',
+  'find *-exec',
+].filter((form, i, all) => all.indexOf(form) === i);
+
+/**
+ * How a program is named by its path: from the root, the home, this or the parent folder (directly or
+ * under a subfolder, so `./scripts/lint.sh "gh issue"` is not `./gh issue`), or a Windows drive.
+ */
+const PATHS = ['/*/', '~/*/', './', './*/', '../', '../*/', '.\\', '.\\*\\', '..\\', '..\\*\\', '*:/*/', '*:\\*\\'];
+
+/**
+ * The forms of a command the deny rules cover, each with and without `.exe`: the program itself, the
+ * program by its path, also quoted (`"C:\Program Files\GitHub CLI\gh.exe" issue`), and a program that runs it.
+ * Claude Code compares each subcommand on its own (after `;`, `&` and `|`, inside `$(...)`), without the
+ * variables and wrappers before it, so a rule starts at the program: a text that only quotes the
+ * command (`git commit -m "deny gh issue"`) does not match.
+ */
 function commandForms(command: string): string[] {
   const [program = '', ...rest] = command.split(' ');
   const tail = rest.length ? ` ${rest.join(' ')}` : '';
-  return [program, `${program}.exe`].flatMap((p) => [`${p}${tail}*`, ...BEFORE.map((c) => `*${c}${p}${tail}*`)]);
+  return [program, `${program}.exe`].flatMap((p) => [
+    `${p}${tail}*`,
+    ...PATHS.map((path) => `${path}${p}${tail}*`),
+    ...['"', "'"].map((quote) => `*${p}${quote}${tail}*`),
+    ...RUNNERS.map((runner) => `${runner}*${p}${tail}*`),
+  ]);
 }
 
 /** O Claude Code: hooks no `.claude/settings.json`, na forma exec (`command` e `args`). */

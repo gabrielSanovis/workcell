@@ -57,9 +57,10 @@ export interface ProviderAdapter {
   /** The MCP server `name` a session in `dir` would open, or `undefined` when none is configured. */
   mcpServer(dir: string, name: string, env: NodeJS.ProcessEnv): McpServerConfig | undefined;
   /**
-   * The permission rules that refuse a shell command starting with any of `commands` (a program and
-   * its subcommand, `gh issue`), also after a path or another word, and with the Windows `.exe`. The
-   * provider matches them as text: a defense in depth, not a boundary.
+   * The permission rules that refuse a shell command that runs any of `commands` (a program and its
+   * subcommand, `gh issue`), also by its path, through another program (`bash -c`) and with the Windows
+   * `.exe`; not one that only quotes it. The provider matches them as text: a defense in depth, not a
+   * boundary.
    */
   shellDenyRules(commands: readonly string[]): string[];
   /** Se o provedor deixaria de rodar a ferramenta com esse resultado do hook. */
