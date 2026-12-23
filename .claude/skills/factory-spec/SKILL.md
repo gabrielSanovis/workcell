@@ -1,6 +1,6 @@
 ---
 name: factory-spec
-description: "Station spec of the factory workcell: write the spec (enhancement, epic) in GitHub WC. Use when asked to write the spec or to follow the route of an issue at this station."
+description: "Station spec of the factory workcell: write the spec (enhancement, epic, bug) in GitHub WC. Use when asked to write the spec or to follow the route of an issue at this station."
 model: opus
 effort: high
 ---
@@ -9,7 +9,7 @@ effort: high
 
 # Station spec
 
-Factory **workcell** · machine **spec-mattpocock@1.0.0** · opus high · preset preset-example@1.2.0
+Factory **workcell** · machine **spec-mattpocock@1.0.0** · opus high · preset preset-example@1.3.0
 
 ## Rules that do not change
 
@@ -27,7 +27,9 @@ Factory **workcell** · machine **spec-mattpocock@1.0.0** · opus high · preset
 
 ## Contract
 
-**Accepts** a refined Story or a mapped Epic.
+**Accepts** a refined Story or a mapped Epic, or a Bug whose fix decision (`decide`) ends with
+`route: spec`: the spec then starts from the decision, which says which business rule, contract or
+stored data changes.
 
 **Produces** the spec in the issue's description, with the six sections: problem, solution,
 stories, decisions, tests and out of scope. Moves the status to the `specified` state.
@@ -37,7 +39,7 @@ again.
 
 **Inspection**: the inspector checks the spec before it is written.
 
-Accepted types: enhancement, epic. Entry: `refined` (status "factory:refined") or `mapped` (status "factory:mapped"). When done: `specified` (status "factory:specified").
+Accepted types: enhancement, epic, bug. Entry: `refined` (status "factory:refined") or `mapped` (status "factory:mapped") or `ready` (status "factory:ready") when the decision of `decide` ends with `route: spec`. When done: `specified` (status "factory:specified").
 
 ## Batch
 
@@ -118,4 +120,4 @@ order they will be recorded, and the content of each field.
 
 - enhancement: refine → spec → tickets
 - epic: map → spec → tickets
-- bug: diagnose → decide
+- bug: diagnose → decide; after decide, by the `route` of its decision: `direct` ends there, `spec` → spec

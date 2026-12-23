@@ -1,0 +1,26 @@
+# The smallest valid configuration for preset 1.3.0 in schemaVersion 4 (targets, origins and
+# products, spec 007). Every later MINOR or PATCH version must accept it unchanged (FR-002g).
+schemaVersion: 4
+name: example-minimal
+preset:
+  uses: "@acme/preset-example@1.3.0"
+targets:
+  jira:
+    mcpServer: mcp-atlassian
+    project: EXAMPLE
+    approval: ask
+origins:
+  jira: { target: jira, trigger: manual }
+products:
+  refined:
+    lives:
+      jira: { status: "Refined" }
+  mapped:
+    lives:
+      jira: { status: "Mapped" }
+  specified:
+    lives:
+      jira: { status: "Specified" }
+  ready:
+    lives:
+      jira: { status: "Ready for dev" }

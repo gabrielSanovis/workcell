@@ -9,7 +9,7 @@ effort: high
 
 # Station refine
 
-Factory **workcell** · machine **grill-me@1.0.0** · opus high · preset preset-example@1.2.0
+Factory **workcell** · machine **grill-me@1.0.0** · opus high · preset preset-example@1.3.0
 
 ## Rules that do not change
 
@@ -121,4 +121,4 @@ order they will be recorded, and the content of each field.
 
 - enhancement: refine → spec → tickets
 - epic: map → spec → tickets
-- bug: diagnose → decide
+- bug: diagnose → decide; after decide, by the `route` of its decision: `direct` ends there, `spec` → spec

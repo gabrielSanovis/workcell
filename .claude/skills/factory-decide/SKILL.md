@@ -9,7 +9,7 @@ effort: high
 
 # Station decide
 
-Factory **workcell** · machine **decide@1.0.0** · opus high · preset preset-example@1.2.0
+Factory **workcell** · machine **decide@1.0.0** · opus high · preset preset-example@1.3.0
 
 ## Rules that do not change
 
@@ -42,19 +42,18 @@ adapts, not only what broke:
    now and fix later.
 4. **Consequences outside the code**: data already stored in the wrong state, people who need to be
    guided, other teams to warn.
-5. **Recommended route**: `direct` (goes to implementation: a simple bug that changes no business
-   rule, contract with another system or stored data, such as a non-critical validation, a wrong
-   flow without critical impact or a visual fix) or `spec` (changes or clarifies a business rule,
-   changes a contract between systems, needs a data fix, involves another team or has a large
-   impact). For `spec`, the comment suggests opening a Story linked to this Bug, with the decision,
-   to go through `refine`, `spec` and `tickets`.
+5. **Route**: `direct` (a simple bug that changes no business rule, contract with another system
+   or stored data, such as a non-critical validation, a wrong flow without critical impact or a
+   visual fix) or `spec` (changes or clarifies a business rule, changes a contract between systems,
+   needs a data fix, involves another team or has a large impact).
 6. **Recommendation**: the option and the route, in one sentence.
 
-The issue keeps its status (`ready`): the route is a recommendation, and the person who approves
-the batch takes the next step. So a Bug with the `spec` route stays in the same status ("ready for
-dev") as a Bug that is only diagnosed: only the decision comment says it must not go to
-implementation before the linked Story is specified. A state of its own for a decided Bug comes
-when the route reaches implementation (stage 2 of issue #90).
+The comment ends with one line, `route: direct` or `route: spec`: the field of the decision that
+picks how the Bug line goes on, declared in the preset (`lines.bug.routes`). The person approves it
+with the rest of the batch. With `spec`, the Bug goes on to `spec`, which ends the line in
+`specified`; with `direct`, the line ends here, and the fix is implemented outside the factory until
+implementation joins it (issue #76). The issue keeps its status (`ready`) after this station: the
+route is in the decision, not in the status.
 
 **How it works**: reads the diagnosis comment and the repository; looks for the business rule in
 the repository and in the issue before asking, and asks the person only what the sources do not
@@ -148,4 +147,4 @@ order they will be recorded, and the content of each field.
 
 - enhancement: refine → spec → tickets
 - epic: map → spec → tickets
-- bug: diagnose → decide
+- bug: diagnose → decide; after decide, by the `route` of its decision: `direct` ends there, `spec` → spec

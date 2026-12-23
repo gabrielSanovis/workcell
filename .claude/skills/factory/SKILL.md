@@ -67,6 +67,10 @@ description: "Entry of the factory workcell: with an issue or a pasted task, pic
 - bug:
    1. `factory-diagnose` (enters without a factory stamp; ends at `ready` (status "factory:ready"))
    2. `factory-decide` (enters at `ready` (status "factory:ready"); ends at `ready` (status "factory:ready"))
+   The stamp of `factory-decide` does not end this route: its comment ends with a `route: <name>` line, approved in the batch, which picks how it goes on:
+   - `direct`: the route is over.
+   - `spec`:
+      3. `factory-spec` (enters at `ready` (status "factory:ready"); ends at `specified` (status "factory:specified"))
 
 ### Infer the route
 

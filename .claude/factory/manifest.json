@@ -58,6 +58,7 @@
     "hooks.board.ask": "Factory {factory}: push {item} from the board.{notes} Stamp: {stamp}",
     "hooks.board.changedAtSource": "Warning: the issue changed at the source since the last factory write; check it first.",
     "hooks.board.commandsContext": "Factory, board: the command lines in the person's message were already handled by the factory hook; do not repeat them or call a tool for them.",
+    "hooks.board.confirmApproval": "{by} approved it on the board; this operation asks for your confirmation now.",
     "hooks.board.lineRecorded": "recorded",
     "hooks.board.lineRefused": "refused",
     "hooks.board.noLineRecorded": "no line was recorded: {error}",
@@ -66,6 +67,9 @@
     "hooks.limits.howTo": "Nothing was written. To continue, turn the limits off in factory/local.yaml (limits.enforce: false).",
     "hooks.limits.minutes": "Station {station} went over the limit of {max} min ({minutes} min). {howTo}",
     "hooks.limits.usd": "Station {station} went over the limit of {max} ({spent} estimated). {howTo}",
+    "hooks.local.allow": "Factory {factory}: local operation {tool} of station {station}.",
+    "hooks.local.mismatch": "This local operation does not pass the factory rules: {why}.",
+    "hooks.local.noStation": "{tool} is a local operation: only an active station whose machine can do it may use it.",
     "hooks.log": "factory, {hook}: {message}",
     "hooks.log.boardNotRecorded": "the board did not record {tool}: {error}",
     "hooks.log.lockTimeout": "the session state lock was not released in 10 s; going on without it",
@@ -132,11 +136,12 @@
     "hooks.write.noWrites": "no write",
     "hooks.write.recordFirst": "First write the approved batch to the board, with {recordBatch}: every write goes to the board before the targets, and the calls for each target come from there.",
     "hooks.write.toolNotAllowed": "The machine {machine} of station {station} cannot use {tool}. It can: {allowed}.",
+    "hooks.write.unknownClass": "The factory does not know the class {class} of {tool}, so it does not let the call through. Update the engine (workcell apply) or check the adapter.",
     "hooks.write.unknownTool": "The tool {tool} of {target} is neither a known read nor a factory write. To write to {target}, use the station writes."
   },
   "preset": {
     "name": "preset-example",
-    "version": "1.2.0"
+    "version": "1.3.0"
   },
   "prices": {
     "haiku": {
