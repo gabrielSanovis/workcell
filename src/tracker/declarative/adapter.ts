@@ -5,7 +5,8 @@ import { type BuiltCall, type CallContext, type CallFields, mcpToolName, type Tr
 import { generatedMd } from '../../generate/types.js';
 import { CONVERTERS } from './converters.js';
 import { askedKey, createdKey, readIssue } from './reads.js';
-import type { AdapterSpec, Condition, Message, OperationSpec } from './spec.js';
+import { tGenerated } from '../../i18n/generated.js';
+import { type AdapterSpec, type Condition, defaultApproval, FLOORS, type Kind, type Message, type OperationSpec } from './spec.js';
 import { callValue, type CallInput, expressionsIn, fillArgs, fillText, sub } from './template.js';
 
 /**
@@ -18,8 +19,19 @@ export function messageText(message: Message, locale: Locale = getLocale()): str
   return typeof message === 'string' ? message : (message[locale] ?? message.en!);
 }
 
-function writeTool(op: OperationSpec): WriteTool {
-  return { tool: op.tool, ...(op.textField ? { textField: op.textField } : {}), ...(op.jsonContainer ? { jsonContainer: true } : {}), args: op.args };
+function writeTool(op: OperationSpec, kind: Kind, write: Write): WriteTool {
+  // Unreachable while every write has a floor above `read` (parseAdapter refuses it); refused here too
+  // rather than read as external (R9).
+  if (op.class === 'read') throw new UnsupportedWrite(tGenerated('generated.adapter.classBelowFloor', { class: op.class, floor: FLOORS[kind][write]!, kind }));
+  return {
+    tool: op.tool,
+    ...(op.textField ? { textField: op.textField } : {}),
+    ...(op.jsonContainer ? { jsonContainer: true } : {}),
+    args: op.args,
+    // Only what is not the default: an external write with the board approval reads as it did before 008.
+    ...(op.class === 'external' ? {} : { class: op.class }),
+    ...(op.approval && op.approval !== defaultApproval(op.class) ? { approval: op.approval } : {}),
+  };
 }
 
 /** A field "is there" when it has a value and, for a list, at least one item. */
@@ -93,7 +105,7 @@ export function declarativeAdapter(spec: AdapterSpec): TrackerAdapter {
     formatStamp: (stamp) => sub(text.stamp, '{stamp}', stamp),
     renderHtml: (blocks, where) => CONVERTERS[(where && spec.operations[where.op]?.converters[where.field]) || text.converter]!(blocks),
     textFormat: text.format,
-    writeTool: (write) => writeTool(spec.operations[write]!),
+    writeTool: (write) => writeTool(spec.operations[write]!, spec.kind, write),
     buildCall: (write, attrs, fields, ctx) => buildCall(spec, write, attrs, fields, ctx),
     readTools: reads.tools,
     readToolPattern: reads.pattern,

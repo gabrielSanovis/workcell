@@ -215,7 +215,10 @@ their manifest, settings, skills and documents are byte-identical. The exception
 bundles (`.claude/factory/hooks.mjs` and `.claude/factory/board.mjs`): they are copies of the engine's
 code, #108 changes that code (the hook reads `class` and `approval`, the board reads adapters as data),
 so `apply` rewrites them and the lockfile changes in their two hashes besides `motor`, as with any
-engine release that touches the hooks or the board. `manifestVersion` does not change:
+engine release that touches the hooks or the board. The same goes for the `messages` of
+`manifest.json`: they are the hook's texts, engine text that the bundle cannot read from the preset,
+and #112 adds those of the new guards (`hooks.local.*`, `hooks.write.unknownClass`,
+`hooks.board.confirmApproval`); `manifest.json` changes only there, and the lockfile in its hash. `manifestVersion` does not change:
 the hook bundle is generated with the manifest, so they always agree, and the new bundle refuses a
 write tool whose `class` it does not know instead of treating it as `external`.
 

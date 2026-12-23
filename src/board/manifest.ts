@@ -1,4 +1,5 @@
 import type { Locale } from '../i18n/locale.js';
+import type { WriteTool } from '../tracker/adapter.js';
 
 /**
  * O `manifest.json` na versão 2 (docs/specs/005-board-local/data-model.md#manifest-manifestversion-2): o
@@ -12,6 +13,26 @@ export interface ManifestWriteTool {
   textField?: string;
   jsonContainer?: boolean;
   args: Record<string, unknown>;
+  /**
+   * The operation's class, only when it is not `external` (spec 008, R9): the hook decides by it and
+   * refuses a class it does not know.
+   */
+  class?: 'local' | 'irreversible';
+  /** The operation's approval, only when it is not the class default (`board` for external, `ask` for irreversible). */
+  approval?: 'board' | 'ask';
+}
+
+/** What a write tool of the adapter is in the manifest: `class` and `approval` only when not the default (spec 008, R9). */
+export function manifestWriteTool(write: WriteTool): ManifestWriteTool {
+  const { textField, jsonContainer, args, class: cls = 'external', approval } = write;
+  const defaultApproval = cls === 'irreversible' ? 'ask' : 'board';
+  return {
+    ...(textField ? { textField } : {}),
+    ...(jsonContainer ? { jsonContainer } : {}),
+    args,
+    ...(cls === 'external' ? {} : { class: cls }),
+    ...(approval && approval !== defaultApproval ? { approval } : {}),
+  };
 }
 
 /** Um destino externo habilitado (`trackers.<nome>`), com as ferramentas do servidor MCP dele. */

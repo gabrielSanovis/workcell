@@ -61,8 +61,6 @@ test('the format refuses what it does not know, with the code of contracts/adapt
   refusedWith('adapter-schema', (a) => (a.adapterSchema = 2));
   refusedWith('unknown-kind', (a) => (a.kind = 'forge'));
   refusedWith('unknown-operation', (a) => (a.operations.merge = a.operations.add_comment));
-  refusedWith('adapter-schema', (a) => delete a.operations.add_comment.class);
-  refusedWith('adapter-schema', (a) => (a.operations.add_comment.class = 'safe'));
   refusedWith('unknown-arg-rule', (a) => (a.operations.add_comment.args.comment = 'anything'));
   refusedWith('template-arg-without-rule', (a) => (a.operations.add_comment.call.extra = '{project}'));
   refusedWith('unknown-expression', (a) => (a.operations.add_comment.call.comment = '{secret:comment}'));
@@ -88,6 +86,62 @@ test('the format refuses what it does not know, with the code of contracts/adapt
   assert.throws(
     () => parseAdapter(SOURCES.jira!.adapter, { en: 'Tools: {tool:jira_search}, secret: {password}' }),
     (e: unknown) => e instanceof AdapterError && e.code === 'unknown-expression',
+  );
+});
+
+test('the class of each operation: present, known, not below the floor, with an approval it can take (008 R2, R6, R7)', () => {
+  refusedWith('operation-without-class', (a) => delete a.operations.add_comment.class);
+  refusedWith('unknown-operation-class', (a) => (a.operations.add_comment.class = 'safe'));
+  // Every tracker write has the floor external: read cannot map one (local: the next test).
+  refusedWith('class-below-floor', (a) => (a.operations.add_comment.class = 'read'));
+  // Nothing lowers the approval of an irreversible operation; an unknown value is refused, and so is any approval on read or local.
+  refusedWith('irreversible-needs-approval', (a) => Object.assign(a.operations.add_comment, { class: 'irreversible', approval: 'board' }));
+  refusedWith('irreversible-needs-approval', (a) => Object.assign(a.operations.add_comment, { class: 'irreversible', approval: 'never' }));
+  refusedWith('unknown-approval', (a) => (a.operations.add_comment.approval = 'person'));
+  // Two operations on one tool (Jira create_issue and create_subtask) must agree on the guard the hook reads.
+  refusedWith('tool-class-conflict', (a) => (a.operations.create_subtask.class = 'irreversible'));
+  refusedWith('tool-class-conflict', (a) => (a.operations.create_subtask.approval = 'ask'));
+  refusedWith('tool-class-conflict', (a) => (a.operations.create_subtask.args = { ...a.operations.create_subtask.args, extra: 'free' }));
+  // The same rules in another key order are the same guard.
+  assert.doesNotThrow(jiraWith((a) => (a.operations.create_subtask.args = Object.fromEntries(Object.entries(a.operations.create_subtask.args).reverse()))));
+  // A raised class is accepted, and the approval is kept only when it is not the class default.
+  const raised = jiraWith((a) => Object.assign(a.operations.transition_issue, { class: 'irreversible' }))() as ReturnType<typeof parseAdapter>;
+  assert.equal(raised.operations.transition_issue!.class, 'irreversible');
+  const adapter = declarativeAdapter(raised);
+  assert.deepEqual([adapter.writeTool('transition_issue').class, adapter.writeTool('transition_issue').approval], ['irreversible', undefined]);
+  const asked = declarativeAdapter(jiraWith((a) => (a.operations.add_comment.approval = 'ask'))() as ReturnType<typeof parseAdapter>);
+  assert.deepEqual([asked.writeTool('add_comment').class, asked.writeTool('add_comment').approval], [undefined, 'ask']);
+  const board = declarativeAdapter(jiraWith((a) => (a.operations.add_comment.approval = 'board'))() as ReturnType<typeof parseAdapter>);
+  assert.equal(board.writeTool('add_comment').approval, undefined, 'board is the default of external');
+});
+
+test('a local operation has no approval and no content rule (unknown-approval, content-rule-on-local)', () => {
+  // A test kind with a local floor does not exist yet (#76): the checks run on a local operation of a test adapter.
+  const local = (edit: (op: Record<string, Loose>) => void) => {
+    const raw = structuredClone(SOURCES.jira!.adapter) as Record<string, Loose>;
+    raw.operations.add_comment.class = 'local';
+    edit(raw.operations.add_comment);
+    return () => parseAdapter(raw, SOURCES.jira!.docs);
+  };
+  const code = (c: string) => (e: unknown) => e instanceof AdapterError && e.code === c;
+  assert.throws(local((op) => (op.approval = 'board')), code('unknown-approval'));
+  assert.throws(local(() => {}), code('content-rule-on-local'), 'the comment argument is a content rule');
+  assert.throws(
+    local((op) => {
+      op.args = { issue_key: 'issueKey', meta: { json: { body: 'contentList' } } };
+      op.call = { issue_key: '{key:issue}' };
+    }),
+    code('content-rule-on-local'),
+    'a content rule inside json counts too',
+  );
+  // Without content rules, the local operation passes the format checks and only the floor refuses it.
+  assert.throws(
+    local((op) => {
+      op.args = { issue_key: 'issueKey' };
+      op.call = { issue_key: '{key:issue}' };
+      delete op.textField;
+    }),
+    code('class-below-floor'),
   );
 });
 

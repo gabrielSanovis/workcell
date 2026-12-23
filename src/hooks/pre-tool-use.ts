@@ -77,6 +77,8 @@ function parseInner(value: unknown): Loose {
 /** A target that takes the issue number (GitHub) gets the `N` of the `PROJECT-N` key a mark resolved to. */
 const keyNumber = (key: string): string => /-(\d+)$/.exec(key)?.[1] ?? key;
 const isContentRule = (rule: unknown): boolean => rule === 'content' || rule === 'contentList';
+/** The classes of a write tool (spec 008, R2): `writeTools[tool].class`, `external` when absent. */
+const WRITE_CLASSES = ['local', 'external', 'irreversible'];
 const jsonRule = (rule: Loose): Loose => (isRecord(rule) ? rule.json : undefined);
 
 function toCallObject(value: unknown): Loose {
@@ -465,6 +467,28 @@ class PreToolUse {
   }
 
   /**
+   * Whether the board approval lets the call through without asking. An irreversible operation (or one
+   * whose approval is `ask`) is confirmed by the person at the moment of the call: the board approval is
+   * named (`cited`), not reserved, so a refusal leaves it unused (spec 008, R5).
+   */
+  private async boardDecision(found: BoardWrite, toolInput: Loose, write: Loose): Promise<{ byBoard: boolean; cited: boolean }> {
+    const approved = this.boardApproval(found, toolInput, write);
+    const confirm = s(write.class) === 'irreversible' || s(write.approval) === 'ask';
+    // The approval is named only when it covers the whole call: an argument the hook cannot check is not in it.
+    if (confirm) return { byBoard: false, cited: approved && found.unpinned.length === 0 };
+    return { byBoard: approved && found.unpinned.length === 0 && (await this.reserve(found)), cited: false };
+  }
+
+  /** What the person should know before confirming a write from the board. */
+  private boardNotes(found: BoardWrite, cited: boolean): string {
+    let notes = '';
+    if (cited) notes += ` ${this.msg('hooks.board.confirmApproval', { by: found.target.approval.by })}`;
+    if (found.item.changedAtSource) notes += ` ${this.msg('hooks.board.changedAtSource')}`;
+    if (found.unpinned.length > 0) notes += ` ${this.msg('hooks.board.unpinned', { args: found.unpinned.join(', ') })}`;
+    return notes;
+  }
+
+  /**
    * Pushes from the board a write that already passed inspection (FR-027 to FR-029): with a valid board
    * approval, without asking; without it, the person confirms in the conversation. What the hook cannot
    * check in the call (the transition id, the key of an item that has not come back yet) also asks for
@@ -474,18 +498,15 @@ class PreToolUse {
     const person = s(this.localConfig.person);
     if (person === '') this.deny(this.msg('hooks.write.noPerson'));
     const stationId = s(found.write.station);
-    const byBoard = this.boardApproval(found, toolInput, write) && found.unpinned.length === 0 && (await this.reserve(found));
-    const who = byBoard ? `aval de ${s(found.target.approval.by)} (board)` : `aval de ${person} (conversa)`;
+    const { byBoard, cited } = await this.boardDecision(found, toolInput, write);
+    const who = byBoard ? `aval de ${s(found.target.approval.by)} (board)` : `aval de ${person} (conversa)${cited ? ` · aval do board de ${s(found.target.approval.by)}` : ''}`;
     const stamp = `fábrica ${s(this.manifest.factory)} · estação ${stationId}${this.machineLabel(stationId)} · ${who}`;
     if (!this.addStamp(toolInput, write, s(target.stampFormat).replaceAll('{stamp}', stamp))) this.deny(this.msg('hooks.write.noStampField', { field: write.textField }));
     const item = s(found.item.id);
-    let notes = '';
-    if (found.item.changedAtSource) notes += ` ${this.msg('hooks.board.changedAtSource')}`;
-    if (found.unpinned.length > 0) notes += ` ${this.msg('hooks.board.unpinned', { args: found.unpinned.join(', ') })}`;
     const factory = this.manifest.factory;
     const reason = byBoard
       ? this.msg('hooks.board.allow', { factory, item, by: found.target.approval.by, stamp })
-      : this.msg('hooks.board.ask', { factory, item, notes, stamp });
+      : this.msg('hooks.board.ask', { factory, item, notes: this.boardNotes(found, cited), stamp });
     this.output({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: byBoard ? 'allow' : 'ask', permissionDecisionReason: reason, updatedInput: toolInput } });
   }
 
@@ -580,19 +601,15 @@ class PreToolUse {
     const found = findTarget(this.manifest, this.tool);
     if (found === null) return;
     const write = found.target.writeTools?.[this.tool];
-    if (!write) {
-      // Closed by default on the target's server: what is neither a known read nor a factory write
-      // (a write that ENABLED_TOOLS turns on later, for example) does not pass.
-      const rest = this.tool.slice(`mcp__${s(found.target.mcpServer)}__`.length);
-      if (!new RegExp(s(found.target.readToolPattern), 'i').test(rest)) this.deny(this.msg('hooks.write.unknownTool', { tool: this.tool, target: found.target.displayName }));
-      return;
-    }
+    if (!write) return this.targetRead(found.target);
+    const cls = this.writeClass(write);
     this.targetProject = s(found.target.project);
     this.targetRepository = s(found.target.repository);
+    const toolInput = this.payload.tool_input;
+    if (cls === 'local') this.localWrite(state, toolInput, write);
     const person = s(this.localConfig.person);
     if (person === '' && state !== null) this.deny(this.msg('hooks.write.noPerson'));
     // The write belongs to the active station, or a write already approved by inspection goes up from the board.
-    const toolInput = this.payload.tool_input;
     const refusal = this.stationRefusal(state, toolInput, write, found.name);
     if (refusal !== '') {
       const fromBoard = this.findBoardWrite(toolInput, write, found.name);
@@ -600,6 +617,40 @@ class PreToolUse {
       await this.approveBoardWrite(fromBoard, toolInput, write, found.target);
     }
     this.stationWrite(state, toolInput, write, found.target, person);
+  }
+
+  /**
+   * Closed by default on the target's server: what is neither a known read nor a factory write (a write
+   * that ENABLED_TOOLS turns on later, for example) does not pass.
+   */
+  private targetRead(target: Loose): void {
+    const rest = this.tool.slice(`mcp__${s(target.mcpServer)}__`.length);
+    if (!new RegExp(s(target.readToolPattern), 'i').test(rest)) this.deny(this.msg('hooks.write.unknownTool', { tool: this.tool, target: target.displayName }));
+  }
+
+  /** The write's class; one this hook does not know (a newer engine, a hand-edited manifest) is refused, not taken as external (spec 008, R9). */
+  private writeClass(write: Loose): string {
+    const cls = s(write.class) || 'external';
+    if (!WRITE_CLASSES.includes(cls)) this.deny(this.msg('hooks.write.unknownClass', { tool: this.tool, class: cls }));
+    return cls;
+  }
+
+  /**
+   * A `local` operation (spec 008, contracts/guards.md): the active station's machine can do it and its
+   * arguments pass their rules, closed by default; no inspection, no stamp, no person's approval. It
+   * never goes up from the board: with no station, it is refused. A station halted by rejections does
+   * nothing until the person starts it again, local operations included.
+   */
+  private localWrite(state: Loose, toolInput: Loose, write: Loose): never {
+    if (state === null) this.deny(this.msg('hooks.local.noStation', { tool: this.tool }));
+    const id = s(state.station);
+    if (state.halted) this.deny(this.msg('hooks.verdict.halted', { station: id, rejections: state.rejections }));
+    const why = this.toolRefusal(id, this.manifest.stations?.[id]);
+    if (why !== '') this.deny(why);
+    this.approved = '';
+    const mismatch = this.checkArgs(toolInput, write.args, '');
+    if (mismatch !== '') this.deny(this.msg('hooks.local.mismatch', { why: mismatch }));
+    this.decision('allow', this.msg('hooks.local.allow', { factory: this.manifest.factory, station: id, tool: this.tool }));
   }
 
   private stationWrite(state: Loose, toolInput: Loose, write: Loose, target: Loose, person: string): never {
