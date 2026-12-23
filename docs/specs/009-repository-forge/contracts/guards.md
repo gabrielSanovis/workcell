@@ -100,12 +100,30 @@ found.
 - In a station halted by rejections, the station column still applies.
 - As a net under the hook, `permissions.ask` has the text rules of `git push` and of the forge program's
   merge. They are text patterns, not a boundary.
-- The tracker's `shellDenied` does not change: with GitHub Issues as the tracker, `gh issue` and `gh api`
-  stay denied everywhere.
+- **The tracker's `shellDenied`** (`gh issue` and `gh api`, with GitHub Issues) stays denied everywhere, but in a
+  plant with a forge it is this guard that decides, by the program that runs, and the text rules leave
+  `permissions.deny`. A plant without a forge keeps today's rules.
+
+**A command that only quotes another is not that command.** The text rules of today match the whole line. Here
+the arguments of a known program are data: they are never read as commands, except what the shell itself
+runs inside them (`$(...)` and backticks in double quotes). These have a test each:
+
+| Command | Answer |
+|---|---|
+| `git commit -m "deny gh issue; then git push"` | `local`: it is a `git commit` |
+| `grep -rn "gh issue" src`, `rg 'git push'` | `read` |
+| `gh pr view 1`, `echo "gh api"` | `read` |
+| `gh pr comment 1 --body "use gh api"` | `remote`, for being a `gh pr comment` |
+| `gh issue create`, `cd x && gh api repos` | denied everywhere, with GitHub Issues as the tracker |
+| `git commit -m "$(gh issue create)"` | denied everywhere: the shell runs what is inside |
+
+Only a program the guard does not know is judged by the words in its arguments (`unknown`), because it may run
+them. There the mistake is possible, as in `node notes.js "git push"`: in a station it is refused, and outside
+the person is asked.
 
 ### The key variables
 
-Part of the recommendation of Q5, which is open. When the plant has a forge and a target with `keyEnv`, the hook
+Decided by the owner ([R6](../research.md#r6-credentials-out-of-the-agent)). When the plant has a forge and a target with `keyEnv`, the hook
 returns the command with one line before it, for every variable of `keyEnv`, the tracker's included:
 
 | Tool | Line |
@@ -120,7 +138,8 @@ returns the command with one line before it, for every variable of `keyEnv`, the
 - The matcher names Monitor too: a hook that matches only Bash runs for it, but its rewrite is ignored.
 - `permissions.deny` gets the forms that read the variable, never its bare name, which would match the line
   above: `Bash(*$FORGE_MCP_TOKEN*)`, `Bash(*${FORGE_MCP_TOKEN*)`, `Bash(printenv FORGE_MCP_TOKEN*)`,
-  `PowerShell(*$env:FORGE_MCP_TOKEN*)`.
+  `PowerShell(*$env:FORGE_MCP_TOKEN*)`. They match the whole text, so a command that only quotes one of these
+  forms is refused too; a commit message goes by file (`git commit -F`).
 
 **The cost:** the permission rules see a command of two parts, and each has to be allowed. Without help, a rule
 such as `Bash(npm test *)` would stop being enough, and every command would ask. So the generated
@@ -131,7 +150,7 @@ and in auto mode the provider may ask the agent to repeat a call the hook change
 **To confirm in a real session, in part 7**, before the guide promises anything: that the variable is gone in Bash
 and PowerShell and the MCP server still connects; that a command allowed before does not start to ask; that no
 deny rule matches the hook's line; and the auto mode. If commands start to ask, this layer becomes an option
-of the plant, off by default, and the other two stay.
+of the plant, and the owner decides again with the numbers; the other two stay.
 
 What this does not see: [R5](../research.md#r5-what-the-code-refuses-and-what-it-cannot).
 

@@ -172,7 +172,8 @@ shell command, and it applies only to plants with a forge target.
 and the agent can edit it.
 
 **Rejected:** a list of refused commands in `permissions.deny`, as `gh issue` today. A deny rule cannot
-tell a station from ordinary work. The text rules stay as `permissions.ask`, a net under the hook.
+tell a station from ordinary work, and compares the whole text: today's rules also refuse
+`git commit -m "deny gh issue"` and `grep "gh issue"`. The guard decides by the program that runs. The text rules stay as `permissions.ask`, a net under the hook.
 
 ## R6. Credentials out of the agent
 
@@ -190,7 +191,7 @@ tell a station from ordinary work. The text rules stay as `permissions.ask`, a n
 
 **What `keyEnv` does not give:** the token never enters the agent's context by itself, but a variable
 exported in the person's shell is also in the agent's shell (`echo $FORGE_MCP_TOKEN`). `validate` warns
-(`key-visible-to-shell`), and the recommendation (Q5, open) is to accept it with three layers:
+(`key-visible-to-shell`). **The owner decided (Q5) to accept it, with three layers:**
 
 1. **The hook takes the variable out of each command.** In a plant with a forge, the shell hook already reads
    every command. It answers with the same command after a line that removes the variable
@@ -204,7 +205,9 @@ settings also list the variable among the ones it hides.
 
 **The two layers get in each other's way if written naively.** The provider evaluates the permission rules on
 the command the hook returned. A deny rule with only the name of the variable would match the line the hook
-adds, and refuse every command. So the rules match the forms that *read* it.
+adds, and refuse every command. So the rules have the name inside the forms that *read* it. They still compare
+the whole text, so a commit message or a `grep` that only quotes one of these forms is refused too. The way
+around is a file (`git commit -F`).
 
 **What was tried** (Claude Code 2.1.354 on Windows, a local HTTP MCP server, false tokens):
 

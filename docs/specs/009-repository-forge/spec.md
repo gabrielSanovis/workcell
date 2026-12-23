@@ -362,16 +362,16 @@ rebases.
 | Q2 | Outside a station, does a shell `git push` or merge get `ask` or `deny`? | **`ask`** |
 | Q3 | Does the factory merge? | **Yes, if** another session reviewed the pull request and it touches nothing of medium or high impact ([contracts/merge.md](contracts/merge.md)). **A person confirms each one** |
 | Q4 | How are the findings of a review published? | **As in PR 45 of this repository**: one comment review, a summary on top, each finding on its line, answers in the threads ([contracts/review.md](contracts/review.md)) |
+| Q5 | May the forge's token be in an environment variable (`keyEnv`)? | **Yes.** The hook removes it from the environment of each command, `permissions.deny` refuses the forms that read it, and the token is limited to one repository ([R6](research.md#r6-credentials-out-of-the-agent)) |
 | Q6 | Where do the stations live? | **`presets/sdlc`** |
 | Q7 | Product names | **`change` and `review-report`** |
 
 ### Open
 
-Each has a recommendation, and the spec is written as if it were accepted, except Q8.
+The spec is written as the answer to Q1 says, without the exception recommended here.
 
 | # | Question | Recommendation | If the answer is the other one |
 |---|---|---|---|
-| Q5 | Is `keyEnv` accepted for the forge, knowing the agent's shell can read the variable? | **Yes, in three layers:** the hook removes the variable from each command, `permissions.deny` refuses the usual forms of reading it, and the token is limited to one repository ([R6](research.md#r6-credentials-out-of-the-agent)). On GitHub's server a variable is the documented way today | `keyEnv` on a forge target becomes an error, and GitHub waits for a sign-in or for #78 |
 | Q8 | Is the push still free when it changes what the CI runs (`.github/workflows/`)? | **No: ask a person.** The CI would run what the agent wrote, with the project's secrets, before anybody saw it. The spec as written follows Q1 to the letter, so today it is free | nothing changes |
 
 ## Out of scope
