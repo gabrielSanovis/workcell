@@ -55,6 +55,15 @@ Faça os quatro no app desktop e os quatro no terminal.
   reconhecida e a escrita pergunta.
 - **É falha:** a escrita subir sem pergunta sem o board mostrar o aval, ou a linha sumir sem nenhum aviso.
 
+## A tela do board
+
+Só no app desktop, com uma linha de aval e uma de sincronização ainda a confirmar:
+
+- **Fazer:** abra o board no tema claro e no escuro, veja o cartão e o detalhe, e percorra os dois com um leitor
+  de tela.
+- **Esperado:** "aval a confirmar" e "sincronização à mão a confirmar" são legíveis nos dois temas, o leitor de
+  tela os lê, e o botão diz "Aprovar de novo".
+
 ## Medir o formato
 
 Em cada superfície, ache a mensagem da linha no arquivo da sessão
@@ -70,6 +79,7 @@ de `entrypoint`, `userType`, `isSidechain`, `origin.kind`, `turnOrigin` e `promp
 | 2. Enviar só a linha | não conferido | não conferido |
 | 3. Interromper o turno | não conferido | não conferido |
 | 4. Enviar com o Claude trabalhando | não conferido | não conferido |
+| Tela: temas claro e escuro, leitor de tela | não conferido | não se aplica |
 | Formato medido | não conferido | não conferido |
 
 Versão do Claude Code: — · Sistema: — · Data: — · Quem conferiu: —
