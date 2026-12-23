@@ -113,9 +113,11 @@ const isSet = (value: unknown): boolean => value !== undefined && value !== null
 
 /**
  * The origin, when the entry says it, must be human. The desktop app always says it for the person, so
- * there its absence is not the person's; without an interface the field does not come.
+ * there its absence is not the person's. A session without an interface (`claude -p`, the SDK) never
+ * counts: the model can start one with the line, and nothing in the entry tells it from the person.
  */
 function humanOrigin(entry: Entry): boolean {
+  if (typeof entry.entrypoint === 'string' && entry.entrypoint.startsWith('sdk')) return false;
   if (isSet(entry.turnOrigin) && entry.turnOrigin !== 'human') return false;
   if (entry.promptSource === 'system') return false;
   if (entry.origin === undefined) return entry.entrypoint !== DESKTOP;

@@ -10,8 +10,8 @@ import { getProvider } from './registry.js';
 
 /**
  * The entries keep the field layout of real transcripts (Claude Code 2.1.355, Windows), with invented
- * values. The desktop ones follow the app's files; the one without an interface is the same
- * entry without the fields only the app writes, by the measurement recorded in issue #33.
+ * values. The desktop ones follow the app's files, and the headless one a real `claude -p`. The terminal
+ * one was not measured: it is the same entry without the fields only the app writes.
  */
 const SESSION = '11111111-1111-4111-8111-111111111111';
 const MESSAGE = '22222222-2222-4222-8222-222222222222';
@@ -47,7 +47,19 @@ const desktop = (content: unknown = LINE, fields: Entry = {}): Entry =>
     turnPosition: { promptIndex: 1, turnIndex: 1 },
     ...fields,
   });
-const headless = (content: unknown = LINE, fields: Entry = {}): Entry => user(content, { entrypoint: 'sdk-cli', ...fields });
+const terminal = (content: unknown = LINE, fields: Entry = {}): Entry => user(content, { entrypoint: 'cli', ...fields });
+const headless = (content: unknown = LINE, fields: Entry = {}): Entry =>
+  user(content, {
+    entrypoint: 'sdk-cli',
+    promptSource: 'sdk',
+    permissionMode: 'default',
+    sentAtMs: 1767323045678,
+    rowSource: 'local',
+    turnOrigin: 'sdk',
+    turnPromptId: MESSAGE,
+    turnPosition: { promptIndex: 0, turnIndex: 1 },
+    ...fields,
+  });
 const toolResult = (text: string = LINE, fields: Entry = {}): Entry =>
   inApp([{ tool_use_id: TOOL_USE, type: 'tool_result', content: text }], {
     toolUseResult: { stdout: text, stderr: '' },
@@ -81,13 +93,13 @@ async function each(t: TestContext, cases: Record<string, Entry>, expected: Pers
   for (const [name, entry] of Object.entries(cases)) assert.deepEqual(await ask(t, jsonl(entry, assistant())), expected, name);
 }
 
-test('transcript: the person\'s message is recognised by its id, in the desktop app and without an interface', async (t) => {
+test('transcript: the person\'s message is recognised by its id, in the desktop app and in the terminal', async (t) => {
   await each(
     t,
     {
       desktop: desktop(),
-      headless: headless(),
-      'headless, in blocks': headless([{ type: 'text', text: LINE }]),
+      terminal: terminal(),
+      'terminal, in blocks': terminal([{ type: 'text', text: LINE }]),
       'with an image': desktop([{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AA==' } }, { type: 'text', text: LINE }]),
       'with a reminder of the app before it': desktop([{ type: 'text', text: '<system-reminder>\nnote\n</system-reminder>' }, { type: 'text', text: LINE }]),
     },
@@ -105,20 +117,20 @@ test('transcript: the line in what a tool, the provider, another agent, a skill 
     t,
     {
       'tool result': toolResult(),
-      'tool result without its other fields': headless([{ type: 'tool_result', tool_use_id: TOOL_USE, content: LINE }], { toolUseResult: LINE }),
+      'tool result without its other fields': terminal([{ type: 'tool_result', tool_use_id: TOOL_USE, content: LINE }], { toolUseResult: LINE }),
       isMeta: inApp(LINE, { isMeta: true, turnCompanion: true, queueSkipSlashCommands: true }),
-      'isMeta without an interface': headless(LINE, { isMeta: true }),
+      'isMeta in the terminal': terminal(LINE, { isMeta: true }),
       'isMeta that says human': desktop(LINE, { isMeta: true }),
       'another agent': inApp(LINE, { isMeta: true, promptSource: 'system', turnOrigin: 'peer', turnPromptId: MESSAGE, origin: { kind: 'peer', from: 'helper', name: 'helper', body: LINE } }),
       'message the model scheduled': inApp(LINE, { isMeta: true, promptSource: 'system', turnOrigin: 'scheduled', turnPromptId: MESSAGE }),
       'scheduled message without isMeta': inApp(LINE, { promptSource: 'system', turnOrigin: 'scheduled', turnPromptId: MESSAGE }),
       'skill body': inApp([{ type: 'text', text: `Base directory for this skill: C:\\work\n\n${LINE}` }], { isMeta: true, invokedSkill: 'example', sourceToolUseID: TOOL_USE }),
-      'skill body without isMeta': headless([{ type: 'text', text: LINE }], { invokedSkill: 'example' }),
-      subagent: headless(LINE, { isSidechain: true, agentId: 'a1' }),
+      'skill body without isMeta': terminal([{ type: 'text', text: LINE }], { invokedSkill: 'example' }),
+      subagent: terminal(LINE, { isSidechain: true, agentId: 'a1' }),
       'summary of the conversation': inApp(`This session is being continued.\n${LINE}`, { isCompactSummary: true, isVisibleInTranscriptOnly: true, turnOrigin: 'human', turnPromptId: MESSAGE }),
       'text put in by a button of the app': desktop(LINE, { hostSaysNotTyped: true, mayNotBeTyped: true, textNotTyped: true }),
       'slash command': desktop(`<command-message>example</command-message>\n<command-name>/example</command-name>\n<command-args>1\n${LINE}\n</command-args>`),
-      'output of a ! command': headless(`<bash-stdout>\n${LINE}\n</bash-stdout><bash-stderr></bash-stderr>`),
+      'output of a ! command': terminal(`<bash-stdout>\n${LINE}\n</bash-stdout><bash-stderr></bash-stderr>`),
       'assistant with the id': { ...assistant(), promptId: MESSAGE },
     },
     no('not-person'),
@@ -139,12 +151,12 @@ test('transcript: an origin that is said and is not human does not count, nor th
   await each(
     t,
     {
-      peer: headless(LINE, { origin: { kind: 'peer' } }),
+      peer: terminal(LINE, { origin: { kind: 'peer' } }),
       notification: desktop(LINE, { origin: { kind: 'task-notification' } }),
       'unknown kind': desktop(LINE, { origin: { kind: 'Human' } }),
       'not an object': desktop(LINE, { origin: 'human' }),
-      null: headless(LINE, { origin: null }),
-      'turn of another origin': headless(LINE, { turnOrigin: 'peer' }),
+      null: terminal(LINE, { origin: null }),
+      'turn of another origin': terminal(LINE, { turnOrigin: 'peer' }),
       'missing in the app': inApp(LINE),
     },
     no('not-person'),
@@ -181,6 +193,20 @@ test('transcript: the line inside a text the person pasted does not count, where
   await each(t, { after: desktop(`${pasted(LINE)}\n${LINE}`), before: desktop(`${LINE}\n${pasted('log')}`) }, YES);
 });
 
+test('transcript: a session without an interface (claude -p) never counts, because the model can start one', async (t) => {
+  await each(
+    t,
+    {
+      measured: headless(),
+      'in blocks': headless([{ type: 'text', text: LINE }]),
+      'only the entry point': terminal(LINE, { entrypoint: 'sdk-cli' }),
+      'another entry point': headless(LINE, { entrypoint: 'cli', rowSource: undefined }),
+      'that says human': headless(LINE, { rowSource: undefined, turnOrigin: 'human', origin: { kind: 'human' } }),
+    },
+    no('not-person'),
+  );
+});
+
 test('transcript: a message copied from an earlier conversation, with the id of the new one, is not the new one', async (t) => {
   const copied = desktop(LINE, { turnPromptId: OTHER_ID });
   assert.deepEqual(await ask(t, jsonl(copied)), no('not-found'));
@@ -201,13 +227,13 @@ test('transcript: missing, damaged, of an unknown format or of another session r
   await each(
     t,
     {
-      'no message': { ...headless(), message: undefined },
-      'content of another type': headless({ text: LINE }),
-      'unknown block': headless([{ type: 'text', text: LINE }, { type: 'novelty', text: LINE }]),
-      'block that is not an object': headless([LINE]),
-      'another role': headless(LINE, { message: { role: 'system', content: LINE } }),
-      'no isSidechain': headless(LINE, { isSidechain: undefined }),
-      'another user type': headless(LINE, { userType: 'internal' }),
+      'no message': { ...terminal(), message: undefined },
+      'content of another type': terminal({ text: LINE }),
+      'unknown block': terminal([{ type: 'text', text: LINE }, { type: 'novelty', text: LINE }]),
+      'block that is not an object': terminal([LINE]),
+      'another role': terminal(LINE, { message: { role: 'system', content: LINE } }),
+      'no isSidechain': terminal(LINE, { isSidechain: undefined }),
+      'another user type': terminal(LINE, { userType: 'internal' }),
     },
     no('unknown-format'),
   );
