@@ -63,10 +63,16 @@ lists.
 | `commits[]` | `{ sha, at, station, subject }` | `commit` |
 | `remote` | `{ sha, at }` | `push_branch` went through |
 | `pullRequest` | `{ number, url, state, draft, headSha, title, body, updated, readAt }` | created, or read |
-| `checks` | `{ sha, state, failing[], readAt }` | read; `state` is `pending`, `passing` or `failing` |
+| `checks` | `{ sha?, state, failing[], readAt }` | read; `state` is `pending`, `passing` or `failing`; `sha` only when it is known ([contracts/board.md](contracts/board.md#the-commit-of-the-checks)) |
 | `reviews[]` | `{ sha, station, at, url? }` | `submit_review` went through |
 
 `pullRequest.state` is `open`, `closed` or `merged`.
+
+### Loop (preset)
+
+| Field | Type | Notes |
+|---|---|---|
+| `early` | boolean, default `false` | the station leaves before delivering ([R16](research.md#r16-leaving-a-station-before-the-delivery)) |
 
 ### Session state
 
@@ -93,6 +99,7 @@ stateDiagram-v2
   remote --> draft: open_pull_request (external)
   draft --> reviewed: submit_review (external)
   reviewed --> branch: route rework
+  branch --> [*]: route rethink-change (early)
   reviewed --> merged: a person, in the forge
 ```
 
@@ -115,7 +122,9 @@ stateDiagram-v2
 7. A product that lives in `pullRequest: draft` or `ready` is delivered by a station that writes
    `open_pull_request`; one in `review`, by a station that writes `submit_review`
    (`place-without-write`).
-8. Every rule of [spec 008](../008-declarative-adapter/data-model.md#rules-validate-checks) holds for
+8. An `early` loop starts at a station that writes `add_comment`; `to` still comes earlier on the path, and
+   does not have to receive what `from` delivers (`broken-loop`).
+9. Every rule of [spec 008](../008-declarative-adapter/data-model.md#rules-validate-checks) holds for
    the forge's adapter.
 
 ## Where the generators and the hooks read

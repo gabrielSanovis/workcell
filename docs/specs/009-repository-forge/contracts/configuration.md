@@ -51,7 +51,8 @@ With GitHub Issues as the tracker, the plant has two blocks and two servers: `gi
 - **`repository`:** compared, case ignored, with what the adapter's `remotes` patterns extract from the
   address of the git remote.
 - **The git remote** is `origin`. Its fetch and push addresses, after git's own rewriting
-  (`insteadOf`, `pushInsteadOf`, `pushurl`), must each be one address of `repository`. `validate` does
+  (`insteadOf`, `pushInsteadOf`, `pushurl`), must each be one address of `repository`, and one git does
+  not send elsewhere ([repository-server.md](repository-server.md#the-address)). `validate` does
   not look at the clone; `doctor` and `factory-repo` do.
 - **`products.<p>.lives.<forge>`:** `{ pullRequest: draft | ready | review }`, without `byType`.
 - **Not in this version** (`unknown-field`): `targets.<forge>.remote`, `forks`, `mergeMethod`.
@@ -76,7 +77,7 @@ With GitHub Issues as the tracker, the plant has two blocks and two servers: `gi
 | Code | When |
 |---|---|
 | `git-missing` | `git` does not start |
-| `remote-mismatch` | an address of `origin` is not the target's `repository` |
+| `remote-mismatch` | an address of `origin` is not the target's `repository`, or git would send it elsewhere |
 | `credential-in-remote` | an address of `origin` carries a user with a password, or a token |
 | `other-forge-server` (warning) | another MCP server of the session reaches the forge; the factory's own servers do not count |
 

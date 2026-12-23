@@ -84,10 +84,43 @@ Who fills it: `PostToolUse` gives the call and its answer to the board, as today
 A local operation has no write on the board: `commits` is its record. A failure of `push_branch` leaves
 the write `pending` with git's message.
 
-The item's state (`state`, the column) changes to the product the station delivers when the write that
-puts the product in its place goes through: `open_pull_request` for `draft` and `ready`,
-`submit_review` for `review`. If the product also lives in the tracker, `transition_issue` stays as
-today.
+### The state of the item
+
+For a product that lives in the forge, `state` (the column) changes when the product is there
+([R17](../research.md#r17-what-moves-the-item)), from the result of a write:
+
+| Result of | `state` |
+|---|---|
+| `push_branch`, with no open pull request | does not change; `open_pull_request` comes next |
+| `open_pull_request` | the product the station delivers |
+| `push_branch`, with the item's pull request open | the product the station delivers, also when nothing had to be sent |
+| `update_pull_request` | does not change |
+| `submit_review` | the product the station delivers |
+
+If the product also lives in the tracker, `transition_issue` moves the issue's status there, and not
+`state`. For a product that lives only in the tracker, nothing changes from today.
+
+### Routes
+
+The `route: <name>` line is the last line of a `submit_review` or an `add_comment`; the board refuses a batch
+with two, or with one in a pull request body. With an `early` loop
+([R16](../research.md#r16-leaving-a-station-before-the-delivery)), the batch has only `add_comment`, and the
+board refuses any other write in it (`board.batch.earlyRoute`). `state` does not change, and `/factory` goes to
+the loop's `to` because the item's last write is that comment.
+
+### The commit of the checks
+
+`checks.sha` is the commit the read says. When the forge does not say it (GitHub), the board uses the two
+pull request reads around it:
+
+1. a read of the checks is kept with the head the board had at that moment, without `sha` and as `pending`;
+2. the next read of the pull request with the same head gives it that `sha` and its state. With another head,
+   the board drops the checks read.
+
+Since the factory never forces a push, a head that is the same before and after was the same in between. A
+person who forces the branch away and back in that interval is not detected. `review` already reads the
+pull request at the start and right before recording, so this asks for no extra call.
+
 
 The screen shows, on the card, the branch, the pull request with its state, and the checks with the commit
 they are of; in the detail, the commits. Every text that came from the forge is shown as data.

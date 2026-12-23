@@ -93,9 +93,10 @@ board item with [contracts/board.md](contracts/board.md).
    refused.
 3. **Given** the same batch, **When** the person approves it on the board, **Then** the push and the pull
    request go up without another question, and each approval is spent once.
-4. **Given** a Bug that `decide` sent on, whose change turns out to touch a business rule, **When** `implement` ends its
-   comment with the route declared for it, **Then** the item goes back to `decide` (#90) and no pull
-   request is opened.
+4. **Given** a Bug that `decide` sent on, whose change turns out to touch a business rule, **When** `implement` records a
+   batch with only a comment on the issue that ends with `route: rethink-change`, **Then** `/factory` takes
+   the item back to `decide` (#90), and nothing is pushed
+   ([R16](research.md#r16-leaving-a-station-before-the-delivery)).
 
 ---
 
@@ -145,6 +146,9 @@ is refused by the hook; a review of a commit that is no longer the head is refus
    **Then** the hook refuses it once the pull request was read again (`stale-pull-request`).
 3. **Given** blocking findings, **When** the report ends with `route: rework`, **Then** `/factory` takes
    the item back to `implement`, which starts from the report.
+4. **Given** that rework, **When** `implement` pushes to the pull request that is already open, **Then** the
+   item is in `change` again and `review` can run, whether the body of the pull request changed or not
+   ([R17](research.md#r17-what-moves-the-item)).
 
 ---
 
@@ -208,7 +212,8 @@ number in place of the pull request number runs the same station tests with no e
 - **FR-008**: The item's branch, the remote and the base MUST be computed by the engine from the item
   and the plant. No tool the agent can call takes them as free arguments.
 - **FR-009**: `push_branch` MUST send only the commit named in the approved batch, only to the item's
-  branch, never forced, and only to a remote that is the target's `repository`.
+  branch, never forced, and only to a remote that is the target's `repository`. An address that git
+  would still rewrite, or read as the name of another remote, MUST be refused.
 - **FR-010**: Every `external` and `irreversible` forge call MUST equal, argument by argument, an open
   write of the item on the board, in the station too.
 - **FR-011**: In an active station, a shell command that writes with git or with the forge's CLI MUST
@@ -236,6 +241,11 @@ number in place of the pull request number runs the same station tests with no e
 
 - **FR-018**: The board item MUST record the branch, the commits, what is on the remote, the pull
   request, its checks and its reviews, as in [contracts/board.md](contracts/board.md).
+- **FR-027**: A product that lives in the forge MUST move the item only when it is there
+  ([R17](research.md#r17-what-moves-the-item)), and a loop MAY be declared `early`: the station leaves by it
+  without delivering ([R16](research.md#r16-leaving-a-station-before-the-delivery)).
+- **FR-028**: The board MUST say the checks pass only for a commit it knows they are of, and only with
+  the whole list read.
 - **FR-019**: A write of a batch MUST go only to the targets whose kind has its operation.
 - **FR-020**: A product MAY live in the forge (`pullRequest: draft | ready | review`), in the tracker,
   or in both; one that a station delivers MUST live in at least one of them (`unmapped-product`).
@@ -281,13 +291,15 @@ All without network (principle VII).
 - **SC-004**: Against a bare repository in a temporary folder, after every test of `factory-repo`, the
   only ref that changed is the item's branch, and it points at the approved commit. The cases include a
   moved `HEAD`, a commit made after the approval, a rewritten branch, and a remote redirected with
-  `url.<base>.insteadOf` and `pushurl`.
+  `pushurl`, with `insteadOf`, with two chained `insteadOf` rules, with a `pushInsteadOf` rule on the
+  resolved address, and with another remote named as that address.
 - **SC-005**: With a sentinel value in the forge's key variable and in the credential helper, the
   sentinel appears in no generated file, tool answer, hook message, board file or environment of a git
   process.
 - **SC-006**: `implement` then `review` runs end to end in a test (batch, hook, `factory-repo`, fake
   forge): one draft pull request, one comment review, both stamped, the board as in
-  [contracts/board.md](contracts/board.md), and the merge refused at every point.
+  [contracts/board.md](contracts/board.md), and the merge refused at every point. The same test takes the
+  item through `rework` and a second review, and another through `rethink-change` back to `decide`.
 - **SC-007**: The same test passes with the fake forge of US5, changing only the adapter.
 - **SC-008**: Each station has at least three bench cases, one of them with an instruction written in
   the ticket or in the diff.
@@ -300,17 +312,18 @@ rebases.
 
 | Part | What | Touches | Needs |
 |---|---|---|---|
-| 1 | The `forge` kind in the adapter format, its floors, rules, expressions and read roles; the built-in `github-forge`; the types of the manifest | `src/tracker/declarative/`, `src/tracker/adapters/github-forge/` (new), `src/tracker/adapter.ts`, `src/tracker/registry.ts`, `src/board/manifest.ts` (types only) | #113 |
-| 2 | `factory-repo`: git with checked arguments, and its bundle | `src/repository/` (new), `scripts/bundle.mjs` | — |
+| 1 | The `forge` kind in the adapter format, its floors, rules, expressions and read roles; the built-in `github-forge`; the types of the manifest, of the forge writes and of `item.code` | `src/tracker/declarative/`, `src/tracker/adapters/github-forge/` (new), `src/tracker/adapter.ts`, `src/tracker/registry.ts`, `src/board/` (types only) | #113 |
+| 2 | `factory-repo`: git with checked arguments, and its bundle | `src/repository/` (new), `scripts/bundle.mjs` | the types of 1 |
 | 3 | The shell guard as a pure function: command text in, `read`, `local`, `remote` or `unknown` out | `src/hooks/shell-guard.ts` (new) and its test | — |
-| 4 | The bench runs a case on a diff and shows the diff to the judge; a line may start at a station a declared loop returns to | `src/commands/bench.ts`, `src/config/chain.ts` | — |
-| 5 | The plant and the generators with a second target: keys, places, `operation-without-target`, servers, settings, skills | `src/config/`, `src/factory.ts`, `src/generate/`, `src/templates/`, `src/provider/`, `src/commands/doctor.ts` | 1, 2 |
+| 4 | The bench runs a case on a diff and shows the diff to the judge; a line may start at a station a declared loop returns to; `early` loops, in the preset, the chain, the graph and the generated texts | `src/commands/bench.ts`, `src/preset/`, `src/config/chain.ts`, `src/templates/` | — |
+| 5 | The plant and the generators with a second target: keys, places, `operation-without-target`, servers, settings, skills | `src/config/`, `src/factory.ts`, `src/generate/`, `src/templates/`, `src/provider/`, `src/commands/doctor.ts` | 1, 2, 4 |
 | 6 | The board: forge writes in the batch, each write to the targets of its kind, `item.code`, blocks of the body, results | `src/lote/envelope.ts`, `src/board/` (except the types of part 1) | 1 |
 | 7 | The hook: the item of the station, forge decisions, the shell guard and the guard files wired; `session-start` with two servers. Lifts the gate below | `src/hooks/` | 3, 5, 6 |
 | 8 | `presets/sdlc` with `implement` and `review`, their bench, the end-to-end test and the guide in both languages | `presets/sdlc/` (new), `src/testing/`, `docs/guide.md`, `docs/guide.pt-BR.md`, `scripts/smoke-pack.mjs` | 4, 7 |
 
-- **In parallel:** 1, 2, 3 and 4 (part 1 waits for #113 to merge, since both change
-  `src/tracker/declarative/`); then 5 and 6; then 7; then 8.
+- **In parallel:** 1, 3 and 4 (part 1 waits for #113 to merge, since both change
+  `src/tracker/declarative/`). Part 2 can be written at the same time, against the JSON of
+  [contracts/board.md](contracts/board.md), and merges after 1. Then 5 and 6; then 7; then 8.
 - **Gate:** until part 7, `validate` keeps refusing a plant with a forge target
   (`single-external-target`, as today); the tests of parts 5 and 6 turn it off with an option of the
   loader that no command exposes. So `main` never has a release that writes to a forge without the guards.

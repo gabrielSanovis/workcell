@@ -7,8 +7,8 @@ body, closing the pull request and changing its base would be one tool.
 
 Tool and argument names come from the server's documentation on the date of this spec. Part 1 records
 the server's tool list as a fixture and a test compares the file below with it. The field paths of the
-reads are the ones of GitHub's API; part 1 records one response of each read too, since the server may
-return fewer fields, and corrects the paths there.
+reads follow the server's own reduced answers (`MinimalPullRequest`, `MinimalPullRequestReview`,
+`MinimalCheckRun`), not GitHub's API; part 1 records one response of each read as a fixture too.
 
 ```yaml
 adapterSchema: 1
@@ -118,9 +118,10 @@ reads:
     only: { arg: method, in: [get_check_runs] }
     sameRepository: true
     list: [check_runs]
-    fields:
+    total: [total_count]
+    with: { perPage: 100 }
+    fields:                          # no commit in the answer: see the decisions
       name: [[name]]
-      sha: [[head_sha]]
       state: [{ map: [conclusion], values: { success: passing, neutral: passing, skipped: passing }, else: failing }]
   reviews:
     tool: pull_request_read
@@ -138,6 +139,14 @@ createdKey:
 ## Decisions
 
 - **A check with no `conclusion` yet** has no state, and the board reads it as `pending`.
+- **The commit of the checks:** the server takes the head of the pull request, asks for its checks and does
+  not say which commit it was. The board finds it out with the pull request reads before and after
+  ([board.md](board.md#the-commit-of-the-checks)).
+- **More than 100 checks** do not fit in one page, and the board never says `passing` for them. The person
+  sees `pending` with how many were read.
+- **Only check runs count.** The older commit statuses are another read of the server (`get_status`), not
+  mapped: a project whose CI uses only them sees `pending`, and one that uses both has to look at the
+  forge for the statuses. The guide says so.
 - **`commit_message` in `merge`** is in no call the board builds, so one sent by the agent makes the call
   differ from the recorded write and is refused (FR-010). The rule is there for the hook, which puts the
   stamp as its whole text.

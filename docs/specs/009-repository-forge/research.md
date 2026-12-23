@@ -126,6 +126,10 @@ Only the fourth holds against an agent determined to get around the others.
   command, not what the command does.
 - **A command built at run time.** The shell guard refuses in a station what it cannot read (`eval`, a
   variable in place of the program, an encoded PowerShell command), but only when it notices.
+- **A configuration the agent wrote outside git's sight.** A shell command can write `.git/config`,
+  `~/.gitconfig` or `~/.ssh/config`. `factory-repo` refuses the ways git itself has to send an address
+  elsewhere ([contracts/repository-server.md](contracts/repository-server.md#the-address)), but not a host
+  alias of SSH, a proxy, or a file changed between the check and the push.
 - **The person's own credentials.** The agent's shell runs as the person, with their credential helper
   or SSH agent. The guard stops the command, not the access.
 - **A tool that does more than its name says** (accepted in 008 R7), and another MCP server that reaches
@@ -268,8 +272,9 @@ would make every plant create two statuses to use two stations.
 **Why the values are the kind's and not the adapter's:** the word is the adapter's (principle IV), but
 the engine acts on the value: `draft` is an argument, `review` is where the route line is read.
 
-**The route line** (`route: <name>`, spec 007 R16) is read in the text of the product, wherever it
-lives: for `review-report`, at the end of the review.
+**The route line** (`route: <name>`, spec 007 R16) is the last line of a review or of a comment on the
+issue, never of a pull request body, which later stations rewrite. For `review-report` it is at the end
+of the review. A batch has at most one.
 
 **Rejected:** a place per product type (`review: comment`, `draft: true`). Five words for things that all
 hang from one pull request.
@@ -319,6 +324,10 @@ through the loop. Today a first station that receives a product no other line de
 `product-without-origin`. A product that reaches the first station only by a declared loop of its own
 line does not need an origin.
 
+**The loops:** `rework` returns from a delivered `review-report`; `rethink-change` leaves `implement`
+before the delivery ([R16](#r16-leaving-a-station-before-the-delivery)); `rethink-review` returns from a
+delivered `review-report` to `decide`, which receives it.
+
 **Why `implement` receives nothing at the start, instead of `ready`:** `tickets` moves the parent issue to
 `ready`; each ticket is a new subtask with no product yet. And a route's first station enters through
 the route (spec 007 R16).
@@ -341,6 +350,8 @@ one adds the note there:
 | 007 FR-004 | a delivered product needs a place in every enabled external target | in the tracker, in the forge or in both |
 | 007 FR-011 | `pullRequest` is refused | accepted on a forge target; `repo`, `description`, `comment` and `release` stay reserved |
 | 007 R12 | the first station's products need a source outside the line | or a declared loop of the line |
+| 007 R17 | a loop starts after `from` delivered, and `to` receives that product | also `early: true`, before the delivery (R16) |
+| 005 board | `transition_issue` moves the item when the batch is recorded | not for a product that lives in the forge (R17) |
 | 006 R1 | the `PreToolUse` matcher covers only the factory's tools | plus the shell and the editing tools, in a plant with a forge |
 
 ## R15. New diagnostic codes
@@ -351,3 +362,48 @@ In `validate` and `preset-check`: `single-forge-target`, `invalid-branch-templat
 In `doctor`: `git-missing`, `credential-in-remote`, `remote-mismatch`, `other-forge-server` (warning). All go in the
 glossary table (FR-026). `factory-repo`, the board and the hook answer with messages, not diagnostics;
 their keys are in the contracts.
+
+## R16. Leaving a station before the delivery
+
+**Decision:** a loop may have `early: true`. The station leaves by it **without** delivering: its batch has
+only comments on the issue, and the last one ends with `route: <name>`. The item keeps the state it had, and
+`to` takes it because the last write of the item is that comment, whatever the state. So `to` does not
+need to receive what `from` delivers, and `from` has to write `add_comment` (`broken-loop` otherwise).
+
+The board refuses a batch with an early route and any other kind of write: a push with a route that says
+"this should not be done" would leave a change nobody asked for in front of people. What was committed
+stays on the item's branch on this computer, and the next `start_branch` finds it.
+
+**Why:** #90 sends the item back when the fix turns out to touch a business rule. That is found while
+implementing, when there is no pull request to be the product. In spec 007 a loop only starts after the
+delivery, and the entry of `to` is the product of `from`: `decide` would wait for an item in `change` that
+never gets there.
+
+**Rejected:** opening a pull request only to carry the route. It asks people to look at a change the
+station itself says is wrong, and with no commit the forge refuses it.
+
+**Rejected:** letting every loop work both ways. The state would no longer say whether there is a delivery to
+read, and the person who approves would have to guess.
+
+## R17. What moves the item
+
+**Decision:** an item enters a product that lives in the forge when the product is **there**, not when the
+batch is recorded:
+
+| Place | The item enters the product when |
+|---|---|
+| `pullRequest: draft`, `ready` | the pull request is open **and** the pushed commit of the station's batch is on its branch: after `open_pull_request` the first time, after `push_branch` on a rework |
+| `pullRequest: review` | `submit_review` went through |
+
+If the product also lives in the tracker, `transition_issue` moves the issue's status there, and not the
+item on the board.
+
+**A rework with nothing to push:** when every finding was answered and none needed a change, the batch
+pushes the commit the remote already has. `push_branch` accepts it, sends nothing, and the item moves; the
+answers go in the comment on the issue. The person still approves that nothing changed.
+
+**Why the push and not `update_pull_request`:** a rework changes the code, and often not the text. Asking for
+a new text only to move the item would make the station invent one.
+
+**Rejected:** moving when the batch is recorded, as the tracker does today. `review` would start on a pull
+request that has not received the commit yet.

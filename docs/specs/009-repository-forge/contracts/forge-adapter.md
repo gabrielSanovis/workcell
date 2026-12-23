@@ -104,6 +104,8 @@ reads:
   checks:                            # required
     tool: get_change_builds
     list: [builds]
+    total: [count]                   # optional: how many there are, when the answer may be one page
+    with: { per_page: 100 }          # optional: arguments the station's text asks for
     fields: { name: [[name]], sha: [[sha]], state: [{ map: [status], values: { ok: passing, failed: failing }, else: pending }] }
   reviews:                           # required
     tool: get_change_reviews
@@ -121,6 +123,11 @@ createdKey:
   `else` does not apply to an absent value; and a path that ends in a boolean, which `draft`
   takes as such. `list` is the path of the list in the response.
 - One tool may have several roles, told apart by `only` (008).
+- `checks.fields.sha` is optional: a forge that does not say it gets the commit from the pull request reads
+  around it ([board.md](board.md#the-commit-of-the-checks)).
+- `total` is the path of a number. When it is larger than the list, the list is one page, and the state is
+  `failing` if one in it failed, else `pending`: never `passing`. A role whose tool answers by pages must
+  have `total`; the conformance suite asks for a recorded example of a partial page.
 - A pull request whose head branch is not the item's is not recorded on the item.
 - `checks.state` of the board is `failing` if any failed, else `pending` if any is pending or has no state, or there is none,
   else `passing`. No check is never "passing".

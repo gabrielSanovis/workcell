@@ -10,7 +10,7 @@
 |---|---|---|---|
 | `branch_status` | read (fetches the base and the item's branch) | `issue` | branch, base, tip, commits ahead of the base, what the remote has, whether the tree is clean |
 | `start_branch` | `local` | `issue` | `{ branch, base, baseCommit, resumed }` |
-| `commit` | `local` | `issue`, `message`, `paths` | `{ branch, commit, subject }` |
+| `commit` | `local` | `issue`, `message`, `paths` | `{ branch, commit, subject, added }` |
 | `push_branch` | `external` | `issue`, `commit` | `{ branch, commit, previous }` |
 
 Argument rules in the manifest: `issue` is `stationItem` (the item of the station, or of the board write the
@@ -30,11 +30,15 @@ It never stashes, resets, rebases or deletes.
 ### `commit`
 
 1. The item's branch is checked out.
-2. Stages exactly `paths`: files or folders of the repository, relative, with no `..` and no pathspec
+2. Takes `paths`: files or folders of the repository, relative, with no `..` and no pathspec
    magic (git runs with `--literal-pathspecs`). An empty list is refused; "everything" is not an option.
-3. Refuses the [guard files](guards.md#guard-files).
-4. Commits with the message and the trailers below. The project's own git hooks run; the server never
+3. Refuses the [guard files](guards.md#guard-files) in them.
+4. Commits **only** `paths` (`git commit --only`), with the message and the trailers below. What the shell
+   had staged before stays staged and out of the commit. The project's own git hooks run; the server never
    passes `--no-verify`. The author is the person's git identity.
+5. Looks at the commit made, since a hook of the project may have staged more. With a guard file in it, the
+   commit is undone, the changes stay in the working tree, and the call is refused. Other files a hook added
+   stay, and the answer lists them in `added`, so the station and the inspector see them.
 
 ```text
 fix: accept a pasted email with spaces around it
@@ -62,7 +66,25 @@ network:
 6. the board does not have the pull request as closed or merged.
 
 Then `git push <address> <commit>:refs/heads/<branch>`, with the address computed in 5, no force, no tags,
-and submodules not pushed.
+and submodules not pushed. A commit the remote's branch already points at is a success that sends nothing
+([R17](../research.md#r17-what-moves-the-item)).
+
+#### The address
+
+Git rewrites the address of a push **again**, even one given on the command line, and reads it first as the
+name of a remote. So a resolved address that matches the repository can still go elsewhere. After
+resolving it, the server reads git's effective configuration (every scope, included files too) and
+refuses (`repo.addressRewritten`) when:
+
+- the value of any `url.<other>.insteadOf` or `url.<other>.pushInsteadOf` is a prefix of the address; or
+- there is a remote whose name is the address.
+
+A common rule such as `url.git@github.com:.insteadOf https://github.com/` passes: it was applied when the
+address was resolved, and nothing rewrites the result. The same check runs before each fetch.
+
+**Rejected:** cancelling the rules with `-c url.<address>.pushInsteadOf=<address>` on the command. Between two
+rules of the same length git keeps the one it read first, which is the file's, so the push still goes
+elsewhere.
 
 Check 3 makes a commit made in the shell, outside `commit`, stop at the push: it is not on the record of
 the item. A person who commits by hand on the branch (a fix during the review) pushes it by hand, and
@@ -89,13 +111,14 @@ Messages in the factory's language, as an MCP error; each has a key, tested by k
 | `repo.branchTaken` | the branch belongs to another item on the board |
 | `repo.notOnBranch` | `commit` with another branch checked out |
 | `repo.invalidPath` | a path outside the repository, absolute, or an empty list |
-| `repo.guardFile` | a guard file in `paths` or in the pushed range |
+| `repo.guardFile` | a guard file in `paths`, in the commit made, or in the pushed range |
 | `repo.reservedTrailer` | the message brings a `Factory-` trailer |
 | `repo.nothingToCommit` | the paths have no change |
 | `repo.notApproved` | no open write of this push on the board |
 | `repo.notInBranch` | the commit is not on the item's branch |
 | `repo.foreignCommit` | a commit to push has no trailer of this item |
 | `repo.remoteMismatch` | an address of `origin` is not the repository, or there is more than one |
+| `repo.addressRewritten` | git would rewrite the resolved address, or read it as another remote's name |
 | `repo.credentialInRemote` | an address carries credentials; the message does not repeat it |
 | `repo.pullRequestClosed` | the pull request was closed or merged |
 | `repo.git` | git failed; its message, cleaned |

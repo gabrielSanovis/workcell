@@ -29,12 +29,13 @@ lines:
       spec: { stations: [spec], delivers: specified }
     loops:
       rework: { from: review, to: implement }
-      rethink-change: { from: implement, to: decide }
+      rethink-change: { from: implement, to: decide, early: true }
       rethink-review: { from: review, to: decide }
 ```
 
-The two `rethink` loops are the way back #90 asks for: `decide` receives, besides `ready`, `change` and
-`review-report`. In the `build` line there is no `decide`: a ticket that turns out to change a business
+The two `rethink` loops are the way back #90 asks for. `rethink-review` starts from a delivered report, so
+`decide` also receives `review-report`. `rethink-change` is `early`: `implement` leaves with only a comment on
+the issue, before any push ([R16](../research.md#r16-leaving-a-station-before-the-delivery)). In the `build` line there is no `decide`: a ticket that turns out to change a business
 rule stops with a comment, and the person takes the parent issue back.
 
 A route that ends the line (`route: done`) is not needed: a report without a route line ends it.
@@ -57,14 +58,16 @@ inspection:
     - there is a test that fails without the change, or the batch says why none is possible
     - the project's checks were run on that commit and their result is quoted
     - on a rework, each finding of the last report is answered, one by one, with file and line
-    - a change to a business rule, a contract or stored data is not implemented; it ends with a route back
+    - "a change to a business rule, a contract or stored data is not implemented: the batch has only a comment, with the declared way back when the line has one"
     - no secret, generated file or guard file is in the diff
 ```
 
 **Steps:** reads the ticket, and on a rework the last review; `start_branch`; writes the failing test,
 then the change; runs the project's checks; `commit`, as often as useful; inspection; `record_batch`;
-`push_branch`; `open_pull_request`, or `update_pull_request` on a rework if the text changed; the status, if
-`change` also lives in the tracker.
+`push_branch`; `open_pull_request` the first time, or `update_pull_request` on a rework if the text changed;
+the status, if `change` also lives in the tracker. On a rework it is the push that puts the item back in
+`change`, also when every finding was answered without a new commit
+([R17](../research.md#r17-what-moves-the-item)).
 
 **Pull request text, until #91:** the title, the link to the ticket, a summary, and how to verify, in the
 block `implement`. `handoff` brings its own block and this one shrinks to the link.
@@ -94,9 +97,9 @@ inspection:
     - nothing in the report says the pull request is approved
 ```
 
-**Steps:** reads the pull request, its checks and its reviews (each read goes to the board); reads the diff,
+**Steps:** reads the pull request, then its checks and its reviews (each read goes to the board); reads the diff,
 with `git diff base...commit` after `branch_status`, or the adapter's `diff`; inspection; reads the pull
-request again; `record_batch`; `submit_review`.
+request again, which also ties the checks to the commit; `record_batch`; `submit_review`.
 
 It has no `commit` nor `push_branch`: a machine of `review` that lists one is refused, as `can` is a subset
 of `writes`. It reads the code and the tests; it does not edit. It should run in a session of its own, so

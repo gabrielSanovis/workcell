@@ -55,10 +55,14 @@ has none.
 - it splits the text at `;`, `&`, `&&`, `|`, `||` and line breaks, respecting quotes, and also reads
   what is inside `$(...)`, backticks, `( )`, `{ }`, and the argument of `bash -c`, `sh -c`, `cmd /c`,
   `powershell -Command` and `pwsh -c`;
-- in each piece it finds the program: past variable assignments, `sudo`, `env`, `time`, `nohup`, `exec`,
-  `command`, `xargs`, `npx` and PowerShell's `&`; without folder, without `.exe`, without case;
+- in each piece it finds the program: past variable assignments, `sudo`, `env`, `time`, `timeout`, `nice`,
+  `nohup`, `exec`, `command`, `xargs`, `npx` and PowerShell's `&`; without folder, without `.exe`, without
+  case;
+- **a variable that changes git:** setting one whose name starts with `GIT_`, or `PAGER`, before the command
+  or in a piece of its own (`export`, `$env:`), is `remote`, for the same reason as `-c` below. Three do no
+  harm and pass: `GIT_PAGER=cat`, `PAGER=cat` and `GIT_TERMINAL_PROMPT=0`;
 - **git:** past the global options (`-C`, `--git-dir`...), the subcommand decides; with `-c`,
-  `--config-env` or `--exec-path`, which can make a read run another program, it is `remote`;
+  `--config-env` or `--exec-path`, which can make a read run another program, it is `remote`, as is `git grep -O`;
 - **the forge's program:** `shell.program` of the adapter; `reads` are reads and everything else is `remote`;
 - the worst piece decides the command, in the order `read`, `local`, `unknown`, `remote`.
 
@@ -72,6 +76,8 @@ has none.
 | the forge's program with one of `reads` | `read` |
 | the forge's program with anything else, `api` included | `remote` |
 | `eval`, `iex`, `Invoke-Expression`, `-EncodedCommand`, a variable in place of the program, a heredoc into a shell, unbalanced quotes | `unknown` |
+| a program that runs no other: `cat`, `cd`, `cut`, `echo`, `grep`, `head`, `ls`, `printf`, `pwd`, `rg` (without `--pre`), `tail`, `test`, `wc`, and PowerShell's `Get-Content`, `Get-ChildItem`, `Select-String`, `Write-Output` | `read` |
+| any other program, with the word `git` or the forge's program in its text, inside quotes too: `find . -exec git push \;`, `ssh host "git push"`, `watch git push` | `unknown` |
 | anything else | `read` |
 
 | Answer | In a station | Outside |
@@ -79,8 +85,11 @@ has none.
 | `read` | no opinion: the provider's permissions decide | the same |
 | `local` | deny | no opinion: it is the person's ordinary work |
 | `remote` | deny | `ask` |
-| `unknown` | deny when the text contains `git` or the forge's program; otherwise no opinion | `ask` under the same condition; otherwise no opinion |
+| `unknown` | deny when the text has the word `git` or the forge's program; otherwise no opinion | `ask` under the same condition; otherwise no opinion |
 
+- The **word** `git` has a space, a quote, a separator, a slash or an end on each side, with or without
+  `.exe`: `.gitignore` and `git+https://` are not it. A refusal by mistake costs the station another way to do
+  it (`Grep`, `branch_status`); a pass by mistake is a push nobody saw.
 - "No opinion" is an empty answer: the hook never says `allow` for a shell command, so it never opens
   something the person's own rules would ask about.
 - In a station halted by rejections, the station column still applies.
@@ -99,7 +108,8 @@ pushes them:
 - `.claude/settings.json`, `.claude/settings.local.json`, `.claude/factory/**`, `.claude/agents/**`,
   `.claude/skills/factory*/**`, `.mcp.json`;
 - `factory/**` (the plant, the lockfile, `local.yaml`);
-- `.git/**`.
+- the git folder: what `git rev-parse --git-dir` and `--git-common-dir` answer. In a worktree `.git` is a
+  file, and the configuration is in the common folder, outside the project.
 
 The list comes from the provider's adapter and the engine's own paths, not from the hook. The path is
 compared after resolving `..` and links, without case on Windows and macOS. Outside a station nothing
