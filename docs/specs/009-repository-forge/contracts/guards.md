@@ -103,6 +103,9 @@ found.
 - **The tracker's `shellDenied`** (`gh issue` and `gh api`, with GitHub Issues) stays denied everywhere. Its rules in
   `permissions.deny` stay as they are after #125, starting at the program that runs. In a plant with a forge
   this guard denies the same commands, and also sees the programs that closed list does not have.
+- **One list, not two:** the programs that run others (`bash -c`, `cmd /c`, `xargs`, `find -exec`) are written once,
+  from the list of #125 in `src/provider/claude-code.ts`. The provider makes text rules from it, and the guard
+  reads the command inside. The commands in the test of #125 are cases of the guard's test too, with the same answer.
 
 **A command that only quotes another is not that command.** Here the arguments of a known program are data: they are never read as commands, except what the shell itself
 runs inside them (`$(...)` and backticks in double quotes). These have a test each:
