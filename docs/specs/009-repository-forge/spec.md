@@ -218,7 +218,7 @@ number in place of the pull request number runs the same station tests with no e
   would still rewrite, or read as the name of another remote, MUST be refused. A commit with a known format
   of secret, or with the value of a key variable, MUST be refused by `commit` and by `push_branch`, without
   repeating the value ([contracts/repository-server.md](contracts/repository-server.md#secrets)).
-- **FR-032**: A `push_branch` that changes a file the adapter lists in `ci` MUST be confirmed by a person. The change
+- **FR-033**: A `push_branch` that changes a file the adapter lists in `ci` MUST be confirmed by a person. The change
   MUST be compared with what the item's branch has on the remote or, on the first push, with where it leaves the
   base ([contracts/repository-server.md](contracts/repository-server.md#files-of-the-ci)).
 - **FR-010**: Every `external` and `irreversible` forge call MUST equal, argument by argument, an open
