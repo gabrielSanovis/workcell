@@ -41,7 +41,9 @@
 4. Store, in this order: the raw event, under the key's hash; one run as `queued` for each line and watcher that
    listens to the origin and whose own filter passes; the key in `dedupe.json`; then 202. The key comes last, and a
    crash in the middle is completed by the restart table, so no event is lost or run twice.
-5. The queue starts runs in order of arrival, within `concurrency`, `runsPerHour` and `usdPerDay`.
+5. The queue starts runs in order of arrival, within `concurrency`, `runsPerHour` and `usdPerDay`, which it reserves
+   before the start. It skips a run whose item has a process, or whose `notBefore` has not come, and starts one push at a
+   time ([R1](../research.md#r1-one-process-one-runner-two-commands), [R17](../research.md#r17-cost-and-time)).
 
 ## Restart
 
@@ -52,9 +54,9 @@ time, is ended first.
 |---|---|
 | an event stored, its key not in `dedupe.json` | step 4 is completed: a run for each line that has none for that event, then the key |
 | `queued` | stays in the queue |
+| any, with a reserve in `spend.json` and no cost | the whole reserve counts as spent; then the row of its state |
 | `running`, batch not recorded | the station starts again, once (`attempts`); the second time, `needs-person` |
 | `running`, batch recorded and inspected | `waiting-approval`; the deadline counts from the batch |
-| `running`, with a production host, batch not recorded | `waiting-approval` of the scope again, instead of the row above (only if Q7 is yes, [R21](../research.md#r21-the-approval-of-a-production-scope)) |
 | `waiting-approval` | keeps waiting, or `expired` if the deadline passed |
 | `pushing`, no approval of the batch in the ledger | the push starts again |
 | `pushing`, an approval in the ledger and its write not recorded as `pushed` | `needs-person`: "may have reached the target; check it there". Never sent again by itself |

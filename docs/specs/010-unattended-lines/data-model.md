@@ -88,15 +88,16 @@ A board without `runs/` is a board of today: the board's format does not change.
 | `reason` | code and text for `needs-person`, `failed`, `expired` |
 | `commit` | the checkout of the last process |
 | `processes[]` | `{ kind, session, pid, startedAt, endedAt, costUsd, end }` |
-| `waiting` | `{ kind: batch \| scope \| person, since, expiresAt, writes?, held }`; `held` counts the events and schedules it held back |
+| `waiting` | `{ kind: batch \| person, since, expiresAt, writes?, held }`; `held` counts the events and schedules it held back |
 | `attempts` | of the current station |
+| `notBefore` | when a `queued` run may start: the reset of the plan's usage limit ([R17](research.md#r17-cost-and-time)) |
 
 ```text
 queued ─► running ─► waiting-approval ─► pushing ─► (next station) running ─► done
    ▲         │              │                │
    │         ├─► needs-person ◄──────────────┤   irreversible write, changed source, unknown result
    │         └─► failed                      │
-   └── waiting-approval (production scope)   │
+   └── the plan's usage limit ended          │
                             ├─► rejected  the person refused
                             └─► expired   nobody answered
 
@@ -128,17 +129,6 @@ workcell-approval/1
 SHA-256 of its signature is in `ledger.jsonl`; `used` on the board is only what the screen shows.
 
 An approval with no signature keeps working in a person's session, as today.
-
-### Approval of a production scope
-
-Only if Q7 is answered yes ([R21](research.md#r21-the-approval-of-a-production-scope)). It is stored in the run's file.
-The hash in the person's line is of the first two lines; the signature covers the three:
-
-```text
-workcell-scope/1
-<factory> <run id> <line> <commit> <product@version or -> <hosts, sorted, production ones with !>
-<by> <at> <expiresAt>
-```
 
 ## Headless run
 

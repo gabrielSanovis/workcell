@@ -13,8 +13,23 @@ design avoids depending on it.
 **Decision:** `workcell run <line>` runs one line once and exits when it ends or waits. `workcell serve`
 is the same runner in a long-lived Node process, plus an HTTP listener, a clock and a queue on disk.
 Local and cloud are the same command; the cloud one has a `serve.url`. One process per factory and data
-folder, held by a lock. `concurrency` is 1 by default and limits the provider processes at the same
-time; two runs never work on the same item.
+folder, held by a lock. `concurrency` is 2 by default and limits the provider processes at the same time. A run that
+waits for a person has no process, so it takes no place.
+
+**What two at the same time need:**
+
+| Shared thing | Rule |
+|---|---|
+| Working folder | each provider process has its own checkout (R2) |
+| Item | one open process for each item. A run whose item is busy stays `queued`, and the queue takes the next one that can start. This covers the item's branch too, since a branch belongs to one item (spec 009) |
+| Target | **one push run at a time** in the whole factory. Two items may write to the same issue (a parent, a link); the second push reads the issue again and stops in `needs-person` if the first one changed it (R10) |
+| Repository | the runner fetches and makes or removes worktrees one at a time |
+| Board and ledger | the lock of each file, as today (spec 005): a write waits up to 2 seconds for it, and a hook that does not get it denies |
+| Queue, spending, schedule, deduplication | written only by the runner, which is one process |
+| Limits of the hour and the day | counted together for all lines, and **reserved before** the process starts (R17) |
+
+Two stations share the computer's processor, memory, temporary folder and ports. Tests that open a fixed port may
+collide: for those projects, `concurrency: 1`.
 
 **Why:** #80 asks for a line that a CI schedule can start before `serve` exists, and a single-shot
 command is also how the runner gets tested. Most of the difficulty is in the states of a run, not in
@@ -366,10 +381,8 @@ to an external target needs `restricted: true` on that place, so that a public i
 ## R15. The scope of a line is the sandbox of its runs
 
 **Decision:** `lines.<name>.scope.hosts` becomes the sandbox's allowed domains, in the settings of that run
-only. The web tools are off, and the only MCP servers are the board and the target. Hosts are exact names or
-`*.name` with at least two labels after the star; addresses, `localhost` and a star alone are
-`scope-too-wide`. A host with `production: true` makes each run wait for a signed approval before it starts
-([R21](#r21-the-approval-of-a-production-scope), only if the answer to Q7 is yes).
+only. The web tools are off, and the only MCP servers are the board and the target. Hosts are exact names;
+addresses, `localhost` and any star are `scope-too-wide`.
 A line with a scope runs only through the runner: the hook refuses its stations in a person's session, where
 that sandbox does not exist.
 
@@ -388,6 +401,17 @@ tests cannot show it: they run without the real provider (Principle VII), and th
 criterion becomes two: a test that the settings of the run list exactly the scope's hosts, and a manual check of the
 refusal by the real sandbox on Linux, recorded in the pull request of part 11 with the provider's version (SC-010).
 
+**No production, for now** (Q7). The scope takes only hosts that are not production. The engine cannot find that out:
+**the plant declares it**. To list a host in `scope.hosts` is to say that it is a test environment, in a file that
+changes only by a reviewed pull request. That is also why a star is refused: `*.shop.example` would bring
+`www.shop.example` along without anyone writing it. `production: true` on a host is reserved, and refused with
+`production-scope`. #80 proposed production with an approval, so this is a change of that proposal, left as a later
+step ([spec.md](spec.md#out-of-scope)).
+
+**What this does not guarantee:** that the declaration is true; that a staging host does not use the production's
+database, accounts or queues; that its name will not point to another place tomorrow; or that it does not forward to a
+production service. The guide says to check these before listing a host.
+
 **Limits to write in the guide:** the sandbox decides by name, so an allowed host that forwards to another
 service is inside the scope. Test accounts are variables named in `scope.accountsEnv`; the engine cannot tell
 that an account is not a real one.
@@ -403,6 +427,7 @@ calls that a defense, not a boundary.
 | Whether the status line runs with `-p` (it records today's cost) | the cost comes from `--max-budget-usd` and the result | part 1 |
 | Whether the sandbox lists merge like the others | assumed so, and refused (`scope-widened-by-settings`) | part 11 |
 | The result's `subtype` when the budget ends | any end without a batch is `needs-person` | part 1 |
+| How the final result of `-p` says that the plan's usage limit ended, and when it resets | the adapter reads the documented messages and the `rate_limit` category; without a time, a new try in one hour (R17) | part 1 |
 | Whether a hook's `deny` holds in every mode | the runner uses one mode only, and the write tools are in no allow list | part 1 |
 
 **Documented, and still checked in part 1**, because the push run and R7 stand on them (page `permission-modes`):
@@ -422,18 +447,46 @@ records the version it ran on.
 
 - **Per provider process:** the station's `minutesPerRun` and `usdPerRun` that exist today, now required for
   a station of an automatic line. The runner's clock ends the process and its children; the budget option of
-  the provider, which counts subagents, ends the spending. A push run has 10 minutes and the station's
-  cost limit.
+  the provider, which counts subagents, ends the spending. A push run has 10 minutes and US$ 1.
 - **Per run:** at most one new try of an interrupted station and the inspection's `maxReturns`.
-- **Per `serve`:** `usdPerDay` (required), `runsPerHour` (6), `maxPending` (100), `concurrency` (1). A process
-  starts only if what was spent today plus its own limit fits the day. The day is that of `serve.timezone`.
+- **Per `serve`:** `usdPerDay`, `runsPerHour`, `maxPending` and `concurrency`, with the defaults of
+  [contracts/configuration.md](contracts/configuration.md#serve). The day is that of `serve.timezone`.
+
+**Reserved before the start.** The runner writes the station's whole `usdPerRun` in `spend.json` before it starts the
+process, and changes it to the real cost at the end. A station starts only if what was spent today, plus what is
+reserved, plus its own limit fits the day; so two stations never pass the limit together. If the runner stops in the
+middle and the cost is not known, the whole reserve counts as spent. The start counts for `runsPerHour` at the same
+moment. A push run counts in the day's spending, but the day's limit does not hold it: a person already approved it,
+and waiting for the next day could let the approval expire.
+
+**The number is an estimate, not a bill.** The provider computes it on the computer, from the tokens and the list price.
+On a monthly plan nothing is charged by it: it is a brake against a line that got out of control. It can go a little
+over, because the provider checks it between calls.
+
+**`usdPerDay` has a default** (Q6c), so a project on a monthly plan does not have to guess a number. The default is
+written only in the contract. A default equal to the `usdPerRun` of a station lets that station start only on a day when
+nothing was spent yet, and leaves no room for two at the same time; the guide says to use a few times the cost of one
+run. A station whose `usdPerRun` is greater than `usdPerDay` would wait forever: `budget-never-fits`.
+
+**When the usage limit of the plan itself ends** in the middle of a run (the session's or the week's), the provider
+refuses every request until a reset time, and the process ends with an error. This is not a failure of the line:
+
+- a **station** goes back to `queued` with `notBefore` set to the reset time, or to one hour later if it is not known.
+  It starts again from the beginning in a new checkout, and this does not count as an attempt. What it spent counts;
+- a **push** follows the restart table: what was already sent is not sent again, and a write whose result is not known
+  goes to `needs-person`;
+- the **whole queue** waits until the same time, since every process would get the same refusal. Events are still
+  stored, and the approvals' deadlines still run. `serve` sends the notice of R12 once.
+
+The plan's allowance is the same one that the person uses in their own sessions, so a busy night of `serve` may leave
+less for the morning. And if the person turned on the paid extra usage of the plan, the provider goes on past the
+limit and **charges** for it; the guide says so. The runner never turns on the provider's option of waiting inside the
+process, because it would hold a place and the station's clock.
 
 **Why today's hook limits are not enough:** the cost comes from the status line, which may not run here, and
 a hook only acts at the next tool call, so a process that hangs is never stopped.
 
-A station whose `usdPerRun` is greater than `usdPerDay` would wait in the queue forever: `budget-never-fits`.
-
-**Rejected:** a default for `usdPerDay`. Whoever pays should write the number.
+**Rejected:** no limit for the day. On a monthly plan a burst of events costs no money, but it uses up the allowance.
 
 ## R18. New diagnostic codes
 
@@ -441,7 +494,7 @@ In `validate`: `webhook-without-auth`, `unknown-origin`, `unknown-line`, `unused
 `invalid-trigger`, `invalid-schedule`, `line-without-trigger`, `duplicate-trigger`, `trigger-cycle`,
 `station-needs-person`, `unattended-without-limits`, `budget-never-fits`, `irreversible-unattended` (warning),
 `approvers-required`, `unknown-approver`, `invalid-approver-key`, `unknown-watched-product`,
-`scope-too-wide`, `scope-widened-by-settings`, `restricted-place`.
+`scope-too-wide`, `production-scope`, `scope-widened-by-settings`, `restricted-place`.
 
 At run time and in `doctor --serve`: `serve-already-running`, `hooks-not-running`,
 `foreign-command-in-run`, `ledger-missing`, `checkout-in-data-folder`, `scope-not-enforceable`,
@@ -510,35 +563,9 @@ first line from a terminal, with the same key.
 
 **If nobody does either**, the run ends as `expired` after the same time as an approval, counted from its entry in
 `needs-person`, and keeps its reason. So a forgotten run holds a line for a limited time, and the next event or
-schedule starts a new one. If the answer to Q6a is "no limit", this state keeps a limit of 72 h of its own.
+schedule starts a new one.
 
 **Why it is safe to expire:** expiring sends nothing and approves nothing. A new run can only write after a new
 approval, and the board shows the person the write whose result is not known.
 
 **Rejected:** an automatic new try. The state exists because code could not decide.
-
-## R21. The approval of a production scope
-
-Applies only if the answer to Q7 is **yes**. If it is **no**, this decision, the `production` key, the row in the
-restart table and `workcell-scope/1` leave the spec, and there is no way to declare a production host.
-
-**Decision:** before the first station, a run whose scope has a production host stops in `waiting-approval` with
-`waiting.kind: scope`. There is no write yet, so the approval of a batch does not fit: this one is of the **run**.
-
-- **What the person sees** on the board: line, run, commit, product and version under test, every host with the
-  production ones marked, and the deadline.
-- **The line they send:** `Aprovo rodar <run id> (sha256 <hash>)`, where the hash is of the scope text in
-  [data-model.md](data-model.md#approval-of-a-production-scope). It is signed with the same key, with a first line of
-  its own, so an approval of a write never serves as one of a scope, nor the opposite.
-- **Who may:** the approvers of the line, or all of `serve.approvers`.
-- **Who checks:** the runner, before it writes the sandbox's settings and starts the provider. It computes the text
-  again from the current checkout, so another host, commit or version makes the approval worthless and the run
-  waits again. No agent takes part.
-- **How many times:** once. The runner writes the signature in the ledger (R9) before the start. A station of such a
-  run that is interrupted does not start again by itself: the run waits for a new approval, since the test already
-  touched production.
-
-Refusing (`Recuso rodar <run id>`) ends the run as `rejected`, and the deadline as `expired`.
-
-**Rejected:** a standing approval for the schedule. #80 asks for an approval for production, and the one who approves
-must know that the test happens now.

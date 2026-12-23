@@ -109,8 +109,8 @@ it before anything runs.
 1. **Given** a line with a `schedule`, `event` or `delivered` trigger and a machine without
    `unattended: true`, **Then** `station-needs-person`.
 2. **Given** an event origin without `auth`, **Then** `webhook-without-auth`.
-3. **Given** a line with an automatic trigger and no `limits` for time and cost, or no
-   `serve.limits.usdPerDay`, **Then** `unattended-without-limits`.
+3. **Given** a line with an automatic trigger and a station with no `limits` for time and cost, **Then**
+   `unattended-without-limits`.
 
 ---
 
@@ -151,8 +151,8 @@ reach the hosts of its scope.
    start: `scope-not-enforceable`.
 3. **Given** a `restricted` product, **Then** its text goes to no notification and no log, and no
    write with it leaves without an approval on the board.
-4. **Given** a host with `production: true`, **Then** each run waits for an approval before it starts, and an approval
-   given for another run, host, commit or version does not start it. *(Only if the answer to Q7 is yes.)*
+4. **Given** a host with `production: true`, or a name with `*`, **Then** `validate` refuses it: `production-scope`,
+   `scope-too-wide`.
 5. **Given** a run on `release` 1.4.2, **Then** the stamp of its writes names that version and the scope's hosts.
 
 ### Edge Cases
@@ -162,6 +162,9 @@ reach the hosts of its scope.
 - `serve` stops between storing an event and creating its run: the run is created at the next start, once.
 - `serve` was down when a schedule was due: the tick is not run late; the start log says so.
 - A daily budget is spent: events are still stored, and wait as `queued` until the next day.
+- The usage limit of the provider's monthly plan ends in the middle of a station: the run goes back to `queued` until the
+  reset time, and the whole queue waits with it ([R17](research.md#r17-cost-and-time)).
+- Two runs want the same item: the second one waits in the queue until the first has no process.
 - The queue is full: 429, so the sender retries; nothing is dropped in silence.
 - The plant changed while a line waited: the push uses the approved call; the next station uses the
   current plant. If the line no longer has that station, `needs-person`.
@@ -238,7 +241,9 @@ reach the hosts of its scope.
   `enforce` variable do not turn them off. The time limit MUST be kept by the engine's own clock, which
   ends the process, and the cost limit by the provider's budget option.
 - **FR-018**: `serve.limits` MUST bound the day (`usdPerDay`), the starts per hour, the open queue and
-  the runs at the same time.
+  the runs at the same time, each with a default. The limits of the hour and the day MUST be counted for all lines
+  together and reserved before a process starts. An item MUST NOT have two processes, nor the factory two push runs, at
+  the same time ([R1](research.md#r1-one-process-one-runner-two-commands)).
 
 **Plant model**
 
@@ -249,9 +254,8 @@ reach the hosts of its scope.
   the new keys MUST generate the same files as before, except the engine's bundles, the manifest's
   `messages` and the lockfile (as spec 008, FR-014).
 - **FR-021**: A line's `scope` MUST become the sandbox's allowed hosts for that run, and a run whose
-  scope cannot be enforced MUST NOT start. The stamp MUST name the version under test and the scope. If Q7 is answered
-  yes, a run with a production host MUST NOT start without a signed approval of that run
-  ([R21](research.md#r21-the-approval-of-a-production-scope)).
+  scope cannot be enforced MUST NOT start. The stamp MUST name the version under test and the scope. A host
+  declared as production, or a name with `*`, MUST be refused.
 - **FR-022**: `workcell doctor --serve` MUST check the machine that runs `serve`, as in
   [contracts/serve.md](contracts/serve.md#doctor).
 - **FR-023**: The new diagnostic codes MUST be in English and in the glossary, with the terms run,
@@ -285,15 +289,17 @@ by the hooks, the clock is injected, and HTTP is on `127.0.0.1` with a free port
   byte, to those of a harmless event, except the run and item ids.
 - **SC-005**: A forged approval is denied in a test for each: edited board file, unknown key, another write's signature,
   expired, a call whose arguments changed with the old `id` kept, an item key changed on the board, `used` set back to
-  `false` after a push, and a deleted ledger. If Q7 is yes, also: an approval of a scope used for another run, host or
-  version, and an approval of a write used as one of a scope.
+  `false` after a push, and a deleted ledger.
 - **SC-006**: Every refusal of [contracts/configuration.md](contracts/configuration.md#rules) has a
   fixture that `validate` refuses with its code.
 - **SC-007**: Existing plant fixtures generate the same files as before (FR-020).
 - **SC-008**: A fake provider that never runs the hooks is ended, and its run is `failed` with
   `hooks-not-running`.
 - **SC-009**: With a fake clock: a tick during an open run is skipped, a missed tick is not run late,
-  the approval expires on time, and the day's budget holds the queue and releases it the next day.
+  the approval expires on time, and the day's budget holds the queue and releases it the next day. With two
+  places: two runs of one item never overlap, two pushes never overlap, and two stations whose limits together pass the
+  day do not both start. A fake provider that ends with the plan's usage limit sends the run back to the queue until the
+  reset, with no attempt counted.
 - **SC-010**: The settings generated for a run with a scope list exactly the scope's hosts. The refusal
   of another host by the real sandbox is a manual check on Linux, recorded in the pull request. This **changes the
   criterion of #80**, which asks for a test of that refusal
@@ -307,7 +313,7 @@ by the hooks, the clock is injected, and HTTP is on `127.0.0.1` with a free port
 
 ## Decisions of the owner
 
-Answered on 2026-12-23, all with the recommendation.
+Answered on 2026-12-23.
 
 | # | Question | Decision |
 |---|---|---|
@@ -316,21 +322,23 @@ Answered on 2026-12-23, all with the recommendation.
 | Q3 | In the cloud, does the board live in the folder of `serve`, reached through its API? | **Yes** ([R11](research.md#r11-in-the-cloud-the-board-lives-with-serve)) |
 | Q4 | On native Windows, where the sandbox does not run, does an unattended station lose the shell? | **Yes**; a station that needs one runs in WSL2 ([R7](research.md#r7-a-shell-without-a-person-only-in-the-sandbox)) |
 | Q5 | May `serve` send a notification that a line is waiting? | **Yes**: a fixed text without content, to one address declared in the plant ([R12](research.md#r12-a-notice-with-no-content)) |
+| Q6a | How long does a batch wait for an approval? | **72 h**, then the line ends as `expired` ([R10](research.md#r10-the-board-is-the-first-approval-channel)) |
+| Q6b | How many provider processes at the same time? | **Up to 2** by default ([R1](research.md#r1-one-process-one-runner-two-commands)) |
+| Q6c | Must the plant say how much `serve` may spend per day? | **No**: `usdPerDay` has a default. On a monthly plan it is a brake, not money ([R17](research.md#r17-cost-and-time)) |
+| Q7 | May the security lab test production? | **Not for now**: only test environments ([R15](research.md#r15-the-scope-of-a-line-is-the-sandbox-of-its-runs)) |
 
 And one of spec 009, on the same day: a person always confirms the factory's merge, so FR-011 has no exception.
 
 ## Open questions for the owner
 
-Not decided. The rest of the spec is written with the recommendation, and changes if the answer is another one. If Q7 is
-answered no, everything marked with Q7 leaves the spec.
+Not decided. The recommendation is in the text of part 13, which waits for the answer.
 
 | # | Question | Recommendation | What each answer does |
 |---|---|---|---|
-| Q6a | How long does a batch wait for an approval before the line ends as `expired`? | 72 h, so an alert of Friday night can still be approved on Monday | Shorter: less risk of approving old work, more lines to run again. Longer: the opposite. No limit: old batches pile up, and a schedule of that line stays skipped |
-| Q6b | How many provider processes at the same time? | 1 | One: a second alert waits for the first station to end; a line waiting for approval takes no place. More: faster, and the cost and the load of the computer add up |
-| Q6c | Must the plant say how much `serve` may spend per day? | Yes, required and with no default: `serve` does not start without it | A default: starts sooner, with a number nobody chose. No limit: a burst of alerts spends without a ceiling |
-| Q7 | May the security lab test production, or only test environments? | Yes, only on hosts marked `production: true`, with an approval before **each** run | Yes: finds what exists only in production; a test can disturb real users, and the Monday run waits for a person. Never: `validate` refuses such a host, and the lab only sees staging |
 | Q8 | Spec 009 makes the push of the item's branch free. Also when no person is in the session? It affects only part 13 | No: there, one approval of the branch, with its commit | Free there too: faster, but a hostile text can reach the project's CI, and its secrets, before anyone looks; a branch that changes the CI files is still refused. With approval: a person looks at the branch before the CI runs it ([R19](research.md#r19-with-the-repository-target-of-76)) |
+
+And one number: the default of `usdPerDay`. The owner suggested a value and asked to be told if it is too low; the
+provisional one is in [contracts/configuration.md](contracts/configuration.md#serve), and no other text depends on it.
 
 ## Implementation parts
 
@@ -348,7 +356,7 @@ Each part is one pull request. "Parallel" means no shared files with the parts n
 | 8 | #78 | After the first cut (Q2): approval by a tracker comment | `src/serve/tracker-approval.ts` (new), adapters | 6 | 9, 10, 11 |
 | 9 | #79 | Watchers: model, `validate`, graph, version of the observed product, example | `src/config/watchers.ts` (new), `src/generate/graph.ts`, `src/serve/events.ts` | 6; a real `release` needs #77 | 7, 8, 11 |
 | 10 | #80 | Lines that receive a product: `delivered`, the delivery log, products that live on the board, `visibility` | `src/config/{products,chain}.ts`, `src/board/batch.ts`, `src/lote/envelope.ts`, `src/serve/deliveries.ts` (new) | 6; a real `release` needs #77 | 7, 8, 11 |
-| 11 | #80 | Scope: the sandbox of a run, refusals, the stamp, the check of the computer, the approval of a production scope (Q7) | `src/config/scope.ts` (new), `src/provider/*` | 1, 4 | 5 to 10 |
+| 11 | #80 | Scope: the sandbox of a run, refusals, the stamp, the check of the computer | `src/config/scope.ts` (new), `src/provider/*` | 1, 4 | 5 to 10 |
 | 12 | #80 | The `security` line in the example preset, with a vulnerable application in the bench | `presets/example/**` | 10, 11 | 7, 8, 9 |
 | 13 | #78 | Stations of the repository target without a person: hooks from a copy outside the checkout, the branch's push run and its credential | `src/serve/checkout.ts`, `src/provider/*` | 5, #76 implemented, and the answer to Q8 | 7, 8, 9, 10 |
 
@@ -364,6 +372,7 @@ Each part is one pull request. "Parallel" means no shared files with the parts n
 ## Out of scope
 
 - A distributed queue, runners on several machines and high availability (#72).
+- Testing production from a line with a scope: a later step, which needs an approval before each run (Q7).
 - Measuring the product: a watcher subscribes to signals of the tool the plant chose.
 - An approval by anything other than a person, for any class.
 - A webhook from the tracker that starts a line from an issue: reserved

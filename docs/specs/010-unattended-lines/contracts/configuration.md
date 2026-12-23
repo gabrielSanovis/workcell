@@ -34,7 +34,7 @@ lines:
     when: [{ schedule: "0 3 * * 1" }, { delivered: release }, manual]
     approvers: [ana]
     scope:
-      hosts: [staging.shop.example, { host: www.shop.example, production: true }]
+      hosts: [staging.shop.example, api.staging.shop.example]   # test environments only
       accountsEnv: [LAB_USER, LAB_PASSWORD]
 
 watchers:                                        # #79
@@ -45,8 +45,7 @@ watchers:                                        # #79
 ```
 
 An origin wakes a line in one way only: `when: event` and a watcher on the same origin for the same line are
-`duplicate-trigger`. `production: true` exists only if the answer to Q7 is yes
-([R21](../research.md#r21-the-approval-of-a-production-scope)). The example leaves out the products and the line that deliver `release` (#77).
+`duplicate-trigger`. The example leaves out the products and the line that deliver `release` (#77).
 
 ### `serve`
 
@@ -56,14 +55,20 @@ serve:
   listen: { host: 127.0.0.1, port: 8787 }
   url: https://factory.shop.example  # only in the cloud: where people's boards reach it
   timezone: America/Sao_Paulo
-  concurrency: 1
+  concurrency: 2
   approvers:
     ana: { publicKey: "ed25519:MCowBQYDK2VwAyEA..." }
   readers: {}                        # same format; read the board, approve nothing
   approval: { expiresIn: 72h }
-  limits: { usdPerDay: 20, runsPerHour: 6, maxPending: 100 }
+  limits: { runsPerHour: 6, maxPending: 100 }     # and usdPerDay, below
   notify: { urlEnv: FACTORY_NOTIFY_URL }
 ```
+
+Defaults: `concurrency` 2, `approval.expiresIn` 72h, `limits.runsPerHour` 6, `limits.maxPending` 100 and:
+
+| Key | Default | Notes |
+|---|---|---|
+| `limits.usdPerDay` | **5** | **provisional**: the owner will confirm the number. This is the only place where it is written. An estimate from the tokens, not a charge ([R17](../research.md#r17-cost-and-time)) |
 
 ## Preset
 
@@ -109,13 +114,14 @@ Errors, unless marked.
 | `duplicate-trigger` | the same origin wakes the same line twice |
 | `trigger-cycle` | `delivered` triggers that come back to the same line |
 | `station-needs-person` | a line with an automatic trigger has a station whose machine is not `unattended`; or an `unattended` machine can do an operation of git or of a forge ([R19](../research.md#r19-with-the-repository-target-of-76)) |
-| `unattended-without-limits` | such a station without both limits, or no `serve.limits.usdPerDay` |
-| `budget-never-fits` | a station of such a line has `usdPerRun` greater than `serve.limits.usdPerDay` |
-| `approvers-required` | a line with an automatic trigger can do an external write, or has a production host, and there are no approvers. `workcell run` checks the same for any line it starts |
+| `unattended-without-limits` | such a station without both limits, `minutesPerRun` and `usdPerRun` |
+| `budget-never-fits` | a station of such a line has `usdPerRun` greater than `serve.limits.usdPerDay`, declared or default |
+| `approvers-required` | a line with an automatic trigger can do an external write, and there are no approvers. `workcell run` checks the same for any line it starts |
 | `unknown-approver`, `invalid-approver-key` | a name out of the list; a key that is not Ed25519 |
 | `irreversible-unattended` | such a line can do an irreversible write (warning: it will stop there for a person) |
 | `unknown-watched-product` | `observes` a product no line delivers |
-| `scope-too-wide` | `*`, `*.example`, an address, `localhost` |
+| `scope-too-wide` | a name with `*`, an address, `localhost` |
+| `production-scope` | a host with `production: true`: reserved, testing production is a later step ([R15](../research.md#r15-the-scope-of-a-line-is-the-sandbox-of-its-runs)) |
 | `scope-widened-by-settings` | the project's settings add hosts to a line with a scope |
 | `restricted-place` | a restricted product has a place in an external target without `restricted: true` |
 
