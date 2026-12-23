@@ -57,7 +57,7 @@ run's file.
 | `external` with `approval: ask`, any approval | `deny`: `hooks.run.needsSession` |
 | `irreversible`, any approval | `deny`: `hooks.run.needsSession`; the approval is not spent |
 | `local` | `deny`: a push run has no station. With part 13, `push_branch` is the one exception, in the next row |
-| `push_branch` (part 13) | `allow` only for the run's item, with a signed approval of that branch **and commit**, valid, not expired and not in the ledger; reserve first. Otherwise `deny`. It gets no stamp, as in spec 009. A push that changes the CI's files follows this row too: the approval showed them ([R19](../research.md#r19-with-the-repository-target-of-76)) |
+| `push_branch` (part 13) | `allow` only for the run's item, with a signed approval of that branch **and commit**, over what the remote has now, valid, not expired and not in the ledger; reserve first. Otherwise `deny`. It gets no stamp, as in [009](../../009-repository-forge/contracts/repository-server.md#push_branch). A push that changes the CI's files follows this row too: the approval showed them ([R19](../research.md#r19-with-the-repository-target-of-76)) |
 | `read` of the target, board's reads | pass |
 | Shell, file tools, subagents | not given to the process; the hook's matcher does not change |
 
@@ -77,9 +77,12 @@ spent, so no later run can repeat it.
 ## Invariants
 
 - `ask` is never an answer in a run.
-- With the variables, no decision is weaker than without them, with one exception: the pinned transition. In a session
-  the hook asks about its id; in a push run it answers `allow`, because it checked the id against the target's own
-  list, which the session's hook does not do. No other argument gets this.
+- With the variables, no decision is weaker than without them, with two exceptions, both in a push run:
+  - **the pinned transition**: in a session the hook asks about its id; here it answers `allow`, because it checked the id
+    against the target's own list, which the session's hook does not do;
+  - **a push of the branch that changes the CI's files** (part 13): in a session it is `ask`
+    ([009 FR-033](../../009-repository-forge/contracts/repository-server.md#files-of-the-ci)); here it is `allow`, because the signed approval
+    of that commit, given over its diff, is already a person's confirmation.
 - No tool of a station run can write the files that decide: the hooks, the manifest, the settings, the ledger and the
   repository's `.git` ([R7](../research.md#r7-a-shell-without-a-person-only-in-the-sandbox)).
 - An error in the hook denies, as today; without the proof of the hooks, the runner ends the process.

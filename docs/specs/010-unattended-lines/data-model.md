@@ -91,7 +91,7 @@ A board without `runs/` is a board of today: the board's format does not change.
 | `reason` | code and text for `needs-person`, `failed`, `expired` |
 | `commit` | the checkout of the last process |
 | `processes[]` | `{ kind, session, pid, startedAt, endedAt, costUsd, end }` |
-| `waiting` | `{ kind: batch \| person, since, expiresAt, writes?, branch?, held }`; `branch` is `{ name, commit }`, with part 13; `held` counts the events and schedules it held back |
+| `waiting` | `{ kind: batch \| person, since, expiresAt, writes?, branch?, held }`; `branch` is `{ name, from, commit }`, with part 13; `held` counts the events and schedules it held back |
 | `attempts` | of the current station |
 | `notBefore` | when a `queued` run may start: the reset of the plan's usage limit ([R17](research.md#r17-cost-and-time)) |
 
@@ -141,8 +141,10 @@ for the signature, the ledger and the deadline:
 
 ```text
 workcell-branch/1
-<factory> <item> <target> <branch> <commit> <by> <at> <expiresAt>
+<factory> <item> <target> <branch> <from> <commit> <by> <at> <expiresAt>
 ```
+
+`from` is the commit where the diff that the person saw starts. The hook computes it again from the remote.
 
 ## Headless run
 

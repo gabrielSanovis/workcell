@@ -6,6 +6,7 @@
 |---|---|---|
 | `workcell run <line> [--item KEY] [--version V] [--json]` | one run, until it ends or waits; called again with a run of that item waiting, it goes on if there is an approval | 0 ended or waiting (the state is in the output), 1 `failed`, `expired`, `rejected` or `needs-person`, 2 usage, 3 external |
 | `workcell run --close <run id>` | ends a run in `needs-person` as `closed`, with the approver's key ([R20](../research.md#r20-how-a-run-leaves-needs-person)) | 0; 2 when the run is not in that state |
+| `workcell run --diff <run id>` | prints the whole diff of the branch that waits for approval (part 13, [R19](../research.md#r19-with-the-repository-target-of-76)); sends nothing | 0; 2 when no branch waits in that run |
 | `workcell serve [--port N] [--json]` | the triggers and the queue, until stopped; `--json` logs one object per line | 0 stopped by a signal, 1 does not start |
 | `workcell approver` | prints a new key pair: the public one for the plant, the private one for the variable; writes nothing | 0 |
 | `workcell doctor --serve` | the checks of `doctor` and the ones below | as `doctor` |
@@ -26,7 +27,7 @@
 |---|---|---|
 | `POST /hooks/<origin>` | the origin's `auth` | 202 stored, filtered out or repeated (the body does not say which); 401; 404 unknown origin; 413; 415 not JSON; 429 queue full |
 | `GET /health` | none | 200 with the engine's version, nothing about the lines |
-| `/board/v1/*` (with `serve.url`) | request signed by an approver or reader | the board's store: read, list, update with the version read |
+| `/board/v1/*` (with `serve.url`) | request signed by an approver or reader | the board's store: read, list, update with the version read. With part 13, also the diff of a branch that waits, read only |
 
 - Listening outside `127.0.0.1` needs `serve.url` with `https`; the TLS is the proxy's.
 - A signed board request covers method, path, body hash, time and a one-time number; 5 minutes of tolerance.

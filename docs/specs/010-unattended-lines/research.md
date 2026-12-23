@@ -21,7 +21,7 @@ waits for a person has no process, so it takes no place.
 | Shared thing | Rule |
 |---|---|
 | Working folder | each provider process has its own checkout (R2) |
-| Item | one open process for each item. A run whose item is busy stays `queued`, and the queue takes the next one that can start. This covers the item's branch too, since a branch belongs to one item (spec 009) |
+| Item | one open process for each item. A run whose item is busy stays `queued`, and the queue takes the next one that can start. This covers the item's branch too, since a branch belongs to one item ([spec 009](../009-repository-forge/spec.md)) |
 | Target | **one push run at a time** in the whole factory. Two items may write to the same issue (a parent, a link); the second push reads the issue again and stops in `needs-person` if the first one changed it (R10) |
 | Repository | the runner fetches and makes or removes worktrees one at a time |
 | Board and ledger | the lock of each file, as today (spec 005): a write waits up to 2 seconds for it, and a hook that does not get it denies |
@@ -305,7 +305,7 @@ another batch has no call yet (spec 005), so it waits for its own approval later
 order, and the board fills in the keys created on the way, as today.
 
 **Between approval and push:** the runner pushes as soon as it sees a valid approval for **every** external
-write of the batch. The push run reads the issue again first; if it changed at the source, the hook denies
+write of the batch and, with part 13, of the branch. The push run reads the issue again first; if it changed at the source, the hook denies
 and the run is `needs-person`. Today the same case is a note in the question a person sees.
 
 ## R11. In the cloud, the board lives with `serve`
@@ -525,14 +525,15 @@ At run time and in `doctor --serve`: `serve-already-running`, `hooks-not-running
 
 ## R19. With the repository target of #76
 
-Spec 009 (the repository and forge target, written at the same time as this one) binds a station to one item and
-commits through the engine's own MCP server, `factory-repo`. On 2026-12-23 the owner decided:
+[Spec 009](../009-repository-forge/spec.md) (the repository and forge target) binds a station to one item
+([009 R7](../009-repository-forge/research.md#r7-the-station-is-bound-to-one-item)) and commits through the engine's own MCP server,
+[`factory-repo`](../009-repository-forge/contracts/repository-server.md). On 2026-12-23 the owner decided:
 
 1. with a person in the session, the push of the **item's branch** is free: class `local`, with no approval, except
-   that a push that changes the files the CI runs asks that person (spec 009);
+   that a push that changes the files the CI runs asks that person ([009 FR-033](../009-repository-forge/contracts/repository-server.md#files-of-the-ci));
 2. with **no person in the session**, the push of the item's branch needs an approval, for the branch with its commit
    (Q8, recorded in [a comment of PR 123](https://github.com/gabrielSanovis/workcell/pull/123#issuecomment-7979867908));
-3. the factory may merge a pull request, and a person **always** confirms that merge (spec 009).
+3. the factory may merge a pull request, and a person **always** confirms that merge ([009 merge](../009-repository-forge/contracts/merge.md)).
 
 **The merge** changes nothing here. It is `irreversible`, so every run denies it (FR-011, with no exception): the
 line stops in `needs-person`, and the person confirms it in a session.
@@ -550,17 +551,32 @@ variable named in the plant, limited to that repository, and never given to a st
 **The approval of the branch.** When a station ends with commits that the remote does not have, the run waits for an
 approval of the branch, together with the one of the batch, if there is a batch:
 
-- **What the person sees** on the board: the branch, the commit, the commits to send and the changed files. The ones the
-  forge's adapter lists in `ci` come first, marked: "the CI will run what this changes".
+- **What the person sees** on the board: the branch, the commit, the commits to send and **the diff that goes up**. A
+  list of names is not enough: the case that justifies this approval, a script that a workflow calls, looks there like
+  any other file. And the commit is not on the remote yet, so with `serve` in the cloud there is nowhere else to open it.
+  - The engine computes the diff with git when the screen asks for it, never from text that the station wrote. It goes
+    from what the remote has (or, on the first push, from where the branch leaves the base, as in
+    [009](../009-repository-forge/contracts/repository-server.md#files-of-the-ci)) to the commit.
+  - The files that the forge's adapter lists in `ci` come first, marked: "the CI runs this file". Above the diff there is
+    a fixed notice: the CI may also run scripts of any other file, such as the ones of a package.
+  - It is **data**: shown as text, never as HTML or Markdown, with control and invisible characters made visible, so a
+    line cannot hide or pass for a part of the screen. It is in no prompt, log or notice.
+  - A diff that does not fit is cut by file, never in silence: the screen says how many files and lines are missing, and
+    gives the command that prints the rest, `workcell run --diff <run id>`. With a remote `serve` the command
+    reads it through the board's API. A binary file shows its name, sizes and hashes.
 - **The line they send:** `Aprovo enviar a branch de <item> (commit <full hash>)`. It is signed like the others, with a
   text of its own ([data-model.md](data-model.md#approval-of-a-branch)), so it never serves as an approval of a write.
+- **The line to refuse:** `Recuso enviar a branch de <item> (commit <full hash>)`. `Recuso subir` stays for the batch.
 - **Who checks:** the hook of the push run. It takes the branch and the commit from `factory-repo`'s rules and from the
-  call, not from the board. Another commit needs another approval. It is spent in the ledger (R9), and expires as any other.
-- **Order:** the branch goes first and the batch after it, because a pull request names a commit that must be on the
-  remote. If the branch is refused, the batch does not go either: the run ends as `rejected`.
+  call, not from the board. Another commit needs another approval, and so does the same commit if the remote's branch
+  moved, since the diff is no longer the one that was seen. It is spent in the ledger (R9), and expires as any other.
+- **Together or not at all:** with a batch, the runner waits for **both** approvals before it sends anything. Refusing
+  either one ends the run as `rejected`, so no branch is left on the remote and no CI starts for a batch that was refused.
+- **Order:** then the branch goes first and the batch after it, because a pull request names a commit that must be on the
+  remote.
 
-**The CI's files** need no second question here. With a person in the session, spec 009 asks only when the push changes
-them. In a run every push waits for a person, who sees those files marked, and that approval is the confirmation.
+**The CI's files** need no second question here. With a person in the session, 009 asks only when the push changes them,
+and leaves the case with no person to this spec. In a run every push waits for a person, who sees those files marked, and that approval is the confirmation.
 
 **Why, when it is free with a person present:** a push to the project's own repository starts its CI with the workflow
 files **of that branch**, and possibly the project's secrets. A station that read a hostile text could change a
@@ -572,7 +588,7 @@ workflow, or a script that a workflow calls, and have it run outside the sandbox
 and the manifest are the branch's, not those of `serve.ref` (R2). Blocking writes (R7) does not help, because the
 files change with the branch. The engine must first run the hooks from a copy outside the checkout. And the project's own
 git hooks run at each commit of `factory-repo`, outside the sandbox: a script they call could have been edited by the
-station. `pre-push` is the worse case: it would run in the push run, next to the credential that writes to the
+station. Spec 009 lets them run, because a person is there. `pre-push` is the worse case: it would run in the push run, next to the credential that writes to the
 repository. Without a person no git hook of the project runs, neither at the commit nor at the push, and the CI is the
 one that checks.
 

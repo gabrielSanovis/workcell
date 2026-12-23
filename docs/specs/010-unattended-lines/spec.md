@@ -291,7 +291,7 @@ by the hooks, the clock is injected, and HTTP is on `127.0.0.1` with a free port
   expired, a call whose arguments changed with the old `id` kept, an item key changed on the board, `used` set back to
   `false` after a push, the same with the signature written in another form that decodes to the same bytes, and a
   deleted ledger. With part 13: an approval of a branch used for another commit, item or branch, and one of a write used
-  for a branch.
+  for a branch, or given before the remote's branch moved.
 - **SC-006**: Every refusal of [contracts/configuration.md](contracts/configuration.md#rules) has a
   fixture that `validate` refuses with its code.
 - **SC-007**: Existing plant fixtures generate the same files as before (FR-020).
@@ -313,6 +313,10 @@ by the hooks, the clock is injected, and HTTP is on `127.0.0.1` with a free port
   Linux, recorded in the pull request of part 5.
 - **SC-012**: With a fake clock, a run left in `needs-person` ends at the deadline, and the next event of that key
   starts another run. `serve` killed between any two steps of storing an event ends with exactly one run.
+- **SC-013** (part 13): With a bare repository as the remote, the board shows the same diff that git gives between the
+  remote and the commit, with the CI's files first. A diff with HTML, control characters and approval lines is shown as
+  text and approves nothing; one that is cut says so, and `--diff` prints it whole. Refusing the branch or the batch,
+  or approving only one of them, sends nothing.
 
 ## Decisions of the owner
 
@@ -329,9 +333,9 @@ Answered on 2026-12-23.
 | Q6b | How many provider processes at the same time? | **Up to 2** by default ([R1](research.md#r1-one-process-one-runner-two-commands)) |
 | Q6c | Must the plant say how much `serve` may spend per day? | **No**: `usdPerDay` has a default, US$ 10. On a monthly plan it is a brake, not money ([R17](research.md#r17-cost-and-time)) |
 | Q7 | May the security lab test production? | **Not for now**: only test environments ([R15](research.md#r15-the-scope-of-a-line-is-the-sandbox-of-its-runs)) |
-| Q8 | The push of the item's branch is free with a person in the session (spec 009). Also without one? | **No**: it needs an approval of the branch, with its commit. Recorded in [a comment of PR 123](https://github.com/gabrielSanovis/workcell/pull/123#issuecomment-7979867908) ([R19](research.md#r19-with-the-repository-target-of-76)) |
+| Q8 | The push of the item's branch is free with a person in the session, except when it changes the CI's files ([009 FR-033](../009-repository-forge/contracts/repository-server.md#files-of-the-ci)). Also without one? | **No**: it needs an approval of the branch, with its commit. Recorded in [a comment of PR 123](https://github.com/gabrielSanovis/workcell/pull/123#issuecomment-7979867908) ([R19](research.md#r19-with-the-repository-target-of-76)) |
 
-And one of spec 009, on the same day: a person always confirms the factory's merge, so FR-011 has no exception.
+And one of [spec 009](../009-repository-forge/contracts/merge.md), on the same day: a person always confirms the factory's merge, so FR-011 has no exception.
 
 ## Implementation parts
 
@@ -339,10 +343,10 @@ Each part is one pull request. "Parallel" means no shared files with the parts n
 
 | Part | Issue | What | Main files | Depends on | Parallel with |
 |---|---|---|---|---|---|
-| 1 | #78 | The provider adapter starts a headless run and reads its result; `bench` uses it | `src/provider/*`, `src/commands/bench.ts` | #113 (PR 118) merged: it changes `bench.ts` too | 2, 3, 4 |
-| 2 | #78 | Guards without a person: run environment, `ask` → `deny`, prompt lines off, hook proof, pinned transition | `src/hooks/*`, `src/i18n/hooks.ts` | #113 (PR 118) merged | 1, 4 |
+| 1 | #78 | The provider adapter starts a headless run and reads its result; `bench` uses it | `src/provider/*`, `src/commands/bench.ts` | — (#113 is in `main`) | 2, 3, 4 |
+| 2 | #78 | Guards without a person: run environment, `ask` → `deny`, prompt lines off, hook proof, pinned transition | `src/hooks/*`, `src/i18n/hooks.ts` | — (#113 is in `main`) | 1, 4 |
 | 3 | #78 | Signed approvals, the ledger, refusal, closing, resuming and expiry on the board | `src/board/{commands,items,hook-commands}.ts`, `src/board/ledger.ts` (new), `src/hooks/pre-tool-use.ts` | 2 (same hook file) | 1, 4 |
-| 4 | #78 | Plant model: event origins, `lines`, `when`, `receives`, `serve`, `unattended`; `validate` and the graph | `src/config/{products,factory-config,chain,machine}.ts`, `src/preset/preset-v2.ts`, `src/generate/{graph,manifest}.ts` | #113 (PR 118) merged | 1, 2, 3 |
+| 4 | #78 | Plant model: event origins, `lines`, `when`, `receives`, `serve`, `unattended`; `validate` and the graph | `src/config/{products,factory-config,chain,machine}.ts`, `src/preset/preset-v2.ts`, `src/generate/{graph,manifest}.ts` | — (#113 is in `main`) | 1, 2, 3 |
 | 5 | #78 | `workcell run <line>`: the run's states, checkout outside the data folder, station run with the guards' files closed, wait, push run, limits | `src/serve/{run,runner,checkout}.ts` (new), `src/cli.ts` | 1, 2, 3, 4 | 11 |
 | 6 | #78 | `workcell serve`: HTTP, authentication, filter, deduplication, schedule, queue, restart; `doctor --serve` | `src/serve/{server,events,schedule,queue}.ts` (new), `src/commands/doctor-serve.ts` (new) | 5 | 11 |
 | 7 | #78 | The board of a remote `serve`: signed API and remote store | `src/board/store.ts`, `src/board/remote-store.ts` (new), `src/serve/board-api.ts` (new) | 3, 6 | 9, 10, 11 |
@@ -354,8 +358,10 @@ Each part is one pull request. "Parallel" means no shared files with the parts n
 | 13 | #78 | Stations of the repository target without a person: hooks from a copy outside the checkout, the branch's push run, its approval and its credential | `src/serve/checkout.ts`, `src/provider/*` | 5, and #76 implemented | 7, 8, 9, 10 |
 
 - Parts 9 and 10 both touch the graph and `src/config`: one after the other, in any order.
-- Only part 13 waits for #76 ([R19](research.md#r19-with-the-repository-target-of-76)). But the parts of spec 009
-  that change the hooks and the plant touch the same files as parts 2, 3 and 4 here: one at a time, in any order.
+- Only part 13 waits for #76 ([R19](research.md#r19-with-the-repository-target-of-76)). But some parts of
+  [spec 009](../009-repository-forge/spec.md#implementation-parts) touch the same files as parts from here, and those go one at a
+  time, in any order: its 4 and our 1 (`bench.ts`) and 4 (`preset`, `chain.ts`); its 3 and 5 and our 1 (`src/provider/`);
+  its 5 and our 4 (`src/config/`, `src/generate/`); its 6 and our 3 (`src/board/`); its 7 and our 2 and 3 (`src/hooks/`).
 - #77 delivers the real `release`. Until then 9 and 10 are tested with a final product of the example
   preset. `requires` (a line that will not publish with an open critical finding) is #77's.
 - Parts 1 to 4 change no behaviour that a person sees. A key is accepted by `validate` in the part
