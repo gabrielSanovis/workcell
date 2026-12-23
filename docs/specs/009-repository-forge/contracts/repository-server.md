@@ -11,11 +11,12 @@
 | `branch_status` | read (fetches the base and the item's branch) | `issue` | branch, base, tip, commits ahead of the base, what the remote has, whether the tree is clean |
 | `start_branch` | `local` | `issue` | `{ branch, base, baseCommit, resumed }` |
 | `commit` | `local` | `issue`, `message`, `paths` | `{ branch, commit, subject, added }` |
-| `push_branch` | `external` | `issue`, `commit` | `{ branch, commit, previous }` |
+| `push_branch` | `local` | `issue`, `commit` | `{ branch, commit, previous }` |
+| `merge_check` (part 9) | read | `issue`, `commit` | each condition of [merge.md](merge.md), whether it holds, and the paths by level |
 
-Argument rules in the manifest: `issue` is `stationItem` (the item of the station, or of the board write the
-call goes up from), `commit` is `commit`, `message` and `paths` are `free`. `stationItem` is the
-engine's, not available to adapters. An argument outside this table is refused by the hook
+Argument rules in the manifest: `issue` is `stationItem` (the item of the station), `commit` is `itemCommit` (a
+full hash the board has in the item's `code.commits`), `message` and `paths` are `free`. `stationItem` and
+`itemCommit` are the engine's, not available to adapters. An argument outside this table is refused by the hook
 (`hooks.arg.unexpected`), so there is nowhere to write a branch, a remote or a flag.
 
 ### `start_branch`
@@ -52,10 +53,11 @@ A message that already has a line starting with `Factory-` is refused.
 
 ### `push_branch`
 
-Checked here even though the hook has checked it, because this process is the last one before the
+Free: no inspection, approval or stamp ([R3](../research.md#r3-the-class-of-each-operation)). Its limits are
+checked here even though the hook has checked them, because this process is the last one before the
 network:
 
-1. the board has, for the item, an open `push_branch` write of this `commit`;
+1. the board has this `commit` as one the factory made for the item;
 2. `commit` is a full hash, of a commit on the item's branch, and descends from what the remote's branch
    has;
 3. every commit to send, that is, the ones the remote's branch (or the base, on the first push) does not
@@ -66,8 +68,8 @@ network:
 6. the board does not have the pull request as closed or merged.
 
 Then `git push <address> <commit>:refs/heads/<branch>`, with the address computed in 5, no force, no tags,
-and submodules not pushed. A commit the remote's branch already points at is a success that sends nothing
-([R17](../research.md#r17-what-moves-the-item)).
+and submodules not pushed. A commit the remote's branch already points at is a success that sends nothing.
+A push never moves the item ([R17](../research.md#r17-what-moves-the-item)).
 
 #### The address
 
@@ -114,7 +116,7 @@ Messages in the factory's language, as an MCP error; each has a key, tested by k
 | `repo.guardFile` | a guard file in `paths`, in the commit made, or in the pushed range |
 | `repo.reservedTrailer` | the message brings a `Factory-` trailer |
 | `repo.nothingToCommit` | the paths have no change |
-| `repo.notApproved` | no open write of this push on the board |
+| `repo.notRecorded` | the board does not have the commit as one of the item |
 | `repo.notInBranch` | the commit is not on the item's branch |
 | `repo.foreignCommit` | a commit to push has no trailer of this item |
 | `repo.remoteMismatch` | an address of `origin` is not the repository, or there is more than one |
@@ -126,6 +128,6 @@ Messages in the factory's language, as an MCP error; each has a key, tested by k
 ## Generated around it
 
 - `.mcp.json`: `factory-repo`, like `factory-board`; `enabledMcpjsonServers` gains it.
-- `permissions.allow`: `branch_status`. `start_branch` and `commit` are decided by the hook.
+- `permissions.allow`: `branch_status`, `merge_check`. The `local` ones are decided by the hook.
 - `permissions.deny`: a shell command that names `repo.mjs`, as `board.mjs` has today for its commands.
 - `plan --check` and the lockfile treat the bundle like the other two.

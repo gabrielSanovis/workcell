@@ -33,6 +33,8 @@ shell:
   program: gh
   reads: [pr view, pr diff, pr checks, pr list, pr status, run view, run list, repo view]
 
+pipelines: [".github/**"]           # workflows, actions, CODEOWNERS
+
 denied:
   - enable_pull_request_auto_merge
   - update_pull_request_state
@@ -123,6 +125,16 @@ reads:
     fields:                          # no commit in the answer: see the decisions
       name: [[name]]
       state: [{ map: [conclusion], values: { success: passing, neutral: passing, skipped: passing }, else: failing }]
+  statuses:                          # the older commit statuses
+    tool: pull_request_read
+    only: { arg: method, in: [get_status] }
+    sameRepository: true
+    list: [statuses]
+    total: [total_count]
+    shaField: [sha]
+    fields:
+      name: [[context]]
+      state: [{ map: [state], values: { success: passing, failure: failing, error: failing } }]
   reviews:
     tool: pull_request_read
     only: { arg: method, in: [get_reviews] }
@@ -144,9 +156,9 @@ createdKey:
   ([board.md](board.md#the-commit-of-the-checks)).
 - **More than 100 checks** do not fit in one page, and the board never says `passing` for them. The person
   sees `pending` with how many were read.
-- **Only check runs count.** The older commit statuses are another read of the server (`get_status`), not
-  mapped: a project whose CI uses only them sees `pending`, and one that uses both has to look at the
-  forge for the statuses. The guide says so.
+- **Check runs and commit statuses both count.** They are two reads of the server, and a project may use
+  either. With only one of them read, a failure in the other would look like green. The statuses answer
+  brings its commit; the check runs one does not.
 - **`commit_message` in `merge`** is in no call the board builds, so one sent by the agent makes the call
   differ from the recorded write and is refused (FR-010). The rule is there for the hook, which puts the
   stamp as its whole text.
@@ -160,6 +172,8 @@ createdKey:
   stays guarded as a tracker write: approved text, stamp and approval.
 - **The token:** fine-grained, one repository, *Pull requests: read and write*, *Checks* and *Contents:
   read*. Without *Contents: write* the merge tool fails at GitHub whatever the hook says, and the
-  branch still goes up, because the push uses git's credentials. This is what the guide recommends.
-- **Branch protection of `base`** (guide): changes only by pull request, at least one approval, the CI's checks
+  branch still goes up, because the push uses git's credentials. This is what the guide recommends; a
+  plant with the station `merge` needs *Contents: write* too.
+- **Branch protection of `base`** (guide): changes only by pull request, at least one approval (which leaves
+  every merge waiting for a person, see [merge.md](merge.md#the-station)), the CI's checks
   required, no bypass for the account of the token.

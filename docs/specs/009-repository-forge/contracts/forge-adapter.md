@@ -27,12 +27,16 @@ shell:
   program: acme
   reads: [change view, change diff, change list, build view]
 
+# What the forge runs or obeys: always high impact (merge.md).
+pipelines: [".acme/**"]
+
 # Tools known to be dangerous, for the document and the refusal's message. Closed by default refuses
 # them with or without this list.
 denied: [set_auto_merge, commit_files]
 ```
 
-`remotes` and `shell` exist only in `kind: forge`. `remotes` is required.
+`remotes`, `pipelines` and `shell` exist only in `kind: forge`. `remotes` and `pipelines` are required; a forge
+with no such files writes an empty list.
 
 ## Operations
 
@@ -61,8 +65,8 @@ New ones, checked by the hook against the item of the call:
 | `itemBranch` | the item's branch |
 | `baseBranch` | the target's `base` |
 | `pullNumber` | the number of the item's pull request on the board |
-| `commit` | the full hash of the approved write; for `submit_review` and `merge`, also the head of the pull request on the board |
-| `block` | the body: outside the station's block, what the board read; inside, the approved text ([R8](../research.md#r8-the-pull-request-body-is-written-by-blocks)) |
+| `commit` | the full hash of the approved write, which is also the head of the pull request on the board |
+| `block` | the body: outside the station's block, what the board read; inside, the approved text and the commit it delivers ([R8](../research.md#r8-the-pull-request-body-is-written-by-blocks)) |
 | `diffPath` | a path of the repository, relative, with no `..` |
 
 `repoOwner`, `repoName`, `free`, `oneOf`, `json`, `content` and `contentList` are 008's. `issueKey`,
@@ -111,6 +115,11 @@ reads:
     tool: get_change_reviews
     list: []                         # the response is the list
     fields: { author: [[user, name]], sha: [[commit]], body: [[text]] }
+  statuses:                          # optional: a second kind of check, same keys as `checks`
+    tool: get_change_statuses
+    list: [statuses]
+    shaField: [sha]                  # a commit for the whole answer
+    fields: { name: [[context]], state: [{ map: [state], values: { success: passing, failed: failing } }] }
   diff: { tool: get_change, only: { arg: view, in: [diff] } }   # optional
 
 createdKey:
@@ -125,6 +134,8 @@ createdKey:
 - One tool may have several roles, told apart by `only` (008).
 - `checks.fields.sha` is optional: a forge that does not say it gets the commit from the pull request reads
   around it ([board.md](board.md#the-commit-of-the-checks)).
+- With `statuses` mapped, `checks.state` is the worst of the two, and `pending` until both were read for the
+  same commit. A complete list with none in it does not count for or against.
 - `total` is the path of a number. When it is larger than the list, the list is one page, and the state is
   `failing` if one in it failed, else `pending`: never `passing`. A role whose tool answers by pages must
   have `total`; the conformance suite asks for a recorded example of a partial page.
@@ -148,7 +159,7 @@ Besides those of 008, which all apply:
 | `missing-read-role` | `pullRequest`, `checks` or `reviews` is missing |
 | `merge-without-head` | `merge` has no argument with the rule `commit` |
 | `class-below-floor` (008) | a class below the floors of the [data model](../data-model.md#kind-forge) |
-| `adapter-schema` (008) | `remotes` missing, or `remotes` or `shell` in a `tracker` |
+| `adapter-schema` (008) | `remotes` or `pipelines` missing, or one of these or `shell` in a `tracker` |
 | `invalid-pattern` (008) | a `remotes` pattern that does not compile or has not exactly one group |
 | `unknown-extractor` (008) | an extractor outside 008's set and `map` |
 

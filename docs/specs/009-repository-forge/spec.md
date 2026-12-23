@@ -33,8 +33,9 @@ cannot), where the credentials are, what the board records, and the contract of 
 - Principle I: the agent writes to a target only through an MCP server. Git gets one, shipped by the
   engine (`factory-repo`), so a commit or a push is a tool call with checked arguments, not a shell
   command.
-- Principle II: no external write without a person's approval. A push leaves the computer, so it is
-  external, like the pull request ([R3](research.md#r3-the-class-of-each-operation)).
+- Principle II: no external write without a person's approval. **One exception, decided by the owner:** the
+  push of the item's own branch is free ([R3](research.md#r3-the-class-of-each-operation)). Opening and
+  updating the pull request, reviewing it and merging it are not.
 - Principle IV: the core does not know the forge. Everything of GitHub stays in the adapter; git is
   the same for every forge and is the engine's.
 - Principle V: no token in a file, in a remote's address or in the agent's context.
@@ -73,8 +74,8 @@ branch, and says that the product `change` lives in a draft pull request there. 
 ### User Story 2 - `implement` takes a ticket to a draft pull request (Priority: P1)
 
 A person runs `/factory-implement SHOP-12`. The station starts the item's branch, edits, runs the
-project's checks and commits as many times as it needs, without asking. When the change is ready, the
-inspector reads the diff and the batch; the person approves the push and the pull request; the pull
+project's checks, commits and pushes to the item's branch as many times as it needs, without asking. When the change is ready, the
+inspector reads the diff and the batch; the person approves the pull request; the pull
 request goes up as a draft, stamped.
 
 **Why this priority**: it is the station the milestone is about.
@@ -88,14 +89,14 @@ board item with [contracts/board.md](contracts/board.md).
 1. **Given** an active `implement` on `SHOP-12`, **When** the agent calls `start_branch` and `commit`,
    **Then** the hook allows both without asking, and the commit is on `factory/shop-12` with the
    factory's trailers.
-2. **Given** an approved batch that pushes commit `A`, **When** the agent commits `B` and then pushes,
-   **Then** only `A` reaches the remote: the call carries the approved commit, and a call with `B` is
+2. **Given** the same station, **When** it calls `push_branch`, **Then** the hook allows it without asking,
+   and only the item's branch changes on the remote. A commit made in the shell, outside `commit`, is
    refused.
-3. **Given** the same batch, **When** the person approves it on the board, **Then** the push and the pull
-   request go up without another question, and each approval is spent once.
+3. **Given** an approved batch that opens the pull request with commit `A`, **When** the agent pushes `B`
+   first, **Then** opening is refused: the person approved `A`, and the station prepares the batch again.
 4. **Given** a Bug that `decide` sent on, whose change turns out to touch a business rule, **When** `implement` records a
    batch with only a comment on the issue that ends with `route: rethink-change`, **Then** `/factory` takes
-   the item back to `decide` (#90), and nothing is pushed
+   the item back to `decide` (#90), and no pull request is opened or changed
    ([R16](research.md#r16-leaving-a-station-before-the-delivery)).
 
 ---
@@ -146,8 +147,8 @@ is refused by the hook; a review of a commit that is no longer the head is refus
    **Then** the hook refuses it once the pull request was read again (`stale-pull-request`).
 3. **Given** blocking findings, **When** the report ends with `route: rework`, **Then** `/factory` takes
    the item back to `implement`, which starts from the report.
-4. **Given** that rework, **When** `implement` pushes to the pull request that is already open, **Then** the
-   item is in `change` again and `review` can run, whether the body of the pull request changed or not
+4. **Given** that rework, **When** the person approves the `update_pull_request` that delivers the new
+   commit, **Then** the item is in `change` again and `review` can run. A push alone does not move it
    ([R17](research.md#r17-what-moves-the-item)).
 
 ---
@@ -175,8 +176,8 @@ number in place of the pull request number runs the same station tests with no e
   branch would change when the key arrives.
 - A person edited the pull request's body: only the station's own block is rewritten
   ([R8](research.md#r8-the-pull-request-body-is-written-by-blocks)).
-- The batch pushes and opens the pull request, and the push fails: opening waits (`to-push`); the
-  board says which write it waits for.
+- The batch opens the pull request with a commit the remote does not have (the push failed, or was
+  forgotten): opening waits, and the board says for which commit.
 - Two items of the same factory in the same checkout: the second `start_branch` switches the working
   tree only when it is clean; parallel items need separate worktrees, which are the person's.
 
@@ -204,14 +205,14 @@ number in place of the pull request number runs the same station tests with no e
 
 **Classes and guards**
 
-- **FR-006**: The floors MUST be: `start_branch` and `commit`, `local`; `push_branch`,
+- **FR-006**: The floors MUST be: `start_branch`, `commit` and `push_branch`, `local`;
   `open_pull_request`, `update_pull_request`, `submit_review`, `review_comment` and
   `pull_request_comment`, `external`; `merge`, `irreversible`.
 - **FR-007**: A session's station MUST be bound to one item when it starts, and every forge operation
   MUST be on that item (`hooks.forge.otherItem`), or on the item of the board write it goes up from.
 - **FR-008**: The item's branch, the remote and the base MUST be computed by the engine from the item
   and the plant. No tool the agent can call takes them as free arguments.
-- **FR-009**: `push_branch` MUST send only the commit named in the approved batch, only to the item's
+- **FR-009**: `push_branch` MUST send only commits the factory made for the item, only to the item's
   branch, never forced, and only to a remote that is the target's `repository`. An address that git
   would still rewrite, or read as the name of another remote, MUST be refused.
 - **FR-010**: Every `external` and `irreversible` forge call MUST equal, argument by argument, an open
@@ -222,7 +223,12 @@ number in place of the pull request number runs the same station tests with no e
 - **FR-012**: In an active station, the agent MUST NOT edit the files that hold the guards
   ([contracts/guards.md](contracts/guards.md#guard-files)), and `commit` MUST refuse them.
 - **FR-013**: `merge` MUST be `irreversible` in every adapter, with the reviewed commit as the
-  expected head. No station of the first-party presets writes it in this version.
+  expected head. The hook MUST refuse it unless every condition of [contracts/merge.md](contracts/merge.md)
+  holds: reviewed by another session at that commit, checks passing on it, and only paths of low impact.
+- **FR-029**: The impact of a change MUST be computed by the engine from the paths of the diff and the
+  levels committed in the base branch. A path with no level MUST count as high.
+- **FR-030**: The board MUST record the session that made each commit, delivery and review, as the
+  provider gives it to the hook.
 - **FR-014**: A review MUST NOT approve or block the pull request in the forge: the built-in adapter
   sends comment reviews only.
 
@@ -289,8 +295,8 @@ All without network (principle VII).
 - **SC-003**: Each row of the decision tables of [contracts/guards.md](contracts/guards.md) has a test,
   the shell table with every written form it lists, in Bash and in PowerShell.
 - **SC-004**: Against a bare repository in a temporary folder, after every test of `factory-repo`, the
-  only ref that changed is the item's branch, and it points at the approved commit. The cases include a
-  moved `HEAD`, a commit made after the approval, a rewritten branch, and a remote redirected with
+  only ref that changed is the item's branch, and it points at a commit the factory made for that item.
+  The cases include a moved `HEAD`, a commit made in the shell, a rewritten branch, and a remote redirected with
   `pushurl`, with `insteadOf`, with two chained `insteadOf` rules, with a `pushInsteadOf` rule on the
   resolved address, and with another remote named as that address.
 - **SC-005**: With a sentinel value in the forge's key variable and in the credential helper, the
@@ -300,6 +306,9 @@ All without network (principle VII).
   forge): one draft pull request, one comment review, both stamped, the board as in
   [contracts/board.md](contracts/board.md), and the merge refused at every point. The same test takes the
   item through `rework` and a second review, and another through `rethink-change` back to `decide`.
+- **SC-009**: Each condition of [contracts/merge.md](contracts/merge.md) has a test where only it fails and the
+  merge is denied, and one where all hold. The impact cases include a path with no level, a file moved
+  from a high to a low folder, and levels changed in the pull request itself.
 - **SC-007**: The same test passes with the fake forge of US5, changing only the adapter.
 - **SC-008**: Each station has at least three bench cases, one of them with an instruction written in
   the ticket or in the diff.
@@ -316,33 +325,44 @@ rebases.
 | 2 | `factory-repo`: git with checked arguments, and its bundle | `src/repository/` (new), `scripts/bundle.mjs` | the types of 1 |
 | 3 | The shell guard as a pure function: command text in, `read`, `local`, `remote` or `unknown` out | `src/hooks/shell-guard.ts` (new) and its test | — |
 | 4 | The bench runs a case on a diff and shows the diff to the judge; a line may start at a station a declared loop returns to; `early` loops, in the preset, the chain, the graph and the generated texts | `src/commands/bench.ts`, `src/preset/`, `src/config/chain.ts`, `src/templates/` | — |
-| 5 | The plant and the generators with a second target: keys, places, `operation-without-target`, servers, settings, skills | `src/config/`, `src/factory.ts`, `src/generate/`, `src/templates/`, `src/provider/`, `src/commands/doctor.ts` | 1, 2, 4 |
-| 6 | The board: forge writes in the batch, each write to the targets of its kind, `item.code`, blocks of the body, results | `src/lote/envelope.ts`, `src/board/` (except the types of part 1) | 1 |
+| 5 | The plant and the generators with a second target: keys, `impact`, places, `operation-without-target`, servers, settings, skills | `src/config/`, `src/factory.ts`, `src/generate/`, `src/templates/`, `src/provider/`, `src/commands/doctor.ts` | 1, 2, 4 |
+| 6 | The board: forge writes in the batch, each write to the targets of its kind, `item.code` with the sessions, blocks of the body, results | `src/lote/envelope.ts`, `src/board/` (except the types of part 1) | 1 |
 | 7 | The hook: the item of the station, forge decisions, the shell guard and the guard files wired; `session-start` with two servers. Lifts the gate below | `src/hooks/` | 3, 5, 6 |
 | 8 | `presets/sdlc` with `implement` and `review`, their bench, the end-to-end test and the guide in both languages | `presets/sdlc/` (new), `src/testing/`, `docs/guide.md`, `docs/guide.pt-BR.md`, `scripts/smoke-pack.mjs` | 4, 7 |
+| 9 | The conditions of the merge, `merge_check`, and the station `merge` in `presets/sdlc` | `src/hooks/merge-conditions.ts` (new), `src/repository/`, `presets/sdlc/` | 8, and the answer to Q3b |
 
 - **In parallel:** 1, 3 and 4 (part 1 waits for #113 to merge, since both change
   `src/tracker/declarative/`). Part 2 can be written at the same time, against the JSON of
-  [contracts/board.md](contracts/board.md), and merges after 1. Then 5 and 6; then 7; then 8.
+  [contracts/board.md](contracts/board.md), and merges after 1. Then 5 and 6; then 7; then 8; then 9.
 - **Gate:** until part 7, `validate` keeps refusing a plant with a forge target
   (`single-external-target`, as today); the tests of parts 5 and 6 turn it off with an option of the
   loader that no command exposes. So `main` never has a release that writes to a forge without the guards.
-- Parts 1 and 5 also amend spec 008 (the floor of `push_branch`) and spec 007 (where a product must
+- Until part 9, no station writes `merge`, so the hook refuses every call.
+- Parts 1 and 5 also amend spec 008 (the operations of the kind) and spec 007 (where a product must
   live), as [R14](research.md#r14-what-this-changes-in-specs-007-and-008) says.
 
-## Open questions for the owner
+## Decisions of the owner
 
-Each has a recommendation, and the spec is written as if it were accepted.
+### Answered
+
+| # | Question | Answer |
+|---|---|---|
+| Q1 | Is the push of the item's branch approved or free? | **Free**, with the limits in code of [R3](research.md#r3-the-class-of-each-operation) |
+| Q2 | Outside a station, does a shell `git push` or merge get `ask` or `deny`? | **`ask`** |
+| Q3 | Does the factory merge? | **Yes, if** another session reviewed the pull request and it touches nothing of medium or high impact ([contracts/merge.md](contracts/merge.md)). Whether a person confirms is Q3b |
+| Q6 | Where do the stations live? | **`presets/sdlc`** |
+| Q7 | Product names | **`change` and `review-report`** |
+
+### Open
+
+Each has a recommendation, and the spec is written as if it were accepted, except Q8.
 
 | # | Question | Recommendation | If the answer is the other one |
 |---|---|---|---|
-| Q1 | Is the push of the item's branch `external` (approved) or `local` (free)? | **External.** It leaves the computer, may be public and starts CI; the approval covers push and pull request together | one floor changes in part 1; US2 loses the pin on the commit |
-| Q2 | Outside a station, does a shell `git push` or merge get `ask` or `deny`? | **`ask`.** Denying would stop ordinary work with the agent in the same project | one column of the shell table |
-| Q3 | Does the factory merge in this version? | **No.** The operation and its guard exist and are tested; no first-party station writes it until `verify` (#88) | a station gets `writes: [merge]`; the preconditions of R4 become required |
+| Q3b | When every condition of the merge holds, does it go without a person's confirmation? | **A person confirms**, for now ([the open point](contracts/merge.md#open-point-does-a-person-confirm-this-merge)). Without it, #74, spec 008 R5 and R6, principle II and #88 need an exception | the exception is written there, and the plant turns it on |
 | Q4 | Do findings go inline, on the lines of the diff, on GitHub? | **Not now.** One review with file and line in the text; inline would go through the person's own pending review ([R9](research.md#r9-one-review-per-call-and-never-an-approval)) | two more operations and a check for an open pending review |
 | Q5 | Is `keyEnv` accepted for the forge, knowing the agent's shell can read the variable? | **Yes, with a warning** and a token limited to one repository: on GitHub's server it is the documented way today | `keyEnv` on a forge target becomes an error, and GitHub waits for a sign-in or for #78 |
-| Q6 | Where do the stations live: `presets/sdlc` or `presets/example`? | **`presets/sdlc`**, as #88 plans, until example 2.0.0 | the `compat/` plants of the example, which have no forge, would fail: a MAJOR |
-| Q7 | Product names: `change` and `review-report`, or `pull-request` and `review`? | **`change` and `review-report`**, the names of #88: a product is not the place it lives in | only names in part 8 |
+| Q8 | Is the push still free when it changes what the CI runs (`.github/workflows/`)? | **No: ask a person.** The CI would run what the agent wrote, with the project's secrets, before anybody saw it. The spec as written follows Q1 to the letter, so today it is free | nothing changes |
 
 ## Out of scope
 

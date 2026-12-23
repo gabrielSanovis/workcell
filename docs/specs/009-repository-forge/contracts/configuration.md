@@ -22,6 +22,9 @@ targets:
     base: main                       # required: there is no default for the branch to protect
     branch: "factory/{key}"          # optional; this is the default
     approval: ask
+    impact:                          # optional: what the factory may merge (merge.md)
+      low: ["docs/**"]
+      medium: ["src/i18n/**"]
 
 origins:
   jira: { target: jira, trigger: manual }     # always the tracker
@@ -54,6 +57,7 @@ With GitHub Issues as the tracker, the plant has two blocks and two servers: `gi
   (`insteadOf`, `pushInsteadOf`, `pushurl`), must each be one address of `repository`, and one git does
   not send elsewhere ([repository-server.md](repository-server.md#the-address)). `validate` does
   not look at the clone; `doctor` and `factory-repo` do.
+- **`impact`:** [merge.md](merge.md#impact). A path in no level is `high`.
 - **`products.<p>.lives.<forge>`:** `{ pullRequest: draft | ready | review }`, without `byType`.
 - **Not in this version** (`unknown-field`): `targets.<forge>.remote`, `forks`, `mergeMethod`.
 
@@ -68,6 +72,8 @@ With GitHub Issues as the tracker, the plant has two blocks and two servers: `gi
 | `operation-without-target` | a station writes, or a machine can do, an operation of a kind with no enabled target |
 | `unsupported-place` (today's) | a word other than `pullRequest` on a forge target, or `pullRequest` on a tracker |
 | `invalid-place-value` | a `pullRequest` value outside the set; the reserved ones say which issue brings them |
+| `invalid-impact` | a level other than `low`, `medium` and `high`, or an invalid pattern |
+| `impact-all-low` (warning) | a `low` pattern matches everything |
 | `place-without-write` | the product lives in the pull request, and the station that delivers it does not write the operation that puts it there |
 | `unmapped-product` (today's) | a delivered product with no place in the tracker nor in the forge |
 | `key-visible-to-shell` (warning) | a forge target with `keyEnv` |

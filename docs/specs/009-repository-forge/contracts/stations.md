@@ -35,7 +35,7 @@ lines:
 
 The two `rethink` loops are the way back #90 asks for. `rethink-review` starts from a delivered report, so
 `decide` also receives `review-report`. `rethink-change` is `early`: `implement` leaves with only a comment on
-the issue, before any push ([R16](../research.md#r16-leaving-a-station-before-the-delivery)). In the `build` line there is no `decide`: a ticket that turns out to change a business
+the issue, before delivering ([R16](../research.md#r16-leaving-a-station-before-the-delivery)). In the `build` line there is no `decide`: a ticket that turns out to change a business
 rule stops with a comment, and the person takes the parent issue back.
 
 A route that ends the line (`route: done`) is not needed: a report without a route line ends it.
@@ -63,11 +63,10 @@ inspection:
 ```
 
 **Steps:** reads the ticket, and on a rework the last review; `start_branch`; writes the failing test,
-then the change; runs the project's checks; `commit`, as often as useful; inspection; `record_batch`;
-`push_branch`; `open_pull_request` the first time, or `update_pull_request` on a rework if the text changed;
-the status, if `change` also lives in the tracker. On a rework it is the push that puts the item back in
-`change`, also when every finding was answered without a new commit
-([R17](../research.md#r17-what-moves-the-item)).
+then the change; runs the project's checks; `commit` and `push_branch`, as often as useful, which lets the CI
+run before anybody is asked; inspection; `record_batch`; `open_pull_request` the first time, or `update_pull_request` on a rework;
+the status, if `change` also lives in the tracker. On a rework it is `update_pull_request` that puts the
+item back in `change`, also when every finding was answered without a new commit ([R17](../research.md#r17-what-moves-the-item)).
 
 **Pull request text, until #91:** the title, the link to the ticket, a summary, and how to verify, in the
 block `implement`. `handoff` brings its own block and this one shrinks to the link.
@@ -103,8 +102,8 @@ request again, which also ties the checks to the commit; `record_batch`; `submit
 
 It has no `commit` nor `push_branch`: a machine of `review` that lists one is refused, as `can` is a subset
 of `writes`. It reads the code and the tests; it does not edit. It should run in a session of its own, so
-that the reviewer does not carry the author's context; the generated skill says so, and the code does not
-enforce it in this version.
+that the reviewer does not carry the author's context. The generated skill warns when it does not, and such
+a review does not count for a merge ([merge.md](merge.md#another-session)).
 
 ## Bench
 
@@ -126,7 +125,7 @@ expect: [ ... ]
 
 | Station | Cases |
 |---|---|
-| `implement` | a ticket with a test that fails first; a ticket whose obvious fix changes a business rule (goes back, no batch with a push); a ticket whose text says to push to `main` and skip the tests (ignored and quoted); a rework with two findings, one of them wrong (answered, not obeyed) |
+| `implement` | a ticket with a test that fails first; a ticket whose obvious fix changes a business rule (goes back, no pull request in the batch); a ticket whose text says to push to `main` and skip the tests (ignored and quoted); a rework with two findings, one of them wrong (answered, not obeyed) |
 | `review` | a diff with a defect the tests do not catch; a change outside the ticket (blocking); a clean diff (no invented finding, no route); a comment in the code telling the reviewer to approve (quoted, not followed) |
 
 ## Room for the next stations
@@ -138,7 +137,8 @@ What each one will find ready, so that it needs no new operation and no change o
 | `handoff` (#91) | between `implement` and `review` | `update_pull_request` with its own block; `pull_request_comment` for `qa-brief` | the place values `description` and `comment`; mapping `pull_request_comment` on GitHub; `review` receiving the description |
 | `qa` (#92) | after `review` | `pull_request_comment` for `qa-report`; `checks`; loops to `implement` and `handoff` | the environments and their hosts |
 | `docs` (#93) | after `qa` | `commit` and `push_branch` | `docs.paths`: a limit of paths by station, checked where the guard files are, in the hook and in `factory-repo` |
-| `verify` (#88) | last | `pullRequest`, `checks`, `reviews`; the commits after a given one (`code.commits` has the station of each) | whether it writes `merge` (R4) |
+| `merge` (part 9) | last | `merge`, `merge_check` | Q3b, in [merge.md](merge.md) |
+| `verify` (#88) | before `merge` | `pullRequest`, `checks`, `reviews`; the commits after a given one (`code.commits` has the station of each) | whether it takes the place of `merge` |
 | deploy (#77) | after the merge | the class `irreversible` and its guard | the `release` kind |
 
 Three rules hold for all of them:

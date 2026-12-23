@@ -62,48 +62,68 @@ second layer, not as the way in.
 | Operation | Floor | Why |
 |---|---|---|
 | `start_branch`, `commit` | `local` | they change only this computer's repository, and git undoes them |
-| `push_branch` | `external` | see below |
-| `open_pull_request`, `update_pull_request`, `submit_review`, `review_comment`, `pull_request_comment` | `external` | other people see them |
+| `push_branch` | `local` | decided by the owner, see below |
+| `open_pull_request`, `update_pull_request`, `submit_review`, `review_comment`, `pull_request_comment` | `external` | they ask for other people's attention, in the project's name |
 | `merge` | `irreversible` | it changes the base branch everyone builds on; a revert is a new change |
 
 Editing files is not an operation of the target: it is the agent's own tool, inside the machine's
 permissions, except for the guard files ([contracts/guards.md](contracts/guards.md#guard-files)).
 
-**Why `push_branch` is `external`:** spec 008 reserved it as `local`. But a push leaves the computer:
-on a public repository everyone reads it, it starts CI with the project's secrets, it updates the open
-pull request (which #76 calls external), and what was pushed can stay readable after the branch is
-gone. Principle II asks for a person there. The cost is small: the push goes in the same batch as the
-pull request, and one approval on the board covers both. This raises a floor 008 had fixed; R7 of 008
-forbids lowering, not raising.
+**`push_branch` is free, and what that means.** It is `local`, as spec 008 reserved it: the machine calls it
+without inspection, approval or stamp. The owner decided it (Q1), and it is the one exception to principle
+II. The limits stay in code, in the hook and again in `factory-repo`:
 
-**Why the approval names a commit:** the inspector read a diff. `push_branch` carries the commit of that
-diff, and the server pushes that commit, not the tip of the branch. What the agent commits after the
-approval stays local.
+- only the item's branch, which the engine computes, on the plant's repository;
+- never forced;
+- only commits made by `commit` for that item, with no guard file in them.
 
-**Rejected:** the class depending on the state (local before the pull request exists, external after).
-The hook would decide by something it reads from the board, and the same call would sometimes ask and
+| | With approval (rejected by the owner) | Free (decided) |
+|---|---|---|
+| What people can read on the branch | only what was inspected and approved | everything the station committed, right or wrong |
+| Who starts the CI | a person | the agent, at each push |
+| An open pull request | changes only with an approval | gets the commits as they are pushed; its text, its state and the item's state still need one |
+| What the approval of the pull request covers | the push too | the pull request **at one commit**: with another one on the branch, it is refused |
+
+**The approval still names a commit.** `open_pull_request` and `update_pull_request` carry the commit the
+inspector read. If the branch on the remote is at another one, the call is refused, and the station
+prepares the batch again. So what was delivered to `review` is always what a person approved.
+
+**The CI is the cost.** On a branch of the same repository it usually has the project's secrets. A push that
+changes the CI's own files makes it run what the agent wrote. This is Q8 of
+[spec.md](spec.md#open).
+
+**Rejected:** the class depending on the state (free before the pull request exists, approved after). The
+hook would decide by something it reads from the board, and the same call would sometimes ask and
 sometimes not.
 
-**Rejected:** adding `push` to `open_pull_request` as one operation. The rework of a review pushes
-without opening anything.
+**Rejected:** adding `push` to `open_pull_request` as one operation. The CI would only see the change after
+the approval, and the person would approve without its result.
 
-## R4. Merge: a guard now, a station later
+## R4. Merge: conditions the code checks
 
-**Decision:** `merge` is in the kind and mapped by `github-forge`, so its guard is generated and tested,
-but no station of the first-party presets lists it in `writes`. With the presets as they ship, every
-call is refused: no machine can do it. A person merges in the forge.
+**Decision:** the factory may merge a pull request that another session reviewed and that touches nothing of
+medium or high impact (the owner, Q3). The engine checks it, with the checks passing, all for the commit
+to be merged ([contracts/merge.md](contracts/merge.md)). A condition that fails denies the call. Whether a
+person also confirms is open (Q3b); until then the class decides, and the hook asks.
 
-A call always has the expected head (`{commit}`), so a push after the approval makes the forge refuse
-it. When a station does get it (`verify`, #88), its spec must also require, before the `ask`: checks
-passing on that commit, and a review of that same commit. Here the hook only names in its reason what
-the board has not seen.
+**Why the engine and not a station's inspection:** an inspector is a model reading a text. "Another session"
+and "low impact" are facts the engine has: the session id comes from the provider, and the paths from git.
 
-**Why map it at all:** the acceptance criterion of #76 is that the hook refuses a merge without
-approval. An unmapped tool is refused too (closed by default), but then nothing in the code says that a
-merge is irreversible, and the first adapter to map it would be the first test.
+**Why the impact is by path, in the plant:** the project knows which folders hurt. The agent's own opinion of
+its change is what the condition is there to not depend on. What nobody classified counts as high, so
+forgetting costs a click and not an accident.
 
-**Auto-merge** is a merge without a person at the moment it happens. It is in no operation and never will
-be under another name: an adapter's `denied` list documents it, and closed by default refuses it.
+**Why the levels are read from the base branch:** otherwise a pull request could lower the level of the files
+it changes.
+
+**Auto-merge** (the forge merges later, when its rules are met) is in no operation and never will be under
+another name: it merges at a moment when nobody checks these conditions. An adapter's `denied` list
+documents it, and closed by default refuses it.
+
+**Rejected:** taking a review written by a person in the forge as the review of condition 2. It may come
+later; a person who reviewed can also merge.
+
+**Rejected:** the impact by size of the diff. One line in a guard matters more than a long text.
 
 ## R5. What the code refuses, and what it cannot
 
@@ -113,8 +133,8 @@ be under another name: an adapter's `denied` list documents it, and closed by de
 2. **The hook** refuses, on the forge's server, everything that is not a mapped operation on the
    station's item or a known read; and in the shell, in a station, every write with git or the
    forge's CLI.
-3. **`factory-repo` checks again**, without trusting the hook: the board has an open push of that
-   commit for that item, the commit is on the item's branch, the remote is the plant's repository.
+3. **`factory-repo` checks again**, without trusting the hook: the board has that commit
+   as one the factory made for that item, the commit is on the item's branch, the remote is the plant's repository.
 4. **The forge.** Branch protection on the base, and a token that cannot bypass it.
 
 Only the fourth holds against an agent determined to get around the others.
@@ -139,8 +159,8 @@ Only the fourth holds against an agent determined to get around the others.
 
 **Why `ask` and not `deny` outside a station:** the same project is used for ordinary work, where a person
 asks the agent to push their branch. Denying there would make people turn the factory off. Asking
-keeps the rule that no external write goes without a person (principle II), and shows the exact
-command.
+shows the exact command. The push that is free (R3) is the one of `factory-repo`, with its limits; a shell
+push has none.
 
 **Why the shell hook also blocks without Node:** spec 006 R1 kept the `PreToolUse` matcher narrow so that
 a computer without Node would not lose every tool. In a plant with a forge, the shell is a way to
@@ -168,8 +188,8 @@ tell a station from ordinary work. The text rules stay as `permissions.ask`, a n
      documents (a token in the header), so it is what a GitHub plant uses now.
 
 **What `keyEnv` does not give:** the token never enters the agent's context by itself, but a variable
-exported in the person's shell is also in the agent's shell (`echo $FORGE_MCP_TOKEN`). So it gets a warning (`key-visible-to-shell`), and the generated settings
-list the variable among the ones the provider's sandbox hides. That works only where the sandbox
+exported in the person's shell is also in the agent's shell (`echo $FORGE_MCP_TOKEN`). So it gets a
+warning (`key-visible-to-shell`), and the generated settings list the variable among the ones the provider's sandbox hides. That works only where the sandbox
 exists and is on (macOS, Linux and WSL2, not native Windows), and the warning says so.
 
 **The token's permissions** are the other half: read and write pull requests of one repository, no
@@ -345,7 +365,7 @@ one adds the note there:
 
 | Spec | Said | Now |
 |---|---|---|
-| 008 data model, *Kind* | `forge` has `commit`, `push_branch` (`local`), four external or irreversible operations | the operations of R2; `push_branch` has floor `external` |
+| 008 data model, *Kind* | `forge` has `commit`, `push_branch` (`local`), four external or irreversible operations | the operations of R2; `push_branch` stays `local` |
 | 008 contracts/guards.md | "#76 adds the item-branch rule" for `local` | R7, in [contracts/guards.md](contracts/guards.md) |
 | 007 FR-004 | a delivered product needs a place in every enabled external target | in the tracker, in the forge or in both |
 | 007 FR-011 | `pullRequest` is refused | accepted on a forge target; `repo`, `description`, `comment` and `release` stay reserved |
@@ -358,7 +378,7 @@ one adds the note there:
 
 In `validate` and `preset-check`: `single-forge-target`, `invalid-branch-template`,
 `operation-without-target`, `engine-operation`, `missing-operation`, `missing-read-role`,
-`merge-without-head`, `invalid-place-value`, `place-without-write`, `key-visible-to-shell` (warning).
+`merge-without-head`, `invalid-impact`, `impact-all-low` (warning), `invalid-place-value`, `place-without-write`, `key-visible-to-shell` (warning).
 In `doctor`: `git-missing`, `credential-in-remote`, `remote-mismatch`, `other-forge-server` (warning). All go in the
 glossary table (FR-026). `factory-repo`, the board and the hook answer with messages, not diagnostics;
 their keys are in the contracts.
@@ -370,9 +390,9 @@ only comments on the issue, and the last one ends with `route: <name>`. The item
 `to` takes it because the last write of the item is that comment, whatever the state. So `to` does not
 need to receive what `from` delivers, and `from` has to write `add_comment` (`broken-loop` otherwise).
 
-The board refuses a batch with an early route and any other kind of write: a push with a route that says
-"this should not be done" would leave a change nobody asked for in front of people. What was committed
-stays on the item's branch on this computer, and the next `start_branch` finds it.
+The board refuses a batch with an early route and any other kind of write: a pull request with a route that
+says "this should not be done" would ask people to look at it. What was committed, and maybe pushed, stays on
+the item's branch, and the next `start_branch` finds it.
 
 **Why:** #90 sends the item back when the fix turns out to touch a business rule. That is found while
 implementing, when there is no pull request to be the product. In spec 007 a loop only starts after the
@@ -392,18 +412,19 @@ batch is recorded:
 
 | Place | The item enters the product when |
 |---|---|
-| `pullRequest: draft`, `ready` | the pull request is open **and** the pushed commit of the station's batch is on its branch: after `open_pull_request` the first time, after `push_branch` on a rework |
+| `pullRequest: draft`, `ready` | `open_pull_request` went through, or `update_pull_request` on a rework |
 | `pullRequest: review` | `submit_review` went through |
 
 If the product also lives in the tracker, `transition_issue` moves the issue's status there, and not the
 item on the board.
 
-**A rework with nothing to push:** when every finding was answered and none needed a change, the batch
-pushes the commit the remote already has. `push_branch` accepts it, sends nothing, and the item moves; the
-answers go in the comment on the issue. The person still approves that nothing changed.
+**A rework is always delivered by `update_pull_request`**, with the commit it delivers. The engine writes that
+commit in the station's block, next to the stamp, so the text always says which commit it describes and
+nobody has to invent a change in it. When every finding was answered and none needed new code, the commit
+is the same, and the update carries the answers.
 
-**Why the push and not `update_pull_request`:** a rework changes the code, and often not the text. Asking for
-a new text only to move the item would make the station invent one.
+**Why not the push:** it is free, and happens before the inspection, many times. A push that moved the item
+would send to `review` a change nobody inspected or approved.
 
 **Rejected:** moving when the batch is recorded, as the tracker does today. `review` would start on a pull
 request that has not received the commit yet.

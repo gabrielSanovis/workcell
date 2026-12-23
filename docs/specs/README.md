@@ -23,7 +23,7 @@ As specs e o código citam as regras do projeto pelo número:
 | Princípio | Regra |
 |---|---|
 | I | o agente escreve no tracker só pelo servidor MCP dele, nunca por API direta |
-| II | nenhuma escrita num destino externo sem o aval explícito de uma pessoa |
+| II | nenhuma escrita num destino externo sem o aval explícito de uma pessoa (exceção: o push da branch do item, [009, R3](009-repository-forge/research.md#r3-the-class-of-each-operation)) |
 | IV | o núcleo não conhece o tracker: tudo do Jira fica no adaptador |
 | V | segredo nunca vai em arquivo: só o nome da variável de ambiente |
 | VI | what runs on the user's computer is Node 24, with nothing else to install; PowerShell only in the Windows installer ([006, R2](006-multiplataforma/research.md#r2-principle-vi)) |

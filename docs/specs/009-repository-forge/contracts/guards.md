@@ -12,9 +12,9 @@ write going up from the board, the item of that write.
 | Call | No station, no board write | Station with no item, or another item | Machine cannot | Machine can |
 |---|---|---|---|---|
 | a read of the adapter, `branch_status` | pass | pass | pass | pass |
-| `start_branch`, `commit` | deny | deny | deny | allow, if the arguments pass |
-| `push_branch`, `open_pull_request`, `update_pull_request`, `submit_review`, comments | deny | deny | deny | the `external` row of 008, below |
-| `merge` | deny | deny | deny | the `irreversible` row of 008: never `allow` |
+| `start_branch`, `commit`, `push_branch` | deny | deny | deny | allow, if the arguments pass |
+| `open_pull_request`, `update_pull_request`, `submit_review`, comments | deny | deny | deny | the `external` row of 008, below |
+| `merge` | deny | deny | deny | deny unless every condition of [merge.md](merge.md) holds; then the `irreversible` row of 008: never `allow` (Q3b is open) |
 | any other tool of the forge's server or of `factory-repo` | deny | deny | deny | deny |
 
 For the external and irreversible ones, in the station as from the board:
@@ -25,12 +25,13 @@ For the external and irreversible ones, in the station as from the board:
    as the text, and the board has them all (FR-010);
 3. the board has not marked the write as stale, nor read the pull request as closed or merged
    ([board.md](board.md#recording));
-4. then the class decides: `ask` with the stamp, or `allow` with an unused board approval for an
+4. for a write with a commit, the branch on the remote is at it (`code.remote.sha`);
+5. then the class decides: `ask` with the stamp, or `allow` with an unused board approval for an
    `external` one.
 
-What the person sees in the `ask` of a push: the branch, the short commit, how many commits and files go,
-and the repository. Of a merge: also the checks and the review the board has for that commit, or that it
-has none.
+What the person sees in the `ask` of a pull request: the repository, the branch, the short commit, how many
+commits and files it has, and the checks the board has for it. Of a merge: also each condition and what it
+found.
 
 ### Messages
 
@@ -39,6 +40,7 @@ has none.
 | `hooks.forge.noItem` | the station started without a key |
 | `hooks.forge.otherItem` | the call is on another item |
 | `hooks.forge.notRecorded` | no open write of the board is this call |
+| `hooks.forge.otherCommit` | the branch on the remote is not at the commit of the write |
 | `hooks.forge.stale` | the pull request changed after the call was built (`stale-pull-request` on the board) |
 | `hooks.forge.closed` | the pull request is closed or merged |
 | `hooks.forge.brokenBlock` | the body has the block's marker without its pair, or twice |
@@ -109,7 +111,8 @@ pushes them:
   `.claude/skills/factory*/**`, `.mcp.json`;
 - `factory/**` (the plant, the lockfile, `local.yaml`);
 - the git folder: what `git rev-parse --git-dir` and `--git-common-dir` answer. In a worktree `.git` is a
-  file, and the configuration is in the common folder, outside the project.
+  file, and the configuration is in the common folder, outside the project;
+- the board's folder of this factory (`boardDir`), also outside the project.
 
 The list comes from the provider's adapter and the engine's own paths, not from the hook. The path is
 compared after resolving `..` and links, without case on Windows and macOS. Outside a station nothing
@@ -129,6 +132,7 @@ the commit and the push refuse the result, and `plan --check` shows a generated 
 ## Invariants
 
 - No tool, argument, plant key or preset key names the branch or the remote of a push.
-- The hook never answers `allow` for a merge, nor for a shell command.
-- A push and a review always carry the commit that was inspected.
+- The hook never answers `allow` for a merge (Q3b is open), nor for a shell command.
+- What opens, updates, reviews or merges a pull request always carries the commit that was inspected. A push
+  does not: it carries a commit of the item.
 - No station of any preset can lower a floor of the kind (008 R6 and R7).

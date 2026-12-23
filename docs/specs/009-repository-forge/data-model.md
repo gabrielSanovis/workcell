@@ -17,6 +17,7 @@ What this spec adds to the models of [spec 007](../007-plant-products/data-model
 | `repository` | `owner/name` | when the adapter requires it | required |
 | `base` | branch name | refused | required |
 | `branch` | template with one `{key}` | refused | optional, `factory/{key}` |
+| `impact` | level → path patterns ([contracts/merge.md](contracts/merge.md#impact)) | refused | optional; without it everything is `high` |
 
 The model has `tracker` (exactly one) and `forge` (zero or one). Everything that reads the plant's one
 external target today reads `tracker`.
@@ -30,9 +31,9 @@ lists.
 |---|---|---|---|---|
 | `start_branch` | engine | `local` | not in the batch | — |
 | `commit` | engine | `local` | not in the batch | — |
-| `push_branch` | engine | `external` | `issue`, `commit` | — |
+| `push_branch` | engine | `local` | not in the batch | — |
 | `open_pull_request` | adapter, required | `external` | `issue`, `commit` | `summary` (the title), `description` (the block) |
-| `update_pull_request` | adapter, required | `external` | `issue` | `description` (the block) |
+| `update_pull_request` | adapter, required | `external` | `issue`, `commit` | `description` (the block) |
 | `submit_review` | adapter, required | `external` | `issue`, `commit` | `comment` |
 | `review_comment` | adapter, optional | `external` | `issue`, `commit`, `path`, `line` | `comment` |
 | `pull_request_comment` | adapter, optional | `external` | `issue` | `comment` |
@@ -60,11 +61,12 @@ lists.
 |---|---|---|
 | `target` | target name | `start_branch` |
 | `branch`, `base`, `baseCommit` | string | `start_branch` |
-| `commits[]` | `{ sha, at, station, subject }` | `commit` |
+| `commits[]` | `{ sha, at, station, session, subject }` | `commit` |
+| `deliveries[]` | `{ sha, at, station, session }` | `open_pull_request` or `update_pull_request` went through |
 | `remote` | `{ sha, at }` | `push_branch` went through |
 | `pullRequest` | `{ number, url, state, draft, headSha, title, body, updated, readAt }` | created, or read |
 | `checks` | `{ sha?, state, failing[], readAt }` | read; `state` is `pending`, `passing` or `failing`; `sha` only when it is known ([contracts/board.md](contracts/board.md#the-commit-of-the-checks)) |
-| `reviews[]` | `{ sha, station, at, url? }` | `submit_review` went through |
+| `reviews[]` | `{ sha, station, session, at, route?, url? }` | `submit_review` went through |
 
 `pullRequest.state` is `open`, `closed` or `merged`.
 
@@ -79,13 +81,14 @@ lists.
 | Field | Type | Notes |
 |---|---|---|
 | `item` | tracker key, optional | set with `station`, never by a later call ([R7](research.md#r7-the-station-is-bound-to-one-item)) |
+| `forked` | boolean | set by the session start when the provider says the session is a fork ([contracts/merge.md](contracts/merge.md#another-session)) |
 
 ### Place
 
 | Target kind | Word | Values |
 |---|---|---|
 | `tracker` | `status`, `label` (the adapter's) | the plant's text, and `byType` |
-| `forge` | `pullRequest` | `draft`, `ready`, `review`; reserved: `description`, `comment` |
+| `forge` | `pullRequest` | `draft`, `ready`, `review`; reserved: `description`, `comment`, `merged` |
 
 A forge place has no `byType`.
 
@@ -95,12 +98,13 @@ A forge place has no `byType`.
 stateDiagram-v2
   [*] --> branch: start_branch (local)
   branch --> branch: commit (local)
-  branch --> remote: push_branch (external)
+  branch --> remote: push_branch (local)
+  remote --> remote: commit, push_branch
   remote --> draft: open_pull_request (external)
   draft --> reviewed: submit_review (external)
   reviewed --> branch: route rework
   branch --> [*]: route rethink-change (early)
-  reviewed --> merged: a person, in the forge
+  reviewed --> merged: a person in the forge, or merge (irreversible)
 ```
 
 ## Rules `validate` checks
@@ -124,7 +128,8 @@ stateDiagram-v2
    (`place-without-write`).
 8. An `early` loop starts at a station that writes `add_comment`; `to` still comes earlier on the path, and
    does not have to receive what `from` delivers (`broken-loop`).
-9. Every rule of [spec 008](../008-declarative-adapter/data-model.md#rules-validate-checks) holds for
+9. `impact` has only the three levels, with valid patterns (`invalid-impact`).
+10. Every rule of [spec 008](../008-declarative-adapter/data-model.md#rules-validate-checks) holds for
    the forge's adapter.
 
 ## Where the generators and the hooks read
@@ -139,7 +144,7 @@ Only what is new, and only in a plant with a forge target.
 | `settings.json` `permissions.ask` | `merge`, and the text rules of the shell writes |
 | `settings.json` `permissions.deny` | calling `repo.mjs` from a shell |
 | `settings.json` hooks | the shell and editing tools in the `PreToolUse` matcher |
-| `manifest.json` `targets.<forge>` | `kind`, `repository`, `base`, `branch`, `remotes`, `gitServer`, `writeTools` (both servers), read roles |
+| `manifest.json` `targets.<forge>` | `kind`, `impact`, `repository`, `base`, `branch`, `remotes`, `gitServer`, `writeTools` (both servers), read roles |
 | station skills | the operations of `can`, with the exact call shape |
 | `docs/agents/forge.md` | `doc.<locale>.md` of the adapter |
 | board `record_batch` | each write's kind, to pick its target; `item.code` |
