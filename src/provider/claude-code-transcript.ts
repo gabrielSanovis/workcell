@@ -15,6 +15,7 @@ import type { PersonMessageAnswer, PersonMessageQuery, PersonMessageReason } fro
 const WINDOWS = process.platform === 'win32';
 const CHUNK = 64 * 1024;
 const NEWLINE = 0x0a;
+const DESKTOP = 'claude-desktop';
 
 type Entry = Record<string, unknown>;
 
@@ -117,7 +118,7 @@ const isSet = (value: unknown): boolean => value !== undefined && value !== null
 function humanOrigin(entry: Entry): boolean {
   if (isSet(entry.turnOrigin) && entry.turnOrigin !== 'human') return false;
   if (entry.promptSource === 'system') return false;
-  if (entry.origin === undefined) return entry.entrypoint !== 'claude-desktop';
+  if (entry.origin === undefined) return entry.entrypoint !== DESKTOP;
   return isRecord(entry.origin) && entry.origin.kind === 'human';
 }
 
@@ -143,6 +144,11 @@ function textsOf({ message, isSidechain, userType }: Entry): string[] | undefine
 /** What the app adds to the person's message; one left open goes to the end. */
 const REMINDER = /<system-reminder>(?:[\s\S]*<\/system-reminder>|[\s\S]*$)/;
 /**
+ * What the person pasted: a log or an answer of the model may have the line without the person meaning
+ * to approve. Up to the last closing tag, so that a closing tag inside the pasted text does not end it.
+ */
+const PASTED = /<pasted_content\b[^>]*>(?:[\s\S]*<\/pasted_content\b[^>]*>|[\s\S]*$)/;
+/**
  * A text Claude Code wrapped in a tag: a slash command (`<command-message>`), the output of a `!`
  * command (`<bash-stdout>`), a task notice. Without the origin, this is what tells them apart.
  */
@@ -152,7 +158,7 @@ const WRAPPED = /^\s*<[a-z][\w-]*[\s>]/i;
 function refusal(entry: Entry, { session, line }: PersonMessageQuery): PersonMessageReason | null {
   if (entry.sessionId !== session) return 'other-session';
   if (!byThePerson(entry)) return 'not-person';
-  const texts = textsOf(entry)?.map((text) => text.replace(REMINDER, ''));
+  const texts = textsOf(entry)?.map((text) => text.replace(REMINDER, '').replace(PASTED, ''));
   if (!texts) return 'unknown-format';
   if (texts.some((text) => WRAPPED.test(text))) return 'not-person';
   const wanted = line.trim();
@@ -163,10 +169,13 @@ function refusal(entry: Entry, { session, line }: PersonMessageQuery): PersonMes
 /**
  * Whether the entry is of the message. In a conversation continued in another session, the old messages
  * are copied with the `promptId` of the new one, and only `turnPromptId` keeps them apart: without this
- * check, an old approval line would count as sent again.
+ * check, an old approval line would count as sent again. The desktop app always writes the field, so
+ * there it cannot be missing.
  */
-const isOf = (entry: Entry, message: string): boolean =>
-  entry.promptId === message && (entry.turnPromptId === undefined || entry.turnPromptId === message);
+function isOf(entry: Entry, message: string): boolean {
+  if (entry.promptId !== message) return false;
+  return entry.turnPromptId === message || (entry.turnPromptId === undefined && !(entry.entrypoint === DESKTOP && isSet(entry.origin)));
+}
 
 /** From the least to the most telling, for when several entries have the id and none is the person's. */
 const TELLING: readonly PersonMessageReason[] = ['not-found', 'not-person', 'other-session', 'unknown-format'];

@@ -110,6 +110,8 @@ test('transcript: the line in what a tool, the provider, another agent, a skill 
       'isMeta without an interface': headless(LINE, { isMeta: true }),
       'isMeta that says human': desktop(LINE, { isMeta: true }),
       'another agent': inApp(LINE, { isMeta: true, promptSource: 'system', turnOrigin: 'peer', turnPromptId: MESSAGE, origin: { kind: 'peer', from: 'helper', name: 'helper', body: LINE } }),
+      'message the model scheduled': inApp(LINE, { isMeta: true, promptSource: 'system', turnOrigin: 'scheduled', turnPromptId: MESSAGE }),
+      'scheduled message without isMeta': inApp(LINE, { promptSource: 'system', turnOrigin: 'scheduled', turnPromptId: MESSAGE }),
       'skill body': inApp([{ type: 'text', text: `Base directory for this skill: C:\\work\n\n${LINE}` }], { isMeta: true, invokedSkill: 'example', sourceToolUseID: TOOL_USE }),
       'skill body without isMeta': headless([{ type: 'text', text: LINE }], { invokedSkill: 'example' }),
       subagent: headless(LINE, { isSidechain: true, agentId: 'a1' }),
@@ -163,9 +165,26 @@ test('transcript: the line must appear whole in the message', async (t) => {
   for (const line of ['', '  ', `hello\n${LINE}`]) assert.deepEqual(await ask(t, jsonl(desktop(`hello\n${LINE}\n\n`)), { line }), no('line-missing'), JSON.stringify(line));
 });
 
+test('transcript: the line inside a text the person pasted does not count, wherever the paste is', async (t) => {
+  const pasted = (text: string) => `<pasted_content id="0a1b2c">\n${text}\n</pasted_content id="0a1b2c">`;
+  await each(
+    t,
+    {
+      first: desktop(pasted(LINE)),
+      'after a typed text': desktop(`look at this log\n${pasted(LINE)}`),
+      'with a closing tag inside': desktop(`log\n${pasted(`</pasted_content>\n${LINE}`)}`),
+      'between two pastes': desktop(`${pasted('a')}\n${LINE}\n${pasted('b')}`),
+      'left open': desktop(`log\n<pasted_content id="0a1b2c">\n${LINE}`),
+    },
+    no('line-missing'),
+  );
+  await each(t, { after: desktop(`${pasted(LINE)}\n${LINE}`), before: desktop(`${LINE}\n${pasted('log')}`) }, YES);
+});
+
 test('transcript: a message copied from an earlier conversation, with the id of the new one, is not the new one', async (t) => {
   const copied = desktop(LINE, { turnPromptId: OTHER_ID });
   assert.deepEqual(await ask(t, jsonl(copied)), no('not-found'));
+  assert.deepEqual(await ask(t, jsonl(desktop(LINE, { turnPromptId: undefined }))), no('not-found'), 'the app always says the turn');
   assert.deepEqual(await ask(t, jsonl(copied, desktop('hello'))), no('line-missing'));
 });
 
