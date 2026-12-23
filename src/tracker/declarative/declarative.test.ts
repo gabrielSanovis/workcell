@@ -201,6 +201,7 @@ test('a new adapter is data: another tracker with other tool names works through
   raw.displayName = 'Acme';
   for (const op of Object.values<Loose>(raw.operations)) op.tool = String(op.tool).replace('jira_', 'acme_');
   raw.reads.tools = raw.reads.tools.map((t: string) => t.replace('jira_', 'acme_'));
+  for (const role of ['issue', 'transitions', 'listSubtasks']) raw.reads[role].tool = String(raw.reads[role].tool).replace('jira_', 'acme_');
   raw.reads.pattern = '^acme_(get_|search)';
   const acme = declarativeAdapter(parseAdapter(raw, SOURCES.jira!.docs));
   assert.equal(acme.writeTool('add_comment').tool, 'acme_add_comment');
@@ -226,4 +227,14 @@ test('the read filter compares the argument as sent: a list with "get" is not a 
   assert.equal(github.readIssue({ ...call, method: 1 }, { number: 5, title: 't' }, rc), undefined);
   assert.equal(github.readIssue({ ...call, method: 'get' }, { number: 5, title: 't' }, rc)?.key, 'DEMO-5');
   assert.equal(github.readIssue(call, { number: 5, title: 't' }, rc)?.key, 'DEMO-5');
+});
+
+test('reads.access: a read tool, only the target expressions, and a valid pattern', () => {
+  const withAccess = (change: Record<string, unknown>) => (a: Record<string, Loose>) => (a.reads.access = { tool: 'jira_search', call: { jql: 'project = {project}' }, denied: 'denied', ...change });
+  const jira = declarativeAdapter(jiraWith(withAccess({}))() as ReturnType<typeof parseAdapter>);
+  const probe = jira.accessProbe!({ project: 'DEMO' });
+  assert.deepEqual([probe.tool, probe.args, probe.denied('Access DENIED'), probe.denied('rate limit')], ['jira_search', { jql: 'project = DEMO' }, true, false]);
+  refusedWith('adapter-schema', withAccess({ tool: 'jira_create_issue' }));
+  refusedWith('unknown-expression', withAccess({ call: { jql: '{key:issue}' } }));
+  refusedWith('invalid-pattern', withAccess({ denied: '(' }));
 });

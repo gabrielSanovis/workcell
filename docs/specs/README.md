@@ -11,6 +11,7 @@ Os documentos de desenho das duas primeiras versões do workcell, escritos com o
 | 0.41.0 | [006-multiplataforma](006-multiplataforma/) | hooks and status line in Node on Windows, macOS, and Linux, failing closed without Node (`research.md` only) |
 | next | [007-plant-products](007-plant-products/) | plant `schemaVersion` 4 and preset `presetSchema` 2: targets, origins, products and lines in place of tracker states and routes (draft, issue #73) |
 | next | [008-declarative-adapter](008-declarative-adapter/) | the target adapter as data in the preset, with operation classes (read, local, external, irreversible) that generate the guards; Jira and GitHub as built-in declarative adapters (draft, issue #107) |
+| next | [009-repository-forge](009-repository-forge/) | the repository and its forge as a second target: item branch, commits, pull request, review and merge with their classes and guards, and the stations `implement` and `review` (draft, issue #120) |
 | next | [010-unattended-lines](010-unattended-lines/) | `workcell run` and `workcell serve`: lines started by an event, a schedule or a delivery, with signed asynchronous approval; watchers and the scope of independent lines (draft, issue #78, with #79 and #80) |
 
 Cada pasta tem a `spec.md` (o que e por quê), a `research.md` (as decisões), o `data-model.md` e os
@@ -23,7 +24,7 @@ As specs e o código citam as regras do projeto pelo número:
 | Princípio | Regra |
 |---|---|
 | I | o agente escreve no tracker só pelo servidor MCP dele, nunca por API direta |
-| II | nenhuma escrita num destino externo sem o aval explícito de uma pessoa |
+| II | nenhuma escrita num destino externo sem o aval explícito de uma pessoa (exceção: o push da branch do item, [009, R3](009-repository-forge/research.md#r3-the-class-of-each-operation)) |
 | IV | o núcleo não conhece o tracker: tudo do Jira fica no adaptador |
 | V | segredo nunca vai em arquivo: só o nome da variável de ambiente |
 | VI | what runs on the user's computer is Node 24, with nothing else to install; PowerShell only in the Windows installer ([006, R2](006-multiplataforma/research.md#r2-principle-vi)) |

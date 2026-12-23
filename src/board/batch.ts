@@ -205,7 +205,7 @@ function targetWrite(ctx: Ctx, name: string, write: LoteWrite, render: LoteRende
   const rendered = render.targets[name]![index]!;
   const base = { fields: rendered.fields, hashes: rendered.hashes };
   if (rendered.notCovered) return { status: 'pending', reason: rendered.notCovered, ...base };
-  const adapter = getAdapter(target.type);
+  const adapter = getAdapter(target.type, ctx.manifest.adapters);
   if (!adapter) throw new BatchError(tBoard('board.batch.noAdapter', { name, type: target.type }));
   try {
     const placeholders: Record<string, string> = {};

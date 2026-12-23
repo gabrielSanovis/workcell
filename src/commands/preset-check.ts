@@ -3,8 +3,11 @@ import { join, relative } from 'node:path';
 import { Diagnostics } from '../config/diagnostics.js';
 import { t } from '../i18n/index.js';
 import { checkAgainstPrevious, checkCompatConfigs } from '../preset/compat.js';
+import { reportBroken, warnReads } from '../preset/adapters.js';
+import type { Preset } from '../preset/model.js';
 import { loadPreset } from '../preset/preset.js';
 import { parsePresetSource, resolvePreset } from '../preset/resolve.js';
+import { conformanceProblems } from '../tracker/conformance.js';
 import { type CommandDeps, type CommandOptions, loadDeps } from './context.js';
 import type { Outcome } from './run.js';
 
@@ -19,6 +22,7 @@ export async function runPresetCheck(opts: CommandOptions, deps: CommandDeps): P
   const preset = await loadPreset(opts.dir, label, deps.motorVersion, diag);
   if (!preset) return { diag };
   await checkPackageVersion(opts.dir, label, preset.version, diag);
+  checkAdapters(preset, diag);
   const examples = await checkCompatConfigs(preset, label, diag);
   let against: string | undefined;
   if (opts.previous && !parsePresetSource(opts.previous)) {
@@ -36,6 +40,23 @@ export async function runPresetCheck(opts: CommandOptions, deps: CommandDeps): P
   const params = { name: preset.name, version: preset.version, examples };
   const summary = against === undefined ? t('commands.presetCheck.ok', params) : t('commands.presetCheck.okCompatible', { ...params, previous: against });
   return { diag, summary };
+}
+
+/**
+ * Every adapter of the preset, whether or not a `compat/` plant uses it: its problems, the reads it frees
+ * and the conformance suite (spec 008, contracts/preset.md).
+ */
+function checkAdapters(preset: Preset, diag: Diagnostics): void {
+  for (const adapter of preset.adapters) {
+    if ('error' in adapter) {
+      reportBroken(adapter, diag);
+      continue;
+    }
+    warnReads(adapter, adapter.file, 'reads', diag);
+    for (const problem of conformanceProblems(adapter.adapter)) {
+      diag.error(adapter.file, '', 'adapter-not-conformant', t('preset.adapterNotConformant', { problem }));
+    }
+  }
 }
 
 /** O pacote do feed e o preset.yaml dizem a mesma versão: é ela que vai para o lockfile dos projetos. */

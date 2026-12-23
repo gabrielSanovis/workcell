@@ -6,6 +6,53 @@ estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração m
 
 ## Unreleased
 
+### The doctor checks the target's MCP server and the access to it (issue #117)
+
+Part of #83. For a GitHub Issues target, `workcell doctor` opens the MCP server a session would open
+and reads the configured `repository` through it. Nothing changes at session start, nor for Jira.
+
+- New codes: `target-key-not-sent`, `target-key-refused` and `target-not-readable` (errors), `target-server-unreachable`
+  (error for an invalid address or a refused request, warning when nothing answers in MCP) and
+  `target-not-checked` (warning, with the reason). What cannot be checked is never reported as fine,
+  and the key is never printed.
+- The adapter file takes an optional `reads.access`: the test read and the errors that mean the key
+  does not reach the target. A preset adapter can have it too, and is then checked the same way.
+
+### Adapters in the preset (issue #113)
+
+Part 2c of #108, on [contracts/preset.md](docs/specs/008-declarative-adapter/contracts/preset.md).
+A preset can now bring the tracker the factory writes to, with no new engine version. A Jira or
+GitHub factory keeps its files; only the engine's bundles and the manifest's `messages` change.
+
+- **`adapters/<type>/` in the preset:** an `adapter.yaml` in the format of the built-in ones, with
+  `doc.en.md` and `doc.pt-BR.md`. A target's `type` is a built-in adapter or one of these. The type,
+  `repository`, the `mcpUrl` query and the word for a product's place are checked after the preset is
+  loaded, so an unknown type is now `unknown-tracker`, with what the engine and the preset have,
+  instead of `unknown-type`. A preset cannot replace a built-in type (`adapter-shadows-builtin`).
+- **What an adapter may read is bounded.** Its reads run with no approval, so the engine allows
+  exactly the tools it lists: no pattern (`preset-read-pattern`), and no tool of a write
+  (`read-tool-is-operation`). `validate`, `plan` and `apply` list them in the warning `preset-reads`.
+  A built-in adapter's pattern is checked too (`read-tool-outside-pattern`,
+  `read-pattern-matches-operation`).
+- **A station's write the target's adapter does not map** is `unmapped-operation`. A plant cannot
+  change operations: `targets.<name>.operations` is `plant-operations-reserved`.
+- **Generated:** `apply` writes `.claude/factory/adapters/<type>.json`, the copy the board and the
+  hooks run on, and the lockfile records the adapter's folder and hash in `adapters`. Both exist only
+  for a preset adapter. The board stops with a message when the copy is missing or fails the checks.
+- **`preset-check`** checks every adapter, used or not, and runs the conformance suite on it: sample
+  writes go through the adapter's own calls and argument rules (`adapter-not-conformant`). With
+  `--previous`, an adapter or operation removed, a class lowered, or an `approval: ask` turned back to
+  the board's approval, needs a MAJOR (`adapter-removed`, `operation-removed`, `class-lowered`), and a new read is listed in any version
+  (`adapter-reads-added`).
+- **`migrate`** uses the place word of an adapter in a local preset; for a preset from npm or git with
+  its own adapter, it writes `status`, and `validate` says the right word.
+- **Fixed:** the board recognizes the stamp in the target's own format when it matches a write with
+  its result. It only knew the `----` rule of Jira and GitHub.
+- `permissions.allow` of a preset adapter frees the same reads as the hook and `preset-reads`: the
+  listed tools and the role tools (issue, transitions, subtasks).
+- A plant on `schemaVersion` 1 is read as before: it has no `repository` key, and its address is not
+  checked against the adapter; `workcell migrate` brings both.
+
 ### The guards come from the operation's class (issue #112)
 
 Part 2b of #108, on [contracts/guards.md](docs/specs/008-declarative-adapter/contracts/guards.md).

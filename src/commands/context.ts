@@ -23,6 +23,8 @@ export interface CommandDeps {
   env?: NodeJS.ProcessEnv;
   /** Outros programas (npm, tar, claude); sem ele, os de verdade. */
   run?: Runner;
+  /** HTTP for the target's MCP server (doctor); without it, the real one. */
+  fetch?: typeof fetch;
 }
 
 /**

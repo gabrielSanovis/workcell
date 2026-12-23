@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { Diagnostics } from './config/diagnostics.js';
 import { CONFIG_FILE, checkAgainstPreset, parseFactoryConfig, type FactoryConfig, type StationSetup } from './config/factory-config.js';
 import type { Machine, Preset } from './preset/model.js';
+import { adaptersOf } from './preset/adapters.js';
 import { readMachines } from './preset/preset.js';
 import { loadPreset } from './preset/preset.js';
 import { LocalPresetMissing, resolvePreset, type RemoteFetcher, type ResolvedPreset } from './preset/resolve.js';
@@ -11,7 +12,7 @@ import { insideRoot } from './util/paths.js';
 import { SKILLS_DIR } from './generate/vendor.js';
 import { OWNED_ROOTS } from './generate/lock.js';
 import { LOCK_FILE } from './generate/types.js';
-import { adapterTypes, getAdapter, type TrackerAdapter } from './tracker/registry.js';
+import { getAdapter, type TrackerAdapter } from './tracker/registry.js';
 
 /** Tudo que a geração precisa, já validado. */
 export interface FactoryModel {
@@ -41,19 +42,17 @@ export async function loadFactory(root: string, deps: LoadDeps, diag: Diagnostic
   const config = parseFactoryConfig(text, diag);
   if (!config) return undefined;
   if (deps.machineFor) useMachine(config, deps.machineFor);
-  const adapter = getAdapter(config.tracker.type);
-  if (!adapter) {
-    diag.error(CONFIG_FILE, `${config.tracker.path}.type`, 'unknown-tracker', t('config.adapterUnknown', { type: config.tracker.type, known: adapterTypes().join(', ') }));
-  }
   const presetRef = await resolveOrReport(config, root, deps, diag);
-  if (!presetRef || !adapter) return undefined;
+  if (!presetRef) return undefined;
   const preset = await loadPreset(presetRef.dir, presetRef.label, deps.motorVersion, diag);
   if (!preset) return undefined;
   const projectMachines = await readMachines(join(root, 'factory', 'machines'), 'factory/machines', 'projeto', diag);
   const setups = checkAgainstPreset(config, preset, presetRef.label, projectMachines, diag);
   await checkLocalTooling(root, setups.map((s) => s.machine), diag);
   await checkProjectSkills(root, config, setups.map((s) => s.machine), diag);
-  if (!diag.ok) return undefined;
+  // The target's type is known only now: the adapter may be one of the preset's (spec 008, "Load order").
+  const adapter = getAdapter(config.tracker.type, adaptersOf(preset));
+  if (!diag.ok || !adapter) return undefined;
   return { root, motorVersion: deps.motorVersion, config, preset, presetRef, setups, adapter };
 }
 

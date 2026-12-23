@@ -249,7 +249,9 @@ do not change.
 `read-pattern-matches-operation`, `read-tool-is-operation`, `read-tool-outside-pattern`,
 `preset-read-pattern`, `preset-reads` (warning), `unknown-arg-rule`, `content-rule-on-local`, `template-arg-without-rule`,
 `unknown-expression`, `unknown-converter`, `unknown-extractor`, `invalid-pattern`,
-`plant-operations-reserved`. All go in the glossary table (FR-017).
+`plant-operations-reserved`; from `preset-check`, `adapter-not-conformant`, `adapter-removed`,
+`operation-removed`, `class-lowered` and `adapter-reads-added` (warning). All go in the glossary table
+(FR-017).
 
 ## R12. The run-time copy of a preset adapter
 

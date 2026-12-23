@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { Diagnostics } from '../config/diagnostics.js';
 import { HOOKS_BUNDLE } from '../generate/hooks.js';
 import { checkBoard } from './doctor-board.js';
+import { checkTarget } from './doctor-target.js';
 import { readLock } from '../generate/lock.js';
 import { MANIFEST } from '../generate/manifest.js';
 import { LOCK_FILE } from '../generate/types.js';
@@ -26,7 +27,8 @@ interface Check {
  * provider uses (the one in `settings.json`), so the terminal and the session never disagree. Then
  * confirms that the write hook blocks on this computer: a hook that does not run (Node missing from the
  * PATH, for example) lets the write through if the provider is too old to refuse it, and session start
- * does not warn because it does not run either.
+ * does not warn because it does not run either. The target's MCP server and the key's access to it are
+ * checked only here (issue #117): they need the network, and a session start must not wait for it.
  */
 export async function runDoctor(opts: CommandOptions, deps: CommandDeps): Promise<Outcome> {
   const diag = new Diagnostics();
@@ -51,6 +53,7 @@ export async function runDoctor(opts: CommandOptions, deps: CommandDeps): Promis
   for (const c of readChecks(result.stdout, result.stderr)) (c.level === 'error' ? diag.error : diag.warn).call(diag, c.where, '', c.code, c.message);
   checkWriteHookBlocks(opts.dir, env, diag);
   await checkProviderVersion(opts.dir, deps, diag);
+  await checkTarget(opts.dir, env, deps.fetch ?? fetch, diag);
   // With an old Node, session start already warned; the board would not even start.
   if (!diag.warnings.some((w) => w.code === 'node-outdated')) await checkBoard(opts.dir, env, diag);
   return { diag };

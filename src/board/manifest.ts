@@ -1,5 +1,6 @@
 import type { Locale } from '../i18n/locale.js';
 import type { WriteTool } from '../tracker/adapter.js';
+import type { Adapters } from '../tracker/registry.js';
 
 /**
  * O `manifest.json` na versão 2 (docs/specs/005-board-local/data-model.md#manifest-manifestversion-2): o
@@ -56,7 +57,8 @@ export interface ManifestTarget {
   ops: Record<string, string>;
   /** Ferramenta (nome completo) → como o hook confere e carimba. */
   writeTools: Record<string, ManifestWriteTool>;
-  transitionTool: string;
+  /** Absent when the target's adapter does not map the transition. */
+  transitionTool?: string;
   stampFormat: string;
   /** Estado da fábrica → status no destino. */
   states: Record<string, string>;
@@ -102,6 +104,11 @@ export interface Manifest {
   board: ManifestBoard;
   targets: Record<string, ManifestTarget>;
   stations: Record<string, ManifestStation>;
+  /**
+   * Not in the file: the preset's adapters the targets use, which `readBoardConfig` reads from their
+   * run-time copies (spec 008, R12).
+   */
+  adapters?: Adapters;
 }
 
 /** O carimbo da estação, sem a pessoa e a origem do aval (contracts/lote.md#carimbo). */

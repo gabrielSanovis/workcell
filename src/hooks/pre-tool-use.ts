@@ -1,5 +1,6 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { checkArgs, isContentRule, jsonRule } from './arg-rules.js';
 import {
   batchOf,
   boardPath,
@@ -62,8 +63,6 @@ interface MarkContext {
   target: string;
 }
 
-const escapeRegex = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
 /** An argument that is JSON inside text, parsed; text that is not JSON becomes `undefined`. */
 function parseInner(value: unknown): Loose {
   if (typeof value !== 'string') return value;
@@ -76,10 +75,8 @@ function parseInner(value: unknown): Loose {
 
 /** A target that takes the issue number (GitHub) gets the `N` of the `PROJECT-N` key a mark resolved to. */
 const keyNumber = (key: string): string => /-(\d+)$/.exec(key)?.[1] ?? key;
-const isContentRule = (rule: unknown): boolean => rule === 'content' || rule === 'contentList';
 /** The classes of a write tool (spec 008, R2): `writeTools[tool].class`, `external` when absent. */
 const WRITE_CLASSES = ['local', 'external', 'irreversible'];
-const jsonRule = (rule: Loose): Loose => (isRecord(rule) ? rule.json : undefined);
 
 function toCallObject(value: unknown): Loose {
   if (typeof value === 'string' && /^\s*\{/.test(value)) {
@@ -216,80 +213,10 @@ class PreToolUse {
     }
   }
 
-  /** The text is in the batch the inspector approved, converted for this target (whitespace does not count). */
-  private inBatch(text: string): boolean {
-    const n = normalized(text);
-    return n === '' || this.approved.includes(n);
-  }
-
-  private checkContent(value: unknown, name: string): string {
-    for (const item of list(value)) {
-      if (this.inBatch(s(item))) continue;
-      return this.msg(this.approved === '' ? 'hooks.arg.noBatchText' : 'hooks.arg.notInBatch', { name });
-    }
-    return '';
-  }
-
-  private checkKeyRule(value: unknown, rule: string, name: string): string {
-    const project = this.targetProject;
-    if (rule === 'issueKey') {
-      if (new RegExp(`^${escapeRegex(project)}-\\d+$`).test(s(value))) return '';
-      return this.msg('hooks.arg.notIssue', { name, value: s(value), project });
-    }
-    if (rule === 'projectKey') return s(value) === project ? '' : this.msg('hooks.arg.notProject', { name, value: s(value), project });
-    return this.checkRepoRule(value, rule, name);
-  }
-
-  /** GitHub: the number of an issue, and the owner and name of the configured repository. */
-  private checkRepoRule(value: unknown, rule: string, name: string): string {
-    if (rule === 'issueNumber') return /^[1-9]\d*$/.test(s(value)) ? '' : this.msg('hooks.arg.notIssueNumber', { name, value: s(value) });
-    if (rule !== 'repoOwner' && rule !== 'repoName') return this.msg('hooks.arg.noRule', { name });
-    const [owner = '', repo = ''] = this.targetRepository.split('/');
-    const want = rule === 'repoOwner' ? owner : repo;
-    if (want !== '' && s(value).toLowerCase() === want.toLowerCase()) return '';
-    return this.msg('hooks.arg.notRepository', { name, value: s(value), repository: this.targetRepository });
-  }
-
-  /** Checks an argument against the adapter's rule; returns the refusal reason, or ''. */
-  private checkArg(value: unknown, rule: Loose, name: string): string {
-    if (!has(value) || value === '') return '';
-    if (typeof rule === 'string') return this.checkTextRule(value, rule, name);
-    if (has(rule?.oneOf)) {
-      const options = list(rule.oneOf).map(s);
-      return options.includes(s(value)) ? '' : this.msg('hooks.arg.oneOf', { name, value: s(value), options: options.join(', ') });
-    }
-    if (has(jsonRule(rule))) return this.checkJsonArg(value, rule.json, name);
-    return this.msg('hooks.arg.noRule', { name });
-  }
-
-  private checkTextRule(value: unknown, rule: string, name: string): string {
-    if (rule === 'free') return '';
-    if (isContentRule(rule)) return this.checkContent(value, name);
-    return this.checkKeyRule(value, rule, name);
-  }
-
-  /** An argument that is a JSON object (or JSON inside text), checked field by field. */
-  private checkJsonArg(value: unknown, rules: Loose, name: string): string {
-    if (typeof value !== 'string') return this.checkArgs(value, rules, `${name}.`);
-    try {
-      return this.checkArgs(JSON.parse(value), rules, `${name}.`);
-    } catch {
-      return this.msg('hooks.arg.invalidJson', { name });
-    }
-  }
-
-  /** Closed by default: every write argument needs a rule in the adapter. */
-  private checkArgs(obj: Loose, rules: Loose, prefix: string): string {
-    if (obj === undefined || obj === null) return '';
-    if (!isRecord(obj)) return this.msg('hooks.arg.invalidJson', { name: prefix.replace(/\.$/, '') || 'tool_input' });
-    for (const [key, value] of Object.entries(obj)) {
-      const name = `${prefix}${key}`;
-      const rule = isRecord(rules) ? rules[key] : undefined;
-      if (rule === undefined || rule === null) return this.msg('hooks.arg.unexpected', { name });
-      const why = this.checkArg(value, rule, name);
-      if (why !== '') return why;
-    }
-    return '';
+  /** Closed by default: every write argument needs a rule in the adapter; returns the refusal reason, or ''. */
+  private checkArgs(toolInput: Loose, rules: Loose): string {
+    const ctx = { project: this.targetProject, repository: this.targetRepository, approved: this.approved, msg: (key: string, params?: Record<string, unknown>) => this.msg(key, params) };
+    return checkArgs(ctx, toolInput, rules);
   }
 
   /** The station's last inspection approved the batch, and the factory converted it (FR-013, FR-014). */
@@ -334,7 +261,7 @@ class PreToolUse {
     if (why !== '') return why;
     if (!state.inspection?.recorded) return this.msg('hooks.write.recordFirst', { recordBatch: this.recordBatch });
     this.approved = s(state.inspection?.rendered?.[targetName]);
-    const mismatch = this.checkArgs(toolInput, write.args, '');
+    const mismatch = this.checkArgs(toolInput, write.args);
     if (mismatch !== '') return this.msg('hooks.write.mismatch', { inspector: station.inspector, why: mismatch, recordBatch: this.recordBatch });
     return '';
   }
@@ -425,7 +352,7 @@ class PreToolUse {
       .flatMap(list)
       .map((text) => normalized(s(text)))
       .join('\n');
-    if (this.checkArgs(toolInput, write.args, '') !== '') return null;
+    if (this.checkArgs(toolInput, write.args) !== '') return null;
     this.unpinned = [];
     if (!this.sameCall(toolInput, tw.call?.args, write.args, '', { write: at.w, items: at.items, target: targetName })) return null;
     return { item: at.item, write: at.w, index: at.index, target: tw, name: targetName, unpinned: [...this.unpinned] };
@@ -648,7 +575,7 @@ class PreToolUse {
     const why = this.toolRefusal(id, this.manifest.stations?.[id]);
     if (why !== '') this.deny(why);
     this.approved = '';
-    const mismatch = this.checkArgs(toolInput, write.args, '');
+    const mismatch = this.checkArgs(toolInput, write.args);
     if (mismatch !== '') this.deny(this.msg('hooks.local.mismatch', { why: mismatch }));
     this.decision('allow', this.msg('hooks.local.allow', { factory: this.manifest.factory, station: id, tool: this.tool }));
   }
