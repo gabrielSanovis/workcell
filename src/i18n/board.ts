@@ -75,6 +75,9 @@ export const en = {
   'board.cmd.staleInform': 'the text of {id} for {target} is not the one the line reported (different hash): open the board again and use the line for the current text',
   'board.cmd.received': 'line received; it is still to be confirmed: before the next write, the factory checks by itself that the message with the approval of {id} for {target} is from the person',
   'board.cmd.noMessage': 'Claude Code did not say which message the line came in, so it cannot be confirmed: update Claude Code, or approve the write in the chat when it asks',
+  'board.cmd.lineRepeated': 'this message already has the approval of {id} for {target}: it counts once, and is still to be confirmed',
+  'board.cmd.lineHandled':
+    'this message already asked for the approval of {id} for {target}, and each line of a message counts only once, even if the approval was used or withdrawn. To approve again, send the line in a new message in the Claude Code conversation, or approve the write there when it asks',
   'board.cmd.noApproval': 'the item {id} has no board approval for {target}',
   'board.cmd.revoked': 'approval withdrawn: {id} asks for approval in the chat again to be pushed to {target}',
   'board.cmd.badKey': 'the key {key} does not have the {target} format',
@@ -229,6 +232,9 @@ export const ptBR: Record<keyof typeof en, string> = {
   'board.cmd.staleInform': 'o texto de {id} para {target} não é o que a linha informou (hash diferente): abra o board de novo e use a linha do texto atual',
   'board.cmd.received': 'linha recebida; falta confirmar: antes da próxima escrita, a fábrica confere sozinha que a mensagem com o aval de {id} para {target} é da pessoa',
   'board.cmd.noMessage': 'o Claude Code não disse de que mensagem é a linha, e ela não pode ser confirmada: atualize o Claude Code, ou aprove a escrita na conversa quando ela perguntar',
+  'board.cmd.lineRepeated': 'esta mensagem já tem o aval de {id} para {target}: ele conta uma vez só, e falta confirmar',
+  'board.cmd.lineHandled':
+    'esta mensagem já pediu o aval de {id} para {target}, e cada linha de uma mensagem vale uma vez só, mesmo que o aval tenha sido usado ou retirado. Para aprovar de novo, envie a linha em uma mensagem nova na conversa do Claude Code, ou aprove a escrita lá quando ela perguntar',
   'board.cmd.noApproval': 'o item {id} não tem aval do board para {target}',
   'board.cmd.revoked': 'aval retirado: {id} volta a pedir aval na conversa para subir para {target}',
   'board.cmd.badKey': 'a chave {key} não tem o formato do {target}',

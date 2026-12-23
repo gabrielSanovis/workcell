@@ -307,6 +307,16 @@ function addTarget(step: Step, item: Item, write: LoteWrite, index: number, name
   return keepApproval(before, tw);
 }
 
+/** The write redone, with the approval the board has now: one used or withdrawn since the item was read does not come back. */
+function withApprovalsOf(current: ItemWrite, next: ItemWrite): ItemWrite {
+  const targets = Object.entries(next.targets).map(([name, tw]) => {
+    const rest = { ...tw };
+    delete rest.approval;
+    return [name, keepApproval(current.targets[name], rest)] as const;
+  });
+  return { ...next, targets: Object.fromEntries(targets) };
+}
+
 /** O aval dado à tentativa anterior vale para a refeita se o texto é o mesmo. */
 function keepApproval(before: TargetWrite | undefined, tw: TargetWrite): TargetWrite {
   if (!before?.approval || JSON.stringify(Object.values(before.hashes)) !== JSON.stringify(Object.values(tw.hashes))) return tw;
@@ -371,9 +381,12 @@ const sameWrite = (a: ItemWrite, b: ItemWrite) => (a.batch !== undefined ? a.bat
 async function saveItem(store: BoardStore, item: Item, known: number, replaced: Replaced[]): Promise<void> {
   await store.updateItem<Item>(item.id, (current) => {
     if (!current) return item;
-    const writes = current.writes.map((w) => replaced.find((r) => sameWrite(r.old, w))?.next ?? w);
-    // Only the hooks change the requests: the ones this item had when it was read may be old.
-    return { ...current, ...item, requests: current.requests, keys: { ...current.keys, ...item.keys }, writes: [...writes, ...item.writes.slice(known)] };
+    const writes = current.writes.map((w) => {
+      const redone = replaced.find((r) => sameWrite(r.old, w));
+      return redone ? withApprovalsOf(w, redone.next) : w;
+    });
+    // A batch does not change the requests nor the handled lines: the ones this item had when it was read may be old.
+    return { ...current, ...item, requests: current.requests, handledLines: current.handledLines, keys: { ...current.keys, ...item.keys }, writes: [...writes, ...item.writes.slice(known)] };
   });
   const keys = Object.entries(item.keys).map(([target, key]) => [`${target}:${key}`, item.id]);
   if (keys.length) await store.addKeys(Object.fromEntries(keys));

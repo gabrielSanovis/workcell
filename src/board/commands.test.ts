@@ -36,7 +36,7 @@ async function setup(t: Parameters<typeof tempDir>[0]) {
 /** The person's message is in the conversation. */
 const confirm = (store: BoardStore) => confirmRequests(store, { session: 's1' }, () => ({ confirmed: true }));
 /** What every approval says about the message that confirmed it. */
-const CONFIRMED = { session: 's1', message: 'm1' };
+const confirmedBy = (line: string) => ({ session: 's1', message: 'm1', line: `Aprovo subir jira-DEMO-1 para jira (sha256 ${line})` });
 
 const item = async (store: BoardStore) => (await store.readItem<Item>('jira-DEMO-1'))!;
 
@@ -46,7 +46,7 @@ test('aprovar deixa um pedido; confirmado, grava o aval com quem, quando e os ha
   assert.deepEqual([approved!.ok, approved!.waiting], [true, true], approved!.message);
   assert.equal((await item(store)).writes[0]!.targets.jira!.approval, undefined);
   await confirm(store);
-  assert.deepEqual((await item(store)).writes[0]!.targets.jira!.approval, { by: 'Ana', at: ctx.at, hashes, used: false, ...CONFIRMED });
+  assert.deepEqual((await item(store)).writes[0]!.targets.jira!.approval, { by: 'Ana', at: ctx.at, hashes, used: false, ...confirmedBy(line) });
   const [revoked] = await runCommands(ctx, ['Retiro o aval de jira-DEMO-1 para jira.']);
   assert.equal(revoked!.ok, true);
   assert.equal((await item(store)).writes[0]!.targets.jira!.approval, undefined);
@@ -106,7 +106,7 @@ test('reserve: o hook gasta o aval antes da chamada; uma vez só, só com os has
   assert.equal((await reserveApproval(store, { ...request, hashes: [hashes[0]!] }, ctx.at)).reserved, false, 'hashes de outro aval');
   assert.equal((await reserveApproval(store, { ...request, write: 1 }, ctx.at)).reserved, false, 'outra escrita');
   assert.deepEqual(await reserveApproval(store, request, ctx.at), { reserved: true });
-  assert.deepEqual((await item(store)).writes[0]!.targets.jira!.approval, { by: 'Ana', at: ctx.at, hashes, used: true, usedAt: ctx.at, ...CONFIRMED });
+  assert.deepEqual((await item(store)).writes[0]!.targets.jira!.approval, { by: 'Ana', at: ctx.at, hashes, used: true, usedAt: ctx.at, ...confirmedBy(line) });
   assert.equal((await reserveApproval(store, request, ctx.at)).reserved, false, 'o aval já foi gasto');
   await store.updateItem<Item>('jira-DEMO-1', (current) => {
     current!.writes[0]!.targets.jira!.approval = { by: 'Ana', at: ctx.at, hashes, used: false };

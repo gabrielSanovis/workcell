@@ -1,9 +1,9 @@
 import { tBoard } from '../i18n/board.js';
 import { getFormat } from '../tracker/registry.js';
-import { isConfirmed, moveTarget, type Item, type LineRequest, type TargetWrite } from './items.js';
+import { isConfirmed, moveTarget, type HandledLine, type Item, type LineRequest, type TargetWrite } from './items.js';
 import { APPROVE, checkHashes, COMMAND_LINE, OPEN, openWrites, Refused, REVOKE, setTarget, SYNCED, WITHDRAWAL } from './lines.js';
 import type { Manifest } from './manifest.js';
-import { addRequest } from './requests.js';
+import { addRequest, isHandled, sameHandled, withdraw } from './requests.js';
 import { BoardBusyError, BoardReadOnlyError, type BoardStore } from './store.js';
 
 /**
@@ -36,10 +36,21 @@ export interface CommandContext {
   withdrawOnly?: boolean;
 }
 
-async function load(ctx: CommandContext, id: string, target: string): Promise<Item> {
+/**
+ * The lines this run turned into requests, in memory only. They tell a line repeated in the message, or
+ * sent after a withdrawal in it, from a message that comes again: the item alone cannot.
+ */
+type Taken = { item: string; line: HandledLine; withdrawn: boolean }[];
+
+async function find(ctx: CommandContext, id: string, target: string): Promise<Item> {
   if (!ctx.manifest.targets[target]) throw new Refused(tBoard('board.cmd.noTarget', { target, targets: Object.keys(ctx.manifest.targets).join(', ') }));
   const item = /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(id) ? await ctx.store.readItem<Item>(id) : undefined;
   if (!item) throw new Refused(tBoard('board.cmd.noItem', { id }));
+  return item;
+}
+
+async function load(ctx: CommandContext, id: string, target: string): Promise<Item> {
+  const item = await find(ctx, id, target);
   if (openWrites(item, target).length === 0) throw new Refused(tBoard('board.cmd.nothingOpen', { id, target }));
   return item;
 }
@@ -53,30 +64,38 @@ function sentIn(ctx: CommandContext): { session: string; message: string } {
 /**
  * Aval do board (FR-028): vale para as escritas abertas daquele item e destino, e só se os hashes da
  * linha forem os do texto atual de cada uma. Hash velho não grava nada. The line only leaves a request:
- * it becomes an approval when the message is found in the conversation (requests.ts).
+ * it becomes an approval when the message is found in the conversation (requests.ts). Each message asks for
+ * it once, checked again under the lock; only a withdrawal between two lines of the message allows another.
  */
-async function requestApproval(ctx: CommandContext, line: string, id: string, target: string, list: string): Promise<Done> {
-  const item = await load(ctx, id, target);
-  checkHashes(item, target, list, 'approve');
+async function requestApproval(ctx: CommandContext, taken: Taken, line: string, id: string, target: string, list: string): Promise<Done> {
+  const item = await find(ctx, id, target);
   const request: LineRequest = { kind: 'approve', target, line: line.trim(), ...sentIn(ctx), by: ctx.person, at: ctx.at };
+  const mine = taken.find((t) => t.item === id && sameHandled(t.line, request));
+  const check = (base: Item): void => {
+    if (!mine && isHandled(base, request)) throw new Refused(tBoard('board.cmd.lineHandled', { id, target }));
+    checkHashes(base, target, list, 'approve');
+  };
+  check(item);
+  if (mine && !mine.withdrawn) return { message: tBoard('board.cmd.lineRepeated', { id, target }), waiting: true };
   await ctx.store.updateItem<Item>(id, (current) => {
     const base = current ?? item;
-    checkHashes(base, target, list, 'approve');
+    check(base);
     return addRequest(base, request);
   });
+  if (mine) mine.withdrawn = false;
+  else taken.push({ item: id, line: request, withdrawn: false });
   return { message: tBoard('board.cmd.received', { id, target }), waiting: true };
 }
 
-async function revoke(ctx: CommandContext, id: string, target: string): Promise<string> {
-  const item = await load(ctx, id, target);
-  if (!openWrites(item, target).some(({ tw }) => tw.approval)) throw new Refused(tBoard('board.cmd.noApproval', { id, target }));
-  await ctx.store.updateItem<Item>(id, (current) =>
-    setTarget(current ?? item, target, (tw) => {
-      const rest = { ...tw };
-      delete rest.approval;
-      return rest;
-    }),
-  );
+/** Removes at once the approval and the requests of the item and target, from whatever session. */
+async function revoke(ctx: CommandContext, taken: Taken, id: string, target: string): Promise<string> {
+  const item = await find(ctx, id, target);
+  await ctx.store.updateItem<Item>(id, (current) => {
+    const next = withdraw(current ?? item, target);
+    if (!next) throw new Refused(tBoard('board.cmd.noApproval', { id, target }));
+    return next;
+  });
+  for (const t of taken) if (t.item === id && t.line.target === target) t.withdrawn = true;
   return tBoard('board.cmd.revoked', { id, target });
 }
 
@@ -98,11 +117,11 @@ async function markSynced(ctx: CommandContext, id: string, target: string, key: 
   return tBoard('board.cmd.synced', { id, target, key });
 }
 
-async function runLine(ctx: CommandContext, line: string): Promise<Done> {
+async function runLine(ctx: CommandContext, taken: Taken, line: string): Promise<Done> {
   const a = APPROVE.exec(line);
-  if (a) return requestApproval(ctx, line, a[1]!, a[2]!, a[3]!);
+  if (a) return requestApproval(ctx, taken, line, a[1]!, a[2]!, a[3]!);
   const r = REVOKE.exec(line);
-  if (r) return { message: await revoke(ctx, r[1]!, r[2]!) };
+  if (r) return { message: await revoke(ctx, taken, r[1]!, r[2]!) };
   const s = SYNCED.exec(line);
   if (s) return { message: await markSynced(ctx, s[1]!, s[2]!, s[3]!, s[4]!) };
   throw new Refused(tBoard('board.cmd.badLine'));
@@ -167,16 +186,18 @@ export async function reserveApproval(store: BoardStore, input: ReserveInput, at
 /** Cada linha de comando da mensagem: gravada, recebida (a confirmar), ou recusada com o motivo. */
 export async function runCommands(ctx: CommandContext, lines: string[]): Promise<CommandResult[]> {
   const results: CommandResult[] = [];
+  const taken: Taken = [];
   for (const line of lines.filter((l) => COMMAND_LINE.test(l))) {
     if (ctx.withdrawOnly && !WITHDRAWAL.test(line)) {
       results.push({ line, ok: false, message: tBoard('board.terminal.lineRefused') });
       continue;
     }
-    if (!ctx.person) {
+    // A withdrawal does not record who sent it: a missing name never keeps an approval.
+    if (!ctx.person && !WITHDRAWAL.test(line)) {
       results.push({ line, ok: false, message: tBoard('board.cmd.noPerson') });
       continue;
     }
-    results.push({ line, ...(await settled(() => runLine(ctx, line))) });
+    results.push({ line, ...(await settled(() => runLine(ctx, taken, line))) });
   }
   return results;
 }

@@ -25,7 +25,7 @@ async function setup(t: Parameters<typeof tempDir>[0]) {
     const lote = `<write op="add_comment" issue="DEMO-${n}"><field name="comment"><p>Ok.</p></field></write>`;
     if (session === 's1') await recordBatch(store, manifest, { station: 'refinar', issue: `DEMO-${n}`, lote, at: AT });
     const line = `Aprovo subir jira-DEMO-${n} para jira (sha256 ${lineHashes((await read(n)).writes[0]!.targets.jira!).join(',')})`;
-    const [result] = await runCommands({ store, manifest, person: 'Ana', at: AT, session, message: 'm' }, [line]);
+    const [result] = await runCommands({ store, manifest, person: 'Ana', at: AT, session, message: `m-${session}` }, [line]);
     assert.deepEqual([result!.ok, result!.waiting], [true, true], result!.message);
   }
   const approved = async (n: number) => (await read(n)).writes[0]!.targets.jira!.approval?.session;

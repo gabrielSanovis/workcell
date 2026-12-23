@@ -75,10 +75,10 @@ ao abri-lo.
 | `by`, `at` | a pessoa (nome do `factory/local.yaml`) e quando |
 | `hashes` | o hash de cada campo de texto mostrado na tela |
 | `used`, `usedAt` | gasto pelo hook antes da chamada que ele liberou sair (comando `reserve`, no processo do hook), e quando |
-| `session`, `message` | a sessão e a mensagem que o confirmaram; opcionais, e sem elas o aval não libera a escrita |
+| `session`, `message`, `line` | a sessão, a mensagem e a linha que o confirmaram; opcionais, e sem elas o aval não libera a escrita |
 
 Vale só para aquele item, destino e escrita, e só enquanto os hashes baterem com os `fields`
-atuais. Retirar o aval apaga o registro.
+atuais. Retirar o aval apaga o registro, e a linha que o deu continua em `handledLines`.
 
 ### Pedido de aval (`requests[]`, no item)
 
@@ -91,6 +91,23 @@ item sem pedido não tem o campo.
 | `target`, `line` | o destino e a linha como foi enviada |
 | `session`, `message` | a sessão e o identificador da mensagem; com `line`, identificam o pedido, que não se repete |
 | `by`, `at` | a pessoa (nome do `factory/local.yaml`) e quando enviou; passam para o aval |
+
+### Linhas já tratadas (`handledLines[]`, no item)
+
+O que cada mensagem já pediu ao item. Cada linha vale uma vez só: a mesma mensagem não pede de novo,
+nem com o aval usado ou retirado. Opcional: um item sem linha tratada não tem o campo.
+
+| Campo | Regra |
+|---|---|
+| `kind`, `target` | o que a linha pede (hoje, `approve`) e para qual destino |
+| `message` | o identificador da mensagem |
+
+- A linha entra aqui quando vira pedido, na mesma gravação, e não sai mais: nem com o pedido confirmado,
+  descartado ou retirado, nem com um lote gravado de novo.
+- Os três campos são a identidade. O texto da linha fica de fora, para que um espaço, um ponto ou outra
+  ordem dos hashes não faça dela outra linha. A sessão também: repetir a mensagem dizendo outra sessão
+  continua sendo repetir.
+- Nada é apagado por idade: uma mensagem antiga pode ser repetida a qualquer momento.
 
 ## Estado da sessão (`.claude/factory/state/<sessão>.json`)
 

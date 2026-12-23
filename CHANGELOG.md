@@ -14,6 +14,12 @@ estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração m
   when the next write finds the person's message in the session's transcript (#135). What you send does
   not change. When the message cannot be confirmed, the write asks, with the reason. A board approval
   given before this update does not say which message gave it, so its write asks again.
+- Each "Aprovo subir" line of a message now counts only once: the same message sent to the hook again is
+  refused, even after the approval was used or withdrawn (#136). "Retiro o aval de" also removes the lines
+  still to be confirmed, and works without your name in `factory/local.yaml`.
+- Before using an approval, the hook looks for its message again in the transcript of the session that
+  gave it (#136), so one confirmed against an invented conversations folder asks instead. An approval
+  whose conversation was deleted asks again.
 - An "Aprovo subir" line is also confirmed at the end of the turn, with no station active, and, when the
   turn was interrupted, on the next message you send, before its own lines (#137). A line still not
   confirmed by then is discarded, and the factory says why and how to approve.

@@ -76,13 +76,14 @@ test('submit: an old hash, an unknown item or target, a line out of the format a
 
 test('with the message in the transcript, the next write goes without a question, with the board stamp, once', async (t) => {
   const p = await boardProject(t);
-  const { message } = p.chat.say(`Pode subir.\n${await p.line()}`);
+  const line = await p.line();
+  const { message } = p.chat.say(`Pode subir.\n${line}`);
   const { at } = (await p.item()).requests![0]!;
   const allowed = p.push();
   assert.equal(allowed.permissionDecision, 'allow', allowed.permissionDecisionReason);
   assert.match(String(JSON.parse(String(allowed.updatedInput!.fields)).description), /aval de Ana \(board\)_$/);
   const { approval, hashes } = await p.target();
-  assert.deepEqual(approval, { by: 'Ana', at, hashes: Object.values(hashes), used: true, usedAt: approval!.usedAt, session: p.chat.session, message });
+  assert.deepEqual(approval, { by: 'Ana', at, hashes: Object.values(hashes), used: true, usedAt: approval!.usedAt, session: p.chat.session, message, line });
   assert.equal((await p.item()).requests, undefined);
   assert.equal(p.push().permissionDecision, 'ask');
 });

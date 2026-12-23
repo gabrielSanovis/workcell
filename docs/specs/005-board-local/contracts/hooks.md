@@ -53,9 +53,14 @@ como `a-subir`. O início de sessão avisa que falta o Node (FR-040).
 
 - O destino de uma ferramenta vem do prefixo `mcp__<servidor>__`, pelo `mcpServer` de cada destino
   no manifest.
-- O aval do board é válido quando existe para o item e o destino, não foi usado, diz a sessão e a
-  mensagem que o confirmaram (um aval de antes da issue #135 não diz, e pergunta), e o sha256 de cada
+- O aval do board é válido quando existe para o item e o destino, não foi usado, diz a sessão, a
+  mensagem e a linha que o confirmaram (um aval de antes da issue #135 não diz, e pergunta), e o sha256 de cada
   campo de conteúdo da chamada (texto normalizado, sem o carimbo) está em `approval.hashes`.
+- Antes de gastar o aval, o hook procura a mensagem de novo: um hook chamado à mão pode tê-lo confirmado
+  contra uma pasta de conversas inventada. Para um aval desta sessão, ele lê o transcript que recebeu na
+  entrada; para o de outra, o adaptador do provedor procura o transcript dela em todos os projetos da
+  pasta de conversas deste hook (um worktree é outro projeto). Sem a mensagem da pessoa, `ask` com o
+  motivo, e o aval nem é gasto nem é citado. Por isso, o aval de uma conversa apagada volta a perguntar.
 - Para o aval do board trocar a pergunta por `allow`, as escritas dos destinos externos saem de
   `permissions.ask` no `settings.json`: o hook decide sempre, `ask` ou `allow` (R5). Erro no hook
   continua recusando qualquer ferramenta `mcp__` (spec 004).
@@ -71,7 +76,8 @@ mensagem segue para o modelo sem mudança.
 A linha de aprovar é só recebida: nesta hora a mensagem ainda não está no transcript. Ela fica no item
 como pedido, com a sessão e o identificador da mensagem (`session_id` e `prompt_id` da entrada; sem um
 deles, é recusada), e só vira aval quando um hook a confirma: o `PreToolUse`, o `Stop` ou o
-`UserPromptSubmit` da mensagem seguinte.
+`UserPromptSubmit` da mensagem seguinte. A mesma mensagem mandada de novo ao hook é recusada, com o motivo
+([board.md](board.md#comandos-para-os-hooks)).
 
 A ordem, em toda mensagem da sessão, também sem linha de comando:
 
