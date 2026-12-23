@@ -7,8 +7,8 @@
     ".claude/agents/factory-inspector-refine.md": "fc123edcd26efe716f4a03891ac9b50b08f0bb7aff5b51710c3f9f0c6276d8c8",
     ".claude/agents/factory-inspector-spec.md": "8e020ac2ef53bfc7025c156fab5ccfcbade14385b46ba39ee0f772010c96b88f",
     ".claude/agents/factory-inspector-tickets.md": "fbabe49ced822e6f1183bd0c837d635ef5f75b71feb363f67908f66036d01556",
-    ".claude/factory/board.mjs": "c63a96f8660b62d1972aa034f3a399a1270debe846f2b805d5bbeec6885157f9",
-    ".claude/factory/hooks.mjs": "a1eeab67c0ed692509d456843aa7fbf0bbc4a0ce516ed3d439b1935badf10f1b",
+    ".claude/factory/board.mjs": "178f7d7e8427810ed567536104bbb6d8f9caaaac8e7712d7aa3a0dd11751afbd",
+    ".claude/factory/hooks.mjs": "26197965f16efe5fcd5f96f126d721d34334a3b592c0212a15bca5b90954780a",
     ".claude/factory/manifest.json": "08591af73780c64f2de80a7ea02bf4b6253c9be6209f33d405b73cb92231595f",
     ".claude/skills/factory-decide/SKILL.md": "431f6c0c5f9171679f6dc7904ca8441ab28853a84d8d38807adf3c586c0ff788",
     ".claude/skills/factory-diagnose/SKILL.md": "fc63df82618cb031fe90d709f8ddc1572c83e91708af74f7c74e92714e0bfcc7",
@@ -773,7 +773,7 @@
       "factory:block"
     ]
   },
-  "motor": "0.43.0",
+  "motor": "0.43.1",
   "packs": {
     "mattpocock": {
       "commit": "d1478fcb140db0b93c0c8df17bcfd311844749d0",

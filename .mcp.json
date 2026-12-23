@@ -11,6 +11,7 @@
       "type": "http",
       "url": "https://api.githubcopilot.com/mcp/x/issues?features=issues_granular,issue_dependencies",
       "headers": {
+        "X-MCP-Features": "issues_granular,issue_dependencies",
         "Authorization": "Bearer ${WORKCELL_GITHUB_TOKEN}"
       }
     }
