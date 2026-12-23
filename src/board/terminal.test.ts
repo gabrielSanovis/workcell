@@ -15,7 +15,7 @@ import { boardDir, BoardStore } from './store.js';
 
 /**
  * The generated board bundle called from the terminal, as a process (issue #133): it refuses to approve,
- * to sync by hand and to use an approval. The same lines sent in the conversation go through the hook.
+ * to sync by hand, to use an approval and to record a result. The same lines sent in the conversation go through the hook.
  */
 
 const ID = 'jira-DEMO-1';
@@ -27,6 +27,10 @@ const REFUSED = {
 const RESERVE_REFUSED = {
   'pt-BR': /^o terminal não usa aval do board: .*como mensagem na conversa do Claude Code/,
   en: /^the terminal does not use a board approval: .*as a message in the Claude Code conversation/,
+};
+const RESULT_REFUSED = {
+  'pt-BR': /^o terminal não registra o resultado de uma escrita: .*como mensagem na conversa do Claude Code/,
+  en: /^the terminal does not record the result of a write: .*as a message in the Claude Code conversation/,
 };
 type Locale = keyof typeof REFUSED;
 
@@ -61,6 +65,12 @@ async function project(t: Parameters<typeof tempDir>[0], locale: Locale = 'pt-BR
       assert.deepEqual(results.map((r) => r.line), lines);
       return results;
     },
+    /** A made-up answer of the target, for a write that never went out. */
+    result: () => {
+      const run = runBoard(root, 'result', { hook_event_name: 'PostToolUse', tool_name: calls[0]!.tool, tool_input: calls[0]!.args, tool_response: 'ok' }, env);
+      assert.equal(run.status, 0);
+      return run.json as { action: string; why: string };
+    },
     reserve: (input: unknown) => runBoard(root, 'reserve', input, env),
     say: (prompt: string) => {
       const { run } = chat.say(prompt);
@@ -79,7 +89,7 @@ async function project(t: Parameters<typeof tempDir>[0], locale: Locale = 'pt-BR
 }
 
 for (const locale of ['pt-BR', 'en'] as const) {
-  test(`terminal, ${locale}: approving, syncing by hand and reserving are refused, and the item file does not change`, async (t) => {
+  test(`terminal, ${locale}: approving, syncing by hand, reserving and recording a result are refused, and the item file does not change`, async (t) => {
     const p = await project(t, locale);
     const before = await p.raw();
     for (const line of [p.approve, p.synced]) {
@@ -89,6 +99,10 @@ for (const locale of ['pt-BR', 'en'] as const) {
       assert.equal(await p.raw(), before);
     }
     assert.equal((await p.write()).status, 'to-push');
+    const made = p.result();
+    assert.equal(made.action, 'ignored');
+    assert.match(made.why, RESULT_REFUSED[locale]);
+    assert.equal(await p.raw(), before, 'a made-up result does not close the write');
 
     p.say(p.approve);
     await p.confirm();
@@ -99,7 +113,8 @@ for (const locale of ['pt-BR', 'en'] as const) {
     assert.equal(status, 0);
     assert.equal((json as { reserved: boolean }).reserved, false);
     assert.match((json as { why: string }).why, RESERVE_REFUSED[locale]);
-    assert.equal(await p.raw(), approved);
+    p.result();
+    assert.equal(await p.raw(), approved, 'neither uses the approval');
   });
 }
 

@@ -11,7 +11,7 @@ import { BoardBusyError, boardDir, BoardReadOnlyError, BoardStore, InvalidItemId
 /**
  * The board commands the hooks use (docs/specs/005-board-local/contracts/board.md), without the MCP
  * server: the Node hooks call them in the same process. On the command line, `board.mjs` runs `render`
- * and `result` as they are, `command` only for withdrawals, and refuses `reserve` (main.ts). This module
+ * as it is, `command` only for withdrawals, and refuses `result` and `reserve` (main.ts). This module
  * does not import the server, so the hooks bundle does not carry the MCP SDK.
  */
 export type HookCommand = 'render' | 'result' | 'command' | 'reserve';
