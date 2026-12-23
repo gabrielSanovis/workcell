@@ -65,12 +65,14 @@ export function readOrigins(r: Reader, value: unknown, targets: Targets): Origin
   return origin;
 }
 
-/** The word of the place a target offers (`status`, `label`, `column`), as its format declares it. */
-function placeWord(targets: Targets, name: string): { word: string; target?: ExternalTarget } | undefined {
+/**
+ * The word of the place a target offers (`status`, `label`, `column`), as its format declares it; no
+ * word for a type that is not built-in, since the preset's adapter is not loaded yet.
+ */
+function placeWord(targets: Targets, name: string): { word?: string; target?: ExternalTarget } | undefined {
   if (name === LOCAL) return { word: getFormat(LOCAL)!.place };
   const target = targets.trackers[name];
-  const format = target && getFormat(target.type);
-  return target && format ? { word: format.place, target } : undefined;
+  return target && { word: getFormat(target.type)?.place, target };
 }
 
 /** Keys of a place that are not the target's word (or `byType`, outside the board): `unsupported-place`. */
@@ -97,17 +99,36 @@ function readPlace(r: Reader, product: string, name: string, value: unknown, tar
     return;
   }
   const place = r.record(value, field);
+  if (!place) return;
+  if (known.word === undefined) return readPending(r, targets, known.target!, product, field, place);
   // A place in a word the adapter does not offer is refused as that, not also as an empty place.
-  if (!place || !checkPlaceKeys(r, place, field, name, known.word, known.target !== undefined)) return;
-  const read: Place = {
-    value: r.string(place[known.word], `${field}.${known.word}`, false),
-    ...(known.target && place.byType !== undefined ? { byType: readTextMap(r, place.byType, `${field}.${BY_TYPE}`) } : {}),
-  };
-  if (read.value === undefined && Object.keys(read.byType ?? {}).length === 0) {
+  if (!checkPlaceKeys(r, place, field, name, known.word, known.target !== undefined)) return;
+  const read = placeValues(r, place, field, known.word, known.target !== undefined);
+  if (isEmpty(read)) {
     r.diag.error(r.file, field, 'unmapped-product', t('config.placeEmpty', { product, target: name, word: known.word }));
     return;
   }
   store(targets, known.target, product, read);
+}
+
+function placeValues(r: Reader, place: Record<string, unknown>, field: string, word: string | undefined, external: boolean): Place {
+  return {
+    ...(word === undefined ? {} : { value: r.string(place[word], `${field}.${word}`, false) }),
+    ...(external && place.byType !== undefined ? { byType: readTextMap(r, place.byType, `${field}.${BY_TYPE}`) } : {}),
+  };
+}
+
+const isEmpty = (place: Place): boolean => place.value === undefined && Object.keys(place.byType ?? {}).length === 0;
+
+/**
+ * A place in a target whose adapter comes from the preset: the word the plant used is taken as the
+ * target's, and src/config/target-adapters.ts checks it once the preset is loaded.
+ */
+function readPending(r: Reader, targets: Targets, target: ExternalTarget, product: string, field: string, place: Record<string, unknown>): void {
+  const keys = Object.keys(place).filter((k) => k !== BY_TYPE);
+  const read = placeValues(r, place, field, keys[0], true);
+  (target.places ??= []).push({ product, field, keys, empty: isEmpty(read) });
+  store(targets, target, product, read);
 }
 
 /** The place in the model of the older versions: the target's state, its states by type, the board column. */

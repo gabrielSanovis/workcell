@@ -4,6 +4,8 @@ import { checkAgainstPreset, CONFIG_FILE, parseFactoryConfig, SCHEMA_OLD } from 
 import { Diagnostics } from '../config/diagnostics.js';
 import { compareVersions, parseVersion } from '../config/semver.js';
 import { t, type MessageKey } from '../i18n/index.js';
+import { CLASSES, freedReads } from '../tracker/declarative/spec.js';
+import type { LoadedAdapter, PresetAdapter } from './adapters.js';
 import type { Preset, Station } from './model.js';
 
 export const COMPAT_DIR = 'compat';
@@ -20,9 +22,11 @@ export async function checkCompatConfigs(preset: Preset, label: string, diag: Di
     const own = new Diagnostics();
     const config = parseFactoryConfig(await readFile(join(preset.dir, COMPAT_DIR, name), 'utf8'), own);
     if (config) checkAgainstPreset(config, preset, label, [], own);
+    // preset-check reports every adapter's own problems, whether or not an example uses it.
+    const inAdapter = (f: string) => preset.adapters.some((a) => a.file === f);
     // Os erros da configuração de exemplo apontam o arquivo de compat, não o factory.yaml de um projeto.
     const swap = (f: string) => (f === CONFIG_FILE ? file : f);
-    for (const d of own.errors) diag.error(swap(d.file), d.field, d.code, d.message);
+    for (const d of own.errors.filter((e) => !inAdapter(e.file))) diag.error(swap(d.file), d.field, d.code, d.message);
     // compat/ guarda de propósito as versões antigas da configuração: pedir a migração aqui é ruído.
     for (const d of own.warnings) if (d.code !== SCHEMA_OLD) diag.warn(swap(d.file), d.field, d.code, d.message);
   }
@@ -39,6 +43,7 @@ export function checkAgainstPrevious(current: Preset, previous: Preset, label: s
     return;
   }
   const major = now[0] > before[0];
+  for (const old of previous.adapters) checkAdapter(old, current, previous.version, major, label, diag);
   const byId = new Map(current.stations.map((s) => [s.id, s]));
   for (const old of previous.stations) {
     const next = byId.get(old.id);
@@ -67,6 +72,34 @@ function checkCatalog(current: Preset, previous: Preset, label: string, diag: Di
     const file = `${label}/machines/${old.name}.md`;
     if (!next) diag.error(file, '', 'machine-removed', t('preset.machineRemoved', { machine: old.name, kind: kind(current.version) }));
     else if (next.station !== old.station) diag.error(file, 'station', 'machine-changed-station', t('preset.machineMovedStation', { machine: old.name, from: old.station, to: next.station, kind: kind(current.version) }));
+  }
+}
+
+/**
+ * An adapter, an operation or a stronger guard that is gone breaks or weakens the plants that use it:
+ * only in a MAJOR. A read added is listed in any version, for the preset's reviewer.
+ */
+function checkAdapter(old: PresetAdapter, current: Preset, previous: string, major: boolean, label: string, diag: Diagnostics): void {
+  const next = current.adapters.find((a) => a.type === old.type);
+  const version = kind(current.version);
+  if (!next) {
+    if (!major) diag.error(`${label}/${old.path}`, '', 'adapter-removed', t('preset.adapterRemoved', { type: old.type, kind: version }));
+    return;
+  }
+  // A broken one has its own error, and nothing to compare.
+  if (!('spec' in next) || !('spec' in old)) return;
+  const added = freedReads(next.spec.reads).filter((tool) => !freedReads(old.spec.reads).includes(tool));
+  if (added.length > 0) diag.warn(next.file, 'reads', 'adapter-reads-added', t('preset.readsAdded', { type: old.type, previous, tools: added.join(', ') }));
+  if (!major) checkOperations(old, next, version, diag);
+}
+
+function checkOperations(old: LoadedAdapter, next: LoadedAdapter, version: string, diag: Diagnostics): void {
+  const lost = Object.keys(old.spec.operations).filter((op) => !(op in next.spec.operations));
+  if (lost.length > 0) diag.error(next.file, 'operations', 'operation-removed', t('preset.operationRemoved', { type: old.type, operations: lost.join(', '), kind: version }));
+  for (const [operation, { class: from }] of Object.entries(old.spec.operations)) {
+    const to = next.spec.operations[operation]?.class;
+    if (to === undefined || CLASSES.indexOf(to) >= CLASSES.indexOf(from)) continue;
+    diag.error(next.file, `operations.${operation}.class`, 'class-lowered', t('preset.classLowered', { operation, type: old.type, from, to, kind: version }));
   }
 }
 

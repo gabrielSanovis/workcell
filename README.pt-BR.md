@@ -79,7 +79,8 @@ os roteiros, os lotes e o board local não dependam de um único fornecedor:
 - **Sistema operacional:** Windows, macOS e Linux, com o mesmo `.claude/settings.json` commitado. Os
   hooks e a linha de status rodam `node .claude/factory/hooks.mjs <hook>`.
 - **Tracker:** Jira (via `mcp-atlassian` ou servidor MCP compatível) ou GitHub Issues (pelo servidor
-  MCP oficial do GitHub), além do board local embutido.
+  MCP oficial do GitHub), além do board local embutido. O seu preset pode trazer o adaptador de outro
+  tracker que tenha um servidor MCP ([como](docs/guide.pt-BR.md#um-adaptador-para-outro-tracker)).
 
 ## Começar
 
@@ -163,7 +164,7 @@ externa (rede, feed, git), `4` `schemaVersion` desconhecida.
    pelo board), num bundle só, o `.claude/factory/hooks.mjs`. Leem só o `manifest.json` gerado, o
    `factory/local.yaml` e o board, nunca o YAML da fábrica, e chamam os comandos do board no mesmo
    processo.
-6. `tracker/`: a interface do adaptador, os adaptadores declarativos como dado (`adapters/jira/` e `adapters/github/`, lidos por `declarative/`) e os conversores do HTML do lote para o markup de cada destino.
+6. `tracker/`: a interface do adaptador, os adaptadores declarativos como dado (`adapters/jira/` e `adapters/github/`, lidos por `declarative/`, como os que um preset traz), a suíte de conformidade e os conversores do HTML do lote para o markup de cada destino.
 7. `lote/`: o parser do envelope e do HTML restrito, a normalização e o hash do texto.
 8. `board/`: o servidor MCP do board, a tela (MCP App), o armazenamento em JSON e os comandos que
    os hooks chamam.

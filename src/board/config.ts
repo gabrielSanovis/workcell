@@ -3,6 +3,10 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tBoard } from '../i18n/board.js';
 import { isLocale, type Locale } from '../i18n/locale.js';
+import type { TrackerAdapter } from '../tracker/adapter.js';
+import { declarativeAdapter } from '../tracker/declarative/adapter.js';
+import { parseAdapter } from '../tracker/declarative/spec.js';
+import { type Adapters, getAdapter } from '../tracker/registry.js';
 import { MANIFEST_VERSION, type Manifest } from './manifest.js';
 
 /**
@@ -22,6 +26,10 @@ export interface BoardConfig {
 export const BOARD_SERVER = 'factory-board';
 export const BOARD_BUNDLE = '.claude/factory/board.mjs';
 export const MANIFEST_FILE = '.claude/factory/manifest.json';
+const ADAPTER_TYPE = /^[a-z][a-z0-9-]*$/;
+
+/** The run-time copy of a preset's adapter, which `apply` writes: this bundle never reads the preset (spec 008, R12). */
+export const adapterFile = (type: string): string => `.claude/factory/adapters/${type}.json`;
 
 export class BoardConfigError extends Error {}
 
@@ -70,10 +78,34 @@ export function projectRoot(env: NodeJS.ProcessEnv = process.env, cwd = process.
   return env.CLAUDE_PROJECT_DIR || cwd;
 }
 
+/**
+ * The adapters of the targets whose type is not built-in, from their run-time copies, with the checks
+ * the preset's file went through: a copy that is missing or edited stops the board, as the manifest does.
+ */
+async function readAdapters(root: string, targets: BoardConfig['targets']): Promise<Adapters> {
+  const out: Record<string, TrackerAdapter> = {};
+  for (const { type } of targets.filter((target) => !getAdapter(target.type))) {
+    const file = adapterFile(type);
+    const text = ADAPTER_TYPE.test(type) ? await readFile(join(root, file), 'utf8').catch(() => undefined) : undefined;
+    if (text === undefined) throw new BoardConfigError(tBoard('board.config.noAdapter', { file, type }));
+    try {
+      const spec = parseAdapter(JSON.parse(text), undefined, 'preset');
+      if (spec.type === type) out[type] = declarativeAdapter(spec);
+    } catch (e) {
+      throw new BoardConfigError(tBoard('board.config.badAdapter', { file, error: (e as Error).message }));
+    }
+    if (!out[type]) throw new BoardConfigError(tBoard('board.config.noAdapter', { file, type }));
+  }
+  return out;
+}
+
 export async function readBoardConfig(root: string): Promise<BoardConfig> {
   const text = await readFile(join(root, MANIFEST_FILE), 'utf8').catch(() => undefined);
   if (text === undefined) throw new BoardConfigError(tBoard('board.config.noManifest', { file: MANIFEST_FILE }));
-  return parseBoardConfig(text);
+  const config = parseBoardConfig(text);
+  // Always set here: the file has no `adapters`, and one written into it by hand must not count.
+  config.manifest.adapters = await readAdapters(root, config.targets);
+  return config;
 }
 
 /**

@@ -10,7 +10,6 @@ import { mcpToolName } from '../tracker/registry.js';
 import type { ManagedJsonItem, ManagedOutput } from './types.js';
 import { LOCALES, t } from '../i18n/index.js';
 import { getProvider } from '../provider/registry.js';
-import { WRITES } from '../preset/model.js';
 
 import { SETTINGS } from './settings-path.js';
 
@@ -34,7 +33,7 @@ export function managedOutput(model: FactoryModel): ManagedOutput {
   // An irreversible operation does go there: the hook never allows it, and the ask rule still holds if
   // it ever did (spec 008, R5).
   const reads = adapter.readTools.map((t) => mcpToolName(server, t)).sort();
-  const irreversible = [...new Set(WRITES.map((w) => adapter.writeTool(w)).filter((w) => w.class === 'irreversible').map((w) => mcpToolName(server, w.tool)))].sort();
+  const irreversible = [...new Set(adapter.writes.map((w) => adapter.writeTool(w)).filter((w) => w.class === 'irreversible').map((w) => mcpToolName(server, w.tool)))].sort();
   const settings = [
     ...reads.map((t) => arrayItem(['permissions', 'allow'], t)),
     ...irreversible.map((t) => arrayItem(['permissions', 'ask'], t)),

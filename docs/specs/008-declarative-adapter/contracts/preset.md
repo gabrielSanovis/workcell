@@ -69,10 +69,15 @@ targets:
   [adapter.md](adapter.md#rules), whether or not a `compat/` plant uses it, and lists each adapter's
   reads (`preset-reads`).
 - Runs the conformance suite (#59) against each adapter: every operation's call template, filled with
-  the suite's batch writes, passes the adapter's own argument rules in the hook.
-- `--previous`: an adapter removed, an operation removed, or a class lowered is incompatible (MAJOR);
-  an adapter or an operation added, or a class raised, is compatible. A read added is listed apart,
-  so the preset's reviewer sees it.
+  the suite's batch writes, passes the adapter's own argument rules in the hook and leaves out nothing
+  that was approved (`adapter-not-conformant`).
+- `--previous`: an adapter removed (`adapter-removed`), an operation removed (`operation-removed`), or
+  a class lowered (`class-lowered`) is incompatible (MAJOR); an adapter or an operation added, or a
+  class raised, is compatible. A read added is listed apart, in any version (`adapter-reads-added`,
+  a warning), so the preset's reviewer sees it.
+
+`validate` refuses only the adapter the plant's target uses: a broken adapter that no target uses
+does not stop a plant.
 
 ## Compatibility
 
