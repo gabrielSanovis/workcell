@@ -89,6 +89,17 @@ test('replay: a line whose request was dropped is refused too', async (t) => {
   assert.deepEqual(await has(p), NOTHING);
 });
 
+test('replay: a line discarded by the next message is refused when its message comes again, even if it is now in the transcript', async (t) => {
+  const p = await boardProject(t);
+  const line = await p.line();
+  const { message } = p.chat.submit(line);
+  p.chat.say('Continue.');
+  assert.deepEqual((await p.item()).requests ?? [], [], 'discarded');
+  p.chat.arrive(line, message);
+  assert.match(answerOf(p.chat.submit(line, message)), AGAIN['pt-BR']);
+  assert.equal(p.push().permissionDecision, 'ask');
+});
+
 test('replay: recording the same batch again keeps the line handled', async (t) => {
   const p = await boardProject(t);
   const { message } = p.chat.say(await p.line());
