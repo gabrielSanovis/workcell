@@ -22,10 +22,38 @@ export interface Approval {
   at: string;
   /** sha256 de cada campo de texto convertido, na ordem da escrita (R10). */
   hashes: string[];
-  /** Gasto pelo hook antes da chamada sair (`board.mjs reserve`): o aval libera uma chamada só. */
+  /** Gasto pelo hook antes da chamada sair (comando `reserve`): o aval libera uma chamada só. */
   used: boolean;
   usedAt?: string;
+  /** The session and the message that confirmed it; without them, it does not release a write. */
+  session?: string;
+  message?: string;
+  /** The line of the message, so that the hook can look for it again before using the approval. */
+  line?: string;
 }
+
+/** Whether the approval says which line of which message gave it; one given before issue #135 does not. */
+export const isConfirmed = (approval: Partial<Approval>): boolean => Boolean(approval.session && approval.message && approval.line);
+
+/** A line the person sent that waits for its message to be found in the conversation (requests.ts). */
+export interface LineRequest {
+  kind: 'approve' | 'synced';
+  target: string;
+  /** The line as sent, without the spaces around it. */
+  line: string;
+  session: string;
+  /** The message's identifier, as the provider gives it to the hook. */
+  message: string;
+  by: string;
+  at: string;
+}
+
+/**
+ * What a line of a message asked of the item, kept after it was confirmed, used, withdrawn or dropped: the
+ * same message does not ask for it again (requests.ts). The session is left out on purpose: a replay that
+ * claims another session is still a replay. So is the key of a 'synced' line: a message gives one key only.
+ */
+export type HandledLine = Pick<LineRequest, 'kind' | 'target' | 'message'>;
 
 /** Uma escrita da fábrica num destino. */
 export interface TargetWrite {
@@ -76,6 +104,15 @@ export function lineHashes(tw: TargetWrite): string[] {
   return [...Object.values(tw.hashes), ...(tw.id ? [tw.id] : [])];
 }
 
+/**
+ * Whether a line of the person is about this write: it cites all of the write's hashes. A line left by a
+ * conversation that ended says nothing about the writes recorded after it, even for the same item and target.
+ */
+export function citesWrite(line: string, tw: Pick<TargetWrite, 'hashes' | 'id'>): boolean {
+  const cited = new Set((/\(sha256 ([0-9a-f,\s]*)\)/.exec(line)?.[1] ?? '').split(',').map((h) => h.trim()));
+  return [...Object.values(tw.hashes ?? {}), ...(tw.id ? [tw.id] : [])].every((h) => cited.has(h));
+}
+
 export interface SourceInfo {
   name: string;
   key: string;
@@ -97,6 +134,10 @@ export interface Item {
   station?: string;
   keys: Record<string, string>;
   writes: ItemWrite[];
+  /** Lines still to confirm, which are not approvals; absent when there is none. */
+  requests?: LineRequest[];
+  /** The lines already handled, never pruned: an old message can be sent to the hook again at any time. */
+  handledLines?: HandledLine[];
   changedAtSource?: boolean;
   missingAtSource?: boolean;
 }

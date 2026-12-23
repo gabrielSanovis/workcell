@@ -22,7 +22,7 @@ export const en = {
     'Opens the factory\'s local board in the chat: items by state, the key and status in each target, and the history of writes. Call it whenever the person asks to see the board, in any wording (e.g. "show me how the board looks"), with or without /factory. It reads only the local storage; it does not query Jira. Use filter for a state, target, status or item.',
   'board.pending.title': 'Writes to push or pending',
   'board.pending.description':
-    'Lists the board writes that have not reached an external target yet (to push or pending): the call ready to push, whether there is a board approval, and the converted text with the stamp, ready to paste by hand into the target.',
+    'Lists the board writes that have not reached an external target yet (to push or pending): the call ready to push, whether there is a board approval or a line of the person still to be confirmed, and the converted text with the stamp, ready to paste by hand into the target.',
   'board.markSynced.title': 'Mark as synced by hand',
   'board.markSynced.description':
     'The person wrote by hand in the target what was pending: stores the key they gave, checking the target\'s format, and marks the item\'s open writes for that target as synced by hand. Use only when the person asks in the chat; Claude Code asks them first.',
@@ -73,15 +73,37 @@ export const en = {
   'board.cmd.noIdentity': 'the item {id} has a write without text and without identity for {target}: approve it in the chat',
   'board.cmd.staleApprove': 'the text of {id} for {target} is not the one the line approved (different hash): open the board again and use the line for the current text',
   'board.cmd.staleInform': 'the text of {id} for {target} is not the one the line reported (different hash): open the board again and use the line for the current text',
-  'board.cmd.approved': 'approval recorded: {id} can be pushed to {target} without asking again while the text does not change',
+  'board.cmd.received': 'line received; it is still to be confirmed: before the next write or at the end of the turn, the factory checks by itself that the message with the approval of {id} for {target} is from the person',
+  'board.cmd.syncReceived':
+    'line received; it is still to be confirmed: before the next write or at the end of the turn, the factory checks by itself that the message is from the person, and only then marks {id} as synced by hand in {target}, with the key {key}. Until then the write stays open: do not push it',
+  'board.cmd.syncNoMessage':
+    'Claude Code did not say which message the line came in, so it cannot be confirmed: update Claude Code, or ask in the chat to mark the write as synced by hand, with the key',
+  'board.cmd.syncRepeated': 'this message already says that {id} was synced by hand in {target}, with the key {key}: it counts once, and is still to be confirmed',
+  'board.cmd.syncHandled':
+    'this message already said that {id} was synced by hand in {target}, and each line of a message counts only once. If the write is still open on the board, send the line in a new message in the Claude Code conversation',
+  'board.cmd.syncTwoKeys':
+    'this message gives two different keys for {id} in {target}, and neither counts: the write stays open. Send a new message with only the line of the right key',
+  'board.cmd.syncStays': '. The "Sincronizei à mão" line sent for {id} in {target} is not an approval: it was not cancelled and is still to be confirmed',
+  'board.cmd.closedMeanwhile':
+    'the item {id} has nothing left to push to {target}: before this line was confirmed, the write reached the target or was marked as synced by hand. Its status and key did not change',
+  'board.cmd.noMessage': 'Claude Code did not say which message the line came in, so it cannot be confirmed: update Claude Code, or approve the write in the chat when it asks',
+  'board.cmd.lineRepeated': 'this message already has the approval of {id} for {target}: it counts once, and is still to be confirmed',
+  'board.cmd.lineHandled':
+    'this message already asked for the approval of {id} for {target}, and each line of a message counts only once, even if the approval was used or withdrawn. To approve again, send the line in a new message in the Claude Code conversation, or approve the write there when it asks',
   'board.cmd.noApproval': 'the item {id} has no board approval for {target}',
   'board.cmd.revoked': 'approval withdrawn: {id} asks for approval in the chat again to be pushed to {target}',
   'board.cmd.badKey': 'the key {key} does not have the {target} format',
   'board.cmd.synced': '{id} marked as synced by hand in {target}, with the key {key}',
   'board.cmd.badLine': 'the line is not in the board format; use the screen button or copy the line unchanged',
-  'board.cmd.noPerson': 'your name is missing from factory/local.yaml (person: "Your Name"): the board approval records who approved',
+  'board.cmd.noPerson': 'your name is missing from factory/local.yaml (person: "Your Name"): the board records who sent the line',
   'board.cmd.noApprovalToUse': 'the item {item} has no unused board approval for {target}',
   'board.cmd.approvalUsed': 'the approval was used by another call',
+  'board.terminal.lineRefused':
+    'the terminal does not approve or mark as synced by hand: only a message the person sends in the conversation counts. To go on, send this line as a message in the Claude Code conversation (the board screen has the button that writes it)',
+  'board.terminal.reserveRefused':
+    'the terminal does not use a board approval: only the factory hook does, right before the write. To approve a write, send the "Aprovo subir ..." line as a message in the Claude Code conversation (the board screen has the button that writes it)',
+  'board.terminal.resultRefused':
+    'the terminal does not record the result of a write: only the factory hook does, with what the target answered. If you recorded it by hand at the target, send the "Sincronizei à mão ..." line as a message in the Claude Code conversation (the board screen has the button that writes it)',
   'board.main.notJson': 'the input is not JSON ({error})',
   'board.main.notObject': 'the input is not a JSON object',
   'board.main.oldNode': 'the board needs Node 24 or newer (this one is {version})',
@@ -140,6 +162,9 @@ export const en = {
   'board.view.nothingPending': 'Nothing to push or pending on the board.',
   'board.view.pendingOne': '1 write to push or pending:\n{list}',
   'board.view.pendingMany': '{count} writes to push or pending:\n{list}',
+  'board.view.lineRule':
+    'A line still to be confirmed, or an approval without its message, is not an approval: do not say the write is approved. Only a message the person sends in the conversation counts, and the factory checks it by itself; you cannot approve or confirm, and must not send the line for them.',
+  'board.view.syncedRule': 'Do not push a write with a sync by hand to be confirmed: the person said it is already in the target.',
   'board.view.sourceType': 'type {type}',
   'board.view.sourceStatus': 'status {status}',
   'board.view.sourceLine': 'Source: {name} {key}{extra} · read on {readAt}',
@@ -169,7 +194,7 @@ export const ptBR: Record<keyof typeof en, string> = {
     'Abre o board local da fábrica na conversa: os itens por estado, a chave e a situação em cada destino e o histórico das escritas. Chame sempre que a pessoa pedir para ver o board, em qualquer palavra (ex.: "me mostre como está o board"), com ou sem /factory. Lê só o armazenamento local; não consulta o Jira. Use filter para um estado, destino, situação ou item.',
   'board.pending.title': 'Escritas a subir ou pendentes',
   'board.pending.description':
-    'Lista as escritas do board que ainda não chegaram a um destino externo (a subir ou pendentes): a chamada pronta para subir, se há aval do board e o texto convertido com o carimbo, pronto para colar à mão no destino.',
+    'Lista as escritas do board que ainda não chegaram a um destino externo (a subir ou pendentes): a chamada pronta para subir, se há aval do board ou uma linha da pessoa ainda a confirmar, e o texto convertido com o carimbo, pronto para colar à mão no destino.',
   'board.markSynced.title': 'Marcar como sincronizado à mão',
   'board.markSynced.description':
     'A pessoa gravou à mão no destino o que estava pendente: guarda a chave que ela informou, conferindo o formato do destino, e marca as escritas abertas do item naquele destino como sincronizadas à mão. Use só quando a pessoa pedir na conversa; o Claude Code pergunta a ela antes.',
@@ -220,15 +245,37 @@ export const ptBR: Record<keyof typeof en, string> = {
   'board.cmd.noIdentity': 'o item {id} tem uma escrita sem texto e sem identidade para {target}: aprove-a na conversa',
   'board.cmd.staleApprove': 'o texto de {id} para {target} não é o que a linha aprovou (hash diferente): abra o board de novo e use a linha do texto atual',
   'board.cmd.staleInform': 'o texto de {id} para {target} não é o que a linha informou (hash diferente): abra o board de novo e use a linha do texto atual',
-  'board.cmd.approved': 'aval gravado: {id} pode subir para {target} sem nova pergunta enquanto o texto não mudar',
+  'board.cmd.received': 'linha recebida; falta confirmar: antes da próxima escrita ou no fim do turno, a fábrica confere sozinha que a mensagem com o aval de {id} para {target} é da pessoa',
+  'board.cmd.syncReceived':
+    'linha recebida; falta confirmar: antes da próxima escrita ou no fim do turno, a fábrica confere sozinha que a mensagem é da pessoa, e só então marca {id} como sincronizado à mão no {target}, com a chave {key}. Até lá a escrita continua aberta: não a suba',
+  'board.cmd.syncNoMessage':
+    'o Claude Code não disse de que mensagem é a linha, e ela não pode ser confirmada: atualize o Claude Code, ou peça na conversa para marcar a escrita como sincronizada à mão, com a chave',
+  'board.cmd.syncRepeated': 'esta mensagem já diz que {id} foi sincronizado à mão no {target}, com a chave {key}: ela conta uma vez só, e falta confirmar',
+  'board.cmd.syncHandled':
+    'esta mensagem já disse que {id} foi sincronizado à mão no {target}, e cada linha de uma mensagem vale uma vez só. Se a escrita ainda está aberta no board, envie a linha em uma mensagem nova na conversa do Claude Code',
+  'board.cmd.syncTwoKeys':
+    'esta mensagem traz duas chaves diferentes para {id} no {target}, e nenhuma vale: a escrita continua aberta. Envie uma mensagem nova só com a linha da chave certa',
+  'board.cmd.syncStays': '. A linha "Sincronizei à mão" enviada para {id} no {target} não é um aval: ela não foi cancelada e falta confirmar',
+  'board.cmd.closedMeanwhile':
+    'o item {id} não tem mais nada a subir para {target}: antes de esta linha ser confirmada, a escrita chegou ao destino ou foi marcada como sincronizada à mão. A situação e a chave dela não mudaram',
+  'board.cmd.noMessage': 'o Claude Code não disse de que mensagem é a linha, e ela não pode ser confirmada: atualize o Claude Code, ou aprove a escrita na conversa quando ela perguntar',
+  'board.cmd.lineRepeated': 'esta mensagem já tem o aval de {id} para {target}: ele conta uma vez só, e falta confirmar',
+  'board.cmd.lineHandled':
+    'esta mensagem já pediu o aval de {id} para {target}, e cada linha de uma mensagem vale uma vez só, mesmo que o aval tenha sido usado ou retirado. Para aprovar de novo, envie a linha em uma mensagem nova na conversa do Claude Code, ou aprove a escrita lá quando ela perguntar',
   'board.cmd.noApproval': 'o item {id} não tem aval do board para {target}',
   'board.cmd.revoked': 'aval retirado: {id} volta a pedir aval na conversa para subir para {target}',
   'board.cmd.badKey': 'a chave {key} não tem o formato do {target}',
   'board.cmd.synced': '{id} marcado como sincronizado à mão no {target}, com a chave {key}',
   'board.cmd.badLine': 'a linha não está no formato do board; use o botão da tela ou copie a linha sem mudar',
-  'board.cmd.noPerson': 'falta o seu nome em factory/local.yaml (person: "Seu Nome"): o aval do board leva quem aprovou',
+  'board.cmd.noPerson': 'falta o seu nome em factory/local.yaml (person: "Seu Nome"): o board guarda quem enviou a linha',
   'board.cmd.noApprovalToUse': 'o item {item} não tem aval do board por usar para {target}',
   'board.cmd.approvalUsed': 'o aval foi usado por outra chamada',
+  'board.terminal.lineRefused':
+    'o terminal não aprova nem marca como sincronizado à mão: só vale a mensagem que a pessoa envia na conversa. Para seguir, envie esta linha como mensagem na conversa do Claude Code (a tela do board tem o botão que a escreve)',
+  'board.terminal.reserveRefused':
+    'o terminal não usa aval do board: só o hook da fábrica o usa, logo antes da escrita. Para aprovar uma escrita, envie a linha "Aprovo subir ..." como mensagem na conversa do Claude Code (a tela do board tem o botão que a escreve)',
+  'board.terminal.resultRefused':
+    'o terminal não registra o resultado de uma escrita: só o hook da fábrica o registra, com a resposta do destino. Se você gravou à mão no destino, envie a linha "Sincronizei à mão ..." como mensagem na conversa do Claude Code (a tela do board tem o botão que a escreve)',
   'board.main.notJson': 'a entrada não é JSON ({error})',
   'board.main.notObject': 'a entrada não é um objeto JSON',
   'board.main.oldNode': 'o board precisa do Node 24 ou mais novo (este é {version})',
@@ -287,6 +334,9 @@ export const ptBR: Record<keyof typeof en, string> = {
   'board.view.nothingPending': 'Nada a subir nem pendente no board.',
   'board.view.pendingOne': '1 escrita a subir ou pendentes:\n{list}',
   'board.view.pendingMany': '{count} escritas a subir ou pendentes:\n{list}',
+  'board.view.lineRule':
+    'Uma linha a confirmar, ou um aval sem a mensagem que o deu, não é aval: não diga que a escrita está aprovada. Só vale a mensagem que a pessoa envia na conversa, e a fábrica a confere sozinha; você não pode aprovar nem confirmar, e não deve enviar a linha por ela.',
+  'board.view.syncedRule': 'Não suba uma escrita com sincronização à mão a confirmar: a pessoa disse que ela já está no destino.',
   'board.view.sourceType': 'tipo {type}',
   'board.view.sourceStatus': 'status {status}',
   'board.view.sourceLine': 'Origem: {name} {key}{extra} · lida em {readAt}',

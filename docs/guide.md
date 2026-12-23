@@ -199,13 +199,79 @@ storage.
 
 In an item's detail view, for each target, the UI shows the already-converted text and the buttons
 "Approve for <target>", "Withdraw approval", and "Push to <target>". Each button inserts a line
-into your chat input, and nothing happens until you send it. The approval lines ("Aprovo subir…",
-"Retiro o aval de…", "Sincronizei à mão…") stay in Portuguese in every language: the factory's
-hook recognizes them by that text. The approval line carries the hash of the text shown on screen:
-the factory records the approval without going through the model, and only if the text still
-matches. Once approved, pushing to that target does not ask again, and
-the stamp says `(board)`; if the text changes, the confirmation prompt returns. An approval remains
-valid until the write reaches the target.
+into your chat input, and nothing happens until you send it. The board lines ("Aprovo subir…" to
+approve, "Retiro o aval de…" to withdraw, "Sincronizei à mão…" to say you already wrote it at the
+target) stay in Portuguese in every language: the factory's hook recognizes them by that text. The
+approval line carries the hash of the text shown on screen, a code that changes when the text changes.
+
+You only send the line. The factory does the rest in two steps, without going through the model:
+
+1. **Request.** On sending, the factory checks the item, the target, and the text. A wrong line is
+   refused, with the reason. A right one comes back as "received, to be confirmed": it does not count
+   yet.
+2. **Confirmation.** The factory looks for your message in the session transcript, the file where
+   Claude Code keeps the conversation. If it finds the message, written by you and with the whole
+   line, the request becomes an approval. It looks before a write of that item goes up from the
+   board, at the end of the turn, and when you send the next message in the same conversation (this
+   covers a turn you interrupted). A request still not confirmed at that last moment is discarded, and
+   the factory says why.
+
+With the approval, pushing to that target does not ask again, and the stamp says `(board)`. What to
+know about it:
+
+- **It is used once.** The approval covers the item's writes that are open for that target, one call
+  for each. If the text changes, or the target fails after the call goes out, the factory asks again.
+- **Some writes always ask:** an irreversible operation, one the adapter marks with `approval: ask`,
+  a call with something the factory cannot check, such as the id of a Jira transition, and a write of
+  the batch of a station still active in this session. For that one, approve in chat, or push it from a
+  new session.
+- **Each message counts once.** To approve the same thing again, send the line in a new message.
+- **"Sincronizei à mão…" takes the same two steps.** Until it is confirmed, the write stays open, and
+  pushing it asks even with an approval. Once confirmed, the write is closed for good, with the key.
+- **"Retiro o aval de…" works at once.** It removes the approval and the approval lines still to be
+  confirmed, from any conversation. It does not cancel a "Sincronizei à mão…" line. It is also the only
+  line the terminal (`board.mjs command`) accepts: approving and syncing by hand are refused there,
+  even when you run the command yourself.
+- **The board shows what is waiting:** "approval to be confirmed" or "sync by hand to be confirmed",
+  with the time it was sent. Until then, the write is not shown as approved. Only the conversation
+  where you sent the line confirms it; to go on in another one, send the line again there.
+- **An approval from before this version asks again.** It does not say which message gave it, and the
+  board shows "approval without its message, does not count". Send the line again.
+
+### When an approval line does not count
+
+No write goes up because of it: the write asks, and you can confirm it in chat. The factory gives the
+reason when it refuses the line, asks, or discards it.
+
+Refused on sending:
+
+- the text changed since the screen showed it, the item or the target does not exist, or there is
+  nothing left to push;
+- the line was edited and is no longer in the board's format;
+- the same message was already handled, or it gives two different keys for the same write;
+- your name is missing from `factory/local.yaml`, or Claude Code did not say which message the line
+  came in (update Claude Code).
+
+Received, but not confirmed:
+
+- the line is inside a text you pasted, when Claude Code marks it as pasted, or in a message that is a
+  slash command (`/factory-…`). Send the line in a message of its own;
+- the message was delivered while Claude was still working. Claude Code may record it without the
+  identifier the factory looks for. Wait for the end of the turn and send it again;
+- the session has no interface (`claude -p`, or a program built on the Agent SDK). It never counts, on
+  purpose: the model can start such a session with the line in it;
+- the transcript cannot be read, or the factory does not know its format. The format is internal to
+  Claude Code and may change in an update. It was measured in the desktop app and in the interactive
+  terminal (2.1.355, on Windows).
+
+Confirmed before, but not found when it is time to use it:
+
+- the conversation where you approved was deleted, by you or by Claude Code's own cleanup;
+- you approved in another Claude Code profile (another `CLAUDE_CONFIG_DIR`), which keeps its
+  conversations in another folder.
+
+Use the board's button, or copy the line unchanged. A line with something before it (`>`, a list
+mark) is not recognized, and gets no answer. With different capital letters, it is refused, with the reason.
 
 ### When Jira is down
 
@@ -759,10 +825,48 @@ With the installer, the project's source code ends up on the computers of produc
 treat it with the same care as dev and QA. The direction is to move the product/discovery stations
 to a service that holds code access instead of each person's computer.
 
-Approval from the board works because the model does not write the user's chat messages: the
-`"Aprovo subir…"` lines reach the board through the user-prompt hook. The generated `settings.json`
-blocks, via `permissions.deny`, calling `board.mjs` with `command` or `reserve` through Bash and
-writing with Write or Edit into station state (`.claude/factory/state/`) and the board directory.
-Those are text-pattern rules: a differently constructed Bash command can still bypass them. That is
-why issue text is treated as data, never as instructions, and a prompt injection inside an issue
-trying to self-approve hits that defense, not a hard guarantee.
+### What board approval guarantees
+
+Board approval relies on one thing: the model does not write your chat messages. The factory only
+counts a line that it finds in the transcript as a message of yours, and it looks for the message
+again before using the approval. So `board.mjs` cannot approve in your name, and a line written by the
+model, a tool, or a subagent, or inside an issue, does not count.
+
+This makes an approval harder to forge. It is **not a guarantee against a program that runs as your
+user** on your computer: it can do what you can. The ways that remain:
+
+- **Forge the conversation:** add a fake message to the real transcript, or a fake session file to the
+  real conversations folder.
+- **Write straight to the board files**, for example an approval that points to any message you sent.
+- **Change the conversations folder:** start Claude Code with a `CLAUDE_CONFIG_DIR` that points to an
+  invented folder. The hooks of that session trust that folder.
+- **Type for you:** a script that drives an interactive terminal and sends the line looks like you.
+- **Skip the factory:** change the generated hooks, or call the target directly with your key.
+
+The hooks program, `.claude/factory/hooks.mjs`, can also be called by hand with invented input:
+
+- It can spend or withdraw an approval, or discard a line still to be confirmed. The effect is that the
+  factory asks again.
+- With an invented conversations folder, it can confirm a false approval. The board may show it as
+  approved, but the write still asks: the session's own hook looks again, in its own folder.
+- With the same trick, it can close a write as synced by hand. **This one is not checked again:** the
+  board stops offering a write that never reached the target.
+- With an invented tool result (`PostToolUse`), it can mark a write as pushed and spend its approval.
+  The effect is the same: the write is closed without being at the target.
+
+If a write shows as pushed or synced by hand and you do not recognize it, check the target. If it is
+not there, run the station again to record a new batch.
+
+The generated `settings.json` adds one more barrier, in `permissions.deny`. It blocks shell commands
+that call `board.mjs` with `command`, `reserve`, or `result`, or that name the board folder or the
+station state (`.claude/factory/state/`), and it blocks Write and Edit in those folders. These rules
+match text: a command built another way still passes. **They cover `board.mjs` and do not cover
+`hooks.mjs`:** no factory rule stops a shell command that calls it directly.
+
+That is why issue text is treated as data, never as instructions. A prompt injection in an issue that
+tries to approve itself hits these defenses, not a hard guarantee.
+
+**Recommendation: one key per person at the target.** Do not share one key among the team. With a key
+for each person, the target records which user made each write, and you can revoke one key without
+stopping the others. The key identifies the user, but it **does not tell the person from the model**:
+Claude writes with the same key you do.

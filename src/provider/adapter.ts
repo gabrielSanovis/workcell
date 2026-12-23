@@ -33,6 +33,44 @@ export interface McpServerConfig {
   secrets: string[];
 }
 
+/** A question about one message of a session: did the person write it, with this line in it? */
+export interface PersonMessageQuery {
+  /**
+   * The conversation file, as the hook input gives it; refused when it is not the session's. Left out for
+   * a session other than the hook's: the provider looks for its file in the conversations folder of `env`.
+   */
+  transcript?: string;
+  session: string;
+  /** The message's identifier, as the hook input gives it. */
+  message: string;
+  /** One line, that must appear whole in the message (the spaces around it do not count). */
+  line: string;
+  env: NodeJS.ProcessEnv;
+}
+
+/**
+ * Why a message was not confirmed; a stable code, for the caller to translate.
+ * - `path-refused`: the file is outside the provider's conversations, or is not the session's;
+ * - `missing`: the file does not exist (yet);
+ * - `unreadable`: it could not be read, or has a damaged line on the way to the answer;
+ * - `not-found`: no entry has the message's identifier;
+ * - `not-person`: the entries that have it were not written by the person;
+ * - `other-session`: the entry says it is of another session;
+ * - `unknown-format`: the entry has a shape the adapter does not know;
+ * - `line-missing`: the message is the person's, but does not have the whole line.
+ */
+export type PersonMessageReason =
+  | 'path-refused'
+  | 'missing'
+  | 'unreadable'
+  | 'not-found'
+  | 'not-person'
+  | 'other-session'
+  | 'unknown-format'
+  | 'line-missing';
+
+export type PersonMessageAnswer = { confirmed: true } | { confirmed: false; reason: PersonMessageReason };
+
 /**
  * O que depende do provedor de agente (o Claude Code hoje), no mesmo formato do adaptador do
  * tracker. O motor pede em termos da fábrica; o adaptador traduz. Começa pequeno: só o que o
@@ -63,6 +101,11 @@ export interface ProviderAdapter {
    * boundary.
    */
   shellDenyRules(commands: readonly string[]): string[];
+  /**
+   * Whether the person wrote the message in the main conversation, with the line in it. Never throws:
+   * what it cannot confirm comes back with the reason.
+   */
+  personMessage(query: PersonMessageQuery): PersonMessageAnswer;
   /** Se o provedor deixaria de rodar a ferramenta com esse resultado do hook. */
   refused(result: HookResult): boolean;
   /** How to ask the installed provider for its version: the program and the arguments. */

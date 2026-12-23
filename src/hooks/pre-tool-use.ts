@@ -1,5 +1,6 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { citesWrite, isConfirmed } from '../board/items.js';
 import { checkArgs, isContentRule, jsonRule } from './arg-rules.js';
 import {
   batchOf,
@@ -35,6 +36,7 @@ import {
   agentName,
   writeJsonFile,
 } from './common.js';
+import { confirmRequests, droppedNotice, messageRefusal, settleRequests } from './requests.js';
 
 /**
  * The factory's PreToolUse (and UserPromptSubmit) hook: station start, limits, machine permissions,
@@ -47,6 +49,9 @@ import {
  * (a-subir, pendente), of factories before schemaVersion 3 (issue #53).
  */
 const OPEN_STATUSES = ['to-push', 'pending', 'a-subir', 'pendente'];
+
+/** The status of a write synced by hand, in both formats too. */
+const SYNCED_STATUSES = ['synced-manually', 'sincronizado-a-mao'];
 
 interface BoardWrite {
   item: Loose;
@@ -103,6 +108,8 @@ class PreToolUse {
   private targetProject = '';
   private targetRepository = '';
   private unpinned: string[] = [];
+  /** For the person, beside the decision: requests for other targets that were dropped on the way. */
+  private notice = '';
 
   constructor(private readonly io: HookIO) {}
 
@@ -110,8 +117,8 @@ class PreToolUse {
     return message(this.manifest, key, params);
   }
 
-  private output(value: unknown): never {
-    this.io.out(JSON.stringify(value));
+  private output(value: Record<string, unknown>): never {
+    this.io.out(JSON.stringify({ ...value, ...(this.notice && { systemMessage: this.notice }) }));
     throw new HookExit();
   }
 
@@ -156,12 +163,19 @@ class PreToolUse {
     await this.targetWrite(state);
   }
 
-  /** A station started by the person with /factory-<station>, and the board command lines. */
+  /**
+   * A station started by the person with /factory-<station>, which does not depend on the board; then the
+   * requests of the earlier messages, confirmed or dropped, and only after them the board command lines of
+   * this one. A dropped request is told to the person directly and through the model.
+   */
   private async userPrompt(): Promise<void> {
     const prompt = s(this.payload.prompt);
     const m = /^\s*\/factory-([a-z0-9-]+)/i.exec(prompt);
     if (m) this.startStation(m[1]!);
-    await this.boardCommands(prompt);
+    const dropped = await settleRequests(this.io, this.project, this.manifest, this.payload, { hook: 'pre-tool-use', sending: s(this.payload.prompt_id) });
+    const context = [dropped && `${dropped}\n${this.msg('hooks.board.tellDropped')}`, await this.boardCommands(prompt)].filter((text) => text !== '');
+    if (context.length === 0) return;
+    this.io.out(JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: context.join('\n\n') }, ...(dropped && { systemMessage: dropped }) }));
   }
 
   private startStation(id: string): void {
@@ -370,10 +384,13 @@ class PreToolUse {
     return texts;
   }
 
-  /** The board approval holds if unused and it covers this call's text; otherwise the person confirms. */
+  /**
+   * The board approval holds if unused, confirmed by a message of the person, and it covers this call's
+   * text; otherwise the person confirms.
+   */
   private boardApproval(found: BoardWrite, toolInput: Loose, write: Loose): boolean {
     const approval = found.target.approval;
-    if (!approval || approval.used) return false;
+    if (!approval || approval.used || !isConfirmed(approval)) return false;
     const hashes = list(approval.hashes).map(s);
     return this.contentTexts(toolInput, write.args).every((text) => hashes.includes(sha256Hex(text)));
   }
@@ -388,6 +405,67 @@ class PreToolUse {
     return Boolean(r.ok && r.reserved);
   }
 
+  /**
+   * Turns this session's requests for the item into approvals, now that the conversation should have the
+   * person's message. Returns the write as the board has it after that, and why a request for its target
+   * did not count; a dropped request for another target goes to `notice`, because it is not about this
+   * write. `seen`: the messages this call has just found in the conversation.
+   */
+  private async confirmFound(found: BoardWrite, toolInput: Loose, write: Loose): Promise<{ found: BoardWrite; why: string; seen: string[] }> {
+    if (list(found.item.requests).length === 0) return { found, why: '', seen: [] };
+    const { outcomes, error } = await confirmRequests(this.io, this.project, this.manifest, this.payload, { item: s(found.item.id) });
+    this.notice = droppedNotice(this.manifest, outcomes.filter((o) => o.request.target !== found.name));
+    const reasons = outcomes.flatMap((o) => (o.result === 'confirmed' || o.request.target !== found.name ? [] : [o.reason]));
+    const why = [...new Set(error === undefined ? reasons : [error])].join('; ');
+    const seen = outcomes.flatMap((o) => (o.result === 'confirmed' && o.request.target === found.name ? [o.request.message] : []));
+    return { found: this.findBoardWrite(toolInput, write, found.name) ?? found, why, seen };
+  }
+
+  /**
+   * Why the approval is not backed by the conversation of the session it names; '' when it is. A hook
+   * called by hand can confirm against an invented conversations folder, so this hook looks in its own.
+   */
+  private approvalRefusal(found: BoardWrite, seen: string[]): string {
+    const approval = found.target.approval;
+    const of = { session: s(approval.session), message: s(approval.message), line: s(approval.line) };
+    if (of.session === s(this.payload.session_id) && seen.includes(of.message)) return '';
+    return messageRefusal(this.io, this.manifest, this.payload, of);
+  }
+
+  /** Why what the person sent does not count as an approval of this write, and how to go on; '' when there is nothing to say. */
+  private approvalNote(found: BoardWrite, refused: string, why: string): string {
+    if (refused !== '') return ` ${this.msg('hooks.board.notConfirmed', { why: refused })}`;
+    const approval = found.target.approval;
+    const unused = Boolean(approval) && !approval.used;
+    if (unused && isConfirmed(approval)) return '';
+    if (why !== '') return ` ${this.msg('hooks.board.notConfirmed', { why })}`;
+    return unused ? ` ${this.msg('hooks.board.noMessageRecord')}` : '';
+  }
+
+  /**
+   * The line that says the write was synced by hand was confirmed just now: the write is closed, and letting
+   * the call through would do it twice in the target. The next call finds no open write and is refused too.
+   */
+  private denyIfSynced(found: BoardWrite): void {
+    if (list(found.item.requests).length === 0) return;
+    const now = readJsonFile(join(boardPath(this.manifest, this.io.env), 'items', `${s(found.item.id)}.json`));
+    const target = now?.writes?.[found.index]?.targets?.[found.name];
+    if (SYNCED_STATUSES.includes(s(target?.status))) this.deny(this.msg('hooks.board.syncedNow', { item: found.item.id, target: found.name, key: target.key }));
+  }
+
+  /**
+   * Why a line that says this write was synced by hand did not count (still to confirm, or dropped just now),
+   * from whatever session; '' without such a line. The write may be in the target already, so no approval
+   * lets it through: the person decides. A line about an earlier write does not count. `before`: the write as it was before the requests were confirmed.
+   */
+  private syncDoubt(found: BoardWrite, before: BoardWrite, why: string): string {
+    const { requests } = found.item.id === before.item.id ? before.item : found.item;
+    const lines = list(requests).filter((r) => s(r?.kind) === 'synced' && s(r.target) === found.name && citesWrite(s(r.line), found.target));
+    if (lines.length === 0) return '';
+    const mine = lines.some((r) => s(r.session) === s(this.payload.session_id));
+    return ` ${this.msg('hooks.board.syncNotConfirmed', { why: (mine && why) || this.msg('hooks.board.syncWaiting') })}`;
+  }
+
   private machineLabel(stationId: string): string {
     const st = this.manifest.stations?.[stationId];
     return st ? ` · máquina ${s(st.machine)}@${s(st.version)} · ${s(st.model)} ${s(st.effort)}` : '';
@@ -396,20 +474,22 @@ class PreToolUse {
   /**
    * Whether the board approval lets the call through without asking. An irreversible operation (or one
    * whose approval is `ask`) is confirmed by the person at the moment of the call: the board approval is
-   * named (`cited`), not reserved, so a refusal leaves it unused (spec 008, R5).
+   * named (`cited`), not reserved, so a refusal leaves it unused (spec 008, R5). `refused`: why the
+   * conversation does not back the approval, which is then neither spent nor named.
    */
-  private async boardDecision(found: BoardWrite, toolInput: Loose, write: Loose): Promise<{ byBoard: boolean; cited: boolean }> {
-    const approved = this.boardApproval(found, toolInput, write);
+  private async boardDecision(found: BoardWrite, toolInput: Loose, write: Loose, seen: string[]): Promise<{ byBoard: boolean; cited: boolean; refused: string }> {
+    const covered = this.boardApproval(found, toolInput, write);
+    const refused = covered ? this.approvalRefusal(found, seen) : '';
+    const approved = covered && refused === '';
     const confirm = s(write.class) === 'irreversible' || s(write.approval) === 'ask';
     // The approval is named only when it covers the whole call: an argument the hook cannot check is not in it.
-    if (confirm) return { byBoard: false, cited: approved && found.unpinned.length === 0 };
-    return { byBoard: approved && found.unpinned.length === 0 && (await this.reserve(found)), cited: false };
+    if (confirm) return { byBoard: false, cited: approved && found.unpinned.length === 0, refused };
+    return { byBoard: approved && found.unpinned.length === 0 && (await this.reserve(found)), cited: false, refused };
   }
 
   /** What the person should know before confirming a write from the board. */
-  private boardNotes(found: BoardWrite, cited: boolean): string {
-    let notes = '';
-    if (cited) notes += ` ${this.msg('hooks.board.confirmApproval', { by: found.target.approval.by })}`;
+  private boardNotes(found: BoardWrite, { cited, refused, doubt }: { cited: boolean; refused: string; doubt: string }, why: string): string {
+    let notes = cited ? ` ${this.msg('hooks.board.confirmApproval', { by: found.target.approval.by })}` : doubt || this.approvalNote(found, refused, why);
     if (found.item.changedAtSource) notes += ` ${this.msg('hooks.board.changedAtSource')}`;
     if (found.unpinned.length > 0) notes += ` ${this.msg('hooks.board.unpinned', { args: found.unpinned.join(', ') })}`;
     return notes;
@@ -421,11 +501,14 @@ class PreToolUse {
    * check in the call (the transition id, the key of an item that has not come back yet) also asks for
    * confirmation.
    */
-  private async approveBoardWrite(found: BoardWrite, toolInput: Loose, write: Loose, target: Loose): Promise<never> {
+  private async approveBoardWrite(onBoard: BoardWrite, toolInput: Loose, write: Loose, target: Loose): Promise<never> {
     const person = s(this.localConfig.person);
     if (person === '') this.deny(this.msg('hooks.write.noPerson'));
+    const { found, why, seen } = await this.confirmFound(onBoard, toolInput, write);
+    this.denyIfSynced(found);
+    const doubt = this.syncDoubt(found, onBoard, why);
     const stationId = s(found.write.station);
-    const { byBoard, cited } = await this.boardDecision(found, toolInput, write);
+    const { byBoard, cited, refused } = doubt === '' ? await this.boardDecision(found, toolInput, write, seen) : { byBoard: false, cited: false, refused: '' };
     const who = byBoard ? `aval de ${s(found.target.approval.by)} (board)` : `aval de ${person} (conversa)${cited ? ` · aval do board de ${s(found.target.approval.by)}` : ''}`;
     const stamp = `fábrica ${s(this.manifest.factory)} · estação ${stationId}${this.machineLabel(stationId)} · ${who}`;
     if (!this.addStamp(toolInput, write, s(target.stampFormat).replaceAll('{stamp}', stamp))) this.deny(this.msg('hooks.write.noStampField', { field: write.textField }));
@@ -433,24 +516,29 @@ class PreToolUse {
     const factory = this.manifest.factory;
     const reason = byBoard
       ? this.msg('hooks.board.allow', { factory, item, by: found.target.approval.by, stamp })
-      : this.msg('hooks.board.ask', { factory, item, notes: this.boardNotes(found, cited), stamp });
+      : this.msg('hooks.board.ask', { factory, item, notes: this.boardNotes(found, { cited, refused, doubt }, why), stamp });
     this.output({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: byBoard ? 'allow' : 'ask', permissionDecisionReason: reason, updatedInput: toolInput } });
   }
 
   /**
    * Board command lines in the person's message (approve, withdraw the approval, give the key): the
-   * board records them, and each line's result comes back as context (R10). The model does not write
+   * board handles them, and each line's result comes back as context, '' without any (R10). An approval only becomes a
+   * request here: the conversation does not have the message yet (issue #33). The model does not write
    * the person's messages; calling board.mjs directly through Bash or editing the board files is blocked
    * by the permissions.deny rules of the generated settings.json.
    */
-  private async boardCommands(prompt: string): Promise<void> {
-    if (!/^\s*(Aprovo subir|Retiro o aval de|Sincronizei à mão)\s/im.test(prompt)) return;
-    const r = await invokeBoard(this.project, 'command', JSON.stringify({ prompt, person: s(this.localConfig.person) }), this.io.env);
+  private async boardCommands(prompt: string): Promise<string> {
+    if (!/^\s*(Aprovo subir|Retiro o aval de|Sincronizei à mão)\s/im.test(prompt)) return '';
+    const r = await invokeBoard(this.project, 'command', JSON.stringify({ prompt, person: s(this.localConfig.person), session: s(this.payload.session_id), message: s(this.payload.prompt_id) }), this.io.env);
     const lines = r.ok
-      ? list(r.results).map((res) => `- ${this.msg(res.ok ? 'hooks.board.lineRecorded' : 'hooks.board.lineRefused')} (${s(res.line).trim()}): ${s(res.message)}`)
+      ? list(r.results).map((res) => `- ${this.lineLabel(res)} (${s(res.line).trim()}): ${s(res.message)}`)
       : [`- ${this.msg('hooks.board.noLineRecorded', { error: r.error })}`];
-    const context = `${this.msg('hooks.board.commandsContext')}\n${lines.join('\n')}`;
-    this.io.out(JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: context } }));
+    return `${this.msg('hooks.board.commandsContext')}\n${lines.join('\n')}`;
+  }
+
+  private lineLabel(result: Loose): string {
+    if (!result.ok) return this.msg('hooks.board.lineRefused');
+    return this.msg(result.waiting ? 'hooks.board.lineReceived' : 'hooks.board.lineRecorded');
   }
 
   /**

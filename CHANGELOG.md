@@ -6,6 +6,38 @@ estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração m
 
 ## Unreleased
 
+- The board's command line no longer approves, marks as synced by hand, uses an approval or records a
+  result (#133). `board.mjs reserve` and `board.mjs result` always refuse, and `board.mjs command` runs
+  only the "Retiro o aval de" lines. The refusal says why and how to go on in the conversation.
+  The generated `permissions.deny` now covers `result` too.
+- An "Aprovo subir" line sent in the conversation is now received first, and becomes an approval only
+  when the next write finds the person's message in the session's transcript (#135). What you send does
+  not change. When the message cannot be confirmed, the write asks, with the reason. A board approval
+  given before this update does not say which message gave it, so its write asks again.
+- Each "Aprovo subir" line of a message now counts only once: the same message sent to the hook again is
+  refused, even after the approval was used or withdrawn (#136). "Retiro o aval de" also removes the lines
+  still to be confirmed, and works without your name in `factory/local.yaml`.
+- Before using an approval, the hook looks for its message again in the transcript of the session that
+  gave it (#136), so one confirmed against an invented conversations folder asks instead. An approval
+  whose conversation was deleted asks again.
+- An "Aprovo subir" line is also confirmed at the end of the turn, with no station active, and, when the
+  turn was interrupted, on the next message you send, before its own lines (#137). A line still not
+  confirmed by then is discarded, and the factory says why and how to approve.
+- A "Sincronizei à mão" line sent in the conversation now goes through the same two steps (#138): the write
+  is closed, with the key, only when your message is confirmed, and each message counts once. While such a
+  line waits, the write asks even with a board approval; once it is confirmed, the write is refused, so that
+  it is not done twice. Two different keys for the same write in one message are both refused. The
+  `mark_synced` tool works as before.
+- The board shows a line that is still to be confirmed (#139): `pending`, `open_board` and the screen say when
+  it was sent and how to go on, and do not show the write as approved. An approval that does not say which
+  message gave it no longer shows as approved either. Both can be withdrawn on the screen.
+- When a write discards a line sent for another target of the same item, because its text changed, the person
+  is told (#139).
+- The guide, in English and in Portuguese, explains the two steps of a board line, why a line may not count, and
+  what the board approval guarantees and what it does not; it recommends one key per person at the target (#140).
+  The glossary has the new terms.
+- A board line typed with different capital letters is refused with the reason, instead of being ignored (#140).
+
 ## 0.43.1
 
 A fix for GitHub factories opened in the Claude desktop app (#129). Factories on other trackers have
