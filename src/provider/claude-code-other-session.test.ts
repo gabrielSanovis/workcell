@@ -15,7 +15,7 @@ const YES: PersonMessageAnswer = { confirmed: true };
 const no = (reason: PersonMessageReason): PersonMessageAnswer => ({ confirmed: false, reason });
 
 const entry = (text: string, fields: Record<string, unknown> = {}): string =>
-  `${JSON.stringify({ type: 'user', isSidechain: false, userType: 'external', sessionId: SESSION, entrypoint: 'cli', promptId: MESSAGE, message: { role: 'user', content: text }, ...fields })}\n`;
+  `${JSON.stringify({ type: 'user', isSidechain: false, userType: 'external', sessionId: SESSION, entrypoint: 'cli', origin: { kind: 'human' }, turnOrigin: 'human', promptId: MESSAGE, turnPromptId: MESSAGE, message: { role: 'user', content: text }, ...fields })}\n`;
 
 async function folder(t: TestContext) {
   const config = await tempDir(t);

@@ -261,8 +261,8 @@ Received, but not confirmed:
 - the session has no interface (`claude -p`, or a program built on the Agent SDK). It never counts, on
   purpose: the model can start such a session with the line in it;
 - the transcript cannot be read, or the factory does not know its format. The format is internal to
-  Claude Code and may change in an update. It was measured in the desktop app (2.1.355, on Windows);
-  the interactive terminal's was not measured yet.
+  Claude Code and may change in an update. It was measured in the desktop app and in the interactive
+  terminal (2.1.355, on Windows).
 
 Confirmed before, but not found when it is time to use it:
 
