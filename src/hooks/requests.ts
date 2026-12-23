@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { confirmRequests as confirmOnBoard } from '../board/hook-commands.js';
+import type { LineRequest } from '../board/items.js';
 import type { RequestOutcome, RequestScope } from '../board/requests.js';
 import type { PersonMessageReason } from '../provider/adapter.js';
 import { getHooksProvider } from '../provider/hooks-registry.js';
@@ -18,10 +19,23 @@ const REASONS: Record<PersonMessageReason, string> = {
   'line-missing': 'hooks.message.lineMissing',
 };
 
-/** Why this session's conversation does not have the person's message with the line; '' when it has. */
-export function messageRefusal(io: HookIO, manifest: Loose, payload: Loose, of: { message: string; line: string }): string {
-  const answer = getHooksProvider().personMessage({ transcript: s(payload?.transcript_path), session: s(payload?.session_id), ...of, env: io.env });
-  return answer.confirmed ? '' : message(manifest, REASONS[answer.reason]);
+/** The reasons that read differently when the conversation is not this hook's. */
+const REASONS_ELSEWHERE: Partial<Record<PersonMessageReason, string>> = {
+  'path-refused': 'hooks.message.elsewherePathRefused',
+  missing: 'hooks.message.elsewhereMissing',
+  'not-found': 'hooks.message.elsewhereNotFound',
+};
+
+/**
+ * Why the conversation of the session does not have the person's message with the line; '' when it has.
+ * The file of this hook's session comes in the input; the one of another session, the provider finds.
+ */
+export function messageRefusal(io: HookIO, manifest: Loose, payload: Loose, of: { session: string; message: string; line: string }): string {
+  const here = of.session === s(payload?.session_id);
+  const answer = getHooksProvider().personMessage({ ...of, ...(here ? { transcript: s(payload?.transcript_path) } : {}), env: io.env });
+  if (answer.confirmed) return '';
+  if (here) return message(manifest, REASONS[answer.reason]);
+  return message(manifest, 'hooks.message.elsewhere', { why: message(manifest, REASONS_ELSEWHERE[answer.reason] ?? REASONS[answer.reason]) });
 }
 
 export interface Confirmation {
@@ -73,10 +87,16 @@ function itemsToSettle(manifest: Loose, env: NodeJS.ProcessEnv, session: string)
   });
 }
 
-/** What to tell the person about the requests that were dropped; '' when none was. */
+/** What did not happen because the lines of each kind did not count, and how to go on. */
+const DROPPED: Record<LineRequest['kind'], string> = { approve: 'hooks.board.dropped', synced: 'hooks.board.droppedSync' };
+
+/** What to tell the person about the requests that were dropped, by kind; '' when there is none. */
 export function droppedNotice(manifest: Loose, outcomes: RequestOutcome[]): string {
-  const dropped = outcomes.flatMap((o) => (o.result === 'dropped' ? [message(manifest, 'hooks.board.droppedRequest', { item: o.item, target: o.request.target, why: o.reason })] : []));
-  return dropped.length === 0 ? '' : [message(manifest, 'hooks.board.dropped'), ...dropped].join('\n');
+  const texts = Object.entries(DROPPED).flatMap(([kind, head]) => {
+    const lines = outcomes.flatMap((o) => (o.result === 'dropped' && o.request.kind === kind ? [message(manifest, 'hooks.board.droppedRequest', { item: o.item, target: o.request.target, why: o.reason })] : []));
+    return lines.length ? [message(manifest, head), ...lines] : [];
+  });
+  return texts.join('\n');
 }
 
 /** When the requests are settled outside a write: at the end of the turn, or on the submit of the message `sending`. */

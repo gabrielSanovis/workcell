@@ -1,6 +1,6 @@
 import { tBoard } from '../i18n/board.js';
 import type { HandledLine, Item, LineRequest } from './items.js';
-import { APPROVE, checkHashes, openWrites, Refused, setTarget } from './lines.js';
+import { APPROVE, checkHashes, closeByHand, openWrites, Refused, setTarget, SYNCED } from './lines.js';
 import { BoardBusyError, BoardReadOnlyError, type BoardStore } from './store.js';
 
 /**
@@ -16,6 +16,9 @@ export const sameRequest = (a: RequestKey, b: RequestKey): boolean => a.session 
 
 /** The same thing asked by the same message, however the line is written. */
 export const sameHandled = (a: HandledLine, b: HandledLine): boolean => a.kind === b.kind && a.target === b.target && a.message === b.message;
+
+/** Whether a line that says the write was synced by hand waits, from whatever session. */
+export const syncWaits = (item: Item, target: string): boolean => (item.requests ?? []).some((r) => r.kind === 'synced' && r.target === target);
 
 export const isHandled = (item: Item, line: HandledLine): boolean => (item.handledLines ?? []).some((h) => sameHandled(h, line));
 
@@ -41,11 +44,12 @@ export function dropRequest(item: Item, request: RequestKey): Item {
 }
 
 /**
- * The item without the approval and without the requests of the target, from every session; their lines
- * stay handled. No item when there is nothing to withdraw.
+ * The item without the approval and without the approval requests of the target, from every session; their
+ * lines stay handled. No item when there is nothing to withdraw. A line that says the write was synced by
+ * hand is not an approval, and stays.
  */
 export function withdraw(item: Item, target: string): Item | undefined {
-  const requests = (item.requests ?? []).filter((r) => r.target === target);
+  const requests = (item.requests ?? []).filter((r) => r.kind === 'approve' && r.target === target);
   const approvals = openWrites(item, target).flatMap(({ tw }) => (tw.approval ? [tw.approval] : []));
   if (requests.length + approvals.length === 0) return undefined;
   const cleared = setTarget(item, target, (tw) => {
@@ -65,10 +69,24 @@ const APPLY: Record<LineRequest['kind'], (item: Item, request: LineRequest) => I
     checkHashes(item, target, hashes, 'approve');
     return setTarget(item, target, (tw) => ({ ...tw, approval: { by, at, hashes: Object.values(tw.hashes), used: false, session, message, line } }));
   },
+  // The key's format was checked on the submit, and the line is the same one.
+  synced(item, { target, line, at }) {
+    const [, id, lineTarget, key = '', hashes = ''] = SYNCED.exec(line) ?? [];
+    if (id !== item.id || lineTarget !== target) throw new Refused(tBoard('board.cmd.badLine'));
+    checkHashes(item, target, hashes, 'inform');
+    return closeByHand(item, target, key, at);
+  },
 };
 
-/** The item with what the line asks for and without the request. Throws `Refused` when the line no longer holds. */
-export const confirmRequest = (item: Item, request: LineRequest): Item => dropRequest(APPLY[request.kind](item, request), request);
+/**
+ * The item with what the line asks for and without the request. Throws `Refused` when the line no longer
+ * holds. The requests run in the order of the lines: after a line that closed the write, an approval of it
+ * has nothing left to approve.
+ */
+export function confirmRequest(item: Item, request: LineRequest): Item {
+  if (openWrites(item, request.target).length === 0) throw new Refused(tBoard('board.cmd.closedMeanwhile', { id: item.id, target: request.target }));
+  return dropRequest(APPLY[request.kind](item, request), request);
+}
 
 /** Whether the person's message has the line. The caller asks the provider; the reason comes ready to be shown. */
 export type RequestAnswer = { confirmed: true } | { confirmed: false; reason: string };
@@ -118,14 +136,26 @@ function settleAll(item: Item, asked: Asked[]): { item: Item; outcomes: RequestO
   return { item: next, outcomes };
 }
 
+/** The keys the confirmed lines gave, for the board's map of keys. */
+function givenKeys(item: Item, outcomes: RequestOutcome[]): Record<string, string> {
+  const synced = outcomes.filter((o) => o.result === 'confirmed' && o.request.kind === 'synced');
+  return Object.fromEntries(synced.map(({ request: { target } }) => [`${target}:${item.keys[target]}`, item.id]));
+}
+
+/**
+ * The keys go to the map before the item is saved, under the item's lock. If the process dies in between, or
+ * the map is busy, the request is still on the item, and the next hook confirms it again from the start.
+ */
 async function confirmItem(store: BoardStore, item: Item, asked: Asked[]): Promise<RequestOutcome[]> {
   // With nothing confirmed or dropped, nothing changes: the lock is not taken.
   if (!asked.some(({ answer, last }) => answer.confirmed || last)) return settleAll(item, asked).outcomes;
   let outcomes: RequestOutcome[] = [];
   try {
-    await store.updateItem<Item>(item.id, (current) => {
+    await store.updateItem<Item>(item.id, async (current) => {
       const settled = settleAll(current ?? item, asked);
       outcomes = settled.outcomes;
+      const keys = givenKeys(settled.item, outcomes);
+      if (Object.keys(keys).length) await store.addKeys(keys);
       return settled.item;
     });
     return outcomes;

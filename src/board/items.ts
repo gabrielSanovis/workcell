@@ -28,7 +28,7 @@ export interface Approval {
   /** The session and the message that confirmed it; without them, it does not release a write. */
   session?: string;
   message?: string;
-  /** The line of the message, so that a hook of the same session can look for it again. */
+  /** The line of the message, so that the hook can look for it again before using the approval. */
   line?: string;
 }
 
@@ -37,7 +37,7 @@ export const isConfirmed = (approval: Partial<Approval>): boolean => Boolean(app
 
 /** A line the person sent that waits for its message to be found in the conversation (requests.ts). */
 export interface LineRequest {
-  kind: 'approve';
+  kind: 'approve' | 'synced';
   target: string;
   /** The line as sent, without the spaces around it. */
   line: string;
@@ -51,7 +51,7 @@ export interface LineRequest {
 /**
  * What a line of a message asked of the item, kept after it was confirmed, used, withdrawn or dropped: the
  * same message does not ask for it again (requests.ts). The session is left out on purpose: a replay that
- * claims another session is still a replay.
+ * claims another session is still a replay. So is the key of a 'synced' line: a message gives one key only.
  */
 export type HandledLine = Pick<LineRequest, 'kind' | 'target' | 'message'>;
 

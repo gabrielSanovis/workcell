@@ -12,8 +12,7 @@ const CONFIG: BoardConfig = { factory: 'exemplo', columns: [], targets: [{ name:
 const AT = '2026-11-27T12:00:00.000Z';
 
 const request = (over: Partial<LineRequest> = {}): LineRequest => ({ kind: 'approve', target: 'jira', line: 'the raw line', session: 'session-a', message: 'message-a', by: 'Ana', at: AT, ...over });
-/** The kind the sync by hand gains in issue #138. */
-const synced = (): LineRequest => request({ kind: 'synced' as LineRequest['kind'] });
+const synced = (): LineRequest => request({ kind: 'synced' });
 
 const OLD: Approval = { by: 'Ana', at: AT, hashes: ['h'], used: false };
 const VALID: Approval = { ...OLD, session: 'session-b', message: 'message-b', line: 'the raw line' };

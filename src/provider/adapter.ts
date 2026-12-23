@@ -35,8 +35,11 @@ export interface McpServerConfig {
 
 /** A question about one message of a session: did the person write it, with this line in it? */
 export interface PersonMessageQuery {
-  /** The conversation file, as the hook input gives it; refused when it is not the session's. */
-  transcript: string;
+  /**
+   * The conversation file, as the hook input gives it; refused when it is not the session's. Left out for
+   * a session other than the hook's: the provider looks for its file in the conversations folder of `env`.
+   */
+  transcript?: string;
   session: string;
   /** The message's identifier, as the hook input gives it. */
   message: string;

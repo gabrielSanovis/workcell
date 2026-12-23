@@ -66,7 +66,7 @@ pelo hook `UserPromptSubmit` (abaixo). Assim o modelo não tem como aprovar.
 | `render` | `post-tool-use.ps1`, quando o inspetor aprova | o lote aprovado e o manifest | `ok`, ou o erro do parser; por destino, o texto normalizado de cada campo e o hash dele |
 | `result` | hook depois de uma leitura de issue na origem ou de uma escrita num destino externo | a ferramenta, a entrada e a resposta | registra ou atualiza o item lido; ou grava na escrita a situação (enviado ou pendente com motivo) e a chave devolvida |
 | `reserve` | `pre-tool-use.ps1`, antes de liberar com `allow` uma escrita com aval do board | `item`, `target`, `write` (posição da escrita no item) e os `hashes` do aval | `reserved: true` se o aval estava valendo, com a mensagem que o confirmou, e agora está gasto (`used`, `usedAt`); `false` com o motivo, e aí o hook pergunta |
-| `command` | `UserPromptSubmit`, quando a mensagem enviada tem linhas de ação da tela | `prompt` (a mensagem), `person`, `session` e `message` (o identificador da mensagem) | por linha de comando: gravada, recebida (`waiting: true`, o aval, que ainda precisa ser confirmado), ou o motivo da recusa (hash diferente, item ou destino desconhecido, nada a subir, chave com formato errado, linha fora do formato, aval que a mesma mensagem já pediu, sem nome, sem a sessão ou o identificador da mensagem) |
+| `command` | `UserPromptSubmit`, quando a mensagem enviada tem linhas de ação da tela | `prompt` (a mensagem), `person`, `session` e `message` (o identificador da mensagem) | por linha de comando: gravada, recebida (`waiting: true`, o aval ou a sincronização à mão, que ainda precisa ser confirmada), ou o motivo da recusa (hash diferente, item ou destino desconhecido, nada a subir, chave com formato errado, linha fora do formato, linha que a mesma mensagem já trouxe, duas chaves para a mesma escrita na mesma mensagem, sem nome, sem a sessão ou o identificador da mensagem) |
 
 Pelo terminal (`node .claude/factory/board.mjs <comando>`), nada é aprovado, sincronizado nem gasto,
 diga a entrada o que disser:
@@ -85,11 +85,21 @@ Cada linha de uma mensagem vale uma vez só ([data-model.md](../data-model.md), 
 - a mesma mensagem mandada de novo é recusada, tenha o aval sido usado, retirado ou não; linhas para
   destinos diferentes não se bloqueiam;
 - a linha repetida dentro da mensagem deixa um pedido só, e a segunda volta como recebida;
-- "Retiro o aval de" remove na hora o aval e os pedidos daquele item e destino, de qualquer sessão, e
-  não precisa do nome da pessoa; outro destino não muda;
-- as linhas valem na ordem em que estão: aprovar depois de retirar, na mesma mensagem, deixa o pedido.
+- "Retiro o aval de" remove na hora o aval e os pedidos de aval daquele item e destino, de qualquer
+  sessão, e não precisa do nome da pessoa; outro destino não muda. Uma linha "Sincronizei à mão" à espera
+  não é aval: ela fica, e a resposta diz isso;
+- as linhas valem na ordem em que estão: aprovar depois de retirar, na mesma mensagem, deixa o pedido;
+- duas linhas "Sincronizei à mão" válidas, com chaves diferentes para o mesmo item e destino, na mesma
+  mensagem: nenhuma vale, e as duas voltam recusadas. O board não sabe qual é a certa, e fechar a escrita
+  é final.
 
-Confirmar um pedido de aval não é comando: só os hooks fazem isso, no próprio processo, com a função
+A linha "Sincronizei à mão" confirmada fecha as escritas abertas daquele item e destino e grava a chave, no
+item e no mapa de chaves (`keys.json`). O mapa é gravado antes do item, dentro da trava do item: se o
+processo morrer no meio, ou o mapa estiver ocupado, o pedido continua no item, e o próximo hook refaz a
+confirmação. Se nada mais está aberto na hora de confirmar, o pedido sai com o motivo, e a situação e a chave
+não mudam. O mesmo vale para um aval confirmado depois dela: não há mais o que aprovar.
+
+Confirmar um pedido não é comando: só os hooks fazem isso, no próprio processo, com a função
 `confirmRequests`.
 
 O aval é gasto antes da chamada sair (`reserve`), não depois: um aval do board libera uma chamada
@@ -157,8 +167,8 @@ são pedidos ao Claude.
 |---|---|---|
 | Aprovar para `<destino>` | `Aprovo subir <item> para <destino> (sha256 <h1>,<h2>...)` | comando: deixa um pedido de aval se os hashes baterem com os campos atuais da escrita (FR-028); ele vira aval quando a mensagem é confirmada ([hooks.md](hooks.md)) |
 | Aprovar de novo para `<destino>` | a mesma linha de aprovar | o botão de aprovar, enquanto uma linha de aval espera: serve para enviá-la em outra conversa |
-| Retirar aval (com um aval ou um pedido de aval) | `Retiro o aval de <item> para <destino>` | comando: remove o aval e os pedidos a confirmar |
-| Informar chave | `Sincronizei à mão <item> no <destino> com a chave <chave> (sha256 <h1>,<h2>...)` | comando: confere os hashes, como no aval, e o `keyPattern`, e marca `synced-manually` (FR-033) |
+| Retirar aval (com um aval ou um pedido de aval) | `Retiro o aval de <item> para <destino>` | comando: remove o aval e os pedidos de aval a confirmar |
+| Informar chave | `Sincronizei à mão <item> no <destino> com a chave <chave> (sha256 <h1>,<h2>...)` | comando: confere os hashes, como no aval, e o `keyPattern`, e deixa um pedido; a escrita só fica `synced-manually`, com a chave, quando a mensagem é confirmada (FR-033, [hooks.md](hooks.md)) |
 | Subir | `Suba <item> para <destino>.` | Claude: `pending`, depois a escrita no destino com o hook do R5 |
 | Reler | `Releia na origem: <chave>, <chave>...` | Claude: ferramenta de leitura da origem |
 | Ver o texto das escritas | `Abra no board o item <item>.` | Claude: `open_board` com `filter.item`, que traz o texto de cada escrita e o da origem |
@@ -176,7 +186,7 @@ sistemas, `~/.local/share/workcell/boards/<fábrica>/`):
 
 ```text
 board.json             # versão do formato, nome da fábrica, data de criação
-items/<id>.json        # um item (data-model.md), com escritas, avais, pedidos de aval, linhas já tratadas e situação por destino
+items/<id>.json        # um item (data-model.md), com escritas, avais, pedidos a confirmar, linhas já tratadas e situação por destino
 keys.json              # "<destino>:<chave>" → id do item
 ```
 
