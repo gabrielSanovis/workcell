@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { confirmRequests as confirmOnBoard } from '../board/hook-commands.js';
+import type { LineRequest } from '../board/items.js';
 import type { RequestOutcome, RequestScope } from '../board/requests.js';
 import type { PersonMessageReason } from '../provider/adapter.js';
 import { getHooksProvider } from '../provider/hooks-registry.js';
@@ -86,6 +87,18 @@ function itemsToSettle(manifest: Loose, env: NodeJS.ProcessEnv, session: string)
   });
 }
 
+/** What did not happen because the lines of each kind did not count, and how to go on. */
+const DROPPED: Record<LineRequest['kind'], string> = { approve: 'hooks.board.dropped', synced: 'hooks.board.droppedSync' };
+
+/** The dropped requests for the person, by kind; '' when there is none. */
+function droppedText(manifest: Loose, outcomes: RequestOutcome[]): string {
+  const texts = Object.entries(DROPPED).flatMap(([kind, head]) => {
+    const lines = outcomes.flatMap((o) => (o.result === 'dropped' && o.request.kind === kind ? [message(manifest, 'hooks.board.droppedRequest', { item: o.item, target: o.request.target, why: o.reason })] : []));
+    return lines.length ? [message(manifest, head), ...lines] : [];
+  });
+  return texts.join('\n');
+}
+
 /** When the requests are settled outside a write: at the end of the turn, or on the submit of the message `sending`. */
 export type SettleMoment = { hook: 'stop' } | { hook: 'pre-tool-use'; sending: string };
 
@@ -95,17 +108,15 @@ export type SettleMoment = { hook: 'stop' } | { hook: 'pre-tool-use'; sending: s
  */
 export async function settleRequests(io: HookIO, project: string, manifest: Loose, payload: Loose, { hook, ...of }: SettleMoment): Promise<string> {
   const log = (why: string) => io.err(`${message(manifest, 'hooks.log', { hook, message: why })}\n`);
-  const dropped: string[] = [];
+  const settled: RequestOutcome[] = [];
   try {
     for (const item of itemsToSettle(manifest, io.env, s(payload?.session_id))) {
       const { outcomes, error } = await confirmRequests(io, project, manifest, payload, { ...of, item });
       if (error !== undefined) log(error);
-      for (const o of outcomes) {
-        if (o.result === 'dropped') dropped.push(message(manifest, 'hooks.board.droppedRequest', { item, target: o.request.target, why: o.reason }));
-      }
+      settled.push(...outcomes);
     }
   } catch (e) {
     log((e as Error).message);
   }
-  return dropped.length === 0 ? '' : [message(manifest, 'hooks.board.dropped'), ...dropped].join('\n');
+  return droppedText(manifest, settled);
 }

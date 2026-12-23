@@ -162,9 +162,12 @@ export class BoardStore {
     return items.filter((i): i is Awaited<T> => i !== undefined).map((i) => itemFromDisk(i)) as T[];
   }
 
-  /** Lê, muda e grava um item sob a trava; `change` recebe `undefined` quando o item não existe. */
-  async updateItem<T>(id: string, change: (current: T | undefined) => T): Promise<T> {
-    const next = await this.update<T>(this.itemFile(id), (current) => itemToDisk(change(itemFromDisk(current)), this.format));
+  /**
+   * Lê, muda e grava um item sob a trava; `change` recebe `undefined` quando o item não existe. It may
+   * record something else first, still under the item's lock: only the keys, which never lock an item.
+   */
+  async updateItem<T>(id: string, change: (current: T | undefined) => T | Promise<T>): Promise<T> {
+    const next = await this.update<T>(this.itemFile(id), async (current) => itemToDisk(await change(itemFromDisk(current)), this.format));
     return itemFromDisk(next) as T;
   }
 
@@ -183,11 +186,11 @@ export class BoardStore {
     return seq[name]!;
   }
 
-  private async update<T>(file: string, change: (current: T | undefined) => T): Promise<T> {
+  private async update<T>(file: string, change: (current: T | undefined) => T | Promise<T>): Promise<T> {
     if (this.readOnly) throw new BoardReadOnlyError(tBoard('board.store.readOnly', { format: this.format, known: BOARD_FORMAT }));
     const release = await this.lock(file);
     try {
-      const next = change(await readJson<T>(file));
+      const next = await change(await readJson<T>(file));
       await mkdir(dirname(file), { recursive: true });
       await writeAtomic(file, next);
       return next;

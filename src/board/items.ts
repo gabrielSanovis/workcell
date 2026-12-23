@@ -37,7 +37,7 @@ export const isConfirmed = (approval: Partial<Approval>): boolean => Boolean(app
 
 /** A line the person sent that waits for its message to be found in the conversation (requests.ts). */
 export interface LineRequest {
-  kind: 'approve';
+  kind: 'approve' | 'synced';
   target: string;
   /** The line as sent, without the spaces around it. */
   line: string;
@@ -51,7 +51,7 @@ export interface LineRequest {
 /**
  * What a line of a message asked of the item, kept after it was confirmed, used, withdrawn or dropped: the
  * same message does not ask for it again (requests.ts). The session is left out on purpose: a replay that
- * claims another session is still a replay.
+ * claims another session is still a replay. So is the key of a 'synced' line: a message gives one key only.
  */
 export type HandledLine = Pick<LineRequest, 'kind' | 'target' | 'message'>;
 
@@ -102,6 +102,15 @@ export interface ItemWrite {
  */
 export function lineHashes(tw: TargetWrite): string[] {
   return [...Object.values(tw.hashes), ...(tw.id ? [tw.id] : [])];
+}
+
+/**
+ * Whether a line of the person is about this write: it cites all of the write's hashes. A line left by a
+ * conversation that ended says nothing about the writes recorded after it, even for the same item and target.
+ */
+export function citesWrite(line: string, tw: Pick<TargetWrite, 'hashes' | 'id'>): boolean {
+  const cited = new Set((/\(sha256 ([0-9a-f,\s]*)\)/.exec(line)?.[1] ?? '').split(',').map((h) => h.trim()));
+  return [...Object.values(tw.hashes ?? {}), ...(tw.id ? [tw.id] : [])].every((h) => cited.has(h));
 }
 
 export interface SourceInfo {

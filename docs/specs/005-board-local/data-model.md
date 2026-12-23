@@ -80,17 +80,17 @@ ao abri-lo.
 Vale só para aquele item, destino e escrita, e só enquanto os hashes baterem com os `fields`
 atuais. Retirar o aval apaga o registro, e a linha que o deu continua em `handledLines`.
 
-### Pedido de aval (`requests[]`, no item)
+### Pedido a confirmar (`requests[]`, no item)
 
-A linha "Aprovo subir" que a pessoa enviou e que ainda não foi confirmada. Não é aval. Opcional: um
-item sem pedido não tem o campo.
+A linha "Aprovo subir" ou "Sincronizei à mão" que a pessoa enviou e que ainda não foi confirmada. Não é
+aval nem fecha a escrita. Opcional: um item sem pedido não tem o campo.
 
 | Campo | Regra |
 |---|---|
-| `kind` | `approve` |
+| `kind` | `approve` (vira aval) ou `synced` (a escrita fica `synced-manually`, com a chave da linha) |
 | `target`, `line` | o destino e a linha como foi enviada |
 | `session`, `message` | a sessão e o identificador da mensagem; com `line`, identificam o pedido, que não se repete |
-| `by`, `at` | a pessoa (nome do `factory/local.yaml`) e quando enviou; passam para o aval |
+| `by`, `at` | a pessoa (nome do `factory/local.yaml`) e quando enviou; passam para o aval; no `synced`, `at` vira o `sentAt` da escrita |
 
 ### Linhas já tratadas (`handledLines[]`, no item)
 
@@ -99,13 +99,14 @@ nem com o aval usado ou retirado. Opcional: um item sem linha tratada não tem o
 
 | Campo | Regra |
 |---|---|
-| `kind`, `target` | o que a linha pede (hoje, `approve`) e para qual destino |
+| `kind`, `target` | o que a linha pede (`approve` ou `synced`) e para qual destino |
 | `message` | o identificador da mensagem |
 
 - A linha entra aqui quando vira pedido, na mesma gravação, e não sai mais: nem com o pedido confirmado,
   descartado ou retirado, nem com um lote gravado de novo.
 - Os três campos são a identidade. O texto da linha fica de fora, para que um espaço, um ponto ou outra
-  ordem dos hashes não faça dela outra linha. A sessão também: repetir a mensagem dizendo outra sessão
+  ordem dos hashes não faça dela outra linha. A chave do `synced` também: uma mensagem dá uma chave só.
+  A sessão também: repetir a mensagem dizendo outra sessão
   continua sendo repetir.
 - Nada é apagado por idade: uma mensagem antiga pode ser repetida a qualquer momento.
 

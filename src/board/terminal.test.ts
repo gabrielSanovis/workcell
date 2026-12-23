@@ -146,5 +146,7 @@ test('conversation: approving, using the approval and syncing by hand work as be
   assert.equal((await p.write()).approval?.used, true);
   assert.equal(p.push(), 'ask');
   p.say(p.synced);
+  assert.equal((await p.write()).status, 'to-push');
+  await p.confirm();
   assert.equal((await p.write()).status, 'synced-manually');
 });

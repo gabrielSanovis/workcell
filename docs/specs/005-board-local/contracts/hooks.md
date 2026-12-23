@@ -47,7 +47,9 @@ como `a-subir`. O início de sessão avisa que falta o Node (FR-040).
 | outras ferramentas do `factory-board` | seguem |
 | escrita num destino externo, com estação ativa | regras da spec 004 (máquina, limites, argumentos), mas o conteúdo é conferido em `inspection.rendered.<destino>`; `renderError` recusa tudo; sem `inspection.recorded` (o lote ainda não foi ao board), `deny` |
 | escrita num destino externo, sem estação ativa (ou que não confere com a estação ativa) | procura em todos os itens do board uma escrita `a-subir` ou `pendente` daquele destino, da mesma ferramenta, em que o conteúdo da chamada está nos `fields` e os outros argumentos (chaves, projeto, tipo, pai, link, transição) são os de `call.args`, sem faltar nem sobrar nenhum; a marca `<chave de X no destino>` vale a chave que o board já guardou do item X criado no mesmo lote. Sem escrita, `deny` com o motivo da estação. O carimbo leva a estação e a máquina da escrita, e a resposta avisa quando o item mudou na origem (FR-026) |
-| escrita achada, e o item tem pedido de aval desta sessão | antes de procurar o aval, o hook confirma os pedidos desta sessão naquele item: o adaptador do provedor procura no transcript a mensagem da pessoa, e o board confere os hashes de novo, dentro da trava. Confirmado, o pedido vira aval; se o texto mudou, ele sai; se a mensagem não foi achada, ele fica. Depois valem as linhas abaixo |
+| escrita achada, e o item tem pedido desta sessão | antes de procurar o aval, o hook confirma os pedidos desta sessão naquele item: o adaptador do provedor procura no transcript a mensagem da pessoa, e o board confere os hashes de novo, dentro da trava. Confirmado, o pedido vira aval; se o texto mudou, ele sai; se a mensagem não foi achada, ele fica. Depois valem as linhas abaixo |
+| escrita achada, e um pedido "Sincronizei à mão" dela foi confirmado agora | `deny` com o motivo e a chave: o board fechou a escrita, e subir a faria duas vezes no destino |
+| escrita achada e ainda aberta, com um pedido "Sincronizei à mão" que cita os hashes dela, de qualquer sessão, que não foi confirmado ou saiu agora | `ask` com o motivo, mesmo com aval do board, que não é gasto: a escrita pode já estar no destino |
 | escrita achada e há aval do board válido | o hook gasta o aval (comando `reserve`, no próprio processo) e responde `allow` com o carimbo (`aval de <pessoa> (board)`) em `updatedInput` |
 | escrita achada e não há aval do board, ele não pôde ser gasto, ou a chamada tem argumento que o hook não confere (o id da transição, que só o destino sabe; a marca de um item que ainda não tem chave) | `ask` com o carimbo (`aval de <pessoa> (conversa)`), como hoje, e o aviso do que a fábrica não conferiu; se um pedido não foi confirmado, ou o aval não diz a mensagem que o confirmou, o motivo e como seguir |
 
@@ -73,9 +75,10 @@ chama o comando `command` do board, no próprio processo, com essas linhas e dev
 `additionalContext` o resultado de cada uma (gravada, recebida ou recusada com o motivo). O resto da
 mensagem segue para o modelo sem mudança.
 
-A linha de aprovar é só recebida: nesta hora a mensagem ainda não está no transcript. Ela fica no item
+As linhas de aprovar e de informar a chave são só recebidas: nesta hora a
+mensagem ainda não está no transcript. Cada uma fica no item
 como pedido, com a sessão e o identificador da mensagem (`session_id` e `prompt_id` da entrada; sem um
-deles, é recusada), e só vira aval quando um hook a confirma: o `PreToolUse`, o `Stop` ou o
+deles, é recusada), e só vira aval, ou fecha a escrita com a chave, quando um hook a confirma: o `PreToolUse`, o `Stop` ou o
 `UserPromptSubmit` da mensagem seguinte. A mesma mensagem mandada de novo ao hook é recusada, com o motivo
 ([board.md](board.md#comandos-para-os-hooks)).
 
@@ -87,10 +90,11 @@ A ordem, em toda mensagem da sessão, também sem linha de comando:
    não está no transcript;
 3. as linhas novas são tratadas.
 
-O descarte vai no `additionalContext`, com o motivo, como aprovar e o pedido para o modelo avisar a
+O descarte vai no `additionalContext`, com o motivo, como seguir (um texto para os avais e outro para as
+sincronizações) e o pedido para o modelo avisar a
 pessoa, e também direto à pessoa, em `systemMessage`. Sem descarte e sem linha de comando, a saída é vazia.
 Se o board está ocupado, só para leitura ou com erro, nada é descartado, porque a causa não é a mensagem:
-o pedido fica, sem valer como aval, a próxima escrita pergunta com o motivo, e o próximo hook tenta de
+o pedido fica, sem efeito, a próxima escrita pergunta com o motivo, e o próximo hook tenta de
 novo.
 
 - **Origem da linha:** só a mensagem da pessoa é lida. Texto de ferramenta, de issue ou do modelo
@@ -111,9 +115,10 @@ Acrescenta, como aviso (a sessão segue):
 
 ## `stop.ps1` (`Stop`)
 
-Antes do resumo de consumo da spec 004, e com ou sem estação ativa, confirma os pedidos de aval desta
+Antes do resumo de consumo da spec 004, e com ou sem estação ativa, confirma os pedidos desta
 sessão em todos os itens. O pedido cuja mensagem não foi achada fica, sem aviso; o que saiu porque o texto
-da escrita mudou é dito à pessoa em `systemMessage`, com o resumo na mesma saída quando há os dois. Um
+da escrita mudou, ou porque ela já não está aberta, é dito à pessoa
+em `systemMessage`, com o resumo na mesma saída quando há os dois. Um
 problema do board não faz o hook falhar nem barra o fim do turno: o pedido fica.
 
 O `Stop` e o `UserPromptSubmit` só abrem o board e o transcript quando o arquivo de algum item tem um
