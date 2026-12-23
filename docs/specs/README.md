@@ -12,6 +12,7 @@ Os documentos de desenho das duas primeiras versões do workcell, escritos com o
 | next | [007-plant-products](007-plant-products/) | plant `schemaVersion` 4 and preset `presetSchema` 2: targets, origins, products and lines in place of tracker states and routes (draft, issue #73) |
 | next | [008-declarative-adapter](008-declarative-adapter/) | the target adapter as data in the preset, with operation classes (read, local, external, irreversible) that generate the guards; Jira and GitHub as built-in declarative adapters (draft, issue #107) |
 | next | [009-repository-forge](009-repository-forge/) | the repository and its forge as a second target: item branch, commits, pull request, review and merge with their classes and guards, and the stations `implement` and `review` (draft, issue #120) |
+| next | [010-unattended-lines](010-unattended-lines/) | `workcell run` and `workcell serve`: lines started by an event, a schedule or a delivery, with signed asynchronous approval; watchers and the scope of independent lines (draft, issue #78, with #79 and #80) |
 
 Cada pasta tem a `spec.md` (o que e por quê), a `research.md` (as decisões), o `data-model.md` e os
 `contracts/` (os formatos: configuração, CLI, hooks, gerados, preset, board e lote).
