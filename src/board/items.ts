@@ -25,6 +25,25 @@ export interface Approval {
   /** Gasto pelo hook antes da chamada sair (comando `reserve`): o aval libera uma chamada só. */
   used: boolean;
   usedAt?: string;
+  /** The session and the message that confirmed it; without them, it does not release a write. */
+  session?: string;
+  message?: string;
+}
+
+/** Whether the person's message was found for this approval; one given before issue #135 does not say. */
+export const isConfirmed = (approval: Partial<Approval>): boolean => Boolean(approval.session && approval.message);
+
+/** A line the person sent that waits for its message to be found in the conversation (requests.ts). */
+export interface LineRequest {
+  kind: 'approve';
+  target: string;
+  /** The line as sent, without the spaces around it. */
+  line: string;
+  session: string;
+  /** The message's identifier, as the provider gives it to the hook. */
+  message: string;
+  by: string;
+  at: string;
 }
 
 /** Uma escrita da fábrica num destino. */
@@ -97,6 +116,8 @@ export interface Item {
   station?: string;
   keys: Record<string, string>;
   writes: ItemWrite[];
+  /** Lines still to confirm, which are not approvals; absent when there is none. */
+  requests?: LineRequest[];
   changedAtSource?: boolean;
   missingAtSource?: boolean;
 }

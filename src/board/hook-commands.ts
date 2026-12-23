@@ -2,7 +2,9 @@ import { tBoard } from '../i18n/board.js';
 import { setLocale } from '../i18n/locale.js';
 import { reserveApproval, runCommands } from './commands.js';
 import { BoardConfigError, readBoardConfig, readBoardLocale } from './config.js';
+import type { LineRequest } from './items.js';
 import { renderForHook } from './render.js';
+import { confirmRequests as confirmInStore, type RequestAnswer, type RequestOutcome } from './requests.js';
 import { recordResult, type HookPayload } from './result.js';
 import { BoardBusyError, boardDir, BoardReadOnlyError, BoardStore, InvalidItemIdError } from './store.js';
 
@@ -40,7 +42,9 @@ async function openStore(root: string, env: NodeJS.ProcessEnv) {
 async function runLines(input: Record<string, unknown>, root: string, env: NodeJS.ProcessEnv, withdrawOnly: boolean) {
   const { store, manifest } = await openStore(root, env);
   const lines = String(input.prompt ?? '').split(/\r?\n/);
-  const results = await runCommands({ store, manifest, person: String(input.person ?? ''), at: new Date().toISOString(), withdrawOnly }, lines);
+  const text = (value: unknown) => String(value ?? '');
+  const sent = { person: text(input.person), session: text(input.session), message: text(input.message) };
+  const results = await runCommands({ store, manifest, ...sent, at: new Date().toISOString(), withdrawOnly }, lines);
   return { ok: true, results };
 }
 
@@ -94,6 +98,20 @@ async function answer(text: string, root: string, run: (input: Record<string, un
 /** A board command called by a hook, in the same process. */
 export function boardCommand(command: HookCommand, text: string, root: string, env: NodeJS.ProcessEnv): Promise<Record<string, unknown>> {
   return answer(text, root, (input) => HOOK_COMMANDS[command](input, root, env));
+}
+
+/**
+ * Confirms the requests of a session (requests.ts). It is not a `HookCommand`, so no command name leads
+ * to it: a hook calls it in the same process, with the function that looks for the message.
+ */
+export async function confirmRequests(
+  of: { session: string; item?: string },
+  root: string,
+  env: NodeJS.ProcessEnv,
+  ask: (request: LineRequest) => RequestAnswer,
+): Promise<{ outcomes: RequestOutcome[]; error?: string }> {
+  const out = await answer(JSON.stringify(of), root, async () => ({ outcomes: await confirmInStore((await openStore(root, env)).store, of, ask) }));
+  return { outcomes: (out.outcomes as RequestOutcome[] | undefined) ?? [], ...(out.error === undefined ? {} : { error: String(out.error) }) };
 }
 
 /** `command` from the terminal: withdrawals run; approving and syncing by hand are refused, line by line. */

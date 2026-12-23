@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import { lineHashes, type Item } from '../board/items.js';
 import { boardDir } from '../board/store.js';
 import { runApply } from '../commands/run.js';
+import { conversation } from '../testing/conversation.js';
 import { fakeGit, PROJECT_CONFIG_V3 as PROJECT_CONFIG, projectFixture, tempDir, writeTree } from '../testing/fixtures.js';
 import { runHook } from '../testing/hooks.js';
 
@@ -35,12 +36,13 @@ async function project(t: Parameters<typeof tempDir>[0]) {
   const { diag } = await runApply({ dir: root, json: false, check: false }, { out: () => {}, err: () => {}, git: fakeGit().git, cacheDir: await tempDir(t), motorVersion: '0.1.0' });
   assert.deepEqual(diag.errors, []);
   const data = await tempDir(t);
-  return { root, env: { LOCALAPPDATA: data, XDG_DATA_HOME: data } };
+  const chat = await conversation(t, root, { LOCALAPPDATA: data, XDG_DATA_HOME: data }, SESSION);
+  return { root, env: chat.env, chat };
 }
 
 type P = Awaited<ReturnType<typeof project>>;
 const pre = (p: P, tool_name: string, tool_input: unknown, env: Record<string, string> = {}) =>
-  runHook(p.root, PRE, { session_id: SESSION, hook_event_name: 'PreToolUse', cwd: p.root, tool_name, tool_input }, { ...p.env, ...env });
+  runHook(p.root, PRE, { session_id: SESSION, transcript_path: p.chat.transcript, hook_event_name: 'PreToolUse', cwd: p.root, tool_name, tool_input }, { ...p.env, ...env });
 const decision = (run: ReturnType<typeof pre>) => (run.json as Out).hookSpecificOutput;
 const post = (p: P, payload: Record<string, unknown>, env: Record<string, string> = {}) =>
   runHook(p.root, POST, { session_id: SESSION, hook_event_name: 'PostToolUse', cwd: p.root, ...payload }, { ...p.env, ...env });
@@ -155,11 +157,10 @@ async function pending(p: P, lote: string, station = 'refinar') {
   return recordBatch(store, (await readBoardConfig(p.root)).manifest, { station, issue: 'DEMO-1', lote, at: '2026-11-27T11:00:00.000Z' });
 }
 
-const prompt = (p: P, text: string, env: Record<string, string> = {}) =>
-  runHook(p.root, PRE, { session_id: SESSION, hook_event_name: 'UserPromptSubmit', cwd: p.root, prompt: text }, { ...p.env, ...env });
+const prompt = (p: P, text: string) => p.chat.say(text).run;
 const context = (run: ReturnType<typeof prompt>) => (run.json as { hookSpecificOutput: { additionalContext: string } }).hookSpecificOutput.additionalContext;
 
-test('the person\'s lines: the hook records them through the board and returns each result; without a line, nothing', async (t) => {
+test('the person\'s lines: the hook hands them to the board and returns each result; without a line, nothing', async (t) => {
   const p = await project(t);
   await pending(p, '<write op="update_issue" issue="DEMO-1"><field name="description"><p>Ação no caixa.</p></field></write>');
   const line = await approveLine(p, 'jira-DEMO-1');
@@ -167,9 +168,10 @@ test('the person\'s lines: the hook records them through the board and returns e
   assert.equal(ok.status, 0, ok.stderr);
   const text = context(ok);
   assert.match(text, /não as repita nem chame ferramenta para elas/);
-  assert.match(text, /- gravada \(Aprovo subir jira-DEMO-1 para jira \(sha256 [0-9a-f]{64}(,[0-9a-f]{64})*\)\): aval gravado/);
+  assert.match(text, /- recebida, a confirmar \(Aprovo subir jira-DEMO-1 para jira \(sha256 [0-9a-f]{64}(,[0-9a-f]{64})*\)\): linha recebida/);
   assert.match(text, /- recusada \(Retiro o aval de jira-DEMO-9 para jira\): o board não tem o item jira-DEMO-9/);
-  assert.equal((await boardItem(p, 'jira-DEMO-1')).writes[0]!.targets.jira!.approval?.by, 'Ana');
+  const item = await boardItem(p, 'jira-DEMO-1');
+  assert.deepEqual([item.requests?.map((r) => r.by), item.writes[0]!.targets.jira!.approval], [['Ana'], undefined]);
   assert.equal(prompt(p, 'Me mostre o board').stdout, '');
 });
 
@@ -218,13 +220,13 @@ test('subir do board: chaves de itens do lote conferidas pelo board; transição
   post(p, { tool_name: second!.tool, tool_input: second!.args, tool_response: '{"key":"DEMO-12"}' });
   // A linha sem nenhum hash não aprova mais escrita sem texto: ela precisa da identidade da escrita.
   assert.match(context(prompt(p, `Aprovo subir ${link!.item} para jira (sha256 )`)), /- recusada/);
-  assert.match(context(prompt(p, await approveLine(p, link!.item))), /- gravada/);
+  assert.match(context(prompt(p, await approveLine(p, link!.item))), /- recebida, a confirmar/);
   const linked = { ...link!.args, inward_issue_key: 'DEMO-11', outward_issue_key: 'DEMO-12' };
   assert.equal(decision(pre(p, link!.tool, { ...linked, outward_issue_key: 'DEMO-999' })).permissionDecision, 'deny');
   assert.equal(decision(pre(p, link!.tool, { ...linked, link_type: 'Relates' })).permissionDecision, 'deny');
   assert.equal(decision(pre(p, link!.tool, linked)).permissionDecision, 'allow');
   // O id da transição só o Jira sabe: a fábrica não o confere, e a pessoa confirma mesmo com o aval do board.
-  assert.match(context(prompt(p, await approveLine(p, 'jira-DEMO-1'))), /- gravada/);
+  assert.match(context(prompt(p, await approveLine(p, 'jira-DEMO-1'))), /- recebida, a confirmar/);
   const moved = decision(pre(p, transition!.tool, { ...transition!.args, transition_id: '31' }));
   assert.equal(moved.permissionDecision, 'ask');
   assert.match(moved.permissionDecisionReason, /A fábrica não confere transition_id desta chamada/);

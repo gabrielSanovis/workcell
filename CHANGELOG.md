@@ -8,7 +8,11 @@ estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração m
 
 - The board's command line no longer approves, marks as synced by hand or uses an approval (#133).
   `board.mjs reserve` always refuses, and `board.mjs command` runs only the "Retiro o aval de" lines. The
-  refusal says why and how to approve in the conversation, where nothing changes.
+  refusal says why and how to approve in the conversation.
+- An "Aprovo subir" line sent in the conversation is now received first, and becomes an approval only
+  when the next write finds the person's message in the session's transcript (#135). What you send does
+  not change. When the message cannot be confirmed, the write asks, with the reason. A board approval
+  given before this update does not say which message gave it, so its write asks again.
 
 ## 0.43.1
 

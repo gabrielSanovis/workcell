@@ -7,6 +7,7 @@ import { recordBatch } from './batch.js';
 import { runCommands, type CommandContext } from './commands.js';
 import { readPerson } from './config.js';
 import { lineHashes, type Item } from './items.js';
+import { confirmRequests } from './requests.js';
 import { BoardStore } from './store.js';
 import { testManifest } from './test-manifest.js';
 import { setLocale } from '../i18n/locale.js';
@@ -31,7 +32,7 @@ async function setup(t: TestContext) {
   await recordBatch(store, manifest, { station: 'refinar', issue: 'DEMO-1', lote: COMMENT, at: AT });
   const item = (await store.readItem<Item>('jira-DEMO-1'))!;
   const line = `Aprovo subir jira-DEMO-1 para jira (sha256 ${lineHashes(item.writes[0]!.targets.jira!).join(',')})`;
-  const ctx: CommandContext = { store, manifest, person: 'Ana', at: AT };
+  const ctx: CommandContext = { store, manifest, person: 'Ana', at: AT, session: 's1', message: 'm1' };
   return { store, manifest, line, ctx };
 }
 
@@ -66,6 +67,8 @@ test('a linha com a identidade de cada escrita aberta aprova, inclusive a sem te
   const hashes = item.writes.flatMap((w) => lineHashes(w.targets.jira!));
   const [result] = await runCommands(ctx, [`Aprovo subir jira-DEMO-1 para jira (sha256 ${hashes.join(',')})`]);
   assert.equal(result!.ok, true, result!.message);
+  assert.deepEqual(await approvals(store), [undefined, undefined], 'só depois de confirmada');
+  await confirmRequests(store, { session: 's1' }, () => ({ confirmed: true }));
   assert.deepEqual(await approvals(store), ['Ana', 'Ana']);
 });
 
