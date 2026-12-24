@@ -5,6 +5,7 @@ import { FACTORY_PATH_MARK } from '../generate/hooks.js';
 import { SETTINGS } from '../generate/settings-path.js';
 import { compareVersions, parseVersion, type Version } from '../config/semver.js';
 import { t } from '../i18n/index.js';
+import { FIND_RUNNER, POWERSHELL_RUNNERS, UNIX_RUNNERS, WINDOWS_RUNNERS } from '../util/shell-runners.js';
 import type { HookProbe, McpServerConfig, ProviderAdapter } from './adapter.js';
 import { personMessage, userHome } from './claude-code-transcript.js';
 
@@ -184,24 +185,18 @@ function probe(hook: Hook | undefined, dir: string, input: Record<string, unknow
   return { command: expand(hook.command), args: (hook.args as unknown[]).map((a) => expand(String(a))), input: JSON.stringify(input) };
 }
 
-/** Unix programs, by name or by path (`/usr/bin/env`, `/bin/dash`). */
-const UNIX_RUNNERS = ['sh', 'bash', 'dash', 'zsh', 'ksh', 'env', 'sudo', 'xargs', 'nohup', 'watch', 'setsid', 'ionice', 'flock', 'eval', 'exec', 'npx'];
-/** Windows programs, by name or by path, with or without `.exe` (`C:\Windows\System32\cmd.exe /c`). */
-const WINDOWS_RUNNERS = ['cmd', 'powershell', 'pwsh', 'bash', 'wsl', 'winpty'];
-/** PowerShell's own: the call operator (`& gh issue ...`), its `eval` (`iex`, `Invoke-Expression`) and `start`. */
-const POWERSHELL_RUNNERS = ['&', 'iex', 'Invoke-Expression', 'start'];
-
 /**
  * Programs that run the command they get as arguments (`bash -c "gh issue ..."`, `cmd /c gh issue ...`),
- * as the start of a rule, by name and by path. Claude Code does not look inside them. The list is
- * closed: one not in it (`docker exec`, `ssh`, `node -e`) passes, a limit of a defense by text.
+ * as the start of a rule, by name and by path. Claude Code does not look inside them. The names
+ * come from the list shared with the shell guard, which is closed: one not in it (`docker exec`, `ssh`,
+ * `node -e`) passes, a limit of a defense by text.
  */
 const RUNNERS = [
-  ...UNIX_RUNNERS.flatMap((n) => [`${n} `, `*/${n} `]),
-  ...WINDOWS_RUNNERS.flatMap((n) => [n, `${n}.exe`].flatMap((p) => [`${p} `, `*\\${p} `, `*/${p} `])),
-  ...POWERSHELL_RUNNERS.map((n) => `${n} `),
+  ...Object.keys(UNIX_RUNNERS).flatMap((n) => [`${n} `, `*/${n} `]),
+  ...Object.keys(WINDOWS_RUNNERS).flatMap((n) => [n, `${n}.exe`].flatMap((p) => [`${p} `, `*\\${p} `, `*/${p} `])),
+  ...Object.keys(POWERSHELL_RUNNERS).map((n) => `${n} `),
   'npx.cmd ',
-  'find *-exec',
+  `${FIND_RUNNER.program} *${FIND_RUNNER.option}`,
 ].filter((form, i, all) => all.indexOf(form) === i);
 
 /**

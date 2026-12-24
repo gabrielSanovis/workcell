@@ -44,6 +44,8 @@ with an alias or a new `schemaVersion` and `workcell migrate`.
 | generated files | gerados | what `workcell apply` writes into the project |
 | provider | provedor | the agent runtime the factory generates for (Claude Code today) |
 | limits | limites | time and cost caps per station run |
+| shell guard | guarda do shell | reads the text of a shell command and answers `read`, `local`, `remote` or `unknown` (`src/hooks/shell-guard.ts`) |
+| runner | executor | a program that runs the command it gets as arguments (`bash -c`, `xargs`): the list the provider's rules and the shell guard share |
 
 ## Generated names
 
