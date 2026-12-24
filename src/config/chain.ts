@@ -40,14 +40,21 @@ function lineField(preset: Preset, line: Line): string {
  * which a person runs on any issue, or from another line, which is a dependency between lines that
  * this version cannot declare (`implicit-line-dependency`). With neither, nothing starts the line
  * (`product-without-origin`).
+ *
+ * A product that only a declared loop brings back to the first station needs no source: the issue
+ * enters new, and comes in that product on the way back (spec 009 R14, `implement` receiving
+ * `review-report`). An `early` loop brings no product, so it does not count.
  */
 function checkStart(ctx: Ctx, line: Line, first: Station): void {
   if (first.accepts.length === 0) return;
+  const looped = new Set((line.loops ?? []).filter((l) => l.to === first.id && !l.early).map((l) => ctx.byId.get(l.from)!.produces));
+  const needed = first.accepts.filter((p) => !looped.has(p));
   const inLine = new Set(lineStations(line));
   const outside = ctx.preset.stations.filter((s) => !inLine.has(s.id) && first.accepts.includes(s.produces));
   const field = lineField(ctx.preset, line);
   if (outside.length === 0) {
-    const params = { line: line.name, station: first.id, products: first.accepts.join(', '), origin: ctx.origin.name };
+    if (needed.length === 0) return;
+    const params = { line: line.name, station: first.id, products: needed.join(', '), origin: ctx.origin.name };
     ctx.diag.error(ctx.file, field, 'product-without-origin', t('preset.chainNoOrigin', params));
     return;
   }
@@ -76,7 +83,8 @@ function keeps(earlier: Station, later: Station): boolean {
  * (`undeclared-cycle`). Not a way back:
  * - a station that receives what it delivers itself (the bug line's `decide`) keeps the product, and
  *   two such stations in a row with the same product (`decide`, then `approve`) only keep it;
- * - a loop declared under `loops` (R17).
+ * - a loop declared under `loops` (R17), unless it is `early`: that one leaves before the delivery, so
+ *   it does not explain why the earlier station receives the product (spec 009 R16).
  * A route's first station enters through the route (R16), so it needs no product of the line in
  * `receives`; one that lists the split product could take the issue again once the route delivers
  * it, and is reported. A back edge shared by two routes is reported once.
@@ -115,7 +123,7 @@ function checkOtherRoutes(ctx: Ctx, line: Line, reported: Set<string>): void {
 
 function isBackEdge(line: Line, earlier: Station, later: Station): boolean {
   if (!earlier.accepts.includes(later.produces) || earlier.id === later.id || keeps(earlier, later)) return false;
-  return !line.loops?.some((l) => l.from === later.id && l.to === earlier.id);
+  return !line.loops?.some((l) => !l.early && l.from === later.id && l.to === earlier.id);
 }
 
 function reportBackEdge(ctx: Ctx, field: string, line: Line, path: LinePath, earlier: Station, later: Station): void {

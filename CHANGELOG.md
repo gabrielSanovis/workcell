@@ -37,6 +37,14 @@ estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração m
   what the board approval guarantees and what it does not; it recommends one key per person at the target (#140).
   The glossary has the new terms.
 - A board line typed with different capital letters is refused with the reason, instead of being ignored (#140).
+- For preset authors (#155): a loop of a line may have `early: true`, to send the issue back **before** the
+  station delivers, with only a comment. `to` does not have to receive the product, and `from` has to list
+  `add_comment` in `writes`. The graph and the generated skills say it. A preset without it generates the same texts.
+- A line may start at a station that receives only what one of its own loops brings back (#155).
+- A bench case may have `change`, a second commit on top of `repo`, and `pullRequest`, given as text (#155). In a
+  case with code, the judge now also gets the `git diff` against `repo`, including what the machine changed. This
+  also applies to the cases that already had `repo`, so their results may change. A case file inside a `.git`
+  folder is refused.
 
 ## 0.43.1
 
