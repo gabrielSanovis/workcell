@@ -4,8 +4,8 @@ import { checkAgainstPreset, CONFIG_FILE, parseFactoryConfig, SCHEMA_OLD } from 
 import { Diagnostics } from '../config/diagnostics.js';
 import { compareVersions, parseVersion } from '../config/semver.js';
 import { t, type MessageKey } from '../i18n/index.js';
-import { CLASSES, defaultApproval, freedReads, type OperationSpec } from '../tracker/declarative/spec.js';
-import type { LoadedAdapter, PresetAdapter } from './adapters.js';
+import { CLASSES } from '../tracker/declarative/spec.js';
+import { type Guards, guardsOf, type PresetAdapter } from './adapters.js';
 import type { Preset, Station } from './model.js';
 
 export const COMPAT_DIR = 'compat';
@@ -87,32 +87,31 @@ function checkAdapter(old: PresetAdapter, current: Preset, previous: string, maj
     return;
   }
   // A broken one has its own error, and nothing to compare.
-  if (!('spec' in next) || !('spec' in old)) return;
-  const added = freedReads(next.spec.reads).filter((tool) => !freedReads(old.spec.reads).includes(tool));
+  if ('error' in next || 'error' in old) return;
+  const [before, after] = [guardsOf(old), guardsOf(next)];
+  const added = after.reads.filter((tool) => !before.reads.includes(tool));
   if (added.length > 0) diag.warn(next.file, 'reads', 'adapter-reads-added', t('preset.readsAdded', { type: old.type, previous, tools: added.join(', ') }));
-  if (!major) checkOperations(old, next, version, diag);
+  if (!major) checkOperations(before, after, { type: old.type, file: next.file, version }, diag);
 }
 
-function checkOperations(old: LoadedAdapter, next: LoadedAdapter, version: string, diag: Diagnostics): void {
-  const lost = Object.keys(old.spec.operations).filter((op) => !(op in next.spec.operations));
-  if (lost.length > 0) diag.error(next.file, 'operations', 'operation-removed', t('preset.operationRemoved', { type: old.type, operations: lost.join(', '), kind: version }));
-  for (const [operation, before] of Object.entries(old.spec.operations)) {
-    const after = next.spec.operations[operation];
+function checkOperations(old: Guards, next: Guards, { type, file, version }: { type: string; file: string; version: string }, diag: Diagnostics): void {
+  const lost = Object.keys(old.operations).filter((op) => !(op in next.operations));
+  if (lost.length > 0) diag.error(file, 'operations', 'operation-removed', t('preset.operationRemoved', { type, operations: lost.join(', '), kind: version }));
+  for (const [operation, before] of Object.entries(old.operations)) {
+    const after = next.operations[operation];
     if (after === undefined) continue;
     const [from, to] = [before.class, after.class];
     if (CLASSES.indexOf(to) < CLASSES.indexOf(from)) {
-      diag.error(next.file, `operations.${operation}.class`, 'class-lowered', t('preset.classLowered', { operation, type: old.type, from, to, kind: version }));
+      diag.error(file, `operations.${operation}.class`, 'class-lowered', t('preset.classLowered', { operation, type, from, to, kind: version }));
       continue;
     }
     // Same class, and the person no longer confirms each call: as weak a guard as a lower class (008 R6).
-    const [was, now] = [approvalOf(before), approvalOf(after)];
+    const [was, now] = [before.approval, after.approval];
     if (to === from && was === 'ask' && now !== 'ask') {
-      diag.error(next.file, `operations.${operation}.approval`, 'class-lowered', t('preset.classLowered', { operation, type: old.type, from: `approval: ${was}`, to: `approval: ${now}`, kind: version }));
+      diag.error(file, `operations.${operation}.approval`, 'class-lowered', t('preset.classLowered', { operation, type, from: `approval: ${was}`, to: `approval: ${now}`, kind: version }));
     }
   }
 }
-
-const approvalOf = (op: OperationSpec): string | undefined => op.approval ?? defaultApproval(op.class);
 
 function kind(version: string): string {
   return version.endsWith('.0') ? 'MINOR' : 'PATCH';

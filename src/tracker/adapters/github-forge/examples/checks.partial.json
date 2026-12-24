@@ -1,0 +1,20 @@
+{
+  "input": {
+    "method": "get_check_runs",
+    "owner": "example-org",
+    "repo": "app",
+    "pullNumber": 57,
+    "perPage": 1
+  },
+  "response": {
+    "total_count": 2,
+    "check_runs": [
+      {
+        "id": 1,
+        "name": "test (ubuntu-latest)",
+        "status": "completed",
+        "conclusion": "success"
+      }
+    ]
+  }
+}

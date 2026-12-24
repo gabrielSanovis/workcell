@@ -1,0 +1,6 @@
+[
+  "https://github.com/example-org/app",
+  "https://github.com/example-org/app.git",
+  "git@github.com:example-org/app.git",
+  "ssh://git@github.com/example-org/app.git"
+]

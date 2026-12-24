@@ -1,0 +1,41 @@
+{
+  "input": {
+    "method": "get",
+    "owner": "example-org",
+    "repo": "app",
+    "pullNumber": 57
+  },
+  "response": {
+    "number": 57,
+    "title": "Accept a pasted email",
+    "body": "Text of a person.",
+    "state": "open",
+    "draft": true,
+    "merged": false,
+    "mergeable_state": "blocked",
+    "html_url": "https://github.com/example-org/app/pull/57",
+    "user": {
+      "login": "octocat"
+    },
+    "head": {
+      "ref": "factory/demo-101",
+      "sha": "4f1c0a9d2b7e8c6a5d3f1e0b9c8a7d6e5f4a3b2c",
+      "repo": {
+        "full_name": "example-org/app"
+      }
+    },
+    "base": {
+      "ref": "main",
+      "sha": "9999999999999999999999999999999999999999",
+      "repo": {
+        "full_name": "example-org/app"
+      }
+    },
+    "additions": 3,
+    "deletions": 1,
+    "changed_files": 1,
+    "commits": 1,
+    "created_at": "2026-12-23T14:11:02Z",
+    "updated_at": "2026-12-23T14:11:02Z"
+  }
+}

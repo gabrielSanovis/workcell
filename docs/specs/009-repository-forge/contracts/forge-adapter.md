@@ -17,7 +17,8 @@ place: pullRequest                   # the only place word of the kind
 server:                              # as in 008
   requiredKeys: [repository, base]
 
-# The addresses a git remote of the repository may have. One group: `owner/name`.
+# The addresses a git remote of the repository may have. One group: `owner/name`. The engine compares
+# each pattern with the whole address, with or without anchors.
 remotes:
   - '^https://forge\.acme\.example/(.+?)(?:\.git)?$'
   - '^git@forge\.acme\.example:(.+?)(?:\.git)?$'
@@ -87,6 +88,10 @@ New ones, checked by the hook against the item of the call:
 | `diffLine` | the line, or the first line, of the finding |
 | `reviewComment` | a comment the board read on the item's pull request |
 
+| `{ list: <rules> }` | the list of `{findings}`: one item per finding with a place, in order, each argument with its rule |
+
+An empty or absent value is refused by these rules: a merge with an empty expected head would merge anything.
+
 `repoOwner`, `repoName`, `free`, `oneOf`, `json`, `content` and `contentList` are 008's. `issueKey`,
 `projectKey` and `issueNumber` are the tracker's: `unknown-arg-rule` in a forge adapter, as these are in
 a tracker one.
@@ -101,6 +106,8 @@ a tracker one.
 | `{pullRequest}` | the number of the item's pull request; without one, the write waits (as a key does today) |
 | `{commit}` | the write's `commit` |
 | `{path}`, `{line}`, `{startLine}`, `{side}` | the place of the finding, in the step `comment` or in the template `finding`; `side` is `new` or `old`, translated by `sides` of the adapter |
+| `{startSide}` | the side of the first line, only in a range: a forge may take another side when it is left out |
+| `{findings}` | the list of the findings with a place, in one call |
 | `{review}` | the summary: heading, the station's text and the list of findings with their links |
 | `{finding}` | the text of the finding: severity, title and comment |
 | `{to}` | the comment being answered |
@@ -136,6 +143,7 @@ reads:
   reviews:                           # required
     tool: get_change_reviews
     list: []                         # the response is the list
+    pages: { size: per_page, max: 100, other: [page] }   # optional: for an answer with no total
     fields: { id: [[id]], url: [[link]], author: [[user, name]], sha: [[commit]], body: [[text]], pending: [[is_draft]] }
   threads:                           # required to answer comments, and with `steps`
     tool: get_change_threads
@@ -172,7 +180,15 @@ createdKey:
   same commit. A complete list with none in it does not count for or against.
 - `total` is the path of a number. When it is larger than the list, the list is one page, and the state is
   `failing` if one in it failed, else `pending`: never `passing`. A role whose tool answers by pages must
-  have `total`; the conformance suite asks for a recorded example of a partial page.
+  have `total` or `pages`; the conformance suite asks for a recorded example of a partial page
+  (`examples/<role>.partial.json`).
+- `pages` is for an answer that does not say how many items there are (GitHub's reviews). The list is whole
+  only when the call asked for the first page with `max` items and got fewer. Otherwise the draft of the
+  token's owner could be on a page nobody read.
+- `pullRequest.fields.headRepository`, optional, is where the head branch is. A pull request from another
+  repository is not recorded, even when its branch has the item's name.
+- Inside `threads`, a field is looked for in the comment, then in its thread.
+- `labelIn` of 008 is of a tracker: `unknown-extractor` here.
 - A pull request whose head branch is not the item's is not recorded on the item.
 - `checks.state` of the board is `failing` if any failed, else `pending` if any is pending or has no state, or there is none,
   else `passing`. No check is never "passing".
@@ -195,6 +211,7 @@ Besides those of 008, which all apply:
 | `class-below-floor` (008) | a class below the floors of the [data model](../data-model.md#kind-forge) |
 | `adapter-schema` (008) | `remotes`, `pipelines` or `ci` missing, or one of these or `shell` in a `tracker` |
 | `incomplete-review-steps` | `steps` without `open`, `comment` or `submit`, or without `reviews.pending` and `threads` |
+| `preset-forge` (warning, `preset-check`) | lists the files of `ci` and the fixed arguments of `submit_review` of a preset's forge |
 | `invalid-pattern` (008) | a `remotes` pattern that does not compile or has not exactly one group |
 | `unknown-extractor` (008) | an extractor outside 008's set, `map` and `match` |
 
@@ -203,5 +220,7 @@ Besides those of 008, which all apply:
 The suite of #59 (`preset-check`), for each forge adapter: every call built from the suite's batch
 passes the adapter's own rules in the hook; the same call with another branch, number, commit or
 repository is refused; a text with the block's marker comes out of the converter harmless; the
-adapter's `remotes` accept its own examples and refuse another repository; each read role reads the
-adapter's recorded example (`examples/<role>.json`, required for a preset's forge adapter).
+adapter's `remotes` accept its own examples (`examples/remotes.json`, addresses of `example-org/app`) and tell
+another repository apart; each read role reads the adapter's recorded example (`examples/<role>.json`,
+`{ input, response }`, required for a preset's forge adapter). A call that has no rule tying it to the
+item is refused too.

@@ -1,0 +1,19 @@
+{
+  "input": {
+    "method": "get_status",
+    "owner": "example-org",
+    "repo": "app",
+    "pullNumber": 57
+  },
+  "response": {
+    "state": "success",
+    "sha": "4f1c0a9d2b7e8c6a5d3f1e0b9c8a7d6e5f4a3b2c",
+    "total_count": 1,
+    "statuses": [
+      {
+        "state": "success",
+        "context": "deploy/preview"
+      }
+    ]
+  }
+}

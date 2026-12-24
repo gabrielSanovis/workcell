@@ -38,8 +38,8 @@ const ctx: CallContext = {
 test('the built-in adapters are the folders of src/tracker/adapters, Jira first, each mapping every write', () => {
   const folders = readdirSync(new URL('../../../src/tracker/adapters/', import.meta.url)).sort();
   assert.deepEqual(Object.keys(builtinAdapters()), ['jira', 'github']);
-  assert.deepEqual([...folders].sort(), ['github', 'jira']);
-  for (const [type, { adapter, docs }] of Object.entries(SOURCES)) {
+  assert.deepEqual(folders, ['github', 'github-forge', 'jira']);
+  for (const [type, { adapter, docs }] of Object.entries(SOURCES).filter(([, source]) => source.adapter.kind === 'tracker')) {
     const spec = parseAdapter(adapter, docs);
     assert.deepEqual(Object.keys(spec.operations).sort(), [...WRITES].sort(), type);
     assert.ok(Object.values(spec.operations).every((op) => op.class === 'external'), `${type}: every tracker write is external`);
@@ -49,7 +49,7 @@ test('the built-in adapters are the folders of src/tracker/adapters, Jira first,
 
 test('no file of src/tracker names a Jira or GitHub tool: the names live in the adapter files (SC-006)', () => {
   const dir = new URL('../../../src/tracker/', import.meta.url);
-  const tools = ['jira_create_issue', 'jira_transition_issue', 'update_issue_labels', 'issue_dependency_write', 'add_issue_comment'];
+  const tools = ['jira_create_issue', 'jira_transition_issue', 'update_issue_labels', 'issue_dependency_write', 'add_issue_comment', 'create_pull_request', 'pull_request_read', 'merge_pull_request', 'submit_pending_pull_request_review'];
   const files = readdirSync(dir, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts'));
   for (const file of files) {
     const text = readFileSync(new URL(file.replace(/\\/g, '/'), dir), 'utf8');
@@ -60,6 +60,8 @@ test('no file of src/tracker names a Jira or GitHub tool: the names live in the 
 test('the format refuses what it does not know, with the code of contracts/adapter.md', () => {
   refusedWith('adapter-schema', (a) => (a.adapterSchema = 2));
   refusedWith('unknown-kind', (a) => (a.kind = 'forge'));
+  refusedWith('unknown-kind', (a) => (a.kind = 'wiki'));
+  for (const key of ['remotes', 'shell', 'pipelines', 'ci', 'denied']) refusedWith('adapter-schema', (a) => (a[key] = []));
   refusedWith('unknown-operation', (a) => (a.operations.merge = a.operations.add_comment));
   refusedWith('unknown-arg-rule', (a) => (a.operations.add_comment.args.comment = 'anything'));
   refusedWith('template-arg-without-rule', (a) => (a.operations.add_comment.call.extra = '{project}'));

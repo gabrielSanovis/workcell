@@ -38,6 +38,9 @@ with an alias or a new `schemaVersion` and `workcell migrate`.
 | engine | motor | the workcell version a preset or factory requires |
 | tracker | tracker | where issues live (Jira, the local board) |
 | target | destino | where products live and writes go (`targets.<name>`; `trackers.<name>` before `schemaVersion` 4) |
+| forge | forge | where the branches, the pull requests and the reviews of the project live (GitHub): the kind of a target, next to `tracker` |
+| block | bloco | the part of a pull request's body that one station writes, between its two marks; the rest is of people and of other stations |
+| finding | achado | one point of a review, with its severity and, when it has one, its line of the diff |
 | origin | origem | where raw material comes from and what wakes the factory (`origins.<name>`) |
 | source | origem | the tracker issues are read from (the origin's target); also where a preset comes from |
 | lockfile | lockfile | `factory/factory.lock`: the exact versions and hashes generated |
@@ -106,6 +109,7 @@ this table in step with `src/config/codes.ts` (a test checks it).
 | `empty-inspection` | `inspecao-vazia` |
 | `empty-route` | `roteiro-vazio` |
 | `engine-mismatch` | — |
+| `engine-operation` | — |
 | `expected-variable-name` | `nome-de-variavel` |
 | `external-dependency` | `dependencia-externa` |
 | `factory-not-installed` | `fabrica-nao-instalada` |
@@ -119,6 +123,7 @@ this table in step with `src/config/codes.ts` (a test checks it).
 | `implicit-line-dependency` | — |
 | `incompatible-contract` | `contrato-incompativel` |
 | `incompatible-engine` | `motor-incompativel` |
+| `incomplete-review-steps` | — |
 | `internal-error` | `erro-interno` |
 | `invalid-id` | `id-invalido` |
 | `invalid-input` | `entrada-invalida` |
@@ -150,12 +155,15 @@ this table in step with `src/config/codes.ts` (a test checks it).
 | `machine-removed` | `maquina-removida` |
 | `manual-migration` | `migracao-manual` |
 | `markup-rejected` | `marcacao-recusada` |
+| `merge-without-head` | — |
 | `missing-batch` | `lote-ausente` |
 | `missing-config` | `configuracao-ausente` |
 | `missing-engine` | `motor-ausente` |
 | `missing-lockfile` | `lockfile-ausente` |
 | `missing-name` | `sem-nome` |
+| `missing-operation` | — |
 | `missing-preset` | `preset-ausente` |
+| `missing-read-role` | — |
 | `missing-skill` | `skill-ausente` |
 | `missing-version` | `sem-versao` |
 | `node-missing` | `node-ausente` |
@@ -172,6 +180,7 @@ this table in step with `src/config/codes.ts` (a test checks it).
 | `pending-migration` | `migracao-pendente` |
 | `permission-outside-station` | `permissao-fora-da-estacao` |
 | `plant-operations-reserved` | — |
+| `preset-forge` | — |
 | `preset-pack` | `pacote-do-preset` |
 | `preset-read-pattern` | — |
 | `preset-reads` | — |

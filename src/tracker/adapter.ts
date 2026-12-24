@@ -10,8 +10,16 @@ import type { TargetFormat } from './format.js';
  * - `oneOf`: um dos valores listados; `json`: objeto (ou texto JSON) com regras para cada campo.
  * - `issueNumber`: the number of an issue of the configured repository (the `N` of the `PROJECT-N` key);
  * - `repoOwner` / `repoName`: the owner or the name of the configured repository (`owner/name`).
+ * The rules of a forge (spec 009, contracts/forge-adapter.md), each one against the item of the call:
+ * - `itemBranch` / `baseBranch`: the item's branch, the target's base; `pullNumber`: the item's pull request;
+ * - `commit`: the full hash of the approved write; `block`: the pull request's body, changed only in the station's block;
+ * - `diffPath` / `diffLine`: the place of the finding; `reviewComment`: a comment the board read on the pull request;
+ * - `list`: a list with one item per finding, each one with its rules.
  * Argumento sem regra é recusado: um campo novo da ferramenta só passa depois de ganhar regra aqui.
  */
+export const FORGE_ARG_RULES = ['itemBranch', 'baseBranch', 'pullNumber', 'commit', 'block', 'diffPath', 'diffLine', 'reviewComment'] as const;
+export type ForgeArgRule = (typeof FORGE_ARG_RULES)[number];
+
 export type ArgRule =
   | 'content'
   | 'contentList'
@@ -21,6 +29,8 @@ export type ArgRule =
   | 'repoOwner'
   | 'repoName'
   | 'free'
+  | ForgeArgRule
+  | { list: Record<string, ArgRule> }
   | { oneOf: string[] }
   | { json: Record<string, ArgRule> };
 

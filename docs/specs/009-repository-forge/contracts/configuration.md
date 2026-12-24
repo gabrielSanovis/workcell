@@ -16,7 +16,7 @@ targets:
   code:                              # the forge: at most one
     type: github-forge               # an adapter of kind `forge`, built-in or from the preset
     mcpServer: github-code
-    mcpUrl: "https://api.githubcopilot.com/mcp/x/pull_requests?features=pull_requests_granular"
+    mcpUrl: "https://api.githubcopilot.com/mcp/x/pull_requests?features=pull_requests_granular,mcp_apps_disable_form_deferral"
     keyEnv: FORGE_MCP_TOKEN          # optional; warning key-visible-to-shell
     repository: acme/shop
     base: main                       # required: there is no default for the branch to protect

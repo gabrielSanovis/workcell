@@ -1,6 +1,6 @@
 import type { TrackerAdapter } from './adapter.js';
 import type { TargetFormat } from './format.js';
-import { builtinAdapters } from './builtin.js';
+import { builtinAdapters, builtinForges } from './builtin.js';
 import { local } from './local.js';
 
 /** The adapters of a preset, by type (spec 008). The engine has no list of them: each caller passes the ones of its factory. */
@@ -13,6 +13,14 @@ export function getAdapter(type: string, preset: Adapters = {}): TrackerAdapter 
 
 export function adapterTypes(): string[] {
   return Object.keys(builtinAdapters());
+}
+
+/**
+ * The types of the forges the engine ships (spec 009). They are no trackers: `getAdapter` does not find
+ * them, so a plant with one is still refused until the guards of a forge exist (009, "Gate").
+ */
+export function forgeTypes(): string[] {
+  return Object.keys(builtinForges());
 }
 
 /** Todo tipo de destino tem um padrão de texto; só os externos têm adaptador de tracker. */

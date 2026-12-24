@@ -298,8 +298,9 @@ it, so nothing outside the block can change. The stamp goes inside the block.
 
 - A body with the marker missing its pair, or twice, is refused (`broken-block`), as the engine does
   with the block of `CLAUDE.md`.
-- The batch's text cannot contain a marker: the converter escapes HTML comments, and the conformance
-  suite checks it for every forge adapter.
+- The batch's text cannot contain a marker. Escaping is not enough: a code span keeps its text as it is.
+  So the engine refuses a converted text with the start of one, whatever the converter, and the
+  conformance suite checks it for every forge adapter.
 - If the pull request changed between the read the call was built on and a later read, the write waits
   for a new batch (`stale-pull-request`). Between the last read and the write there is still a gap no
   forge closes; the station reads right before writing to keep it short.

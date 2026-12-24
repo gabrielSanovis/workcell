@@ -82,33 +82,41 @@ function empty(value: unknown): boolean {
   return value === undefined || (Array.isArray(value) && value.length === 0);
 }
 
+/** The value of an expression of a call; `alone` when the argument is that expression and nothing else. */
+export type Resolve = (e: Expression, alone: boolean) => unknown;
+
 /** One string of the template: exactly one expression keeps its value's type; otherwise a text. */
-function fillString(template: string, input: CallInput, numbers: { placeholder: boolean }): unknown {
+function fillString(template: string, resolve: Resolve): unknown {
   const only = expressionsIn(template);
-  if (only.length === 1 && only[0]!.whole === template) {
-    const value = callValue(only[0]!, input);
-    if (only[0]!.name === 'number' && typeof value === 'string') numbers.placeholder = true;
-    return value;
-  }
-  return only.length === 0 ? template : fillText(template, (e) => callValue(e, input));
+  if (only.length === 1 && only[0]!.whole === template) return resolve(only[0]!, true);
+  return only.length === 0 ? template : fillText(template, (e) => resolve(e, false));
 }
 
 /** The object of a template: `encode: json-text` sends it as JSON text, `keepEmpty` sends it even when empty. */
-function fillObject(template: Record<string, unknown>, input: CallInput, numbers: { placeholder: boolean }): unknown {
+function fillObject(template: Record<string, unknown>, resolve: Resolve): unknown {
   const { encode, keepEmpty, ...rest } = template;
-  const out = fillArgs(rest, input, numbers);
+  const out = fillTemplate(rest, resolve);
   if (Object.keys(out).length === 0 && keepEmpty !== true) return undefined;
   return encode === 'json-text' ? JSON.stringify(out) : out;
 }
 
-/** Fills a call template; `numbers.placeholder` says a number argument still waits for a key of the batch. */
-export function fillArgs(template: Record<string, unknown>, input: CallInput, numbers: { placeholder: boolean }): Record<string, unknown> {
+/** Fills a call template with the values of `resolve`; an argument with no value is left out. */
+export function fillTemplate(template: Record<string, unknown>, resolve: Resolve): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(template)) {
     let filled: unknown = value;
-    if (typeof value === 'string') filled = fillString(value, input, numbers);
-    else if (isRecord(value)) filled = fillObject(value, input, numbers);
+    if (typeof value === 'string') filled = fillString(value, resolve);
+    else if (isRecord(value)) filled = fillObject(value, resolve);
     if (!empty(filled)) out[key] = filled;
   }
   return out;
+}
+
+/** Fills a tracker's call; `numbers.placeholder` says a number argument still waits for a key of the batch. */
+export function fillArgs(template: Record<string, unknown>, input: CallInput, numbers: { placeholder: boolean }): Record<string, unknown> {
+  return fillTemplate(template, (e, alone) => {
+    const value = callValue(e, input);
+    if (alone && e.name === 'number' && typeof value === 'string') numbers.placeholder = true;
+    return value;
+  });
 }

@@ -24,16 +24,25 @@ export function defaultApproval(cls: OperationClass): Approval | undefined {
   return undefined;
 }
 
-/** The kinds the engine drives (008 R3). Only `tracker` in this version: its operations are the six writes. */
-export const KINDS = { tracker: WRITES } as const satisfies Record<string, readonly string[]>;
+/** The operations of a forge that an adapter maps (009, data model, "Kind `forge`"). */
+export const FORGE_WRITES = ['open_pull_request', 'update_pull_request', 'submit_review', 'reply_review_comment', 'pull_request_comment', 'merge'] as const;
+export type ForgeWrite = (typeof FORGE_WRITES)[number];
+
+/** The git operations of a forge: the engine's, the same for every forge (`engine-operation`, 009 FR-004). */
+export const ENGINE_OPERATIONS = ['start_branch', 'commit', 'push_branch'] as const;
+
+/** The kinds the engine drives (008 R3): a `tracker` has the six writes, a `forge` the ones of 009. */
+export const KINDS = { tracker: WRITES, forge: FORGE_WRITES } as const satisfies Record<string, readonly string[]>;
 export type Kind = keyof typeof KINDS;
 
 /**
  * The floor of each operation of a kind: the adapter's class must be equal or higher
- * (`class-below-floor`, 008 R7). Every tracker write is `external`.
+ * (`class-below-floor`, 008 R7). Every tracker write is `external`; in a forge, `merge` changes the
+ * branch everyone builds on (009 R3).
  */
 export const FLOORS: Record<Kind, Readonly<Record<string, OperationClass>>> = {
   tracker: Object.fromEntries(WRITES.map((w) => [w, 'external'])),
+  forge: Object.fromEntries(FORGE_WRITES.map((w) => [w, w === 'merge' ? 'irreversible' : 'external'])),
 };
 
 /** A message: one text for every locale, or a text per locale (`en` is the fallback). */
@@ -129,7 +138,22 @@ export class AdapterError extends Error {
   }
 }
 
-const ARG_RULES = ['content', 'contentList', 'issueKey', 'projectKey', 'issueNumber', 'repoOwner', 'repoName', 'free'];
+/** What an adapter of a kind may write: its argument rules, and the expressions of its calls. */
+export interface Language {
+  argRules: readonly string[];
+  /** `{ list: rules }`, the rule of `{findings}`: only a forge has it. */
+  listRule?: boolean;
+  expressions: readonly string[];
+  /** The expressions that take an argument (`{field:summary}`). */
+  withArg: readonly string[];
+}
+
+const TRACKER: Language = {
+  argRules: ['content', 'contentList', 'issueKey', 'projectKey', 'issueNumber', 'repoOwner', 'repoName', 'free'],
+  expressions: EXPRESSIONS,
+  withArg: ['field', 'key', 'number', 'type', 'status', 'attr'],
+};
+
 const ROWS = ['states', 'issueTypes', 'tags'];
 
 type Problem =
@@ -164,13 +188,26 @@ type Problem =
   | 'presetReadPattern'
   | 'readIsOperation'
   | 'readOutsidePattern'
-  | 'patternMatchesOperation';
+  | 'patternMatchesOperation'
+  | 'engineOperation'
+  | 'missingOperation'
+  | 'missingReadRole'
+  | 'mergeWithoutHead'
+  | 'incompleteSteps'
+  | 'reviewShape'
+  | 'findingTemplate'
+  | 'textFieldMissing'
+  | 'onlyInForge'
+  | 'programName'
+  | 'pathPattern'
+  | 'missingField'
+  | 'positiveInteger';
 
-function fail(code: string, where: string, problem: Problem, params: Record<string, string | number> = {}): never {
+export function fail(code: string, where: string, problem: Problem, params: Record<string, string | number> = {}): never {
   throw new AdapterError(code, tGenerated('generated.adapter.problem', { where, problem: tGenerated(`generated.adapter.${problem}`, params) }));
 }
 
-function str(value: unknown, where: string): string {
+export function str(value: unknown, where: string): string {
   if (typeof value !== 'string' || value === '') fail('adapter-schema', where, 'notText');
   return value;
 }
@@ -179,23 +216,23 @@ function str(value: unknown, where: string): string {
  * A tool's name in the MCP server. It goes after `mcp__<server>__` in the permission lists, where a `*`
  * would free every tool of the server.
  */
-function toolName(value: unknown, where: string): string {
+export function toolName(value: unknown, where: string): string {
   const name = str(value, where);
   if (!/^[A-Za-z0-9_.-]+$/.test(name)) fail('adapter-schema', where, 'toolName', { name });
   return name;
 }
 
-function strList(value: unknown, where: string): string[] {
+export function strList(value: unknown, where: string): string[] {
   if (!Array.isArray(value)) fail('adapter-schema', where, 'notList');
   return value.map((v, i) => str(v, `${where}[${i}]`));
 }
 
-function obj(value: unknown, where: string): Record<string, unknown> {
+export function obj(value: unknown, where: string): Record<string, unknown> {
   if (!isRecord(value)) fail('adapter-schema', where, 'notMap');
   return value;
 }
 
-function pattern(value: unknown, where: string, groups?: number): string {
+export function pattern(value: unknown, where: string, groups?: number): string {
   const text = str(value, where);
   let re: RegExp;
   try {
@@ -207,60 +244,59 @@ function pattern(value: unknown, where: string, groups?: number): string {
   return text;
 }
 
-function argRule(value: unknown, where: string): ArgRule {
+function argRule(value: unknown, where: string, lang: Language): ArgRule {
   if (typeof value === 'string') {
-    if (!ARG_RULES.includes(value)) fail('unknown-arg-rule', where, 'unknownArgRule', { name: value });
+    if (!lang.argRules.includes(value)) fail('unknown-arg-rule', where, 'unknownArgRule', { name: value });
     return value as ArgRule;
   }
   const rule = obj(value, where);
   if (Array.isArray(rule.oneOf)) return { oneOf: strList(rule.oneOf, `${where}.oneOf`) };
-  if (isRecord(rule.json)) return { json: argRules(rule.json, `${where}.json`) };
+  if (isRecord(rule.json)) return { json: argRules(rule.json, `${where}.json`, lang) };
+  if (lang.listRule && isRecord(rule.list)) return { list: argRules(rule.list, `${where}.list`, lang) };
   return fail('unknown-arg-rule', where, 'argRuleShape');
 }
 
-function argRules(value: unknown, where: string): Record<string, ArgRule> {
-  return Object.fromEntries(Object.entries(obj(value, where)).map(([k, v]) => [k, argRule(v, `${where}.${k}`)]));
+function argRules(value: unknown, where: string, lang: Language): Record<string, ArgRule> {
+  return Object.fromEntries(Object.entries(obj(value, where)).map(([k, v]) => [k, argRule(v, `${where}.${k}`, lang)]));
 }
 
 /** Every expression of a text must be one the template language has. */
 /** The batch fields a call or a refusal can name (`CallFields`). */
 const FIELDS = ['summary', 'description', 'comment', 'labels'];
-/** The expressions that take an argument: a batch field, or an attribute of the write. */
-const WITH_ARG = ['field', 'key', 'number', 'type', 'status', 'attr'];
 /** What a message may use besides the call's expressions: the `urlQuery` check's own values. */
 const MESSAGE_EXPRESSIONS = ['param', 'features', 'missing'];
 /** The fields of the issue a read records (`IssueRead`). */
 const ISSUE_FIELDS = ['key', 'summary', 'status', 'type', 'description', 'updated'];
 
 /** One expression is in the closed set, with an argument only where it takes one, and a known field. */
-function checkExpression(e: Expression, known: readonly string[], where: string): void {
+function checkExpression(e: Expression, known: readonly string[], where: string, withArg: readonly string[]): void {
   const shown = e.whole;
   if (!known.includes(e.name)) fail('unknown-expression', where, 'unknownExpression', { name: shown });
-  if (WITH_ARG.includes(e.name) !== (e.arg !== undefined)) fail('unknown-expression', where, 'unknownExpression', { name: shown });
-  if (e.name === 'field' && !FIELDS.includes(e.arg!)) fail('unknown-expression', where, 'unknownExpression', { name: shown });
+  if (withArg.includes(e.name) !== (e.arg !== undefined)) fail('unknown-expression', where, 'unknownExpression', { name: shown });
+  if ((e.name === 'field' || e.name === 'block') && !FIELDS.includes(e.arg!)) fail('unknown-expression', where, 'unknownExpression', { name: shown });
 }
 
-function checkExpressions(text: string, where: string, known: readonly string[] = EXPRESSIONS): void {
-  for (const e of expressionsIn(text)) checkExpression(e, known, where);
+export function checkExpressions(text: string, where: string, known: readonly string[], withArg: readonly string[] = TRACKER.withArg): void {
+  for (const e of expressionsIn(text)) checkExpression(e, known, where, withArg);
 }
 
 const TEMPLATE_KEYS = ['encode', 'keepEmpty'];
 
 /** `encode` is `json-text` and `keepEmpty` a boolean: anything else would be ignored without a word. */
-function checkTemplateKeys(call: Record<string, unknown>, where: string): void {
+export function checkTemplateKeys(call: Record<string, unknown>, where: string): void {
   if (call.encode !== undefined && call.encode !== 'json-text') fail('adapter-schema', `${where}.encode`, 'expectedOneOf', { values: 'json-text' });
   if (call.keepEmpty !== undefined && typeof call.keepEmpty !== 'boolean') fail('adapter-schema', `${where}.keepEmpty`, 'expectedOneOf', { values: 'true, false' });
 }
 
 /** The call template: every argument it writes has a rule (`template-arg-without-rule`). */
-function checkCall(call: unknown, rules: Record<string, ArgRule> | undefined, where: string): void {
+export function checkCall(call: unknown, rules: Record<string, ArgRule> | undefined, where: string, lang: Language = TRACKER): void {
   checkTemplateKeys(obj(call, where), where);
   for (const [key, value] of Object.entries(obj(call, where))) {
     if (TEMPLATE_KEYS.includes(key)) continue;
     const rule = rules?.[key];
     if (rule === undefined) fail('template-arg-without-rule', `${where}.${key}`, 'argWithoutRule');
-    if (typeof value === 'string') checkExpressions(value, `${where}.${key}`);
-    else if (isRecord(value)) checkCall(value, typeof rule === 'object' && 'json' in rule ? rule.json : undefined, `${where}.${key}`);
+    if (typeof value === 'string') checkExpressions(value, `${where}.${key}`, lang.expressions, lang.withArg);
+    else if (isRecord(value)) checkCall(value, typeof rule === 'object' && 'json' in rule ? rule.json : undefined, `${where}.${key}`, lang);
   }
 }
 
@@ -277,7 +313,7 @@ function condition(value: unknown, where: string): Condition {
   return fail('adapter-schema', where, 'condition');
 }
 
-function refusals(value: unknown, where: string, messages: Record<string, unknown>): Refusal[] {
+export function refusals(value: unknown, where: string, messages: Record<string, unknown>): Refusal[] {
   if (value === undefined) return [];
   if (!Array.isArray(value)) fail('adapter-schema', where, 'notList');
   return value.map((r, i) => {
@@ -287,7 +323,7 @@ function refusals(value: unknown, where: string, messages: Record<string, unknow
   });
 }
 
-function messageKey(value: unknown, where: string, messages: Record<string, unknown>): string {
+export function messageKey(value: unknown, where: string, messages: Record<string, unknown>): string {
   const key = str(value, where);
   if (!(key in messages)) fail('adapter-schema', where, 'noMessage', { key });
   return key;
@@ -299,13 +335,13 @@ function converters(value: unknown, where: string): Record<string, string> {
   return map as Record<string, string>;
 }
 
-function converter(value: unknown, where: string): string {
+export function converter(value: unknown, where: string): string {
   const name = str(value, where);
   if (!(name in CONVERTERS)) fail('unknown-converter', where, 'unknownConverter', { name });
   return name;
 }
 
-function operationClass(value: unknown, where: string): OperationClass {
+export function operationClass(value: unknown, where: string): OperationClass {
   if (value === undefined) fail('operation-without-class', where, 'noClass');
   if (!(CLASSES as readonly unknown[]).includes(value)) fail('unknown-operation-class', where, 'expectedOneOf', { values: CLASSES.join(', ') });
   return value as OperationClass;
@@ -315,7 +351,7 @@ function operationClass(value: unknown, where: string): OperationClass {
  * The approval: `ask` on an `irreversible` operation, whatever is written (008 R6); `board` or `ask`
  * on an `external` one; none on `read` and `local`.
  */
-function approval(value: unknown, cls: OperationClass, where: string): Approval | undefined {
+export function approval(value: unknown, cls: OperationClass, where: string): Approval | undefined {
   if (value === undefined) return undefined;
   if (cls === 'irreversible' && value !== 'ask') fail('irreversible-needs-approval', where, 'irreversibleApproval');
   if (value !== 'board' && value !== 'ask') fail('unknown-approval', where, 'expectedOneOf', { values: 'board, ask' });
@@ -328,10 +364,10 @@ function hasContentRule(rules: Record<string, ArgRule>): boolean {
   return Object.values(rules).some((rule) => rule === 'content' || rule === 'contentList' || (typeof rule === 'object' && 'json' in rule && hasContentRule(rule.json)));
 }
 
-function operation(value: unknown, where: string, messages: Record<string, unknown>): OperationSpec {
+export function operation(value: unknown, where: string, messages: Record<string, unknown>, lang: Language = TRACKER): OperationSpec {
   const op = obj(value, where);
-  const args = argRules(op.args, `${where}.args`);
-  checkCall(op.call, args, `${where}.call`);
+  const args = argRules(op.args, `${where}.args`, lang);
+  checkCall(op.call, args, `${where}.call`, lang);
   const cls = operationClass(op.class, `${where}.class`);
   const appr = approval(op.approval, cls, `${where}.approval`);
   if (cls === 'local' && hasContentRule(args)) fail('content-rule-on-local', `${where}.args`, 'contentOnLocal');
@@ -349,14 +385,19 @@ function operation(value: unknown, where: string, messages: Record<string, unkno
   };
 }
 
+/** An adapter may only raise the class of an operation above the floor of the kind (`class-below-floor`). */
+export function checkFloor(kind: Kind, name: string, cls: OperationClass): void {
+  const floor = FLOORS[kind][name]!;
+  if (CLASSES.indexOf(cls) < CLASSES.indexOf(floor)) fail('class-below-floor', `operations.${name}.class`, 'classBelowFloor', { class: cls, floor, kind });
+}
+
 function operations(value: unknown, kind: Kind, messages: Record<string, unknown>): Record<string, OperationSpec> {
   const known: readonly string[] = KINDS[kind];
   const ops = Object.fromEntries(
     Object.entries(obj(value, 'operations')).map(([name, raw]) => {
       if (!known.includes(name)) fail('unknown-operation', `operations.${name}`, 'unknownOperation', { kind });
       const op = operation(raw, `operations.${name}`, messages);
-      const floor = FLOORS[kind][name]!;
-      if (CLASSES.indexOf(op.class) < CLASSES.indexOf(floor)) fail('class-below-floor', `operations.${name}.class`, 'classBelowFloor', { class: op.class, floor, kind });
+      checkFloor(kind, name, op.class);
       return [name, op];
     }),
   );
@@ -374,7 +415,7 @@ function guardOf(op: OperationSpec): string {
 }
 
 /** Two operations on one tool: the manifest has one entry per tool, so the guards must be the same (`tool-class-conflict`). */
-function checkSharedTools(ops: Record<string, OperationSpec>): void {
+export function checkSharedTools(ops: Record<string, OperationSpec>): void {
   const byTool = new Map<string, string>();
   for (const [name, op] of Object.entries(ops)) {
     const first = byTool.get(op.tool);
@@ -486,7 +527,7 @@ export function freedReads(read: Reads): string[] {
 }
 
 /** The hook's pattern for a preset adapter: exactly the tools it lists, nothing wider (008 R7). */
-function exactPattern(tools: string[]): string {
+export function exactPattern(tools: string[]): string {
   return `^(${tools.map((tool) => tool.replace(/[.-]/g, '\\$&')).join('|')})$`;
 }
 
@@ -494,10 +535,10 @@ function exactPattern(tools: string[]): string {
  * A read passes with no station, inspection, stamp or approval, so none may be the tool of an
  * operation, and the list and the pattern must agree (008 R7). Case is ignored, as in the hook.
  */
-function checkReads(read: Reads, ops: Record<string, OperationSpec>): void {
-  const re = new RegExp(read.pattern, 'i');
+export function checkReads(places: [string, string][], source: string, ops: Record<string, { tool: string }>): void {
+  const re = new RegExp(source, 'i');
   const byTool = new Map(Object.entries(ops).map(([name, op]) => [op.tool.toLowerCase(), name]));
-  for (const [where, tool] of readsByPlace(read)) {
+  for (const [where, tool] of places) {
     const operationName = byTool.get(tool.toLowerCase());
     if (operationName !== undefined) fail('read-tool-is-operation', where, 'readIsOperation', { tool, operation: operationName });
     if (!re.test(tool)) fail('read-tool-outside-pattern', where, 'readOutsidePattern', { tool });
@@ -508,11 +549,11 @@ function checkReads(read: Reads, ops: Record<string, OperationSpec>): void {
 }
 
 /** The plant keys an adapter can ask for; another one would be required without a check. */
-const PLANT_KEYS = ['repository'];
+const PLANT_KEYS: readonly string[] = ['repository'];
 
-function requiredKeys(value: unknown): string[] {
+function requiredKeys(value: unknown, known: readonly string[]): string[] {
   const keys = strList(value, 'server.requiredKeys');
-  if (keys.some((k) => !PLANT_KEYS.includes(k))) fail('adapter-schema', 'server.requiredKeys', 'expectedOneOf', { values: PLANT_KEYS.join(', ') });
+  if (keys.some((k) => !known.includes(k))) fail('adapter-schema', 'server.requiredKeys', 'expectedOneOf', { values: known.join(', ') });
   return keys;
 }
 
@@ -533,28 +574,29 @@ function urlQueryHeaders(value: unknown, params: string[], keyHeader: unknown): 
   );
 }
 
-function server(value: unknown): AdapterSpec['server'] {
+export function server(value: unknown, plantKeys: readonly string[] = PLANT_KEYS): AdapterSpec['server'] {
   const s = value === undefined ? {} : obj(value, 'server');
   const urlQuery = s.urlQuery === undefined ? undefined : obj(s.urlQuery, 'server.urlQuery');
+  const text = (key: 'keyHeader' | 'keyScheme'): object => (s[key] === undefined ? {} : { [key]: str(s[key], `server.${key}`) });
   return {
-    ...(s.keyHeader === undefined ? {} : { keyHeader: str(s.keyHeader, 'server.keyHeader') }),
-    ...(s.keyScheme === undefined ? {} : { keyScheme: str(s.keyScheme, 'server.keyScheme') }),
-    ...(s.requiredKeys === undefined ? {} : { requiredKeys: requiredKeys(s.requiredKeys) }),
+    ...text('keyHeader'),
+    ...text('keyScheme'),
+    ...(s.requiredKeys === undefined ? {} : { requiredKeys: requiredKeys(s.requiredKeys, plantKeys) }),
     ...(urlQuery ? { urlQuery: Object.fromEntries(Object.entries(urlQuery).map(([k, v]) => [k, strList(v, `server.urlQuery.${k}`)])) } : {}),
     ...(s.urlQueryHeaders === undefined ? {} : { urlQueryHeaders: urlQueryHeaders(s.urlQueryHeaders, Object.keys(urlQuery ?? {}), s.keyHeader) }),
     ...(s.otherServers === undefined ? {} : { otherServers: pattern(s.otherServers, 'server.otherServers') }),
   };
 }
 
-function messagesOf(value: unknown): Record<string, Message> {
+export function messagesOf(value: unknown, lang: Language = TRACKER): Record<string, Message> {
   const m = value === undefined ? {} : obj(value, 'messages');
-  const known = [...EXPRESSIONS, ...MESSAGE_EXPRESSIONS];
+  const known = [...lang.expressions, ...MESSAGE_EXPRESSIONS];
   for (const [key, msg] of Object.entries(m)) {
     if (typeof msg === 'string') {
-      checkExpressions(msg, `messages.${key}`, known);
+      checkExpressions(msg, `messages.${key}`, known, lang.withArg);
       continue;
     }
-    for (const [locale, text] of Object.entries(obj(msg, `messages.${key}`))) checkExpressions(str(text, `messages.${key}.${locale}`), `messages.${key}.${locale}`, known);
+    for (const [locale, text] of Object.entries(obj(msg, `messages.${key}`))) checkExpressions(str(text, `messages.${key}.${locale}`), `messages.${key}.${locale}`, known, lang.withArg);
     if (!('en' in (msg as object))) fail('adapter-schema', `messages.${key}`, 'messageEn');
   }
   return m as Record<string, Message>;
@@ -563,45 +605,62 @@ function messagesOf(value: unknown): Record<string, Message> {
 function doc(value: unknown, templates: Record<string, string>): AdapterSpec['doc'] {
   const rows = obj(obj(value, 'doc').rows, 'doc.rows');
   for (const row of ROWS) str(rows[row], `doc.rows.${row}`);
-  if (!('en' in templates)) fail('adapter-schema', 'doc.en.md', 'docEn');
-  for (const [locale, text] of Object.entries(templates)) checkDocTemplate(text, `doc.${locale}.md`);
+  checkDocTemplates(templates, DOC_PLACEHOLDERS);
   return { rows: rows as Record<string, string>, templates };
 }
 
 const DOC_PLACEHOLDERS = ['generatedMd', 'project', 'repository', 'mcpServer', 'subtaskType', 'decisionType', 'issueTypes', 'states', 'tags', 'tool'];
 
-function checkDocTemplate(text: string, where: string): void {
-  for (const { name } of expressionsIn(text)) if (!DOC_PLACEHOLDERS.includes(name)) fail('unknown-expression', where, 'unknownPlaceholder', { name });
+/** The document templates of an adapter: one in English at least, with the placeholders of its kind only. */
+export function checkDocTemplates(templates: Record<string, string>, placeholders: readonly string[]): void {
+  if (!('en' in templates)) fail('adapter-schema', 'doc.en.md', 'docEn');
+  for (const [locale, text] of Object.entries(templates)) {
+    for (const { name } of expressionsIn(text)) if (!placeholders.includes(name)) fail('unknown-expression', `doc.${locale}.md`, 'unknownPlaceholder', { name });
+  }
 }
 
-function text(value: unknown): AdapterSpec['text'] {
+export function text(value: unknown): AdapterSpec['text'] {
   const t = obj(value, 'text');
   return { converter: converter(t.converter, 'text.converter'), stamp: str(t.stamp, 'text.stamp'), format: str(t.format, 'text.format') };
 }
 
-function kind(value: unknown): Kind {
-  if (typeof value !== 'string' || !(value in KINDS)) fail('unknown-kind', 'kind', 'expectedOneOf', { values: Object.keys(KINDS).join(', ') });
+/** The kind an adapter file declares; one the engine does not drive is refused (`unknown-kind`). */
+export function adapterKind(raw: unknown, known: readonly string[] = Object.keys(KINDS)): Kind {
+  const value = obj(raw, 'adapter').kind;
+  if (typeof value !== 'string' || !known.includes(value)) fail('unknown-kind', 'kind', 'expectedOneOf', { values: known.join(', ') });
   return value as Kind;
+}
+
+/** The keys that only a forge has: in a tracker they would be ignored without a word (009, forge-adapter.md). */
+const FORGE_KEYS = ['remotes', 'shell', 'pipelines', 'ci', 'denied'];
+
+/** The key patterns and the format of the key a creation returned. */
+export function createdKeyOf(value: unknown): AdapterSpec['createdKey'] {
+  const created = obj(value, 'createdKey');
+  return {
+    patterns: strList(created.patterns, 'createdKey.patterns').map((p, i) => pattern(p, `createdKey.patterns[${i}]`, 1)),
+    ...(created.format === undefined ? {} : { format: str(created.format, 'createdKey.format') }),
+  };
 }
 
 /** Who wrote the adapter: a preset's one may not have `reads.pattern` (008 R7). */
 export type AdapterOrigin = 'builtin' | 'preset';
 
 /**
- * Reads an adapter file already parsed from YAML, with its document templates by locale; without them
+ * Reads a tracker's adapter file (a forge's is `parseForgeAdapter`) already parsed from YAML, with its document templates by locale; without them
  * it is the run-time copy, which has no document (008 R12). Throws `AdapterError` on the first problem,
  * with its code.
  */
 export function parseAdapter(raw: unknown, templates: Record<string, string> | undefined, origin: AdapterOrigin = 'builtin'): AdapterSpec {
   const a = obj(raw, 'adapter');
   if (a.adapterSchema !== 1) fail('adapter-schema', 'adapterSchema', 'expectedOneOf', { values: '1' });
-  const k = kind(a.kind);
+  const k = adapterKind(a, ['tracker']);
+  for (const key of FORGE_KEYS) if (a[key] !== undefined) fail('adapter-schema', key, 'onlyInForge');
   const messages = messagesOf(a.messages);
-  const created = obj(a.createdKey, 'createdKey');
   const ops = operations(a.operations, k, messages);
   const srv = server(a.server);
   const read = reads(a.reads, messages, origin, srv.requiredKeys ?? []);
-  checkReads(read, ops);
+  checkReads(readsByPlace(read), read.pattern, ops);
   return {
     adapterSchema: 1,
     type: str(a.type, 'type'),
@@ -614,10 +673,7 @@ export function parseAdapter(raw: unknown, templates: Record<string, string> | u
     text: text(a.text),
     operations: ops,
     reads: read,
-    createdKey: {
-      patterns: strList(created.patterns, 'createdKey.patterns').map((p, i) => pattern(p, `createdKey.patterns[${i}]`, 1)),
-      ...(created.format === undefined ? {} : { format: str(created.format, 'createdKey.format') }),
-    },
+    createdKey: createdKeyOf(a.createdKey),
     messages,
     doc: templates ? doc(a.doc, templates) : { rows: {}, templates: {} },
   };
