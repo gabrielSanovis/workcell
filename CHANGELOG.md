@@ -37,6 +37,10 @@ estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração m
   what the board approval guarantees and what it does not; it recommends one key per person at the target (#140).
   The glossary has the new terms.
 - A board line typed with different capital letters is refused with the reason, instead of being ignored (#140).
+- The adapter format has a new kind, `forge` (#153, spec 009): a preset can describe how the factory opens,
+  updates, reviews and merges a pull request, and which answers it reads. The engine brings `github-forge`.
+  `preset-check` runs a conformance suite on it and lists, in the new `preset-forge` warning, what only a person
+  can check. **No plant can use it yet:** `validate` still refuses a target of a forge, until its guards exist.
 - For preset authors (#155): a loop of a line may have `early: true`, to send the issue back **before** the
   station delivers, with only a comment. `to` does not have to receive the product, and `from` has to list
   `add_comment` in `writes`. The graph and the generated skills say it. A preset without it generates the same texts.

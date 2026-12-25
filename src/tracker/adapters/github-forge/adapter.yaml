@@ -1,0 +1,207 @@
+# GitHub's pull requests through the official MCP server (github/github-mcp-server), with the
+# pull_requests_granular feature on (spec 009, contracts/github-forge.md). With the general
+# update_pull_request, changing the body, closing the pull request and changing its base would be one tool.
+#
+# The tool names, the arguments and the paths of the answers are checked against the server's own records
+# in src/tracker/testdata/github-forge/.
+adapterSchema: 1
+type: github-forge
+kind: forge
+displayName: GitHub
+place: pullRequest
+
+server:
+  keyScheme: Bearer
+  keyHeader: Authorization
+  requiredKeys: [repository, base]
+  # In an app that draws the server's forms, create_pull_request answers with a form and creates nothing.
+  # The second feature makes it run (the hook and the board already asked the person). The features go in
+  # the address and in the header, as in the github adapter: the server lets the header win.
+  urlQuery: { features: [pull_requests_granular, mcp_apps_disable_form_deferral] }
+  urlQueryHeaders: { features: X-MCP-Features }
+  otherServers: 'api\.githubcopilot\.com|github-mcp-server|server-github'
+
+remotes:
+  - '^https://github\.com/([^/]+/[^/]+?)(?:\.git)?/?$'
+  - '^git@github\.com:([^/]+/[^/]+?)(?:\.git)?$'
+  - '^ssh://git@github\.com/([^/]+/[^/]+?)(?:\.git)?$'
+
+shell:
+  program: gh
+  reads: [pr view, pr diff, pr checks, pr list, pr status, run view, run list, repo view]
+
+pipelines: [".github/**"]           # workflows, actions, CODEOWNERS
+ci: [".github/workflows/**", ".github/actions/**"]
+
+denied:
+  - enable_pull_request_auto_merge
+  - update_pull_request_state
+  - update_pull_request_branch
+  - delete_pending_pull_request_review
+  - resolve_review_thread
+  - push_files
+  - create_or_update_file
+  - delete_file
+
+text:
+  converter: github-markdown
+  stamp: "\n\n----\n_{stamp}_"
+  format: "the batch's restricted HTML, converted to GitHub Markdown by the factory"
+
+operations:
+  open_pull_request:
+    tool: create_pull_request
+    class: external
+    textField: body
+    args: { owner: repoOwner, repo: repoName, title: content, body: block, head: itemBranch, base: baseBranch, draft: { oneOf: ["true", "false"] } }
+    call:
+      owner: "{repository.owner}"
+      repo: "{repository.name}"
+      title: "{field:summary}"
+      body: "{block:description}"
+      head: "{branch}"
+      base: "{base}"
+      draft: "{draft}"
+  update_pull_request:
+    tool: update_pull_request_body
+    class: external
+    textField: body
+    args: { owner: repoOwner, repo: repoName, pullNumber: pullNumber, body: block }
+    call:
+      owner: "{repository.owner}"
+      repo: "{repository.name}"
+      pullNumber: "{pullRequest}"
+      body: "{block:description}"
+  submit_review:
+    class: external
+    sides: { new: RIGHT, old: LEFT }
+    steps:
+      open:                          # no event: GitHub keeps it pending, only its owner sees it
+        tool: create_pull_request_review
+        args: { owner: repoOwner, repo: repoName, pullNumber: pullNumber, commitID: commit }
+        call:
+          owner: "{repository.owner}"
+          repo: "{repository.name}"
+          pullNumber: "{pullRequest}"
+          commitID: "{commit}"
+      comment:
+        tool: add_pull_request_review_comment
+        textField: body
+        args: { owner: repoOwner, repo: repoName, pullNumber: pullNumber, path: diffPath, line: diffLine, startLine: diffLine, side: { oneOf: [LEFT, RIGHT] }, startSide: { oneOf: [LEFT, RIGHT] }, subjectType: { oneOf: [LINE] }, body: content }
+        call:
+          owner: "{repository.owner}"
+          repo: "{repository.name}"
+          pullNumber: "{pullRequest}"
+          path: "{path}"
+          line: "{line}"
+          startLine: "{startLine}"
+          side: "{side}"
+          startSide: "{startSide}"
+          subjectType: LINE
+          body: "{finding}"
+      submit:
+        tool: submit_pending_pull_request_review
+        textField: body
+        args: { owner: repoOwner, repo: repoName, pullNumber: pullNumber, event: { oneOf: [COMMENT] }, body: content }
+        call:
+          owner: "{repository.owner}"
+          repo: "{repository.name}"
+          pullNumber: "{pullRequest}"
+          event: COMMENT             # never APPROVE nor REQUEST_CHANGES (R9)
+          body: "{review}"
+  reply_review_comment:
+    tool: add_reply_to_pull_request_comment
+    class: external
+    textField: body
+    args: { owner: repoOwner, repo: repoName, pullNumber: pullNumber, commentId: reviewComment, body: content }
+    call:
+      owner: "{repository.owner}"
+      repo: "{repository.name}"
+      pullNumber: "{pullRequest}"
+      commentId: "{to}"
+      body: "{field:comment}"
+  merge:
+    tool: merge_pull_request
+    class: irreversible
+    textField: commit_message
+    args: { owner: repoOwner, repo: repoName, pullNumber: pullNumber, expectedHeadSha: commit, commit_message: free }
+    call:
+      owner: "{repository.owner}"
+      repo: "{repository.name}"
+      pullNumber: "{pullRequest}"
+      expectedHeadSha: "{commit}"
+
+reads:
+  tools: [pull_request_read, list_pull_requests, search_pull_requests]
+  pattern: '^(pull_request_read|list_pull_requests|search_pull_requests)$'
+  pullRequest:
+    tool: pull_request_read
+    only: { arg: method, in: [get] }
+    sameRepository: true
+    updatedField: updated_at
+    fields:
+      number: [[number]]
+      url: [[html_url]]
+      title: [[title]]
+      body: [[body]]
+      state: [{ map: [merged], values: { "true": merged } }, { map: [state], values: { open: open, closed: closed } }]
+      draft: [[draft]]
+      headBranch: [[head, ref]]
+      headSha: [[head, sha]]
+      headRepository: [[head, repo, full_name]]
+      base: [[base, ref]]
+      updated: [["{updatedField}"]]
+  checks:
+    tool: pull_request_read
+    only: { arg: method, in: [get_check_runs] }
+    sameRepository: true
+    list: [check_runs]
+    total: [total_count]
+    with: { perPage: 100 }
+    fields:                          # no commit in the answer: see the decisions
+      name: [[name]]
+      state: [{ map: [conclusion], values: { success: passing, neutral: passing, skipped: passing }, else: failing }]
+  statuses:                          # the older commit statuses
+    tool: pull_request_read
+    only: { arg: method, in: [get_status] }
+    sameRepository: true
+    list: [statuses]
+    total: [total_count]
+    shaField: [sha]
+    fields:
+      name: [[context]]
+      state: [{ map: [state], values: { success: passing, failure: failing, error: failing } }]
+  reviews:
+    tool: pull_request_read
+    only: { arg: method, in: [get_reviews] }
+    sameRepository: true
+    list: []
+    with: { perPage: 100 }
+    pages: { size: perPage, max: 100, other: [page] }   # the answer has no total
+    fields:
+      id: [[id]]
+      url: [[html_url]]
+      author: [[user, login]]
+      sha: [[commit_id]]
+      body: [[body]]
+      pending: [{ map: [state], values: { PENDING: "true" }, else: "false" }]
+  threads:
+    tool: pull_request_read
+    only: { arg: method, in: [get_review_comments] }
+    sameRepository: true
+    list: [review_threads]
+    total: [totalCount]
+    with: { perPage: 100 }
+    comments: [comments]
+    fields:
+      comment: [{ match: [html_url], pattern: '#discussion_r(\d+)$' }]
+      path: [[path]]
+      line: [[line], [original_line]]
+      author: [[author]]
+      url: [[html_url]]
+      resolved: [[is_resolved]]
+  diff: { tool: pull_request_read, only: { arg: method, in: [get_diff] } }
+
+createdKey:
+  patterns: ['/pull/(\d+)\b', '"number"\s*:\s*(\d+)']
+  format: "{repository}#{1}"

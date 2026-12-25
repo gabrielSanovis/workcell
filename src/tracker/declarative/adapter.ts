@@ -26,7 +26,7 @@ function operationOf(spec: AdapterSpec, write: Write): OperationSpec {
   return op;
 }
 
-function writeTool(op: OperationSpec, kind: Kind, write: Write): WriteTool {
+export function writeTool(op: OperationSpec, kind: Kind, write: string): WriteTool {
   // Unreachable while every write has a floor above `read` (parseAdapter refuses it); refused here too
   // rather than read as external (R9).
   if (op.class === 'read') throw new UnsupportedWrite(tGenerated('generated.adapter.classBelowFloor', { class: op.class, floor: FLOORS[kind][write]!, kind }));
@@ -47,7 +47,7 @@ function hasField(fields: CallFields, name: string): boolean {
   return value !== undefined && !(Array.isArray(value) && value.length === 0);
 }
 
-function matches(when: Condition, attrs: Record<string, string>, fields: CallFields): boolean {
+export function matches(when: Condition, attrs: Record<string, string>, fields: CallFields): boolean {
   if ('field' in when) return hasField(fields, when.field);
   if ('noField' in when) return !hasField(fields, when.noField);
   return !when.notIn.includes(attrs[when.attr] ?? '');
@@ -91,7 +91,7 @@ function issueTrackerDoc(spec: AdapterSpec, ctx: TrackerDocContext): string {
 }
 
 /** What is missing in the MCP server address: each `server.urlQuery` parameter must list its values. */
-function mcpUrlProblem(spec: AdapterSpec, url: URL): string | undefined {
+export function mcpUrlProblem(spec: Pick<AdapterSpec, 'server' | 'messages'>, url: URL): string | undefined {
   for (const [param, values] of Object.entries(spec.server.urlQuery ?? {})) {
     const on = new Set((url.searchParams.get(param) ?? '').split(',').map((f) => f.trim()));
     const missing = values.filter((v) => !on.has(v));
@@ -103,7 +103,7 @@ function mcpUrlProblem(spec: AdapterSpec, url: URL): string | undefined {
 }
 
 /** The address's own values, not only the required ones: the server may let the header replace the parameter. */
-function mcpUrlHeaders(headers: Record<string, string>, url: URL): Record<string, string> {
+export function mcpUrlHeaders(headers: Record<string, string>, url: URL): Record<string, string> {
   const values = (param: string) => (url.searchParams.get(param) ?? '').split(',').map((v) => v.trim()).filter(Boolean).join(',');
   return Object.fromEntries(Object.entries(headers).map(([param, name]) => [name, values(param)]).filter(([, value]) => value));
 }

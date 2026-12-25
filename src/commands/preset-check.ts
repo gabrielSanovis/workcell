@@ -3,11 +3,12 @@ import { join, relative } from 'node:path';
 import { Diagnostics } from '../config/diagnostics.js';
 import { t } from '../i18n/index.js';
 import { checkAgainstPrevious, checkCompatConfigs } from '../preset/compat.js';
-import { reportBroken, warnReads } from '../preset/adapters.js';
+import { reportBroken, warnForge, warnReads } from '../preset/adapters.js';
 import type { Preset } from '../preset/model.js';
 import { loadPreset } from '../preset/preset.js';
 import { parsePresetSource, resolvePreset } from '../preset/resolve.js';
 import { conformanceProblems } from '../tracker/conformance.js';
+import { forgeProblems } from '../tracker/forge-conformance.js';
 import { type CommandDeps, type CommandOptions, loadDeps } from './context.js';
 import type { Outcome } from './run.js';
 
@@ -53,7 +54,8 @@ function checkAdapters(preset: Preset, diag: Diagnostics): void {
       continue;
     }
     warnReads(adapter, adapter.file, 'reads', diag);
-    for (const problem of conformanceProblems(adapter.adapter)) {
+    if ('forge' in adapter) warnForge(adapter, diag);
+    for (const problem of 'forge' in adapter ? forgeProblems(adapter.forge, adapter.examples) : conformanceProblems(adapter.adapter)) {
       diag.error(adapter.file, '', 'adapter-not-conformant', t('preset.adapterNotConformant', { problem }));
     }
   }

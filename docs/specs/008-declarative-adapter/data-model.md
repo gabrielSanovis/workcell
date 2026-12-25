@@ -58,10 +58,10 @@ Engine code, not data ([research R3](research.md#r3-kinds-the-operation-vocabula
 | Kind | Operations (floor) | Read roles |
 |---|---|---|
 | `tracker` | `update_issue`, `create_issue`, `create_subtask`, `link_issues`, `transition_issue`, `add_comment` (all `external`) | `issue` (required), `transitions` (required), `listSubtasks` (required), `search` |
-| `forge` (#76, reserved) | `commit`, `push_branch` (`local`); `open_pull_request`, `update_pull_request`, `review_comment` (`external`); `merge` (`irreversible`) | decided in #76 |
+| `forge` | the ones of [spec 009](../009-repository-forge/data-model.md#kind-forge), which wins over what was reserved here: `open_pull_request`, `update_pull_request`, `submit_review`, `reply_review_comment`, `pull_request_comment` (`external`); `merge` (`irreversible`). `start_branch`, `commit` and `push_branch` (`local`) are the engine's, and no adapter maps them | `pullRequest`, `checks`, `reviews` (required), `statuses`, `threads`, `diff` |
 | `release` (#77, reserved) | `deploy` (`irreversible`) | decided in #77 |
 
-The floors of the reserved kinds are fixed by this spec; their other details are not.
+The floors of `release`, still reserved, are fixed by this spec; its other details are not.
 
 ### Reads
 

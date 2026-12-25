@@ -1,0 +1,20 @@
+{
+  "input": {
+    "method": "get_reviews",
+    "owner": "example-org",
+    "repo": "app",
+    "pullNumber": 57,
+    "perPage": 1
+  },
+  "response": [
+    {
+      "id": 3301,
+      "state": "COMMENTED",
+      "html_url": "https://github.com/example-org/app/pull/57#pullrequestreview-3301",
+      "user": {
+        "login": "octocat"
+      },
+      "commit_id": "4f1c0a9d2b7e8c6a5d3f1e0b9c8a7d6e5f4a3b2c"
+    }
+  ]
+}

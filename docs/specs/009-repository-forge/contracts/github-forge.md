@@ -5,10 +5,12 @@ server (`github/github-mcp-server`) with the `pull_requests_granular` feature. A
 granular tools give each operation its own tool: with the general `update_pull_request`, changing the
 body, closing the pull request and changing its base would be one tool.
 
-Tool and argument names come from the server's documentation on the date of this spec. Part 1 records
-the server's tool list as a fixture and a test compares the file below with it. The field paths of the
+Tool and argument names came from the server's documentation on the date of this spec. Part 1 records
+the server's tool list as a fixture (`src/tracker/testdata/github-forge/tools.json`, from the snapshots of the server's
+own repository, with the commit) and a test compares the file below with it. The field paths of the
 reads follow the server's own reduced answers (`MinimalPullRequest`, `MinimalPullRequestReview`,
-`MinimalCheckRun`), not GitHub's API; part 1 records one response of each read as a fixture too.
+`MinimalCheckRun`), not GitHub's API; the examples next to the adapter
+have that shape, taken from the server's types.
 
 ```yaml
 adapterSchema: 1
@@ -21,7 +23,11 @@ server:
   keyScheme: Bearer
   keyHeader: Authorization
   requiredKeys: [repository, base]
-  urlQuery: { features: [pull_requests_granular] }
+  # In an app that draws the server's forms, create_pull_request answers with a form and creates nothing.
+  # The second feature makes it run (the hook and the board already asked the person). The features go in
+  # the address and in the header, as in the github adapter: the server lets the header win.
+  urlQuery: { features: [pull_requests_granular, mcp_apps_disable_form_deferral] }
+  urlQueryHeaders: { features: X-MCP-Features }
   otherServers: 'api\.githubcopilot\.com|github-mcp-server|server-github'
 
 remotes:
@@ -99,6 +105,7 @@ operations:
           line: "{line}"
           startLine: "{startLine}"
           side: "{side}"
+          startSide: "{startSide}"
           subjectType: LINE
           body: "{finding}"
       submit:
@@ -150,6 +157,7 @@ reads:
       draft: [[draft]]
       headBranch: [[head, ref]]
       headSha: [[head, sha]]
+      headRepository: [[head, repo, full_name]]
       base: [[base, ref]]
       updated: [["{updatedField}"]]
   checks:
@@ -178,6 +186,7 @@ reads:
     sameRepository: true
     list: []
     with: { perPage: 100 }
+    pages: { size: perPage, max: 100, other: [page] }   # the answer has no total
     fields:
       id: [[id]]
       url: [[html_url]]
@@ -191,6 +200,7 @@ reads:
     sameRepository: true
     list: [review_threads]
     total: [totalCount]
+    with: { perPage: 100 }
     comments: [comments]
     fields:
       comment: [{ match: [html_url], pattern: '#discussion_r(\d+)$' }]
@@ -207,6 +217,11 @@ createdKey:
 ```
 
 ## Decisions
+
+- **`mcp_apps_disable_form_deferral`:** in an app that draws the server's forms, `create_pull_request` answers with
+  a form and creates nothing until the person submits it, where the text and the stamp could be changed
+  after the approval. With the feature on, the call runs. The features also go in `X-MCP-Features`, since the app sends its own header and
+  the header wins (#130).
 
 - **A check with no `conclusion` yet** has no state, and the board reads it as `pending`.
 - **The commit of the checks:** the server takes the head of the pull request, asks for its checks and does

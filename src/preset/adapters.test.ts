@@ -9,6 +9,7 @@ import { runApply, runPlan, runValidate } from '../commands/run.js';
 import type { CommandDeps, CommandOptions } from '../commands/context.js';
 import { setLocale } from '../i18n/index.js';
 import { ACME_ADAPTER, ACME_CONFIG, acmePreset, acmeProject } from '../testing/acme.js';
+import { ACME_FORGE, acmeForgeFiles, bothAcme } from '../testing/forge.js';
 import { fakeGit, PROJECT_CONFIG_GITHUB_V4, PROJECT_CONFIG_V4, projectFixture, tempDir, writeTree } from '../testing/fixtures.js';
 
 /** Adapters in the preset (issue #113, spec 008): load order, read rules, lockfile, run-time copy and `preset-check`. */
@@ -175,8 +176,55 @@ test('preset-check checks every adapter, used or not: its problems, its reads an
 });
 
 test('preset-check reports a broken adapter once, with a compat plant that uses it too', async (t) => {
-  const p = await at(t, { ...acmePreset(acme('kind: tracker', 'kind: forge')), 'compat/1.2.0.yaml': ACME_CONFIG });
+  const p = await at(t, { ...acmePreset(acme('kind: tracker', 'kind: wiki')), 'compat/1.2.0.yaml': ACME_CONFIG });
   assert.deepEqual(codes((await runPresetCheck(p.opts(), p.deps)).diag), ['|unknown-kind']);
+});
+
+test('preset-check checks a forge of the preset: what it frees, its CI files and its fixed review arguments', async (t) => {
+  const check = async (files: Record<string, string>) => {
+    const p = await at(t, { ...acmePreset(), ...files, 'compat/1.2.0.yaml': PROJECT_CONFIG_V4 });
+    return (await runPresetCheck(p.opts(), p.deps)).diag;
+  };
+  const ok = await check(bothAcme());
+  assert.deepEqual(ok.errors, []);
+  assert.deepEqual(ok.warnings.map((w) => w.code), ['preset-reads', 'preset-reads', 'preset-forge']);
+  assert.match(ok.warnings[1]!.message, /get_change, get_change_builds, get_change_reviews$/);
+  assert.match(ok.warnings[2]!.message, /\.acme\/builds\/\*\*; .*post_review\.verdict=none/);
+  const examples = acmeForgeFiles();
+  delete examples['adapters/acme-forge/examples/reviews.json'];
+  assert.match((await check(examples)).errors[0]!.message, /examples\/reviews\.json is missing/);
+  const broken = await check({ ...bothAcme(), 'adapters/acme-forge/examples/reviews.json': '{' });
+  assert.deepEqual(codes(broken), ['|adapter-schema']);
+  const shadow = Object.fromEntries(Object.entries(acmeForgeFiles()).map(([k, v]) => [k.replace('acme-forge', 'github-forge'), v]));
+  assert.deepEqual(codes(await check(shadow)), ['|adapter-shadows-builtin']);
+});
+
+test('a plant with a forge target is still refused, built-in or of the preset, alone or next to the tracker', async (t) => {
+  const preset = { ...acmePreset(), ...bothAcme() };
+  const forge = (type: string) => `  code:\n    type: ${type}\n    mcpServer: code-mcp\n    mcpUrl: https://example.invalid/code\n    project: DEMO\n    keyEnv: CODE_MCP_KEY\n    approval: ask\n`;
+  for (const type of ['github-forge', 'acme-forge']) {
+    const beside = await at(t, acmeProject(ACME_CONFIG.replace('origins:\n', `${forge(type)}origins:\n`), preset));
+    assert.ok((await runValidate(beside.opts(), beside.deps)).diag.errors.some((e) => e.code === 'single-external-target'), type);
+    const alone = await at(t, acmeProject(ACME_CONFIG.replace('  acme:\n    mcpServer', `  acme:\n    type: ${type}\n    mcpServer`), preset));
+    assert.ok((await runValidate(alone.opts(), alone.deps)).diag.errors.some((e) => e.code === 'unknown-tracker'), type);
+  }
+});
+
+test('preset-check --previous compares a forge too: an operation gone and an approval weakened need a MAJOR', async (t) => {
+  const root = await tempDir(t);
+  const files = (forge: string, version: string) => {
+    const all: Record<string, string> = { ...acmePreset(), ...acmeForgeFiles(forge), 'compat/1.2.0.yaml': PROJECT_CONFIG_V4 };
+    return { ...all, 'preset.yaml': all['preset.yaml']!.replace('version: 1.2.0', `version: ${version}`) };
+  };
+  const reply = '  reply:\n'.replace('reply', 'pull_request_comment') + '    tool: say\n    class: external\n    textField: text\n    args: { project_owner: repoOwner, project_name: repoName, change: pullNumber, text: content }\n    call: { project_owner: "{repository.owner}", project_name: "{repository.name}", change: "{pullRequest}", text: "{field:comment}" }\n';
+  const old = ACME_FORGE.replace('  submit_review:\n    tool: post_review\n', `${reply}  submit_review:\n    approval: ask\n    tool: post_review\n`);
+  await writeTree(join(root, 'old'), files(old, '1.2.0'));
+  for (const [version, expected] of [['1.3.0', ['operations.submit_review.approval|class-lowered', 'operations|operation-removed']], ['2.0.0', []]] as const) {
+    const dir = join(root, version);
+    await writeTree(dir, files(ACME_FORGE, version));
+    const deps: CommandDeps = { out: () => {}, err: () => {}, git: fakeGit().git, cacheDir: join(root, 'cache'), motorVersion: '0.1.0' };
+    assert.deepEqual(codes((await runPresetCheck({ dir, json: false, check: false, previous: '../old' }, deps)).diag), expected, version);
+  }
 });
 
 test('preset-check --previous: adapter, operation and class gone need a MAJOR; a new read is listed in any version', async (t) => {

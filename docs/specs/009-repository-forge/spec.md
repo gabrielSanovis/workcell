@@ -344,7 +344,7 @@ rebases.
 
 | Part | What | Touches | Needs |
 |---|---|---|---|
-| 1 | The `forge` kind in the adapter format, its floors, rules, expressions, read roles and the steps of a review; the built-in `github-forge`, with a trial of its review tools; the types of the manifest, of the forge writes and of `item.code` | `src/tracker/declarative/`, `src/tracker/adapters/github-forge/` (new), `src/tracker/adapter.ts`, `src/tracker/registry.ts`, `src/tracker/conformance.ts`, `src/hooks/arg-rules.ts` (the new rules), `src/board/` (types only) | — (#113 is in `main`) |
+| 1 | The `forge` kind in the adapter format, its floors, rules, expressions, read roles and the steps of a review; the built-in `github-forge` (the trial of its review tools is left for before part 6); the types of the manifest, of the forge writes and of `item.code` | `src/tracker/declarative/`, `src/tracker/adapters/github-forge/` (new), `src/tracker/adapter.ts`, `src/tracker/registry.ts`, `src/tracker/conformance.ts`, `src/hooks/arg-rules.ts` (the new rules), `src/board/` (types only) | — (#113 is in `main`) |
 | 2 | `factory-repo`: git with checked arguments, and its bundle | `src/repository/` (new), `scripts/bundle.mjs` | the types of 1 |
 | 3 | The shell guard as a pure function: command text in, `read`, `local`, `remote` or `unknown` out | `src/hooks/shell-guard.ts` (new) and its test; the list of programs that run others, shared with `src/provider/` | #125 |
 | 4 | The bench runs a case on a diff and shows the diff to the judge; a line may start at a station a declared loop returns to; `early` loops, in the preset, the chain, the graph and the generated texts | `src/commands/bench.ts`, `src/preset/`, `src/config/chain.ts`, `src/templates/` | — |

@@ -1,4 +1,5 @@
 import { tBoard } from '../i18n/board.js';
+import type { ItemCode } from './code.js';
 import type { BoardStore } from './store.js';
 
 /**
@@ -138,6 +139,8 @@ export interface Item {
   requests?: LineRequest[];
   /** The lines already handled, never pruned: an old message can be sent to the hook again at any time. */
   handledLines?: HandledLine[];
+  /** The branch, the pull request and the reviews of the item, in a plant with a forge (spec 009). */
+  code?: ItemCode;
   changedAtSource?: boolean;
   missingAtSource?: boolean;
 }

@@ -90,7 +90,8 @@ factory's own account (#78) ends the whole problem.
 
 Points 2 and 4 depend on how GitHub answers (the error of a second pending review, and whether the threads
 read shows the pending ones to their owner). They come from the server's code and the documentation, not
-from a real call. Part 1 tries both on a test repository and records the answers as fixtures. If 4 does not
+from a real call. Part 1 did not try them: it needs a pending review in the account of the token's owner. They
+must be tried on a test repository before part 6, with the answers recorded as fixtures. If 4 does not
 hold, the check is dropped, the summary goes without links, and this section says so.
 
 ## Answers
