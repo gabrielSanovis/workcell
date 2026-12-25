@@ -8,20 +8,23 @@
 
 | Tool | Class | Arguments | Answer |
 |---|---|---|---|
-| `branch_status` | read (fetches the base and the item's branch) | `issue` | branch, base, `baseCommit` (the base's commit on the remote now, see [The base](#the-base)), tip, commits ahead of the base, what the remote has, whether the tree is clean |
+| `branch_status` | read (fetches the base and the item's branch) | `issue` | `{ branch, base, baseCommit, checkedOut, tip, ahead, remote, clean }`: `baseCommit` is the base's commit on the remote now ([The base](#the-base)); `tip` and `remote` are null when the branch is not there |
 | `start_branch` | `local` | `issue` | `{ branch, base, baseCommit, resumed }` |
-| `commit` | `local` | `issue`, `message`, `paths` | `{ branch, commit, subject, added, suspects }` |
+| `commit` | `local` | `issue`, `station`, `message`, `paths` | `{ branch, commit, subject, added, suspects }` |
 | `push_branch` | `local` | `issue`, `commit` | `{ branch, commit, previous }` |
 | `merge_check` (part 9) | read | `issue`, `commit` | each condition of [merge.md](merge.md), whether it holds, and the paths by level |
 
 Argument rules in the manifest: `issue` is `stationItem` (the item of the station), `commit` is `itemCommit` (a
-full hash the board has in the item's `code.commits`), `message` and `paths` are `free`. `stationItem` and
-`itemCommit` are the engine's, not available to adapters. An argument outside this table is refused by the hook
+full hash the board has in the item's `code.commits`), `station` is `activeStation` (the station of the session),
+`message` and `paths` are `free`. `stationItem`, `itemCommit` and `activeStation` are the engine's, not available
+to adapters. `station` is an argument because the server does not know the session, and the trailers need it; the
+server also refuses a station whose machine does not have `commit`. An argument outside this table is refused by the hook
 (`hooks.arg.unexpected`), so there is nowhere to write a branch, a remote or a flag.
 
 ### `start_branch`
 
-1. The working tree is clean, or the item's branch is already checked out (then it does nothing).
+1. The working tree is clean (a new file counts), or the item's branch is already checked out: then, with changes in
+   the files, nothing moves.
 2. Fetches `base` and the item's branch.
 3. The branch exists on the remote or here: checks it out and advances it, fast-forward only. Otherwise
    creates it from the remote's `base`.
@@ -156,7 +159,11 @@ compared with an older one.
 - By argument list, never through a shell; `--` before every path.
 - With the environment of the server **minus** the key variables of every target, and with
   `GIT_TERMINAL_PROMPT=0`: a missing credential is an error, not a question nobody sees.
-- With a time limit per command; one at a time per repository.
+- With a time limit per command, which stops git and every process it started. The calls to one server run one at a time; between two sessions, git's own lock
+  refuses the second one.
+- With no question from a credential helper either (`GCM_INTERACTIVE=never`), and without the variables that
+  point git at another repository (`GIT_DIR` and the like).
+- The names of the key variables come from the manifest (`targets.<forge>.keyVariables`), which has no value.
 - Git's messages go to the answer after removing `user:password@` from any address and any value of a
   key variable.
 
@@ -166,7 +173,12 @@ Messages in the factory's language, as an MCP error; each has a key, tested by k
 
 | Key | When |
 |---|---|
-| `repo.noKey` | the item has no key in the tracker |
+| `repo.notConfigured` | the manifest has no complete forge target |
+| `repo.noKey` | the item has no key in the tracker, or is not on the board |
+| `repo.unknownStation` | `commit` for a station that does not have it |
+| `repo.badBranch` | the item's branch is the base, or not a valid name |
+| `repo.emptyMessage` | the commit message is empty |
+| `repo.hookMoved` | a git hook of the project changed the branch during `commit`; nothing is undone |
 | `repo.dirtyTree` | the working tree has changes and another branch is checked out |
 | `repo.branchDiverged` | the local and the remote branch do not fast-forward |
 | `repo.branchTaken` | the branch belongs to another item on the board |
@@ -179,7 +191,7 @@ Messages in the factory's language, as an MCP error; each has a key, tested by k
 | `repo.nothingToCommit` | the paths have no change |
 | `repo.notRecorded` | the board does not have the commit as one of the item |
 | `repo.notInBranch` | the commit is not on the item's branch |
-| `repo.foreignCommit` | a commit to push has no trailer of this item |
+| `repo.foreignCommit` | a commit to push has no trailer of this item, or a git hook of the project took it out of the commit made |
 | `repo.remoteMismatch` | an address of `origin` is not the repository, or there is more than one |
 | `repo.addressRewritten` | git would rewrite the resolved address, or read it as another remote's name |
 | `repo.credentialInRemote` | an address carries credentials; the message does not repeat it |

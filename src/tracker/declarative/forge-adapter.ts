@@ -5,6 +5,7 @@ import type { Locale } from '../../i18n/locale.js';
 import { blockText, LIKE_A_MARKER, withBlock } from '../../lote/blocks.js';
 import type { Block } from '../../lote/html.js';
 import { type BuiltCall, type CallFields, mcpToolName, UnsupportedWrite, type WriteTool } from '../adapter.js';
+import { repositoryOfAddress } from '../address.js';
 import type { Rendered } from '../format.js';
 import { matches, mcpUrlHeaders, mcpUrlProblem, messageText, writeTool } from './adapter.js';
 import { CONVERTERS } from './converters.js';
@@ -184,15 +185,6 @@ function renderHtml(spec: ForgeSpec, blocks: Block[]): Rendered {
   return 'text' in rendered && LIKE_A_MARKER.test(rendered.text) ? { notCovered: tGenerated('generated.adapter.bodyMarker') } : rendered;
 }
 
-/** The whole address must match: a pattern found in the middle of another address says nothing. */
-function repositoryOf(spec: ForgeSpec, address: string): string | undefined {
-  for (const source of spec.remotes) {
-    const found = new RegExp(`^(?:${source})$`).exec(address)?.[1];
-    if (found) return found;
-  }
-  return undefined;
-}
-
 function createdKey({ createdKey: key }: Pick<AdapterSpec, 'createdKey'>, text: string, repository: string): string | undefined {
   for (const source of key.patterns) {
     const m = new RegExp(source).exec(text);
@@ -223,7 +215,7 @@ export function forgeAdapter(spec: ForgeSpec): ForgeAdapter {
     buildReview: (input) => buildReview(spec, input),
     readTools: freedForgeReads(spec.reads),
     readToolPattern: spec.reads.pattern,
-    repositoryOf: (address) => repositoryOf(spec, address),
+    repositoryOf: (address) => repositoryOfAddress(spec.remotes, address),
     pipelines: [...new Set([...spec.pipelines, ...spec.ci])],
     ci: spec.ci,
     createdKey: (text, repository) => createdKey(spec, text, repository),

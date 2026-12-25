@@ -41,6 +41,9 @@ estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração m
   updates, reviews and merges a pull request, and which answers it reads. The engine brings `github-forge`.
   `preset-check` runs a conformance suite on it and lists, in the new `preset-forge` warning, what only a person
   can check. **No plant can use it yet:** `validate` still refuses a target of a forge, until its guards exist.
+- The package has `factory-repo`, the engine's MCP server for git (#159, spec 009): it checks out an item's branch,
+  commits only the files asked for and pushes only what the factory committed, never with force. It takes no
+  branch, remote or option of git from the agent. **No factory gets it yet**: `apply` does not write it.
 - For preset authors (#155): a loop of a line may have `early: true`, to send the issue back **before** the
   station delivers, with only a comment. `to` does not have to receive the product, and `from` has to list
   `add_comment` in `writes`. The graph and the generated skills say it. A preset without it generates the same texts.

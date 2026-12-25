@@ -79,6 +79,8 @@ export type PersonMessageAnswer = { confirmed: true } | { confirmed: false; reas
 export interface ProviderAdapter {
   /** The file of a subagent the factory generates (e.g. an inspector), relative to the project root. */
   agentFile(name: string): string;
+  /** The project's files that hold the provider's guards, as path patterns (spec 009, contracts/guards.md). */
+  readonly guardFiles: readonly string[];
   /** O arquivo de configuração do agente em que ficam os hooks, relativo à raiz do projeto. */
   readonly settingsFile: string;
   /**

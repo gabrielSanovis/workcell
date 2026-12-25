@@ -11,6 +11,7 @@ import * as lote from './lote.js';
 import * as migrate from './migrate.js';
 import * as preset from './preset.js';
 import * as provider from './provider.js';
+import * as repository from './repository.js';
 
 /**
  * Mensagens da fábrica por chave (issue #52): `en` é a base e `pt-BR` é completo. Cada área tem o seu
@@ -21,9 +22,9 @@ import * as provider from './provider.js';
 export { DEFAULT_LOCALE, format, getLocale, isLocale, LOCALES, setLocale, type Locale, type Params } from './locale.js';
 
 /** As áreas do catálogo, separadas para o teste achar chave repetida entre elas. */
-export const AREAS = { core, config, preset, commands, migrate, generate, provider, hooks, generated, board, boardUi, lote } as const;
+export const AREAS = { core, config, preset, commands, migrate, generate, provider, hooks, generated, board, boardUi, lote, repository } as const;
 
-const en = { ...core.en, ...config.en, ...preset.en, ...commands.en, ...migrate.en, ...generate.en, ...provider.en, ...hooks.en, ...generated.en, ...board.en, ...boardUi.en, ...lote.en };
+const en = { ...core.en, ...config.en, ...preset.en, ...commands.en, ...migrate.en, ...generate.en, ...provider.en, ...hooks.en, ...generated.en, ...board.en, ...boardUi.en, ...lote.en, ...repository.en };
 export type MessageKey = keyof typeof en;
 
 export const CATALOGS: Readonly<Record<Locale, Readonly<Record<MessageKey, string>>>> = {
@@ -41,6 +42,7 @@ export const CATALOGS: Readonly<Record<Locale, Readonly<Record<MessageKey, strin
     ...board.ptBR,
     ...boardUi.ptBR,
     ...lote.ptBR,
+    ...repository.ptBR,
   },
 };
 
