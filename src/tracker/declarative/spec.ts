@@ -1,7 +1,7 @@
 import type { ArgRule } from '../adapter.js';
 import { WRITES, type Write } from '../../preset/model.js';
 import { isRecord } from '../read.js';
-import { tGenerated } from '../../i18n/generated.js';
+import { tAdapter } from '../../i18n/adapter.js';
 import { stableJson } from '../../generate/text.js';
 import { CONVERTERS } from './converters.js';
 import { EXPRESSIONS, type Expression, expressionsIn } from './template.js';
@@ -204,7 +204,7 @@ type Problem =
   | 'positiveInteger';
 
 export function fail(code: string, where: string, problem: Problem, params: Record<string, string | number> = {}): never {
-  throw new AdapterError(code, tGenerated('generated.adapter.problem', { where, problem: tGenerated(`generated.adapter.${problem}`, params) }));
+  throw new AdapterError(code, tAdapter('generated.adapter.problem', { where, problem: tAdapter(`generated.adapter.${problem}`, params) }));
 }
 
 export function str(value: unknown, where: string): string {

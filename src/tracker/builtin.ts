@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import type { TrackerAdapter } from './adapter.js';
-import { tGenerated } from '../i18n/generated.js';
+import { tAdapter } from '../i18n/adapter.js';
 import { declarativeAdapter } from './declarative/adapter.js';
 import { type ForgeAdapter, forgeAdapter } from './declarative/forge-adapter.js';
 import { parseForgeAdapter } from './declarative/forge-spec.js';
@@ -30,10 +30,10 @@ function sources(): Record<string, AdapterSource> {
 function reading<T extends { type: string }>(type: string, read: () => T): T {
   try {
     const spec = read();
-    if (spec.type !== type) throw new AdapterError('adapter-schema', tGenerated('generated.adapter.problem', { where: 'type', problem: tGenerated('generated.adapter.wrongType', { type }) }));
+    if (spec.type !== type) throw new AdapterError('adapter-schema', tAdapter('generated.adapter.problem', { where: 'type', problem: tAdapter('generated.adapter.wrongType', { type }) }));
     return spec;
   } catch (e) {
-    if (e instanceof AdapterError) throw new AdapterError(e.code, tGenerated('generated.adapter.builtinBroken', { type, detail: e.message }));
+    if (e instanceof AdapterError) throw new AdapterError(e.code, tAdapter('generated.adapter.builtinBroken', { type, detail: e.message }));
     throw e;
   }
 }
@@ -43,7 +43,7 @@ export function load(type: string, source: AdapterSource): TrackerAdapter {
   const spec = reading(type, () => {
     const parsed = parseAdapter(source.adapter, source.docs);
     const unmapped = unmappedWrites(parsed);
-    if (unmapped.length > 0) throw new AdapterError('unmapped-operation', tGenerated('generated.adapter.problem', { where: 'operations', problem: tGenerated('generated.adapter.unmapped', { operations: unmapped.join(', ') }) }));
+    if (unmapped.length > 0) throw new AdapterError('unmapped-operation', tAdapter('generated.adapter.problem', { where: 'operations', problem: tAdapter('generated.adapter.unmapped', { operations: unmapped.join(', ') }) }));
     return parsed;
   });
   return declarativeAdapter(spec);
@@ -75,6 +75,6 @@ export function builtinForges(): Record<string, ForgeAdapter> {
 
 export function builtinAdapter(type: string): TrackerAdapter {
   const adapter = builtinAdapters()[type];
-  if (!adapter) throw new Error(tGenerated('generated.adapter.noBuiltin', { type }));
+  if (!adapter) throw new Error(tAdapter('generated.adapter.noBuiltin', { type }));
   return adapter;
 }

@@ -54,6 +54,14 @@ estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração m
   PowerShell, chained commands and the ones inside `bash -c` or `sudo`, and a command that only quotes
   `git push` is not a push. Nothing uses it yet: the hook will, in a plant with a forge target (spec 009).
   The generated `permissions.deny` does not change.
+- The board knows the writes of a forge (#161, spec 009): a batch may open and update a pull request, publish a
+  review with each finding on its line, answer a comment and merge. Each write goes only to the target of its
+  kind, and the item shows its branch, its pull request, and the checks with their commit. A review on GitHub is
+  published by steps, never touches a draft review of the person's, and goes on from where it stopped. **No plant can
+  use it yet:** `validate` still refuses a target of a forge, and the board of such a plant does not open. A
+  factory without a forge has nothing to change.
+- The files `apply` writes in `.claude/factory/` are smaller: `hooks.mjs` lost about 120 KB and no longer
+  carries messages that only the command line uses (#161).
 
 ## 0.43.1
 

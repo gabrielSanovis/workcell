@@ -41,6 +41,26 @@ export function withBlock(body: string, station: string, text: string): string {
   return body.trim() === '' ? block : `${body}\n\n${block}`;
 }
 
+/** The body around the station's block and the text inside it; `undefined` when it has no whole block of the station. */
+export function splitBlock(body: string, station: string): { before: string; inside: string; after: string } | undefined {
+  let at: [number, number] | undefined;
+  try {
+    at = blocksOf(body).get(station);
+  } catch (e) {
+    if (e instanceof BrokenBlock) return undefined;
+    throw e;
+  }
+  const [begin, end] = [marker(station, 'begin'), marker(station, 'end')];
+  return at && { before: body.slice(0, at[0]), inside: body.slice(at[0] + begin.length, at[1] - end.length), after: body.slice(at[1]) };
+}
+
+/** The stamp of a pull request's body goes in the station's block, before its end; `stamp` is in the target's format. */
+export function stampBlock(body: string, station: string, stamp: string): string {
+  const block = splitBlock(body, station);
+  if (!block) throw new BrokenBlock(station);
+  return withBlock(body, station, `${block.inside.trim()}${stamp}`);
+}
+
 /** What goes in the block: the approved text, and the commit it delivers. */
 export function blockText(text: string, commit: string): string {
   return `${text}\n\nCommit: ${commit}`;

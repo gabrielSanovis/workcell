@@ -70,12 +70,14 @@ is that one. So:
 1. **Before `open`,** the board needs a read of the reviews made after the batch was recorded. With a pending
    review in it, the write waits with **`pending-review-exists`**, and the message has its link: the person
    submits or discards it. The forge only shows pending reviews to their owner, so any that appears is the
-   token's.
+   token's. The threads are read then too: 4 compares with what was there before.
 2. **`open` fails if one appeared in between:** the forge accepts one pending review per person on a pull
-   request. The write goes back to waiting.
+   request. The write goes back to waiting, for reads made after the failure.
 3. **`comment` and `submit` only follow an `open` of this same write** that went through. The board keeps it in
    `code.openReview`.
-4. **Before `submit`,** the board reads the threads. With a comment of the token's owner that is not in the write
+4. **Before `submit`,** the board needs the reviews and the threads read after the last step. When the
+   review it opened is no longer there, somebody sent or discarded it, and the write stops
+   (`pending-review-changed`). With a comment of the token's owner that is not in the write
    and came after `open`, it does not submit (`pending-review-changed`): the person started to comment
    meanwhile, and their comment entered this same review.
 5. **The factory never discards a pending review.** The tool that does it finds the review in the same way, and
@@ -93,6 +95,15 @@ read shows the pending ones to their owner). They come from the server's code an
 from a real call. Part 1 did not try them: it needs a pending review in the account of the token's owner. They
 must be tried on a test repository before part 6, with the answers recorded as fixtures. If 4 does not
 hold, the check is dropped, the summary goes without links, and this section says so.
+
+**Still not tried when part 6 was written:** it needs the account of the token's owner. The board does not
+depend on either answer:
+
+- it does not read the error of `open`: any failure makes the write wait for new reads, and the reads say if
+  there is a draft;
+- when the threads read does not show the pending comments, no comment is found, so the summary goes with
+  `path:line` and no link, and a comment the person added in the middle is not seen. That last case is the
+  one that has to be tried before a plant can use a forge (part 7).
 
 ## Answers
 
@@ -117,4 +128,4 @@ hold, the check is dropped, the summary goes without links, and this section say
 | Code | When |
 |---|---|
 | `pending-review-exists` | the token's owner has a pending review the factory did not open |
-| `pending-review-changed` | the factory's pending review has a comment that is not in the write |
+| `pending-review-changed` | the factory's pending review has a comment that is not in the write, or is no longer there |

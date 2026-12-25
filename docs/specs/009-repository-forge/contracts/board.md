@@ -53,6 +53,15 @@ comment or a check that finished does not. An
 approval does not pass to the new write unless its text and arguments are the same (today's
 `keepApproval`, now also comparing the arguments of a forge call).
 
+A write that may not go out although its call is ready has a **`hold`** with the code
+(`src/board/holds.ts`): `stale-pull-request`, `pending-review-exists`, `pending-review-changed` or
+`push-failed`. The board looks at it again after every result about the item, so it goes back to
+`to-push` when the reason is over. `pending` gives no call for a held write, and `reserve` does not use
+its approval.
+
+The same batch recorded again after it was sent gives only today's "already sent" warning, before any of the refusals
+above.
+
 ## The item
 
 ```json
@@ -87,7 +96,14 @@ Who fills it: `PostToolUse` gives the call and its answer to the board, as today
 | a step of `submit_review` | `openReview`; with `submit`, the write is `pushed` and the review enters `reviews`, with its `route` if it has one |
 | answers and comments | the write is `pushed` |
 | `merge` | `pullRequest.state: merged`; the write is `pushed` |
-| the read roles | `pullRequest`, `checks`; a read review never enters `reviews`, which is only what the factory published |
+| the read roles | `pullRequest`, `checks`, `threads`; a read review never enters `reviews`, which is only what the factory published |
+| `branch_status` | `base`, `baseCommit` and `remote`; it creates `code` for a branch started on another computer |
+
+A read of the pull request also creates `code`, when the head is the branch the issue's key gives. Until
+`branch_status` runs, `baseCommit` is empty, and a review with a finding on a line is refused with that hint.
+
+The board also keeps when each list was read, and whether it was the whole of it (`reviewsRead`, `threadsRead`,
+`checksRead`): the steps of a review and the commit of the checks depend on it.
 
 A local operation has no write on the board: `commits` is its record. A failure of `push_branch` leaves
 the write `pending` with git's message.
@@ -123,6 +139,8 @@ pull request reads around it:
 2. the next read of the pull request with the same head gives it that `sha` and its state. With another head,
    the board drops the checks read.
 
+Two roles (`checks` and `statuses`) add up only when both are of the same commit.
+
 Since the factory never forces a push, a head that is the same before and after was the same in between. A
 person who forces the branch away and back in that interval is not detected. `review` already reads the
 pull request at the start and right before recording, so this asks for no extra call.
@@ -144,4 +162,5 @@ The format is today's (`stationStamp`), placed by the adapter's `text.stamp`:
 | push | nowhere: it has no text and no approval. The trailers of its commits say where they came from |
 
 When the board compares the call made with the call stored, the stamp inside the block is discounted as
-the one at the end is today (`sameText` in `src/board/result.ts`).
+the one at the end is today (`sameBlock` and `sameText` in `src/board/compare.ts`). The hook places it with
+`stampBlock` (`src/lote/blocks.ts`).

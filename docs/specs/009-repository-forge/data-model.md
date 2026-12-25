@@ -68,7 +68,8 @@ lists.
 | `pullRequest` | `{ number, url, state, draft, headSha, title, body, updated, readAt }` | created, or read |
 | `checks` | `{ sha?, state, failing[], readAt }` | read; `state` is `pending`, `passing` or `failing`; `sha` only when it is known ([contracts/board.md](contracts/board.md#the-commit-of-the-checks)) |
 | `reviews[]` | `{ sha, station, session, at, route?, url?, findings[] }` | `submit_review` went through; a finding is `{ id, severity, path?, line?, comment?, url? }` |
-| `openReview` | `{ write, sha, id?, done[] }` | while the steps of a review run |
+| `openReview` | `{ write, sha, id?, done[], author?, openedAt, at, before? }` | while the steps of a review run; `before` has the comments that were there at `open` |
+| `reviewsRead`, `threadsRead`, `checksRead` | when each list was last read, and whether whole | what the steps of a review and the commit of the checks depend on |
 | `threads[]` | `{ comment, path, line, author, resolved, url }` | read |
 
 `pullRequest.state` is `open`, `closed` or `merged`.

@@ -1,4 +1,6 @@
+import * as adapter from './adapter.js';
 import * as board from './board.js';
+import * as boardBoth from './board-both.js';
 import * as boardUi from './board-ui.js';
 import * as commands from './commands.js';
 import * as config from './config.js';
@@ -8,6 +10,7 @@ import * as generated from './generated.js';
 import * as hooks from './hooks.js';
 import { format, getLocale, type Locale, type Params } from './locale.js';
 import * as lote from './lote.js';
+import * as loteHtml from './lote-html.js';
 import * as migrate from './migrate.js';
 import * as preset from './preset.js';
 import * as provider from './provider.js';
@@ -21,9 +24,9 @@ import * as provider from './provider.js';
 export { DEFAULT_LOCALE, format, getLocale, isLocale, LOCALES, setLocale, type Locale, type Params } from './locale.js';
 
 /** As áreas do catálogo, separadas para o teste achar chave repetida entre elas. */
-export const AREAS = { core, config, preset, commands, migrate, generate, provider, hooks, generated, board, boardUi, lote } as const;
+export const AREAS = { core, config, preset, commands, migrate, generate, provider, hooks, generated, adapter, board, boardBoth, boardUi, lote, loteHtml } as const;
 
-const en = { ...core.en, ...config.en, ...preset.en, ...commands.en, ...migrate.en, ...generate.en, ...provider.en, ...hooks.en, ...generated.en, ...board.en, ...boardUi.en, ...lote.en };
+const en = { ...core.en, ...config.en, ...preset.en, ...commands.en, ...migrate.en, ...generate.en, ...provider.en, ...hooks.en, ...generated.en, ...adapter.en, ...board.en, ...boardBoth.en, ...boardUi.en, ...lote.en, ...loteHtml.en };
 export type MessageKey = keyof typeof en;
 
 export const CATALOGS: Readonly<Record<Locale, Readonly<Record<MessageKey, string>>>> = {
@@ -38,9 +41,12 @@ export const CATALOGS: Readonly<Record<Locale, Readonly<Record<MessageKey, strin
     ...provider.ptBR,
     ...hooks.ptBR,
     ...generated.ptBR,
+    ...adapter.ptBR,
     ...board.ptBR,
+    ...boardBoth.ptBR,
     ...boardUi.ptBR,
     ...lote.ptBR,
+    ...loteHtml.ptBR,
   },
 };
 

@@ -1,4 +1,4 @@
-import { tBoardUi } from '../i18n/board-ui.js';
+import { tBoardBoth } from '../i18n/board-both.js';
 import { citesWrite, isConfirmed, type Item, type LineRequest, type TargetWrite } from './items.js';
 
 /** What the board shows about the lines the person sent for a write (issue #139): approved, or still waiting. */
@@ -57,7 +57,7 @@ export function approvalState(item: Item, target: string, tw: TargetWrite): Appr
   return state;
 }
 
-export const waitingLabel = (line: WaitingLine): string => tBoardUi(isApprove(line) ? 'boardUi.waitingApprove' : 'boardUi.waitingSynced');
+export const waitingLabel = (line: WaitingLine): string => tBoardBoth(isApprove(line) ? 'boardUi.waitingApprove' : 'boardUi.waitingSynced');
 
 /** When the line was sent and what it still depends on; `at` as the reader should see it. */
-export const waitingNote = (line: WaitingLine, at: string): string => tBoardUi(isApprove(line) ? 'boardUi.waitingApproveNote' : 'boardUi.waitingSyncedNote', { at });
+export const waitingNote = (line: WaitingLine, at: string): string => tBoardBoth(isApprove(line) ? 'boardUi.waitingApproveNote' : 'boardUi.waitingSyncedNote', { at });

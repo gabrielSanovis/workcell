@@ -1,6 +1,6 @@
 import type { FindingPlace } from '../../hooks/arg-rules.js';
 import { generatedMd } from '../../generate/types.js';
-import { tGenerated } from '../../i18n/generated.js';
+import { tAdapter } from '../../i18n/adapter.js';
 import type { Locale } from '../../i18n/locale.js';
 import { blockText, LIKE_A_MARKER, withBlock } from '../../lote/blocks.js';
 import type { Block } from '../../lote/html.js';
@@ -167,7 +167,7 @@ function buildReview(spec: ForgeSpec, input: ForgeCallInput): ReviewCall[] {
 
 function operationOf(spec: ForgeSpec, write: Exclude<ForgeWrite, 'submit_review'>): OperationSpec {
   const op = spec.operations[write];
-  if (!op) throw new UnsupportedWrite(tGenerated('generated.adapter.unmapped', { operations: write }));
+  if (!op) throw new UnsupportedWrite(tAdapter('generated.adapter.unmapped', { operations: write }));
   return op;
 }
 
@@ -181,7 +181,7 @@ function writeToolsOf(spec: ForgeSpec, write: ForgeWrite): Partial<Record<Review
 function renderHtml(spec: ForgeSpec, blocks: Block[]): Rendered {
   const rendered = CONVERTERS[spec.text.converter]!(blocks);
   // A code span keeps its text as it is, so escaping in the converter would not be enough.
-  return 'text' in rendered && LIKE_A_MARKER.test(rendered.text) ? { notCovered: tGenerated('generated.adapter.bodyMarker') } : rendered;
+  return 'text' in rendered && LIKE_A_MARKER.test(rendered.text) ? { notCovered: tAdapter('generated.adapter.bodyMarker') } : rendered;
 }
 
 /** The whole address must match: a pattern found in the middle of another address says nothing. */

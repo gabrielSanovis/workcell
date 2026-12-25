@@ -5,9 +5,12 @@ import { tBoard } from '../i18n/board.js';
 import { isLocale, type Locale } from '../i18n/locale.js';
 import type { TrackerAdapter } from '../tracker/adapter.js';
 import { declarativeAdapter } from '../tracker/declarative/adapter.js';
+import { type ForgeAdapter, forgeAdapter } from '../tracker/declarative/forge-adapter.js';
+import { parseForgeAdapter } from '../tracker/declarative/forge-spec.js';
 import { parseAdapter } from '../tracker/declarative/spec.js';
+import { builtinForges } from '../tracker/builtin.js';
 import { type Adapters, getAdapter } from '../tracker/registry.js';
-import { MANIFEST_VERSION, type Manifest } from './manifest.js';
+import { forgeTarget, MANIFEST_VERSION, type Manifest } from './manifest.js';
 
 /**
  * O que o servidor do board sabe da fábrica. Vem do manifest gerado pelo `apply`: o servidor roda no
@@ -83,19 +86,25 @@ export function projectRoot(env: NodeJS.ProcessEnv = process.env, cwd = process.
  * checks the preset's file went through. A copy that is missing or edited throws `BoardConfigError`.
  */
 export async function readTargetAdapter(root: string, type: string): Promise<TrackerAdapter> {
-  const builtin = getAdapter(type);
-  if (builtin) return builtin;
+  return getAdapter(type) ?? declarativeAdapter(await readCopy(root, type, (raw) => parseAdapter(raw, undefined, 'preset')));
+}
+
+async function readForgeAdapter(root: string, type: string): Promise<ForgeAdapter> {
+  return builtinForges()[type] ?? forgeAdapter(await readCopy(root, type, (raw) => parseForgeAdapter(raw, undefined, 'preset')));
+}
+
+async function readCopy<T extends { type: string }>(root: string, type: string, parse: (raw: unknown) => T): Promise<T> {
   const file = adapterFile(type);
   const text = ADAPTER_TYPE.test(type) ? await readFile(join(root, file), 'utf8').catch(() => undefined) : undefined;
   if (text === undefined) throw new BoardConfigError(tBoard('board.config.noAdapter', { file, type }));
   let spec;
   try {
-    spec = parseAdapter(JSON.parse(text), undefined, 'preset');
+    spec = parse(JSON.parse(text));
   } catch (e) {
     throw new BoardConfigError(tBoard('board.config.badAdapter', { file, error: (e as Error).message }));
   }
   if (spec.type !== type) throw new BoardConfigError(tBoard('board.config.noAdapter', { file, type }));
-  return declarativeAdapter(spec);
+  return spec;
 }
 
 /** The adapters of the targets whose type is not built-in: one that does not read stops the board, as the manifest does. */
@@ -105,12 +114,23 @@ async function readAdapters(root: string, targets: BoardConfig['targets']): Prom
   return out;
 }
 
-export async function readBoardConfig(root: string): Promise<BoardConfig> {
+export interface BoardConfigOptions {
+  /**
+   * Takes a manifest with a forge (spec 009). No command and no hook passes it: until the guards of a forge
+   * exist (part 7), the board of such a plant does not open, as `validate` refuses it.
+   */
+  forge?: boolean;
+}
+
+export async function readBoardConfig(root: string, { forge = false }: BoardConfigOptions = {}): Promise<BoardConfig> {
   const text = await readFile(join(root, MANIFEST_FILE), 'utf8').catch(() => undefined);
   if (text === undefined) throw new BoardConfigError(tBoard('board.config.noManifest', { file: MANIFEST_FILE }));
   const config = parseBoardConfig(text);
   // Always set here: the file has no `adapters`, and one written into it by hand must not count.
-  config.manifest.adapters = await readAdapters(root, config.targets);
+  const found = forge ? forgeTarget(config.manifest) : undefined;
+  config.manifest.adapters = await readAdapters(root, config.targets.filter((target) => target.name !== found?.name));
+  delete config.manifest.forges;
+  if (found) config.manifest.forges = { [found.target.type]: await readForgeAdapter(root, found.target.type) };
   return config;
 }
 

@@ -1,7 +1,9 @@
 import { tBoard } from '../i18n/board.js';
-import { normalizeText } from '../lote/normalize.js';
+import { isRecord } from '../tracker/read.js';
+import { compareArg, type Match, stampTest } from './compare.js';
+import { recordForgeResult } from './forge-result.js';
 import { moveTarget, recordSourceRead, type Item, type SourceRead, type TargetWrite } from './items.js';
-import type { Manifest, ManifestTarget } from './manifest.js';
+import { type Manifest, type ManifestTarget, trackerTargets } from './manifest.js';
 import type { BoardStore } from './store.js';
 import { getAdapter } from '../tracker/registry.js';
 import type { IssueRead } from '../tracker/adapter.js';
@@ -18,6 +20,8 @@ export interface HookPayload {
   tool_input?: unknown;
   tool_response?: unknown;
   error?: unknown;
+  /** The session the call was made in, as the provider gives it to the hook. */
+  session_id?: string;
 }
 
 export type ResultOutcome =
@@ -25,10 +29,6 @@ export type ResultOutcome =
   | { action: 'read'; item: string }
   | { action: 'pushed'; item: string; target: string; key?: string }
   | { action: 'pending'; item: string; target: string; reason: string };
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 /** O texto da resposta de uma ferramenta MCP: texto puro, blocos `{ type, text }` ou `{ content }`. */
 export function responseText(response: unknown): string {
@@ -53,90 +53,10 @@ function parseObject(text: string): Record<string, unknown> | undefined {
  * envelope sai mesmo com outros campos ao lado (`_meta`, `isError`) e com o `result` já em objeto;
  * o texto de dentro sai mesmo quando não é JSON, porque a chave criada é procurada no texto.
  */
-function unwrapResult(text: string): string {
+export function unwrapResult(text: string): string {
   const inner = parseObject(text)?.result;
   if (isRecord(inner)) return JSON.stringify(inner);
   return typeof inner === 'string' ? inner : text;
-}
-
-/** Argumento que chega como texto JSON (`fields`, `additional_fields`) é comparado aberto. */
-function openJson(value: unknown): unknown {
-  if (typeof value !== 'string' || !/^\s*[[{]/.test(value)) return value;
-  try {
-    return JSON.parse(value) as unknown;
-  } catch {
-    return value;
-  }
-}
-
-const PLACEHOLDER = /^<[^>]*>$/;
-
-/** Quantos argumentos foram conferidos de fato; `undefined` quando algum não bate. */
-type Checked = number | undefined;
-
-/** What comparing a call needs besides the two sides. */
-interface Match {
-  /** The key of an item created in the same batch, by its marker. */
-  keyOf: (marker: string) => string | undefined;
-  /** The text is the stamp the hook adds, in the target's format. */
-  isStamp: (text: string) => boolean;
-}
-
-/** Every stamp starts with the factory's name (`stationStamp`), after what the target's format puts before it. */
-function stampTest(stampFormat: string): Match['isStamp'] {
-  const start = normalizeText(`${stampFormat.split('{stamp}')[0]}fábrica `);
-  return (text) => [start, '----'].some((mark) => normalizeText(text).startsWith(mark));
-}
-
-/**
- * O texto da entrada é o da escrita, ou o da escrita mais o carimbo que o hook acrescentou no fim
- * (o do Jira e o do GitHub começam pela régua `----`; o do adaptador de um preset, como o `text.stamp` dele diz).
- */
-function sameText(expected: string, actual: string, isStamp: Match['isStamp']): boolean {
-  const e = normalizeText(expected);
-  const a = normalizeText(actual);
-  return a === e || (a.startsWith(e) && isStamp(a.slice(e.length)));
-}
-
-
-/** Marcador de chave de um item criado no mesmo lote: confere quando a chave já é conhecida. */
-function comparePlaceholder(marker: string, actual: unknown, { keyOf }: Match): Checked {
-  const key = keyOf(marker);
-  if (key === undefined) return 0;
-  // A target that takes the issue number (GitHub) gets the `N` of the `PROJECT-N` key.
-  return actual === key || String(actual) === /-(\d+)$/.exec(key)?.[1] ? 1 : undefined;
-}
-
-function compareList(expected: unknown[], actual: unknown, match: Match): Checked {
-  if (!Array.isArray(actual) || actual.length !== expected.length) return undefined;
-  return sumChecked(expected.map((v, i) => compareArg(v, actual[i], match)));
-}
-
-function compareRecord(expected: Record<string, unknown>, actual: unknown, match: Match): Checked {
-  // Argumento que o hook acrescentou só com o carimbo (transição ou link sem comentário ganham um).
-  const onlyStamp = (value: unknown) => typeof value === 'string' && match.isStamp(value);
-  if (!isRecord(actual) || Object.keys(actual).some((k) => !(k in expected) && !onlyStamp(actual[k]))) return undefined;
-  return sumChecked(Object.keys(expected).map((k) => compareArg(expected[k], actual[k], match)));
-}
-
-function compareScalar(expected: unknown, actual: unknown, match: Match): Checked {
-  const absent = (v: unknown) => v === undefined || v === null;
-  if (absent(expected)) return absent(actual) ? 0 : undefined;
-  if (absent(actual) || typeof actual === 'object') return undefined;
-  return sameText(String(expected), String(actual), match.isStamp) ? 1 : undefined;
-}
-
-function compareArg(expected: unknown, actual: unknown, match: Match): Checked {
-  const exp = openJson(expected);
-  const act = openJson(actual);
-  if (typeof exp === 'string' && PLACEHOLDER.test(exp.trim())) return comparePlaceholder(exp.trim(), act, match);
-  if (Array.isArray(exp)) return compareList(exp, act, match);
-  if (isRecord(exp)) return compareRecord(exp, act, match);
-  return compareScalar(exp, act, match);
-}
-
-function sumChecked(values: Checked[]): Checked {
-  return values.some((v) => v === undefined) ? undefined : values.reduce<number>((a, v) => a + v!, 0);
 }
 
 /**
@@ -151,12 +71,11 @@ function matchesCall(tw: TargetWrite, tool: string, input: unknown, match: Match
 }
 
 function targetOf(manifest: Manifest, tool: string): [string, ManifestTarget] | undefined {
-  return Object.entries(manifest.targets).find(([, t]) => tool.startsWith(`mcp__${t.mcpServer}__`));
+  return Object.entries(trackerTargets(manifest)).find(([, t]) => tool.startsWith(`mcp__${t.mcpServer}__`));
 }
 
 /** The issue read at the source, as the target's adapter reads it. */
-function sourceRead(manifest: Manifest, name: string, payload: HookPayload, at: string): SourceRead | undefined {
-  const target = manifest.targets[name]!;
+function sourceRead(manifest: Manifest, name: string, target: ManifestTarget, payload: HookPayload, at: string): SourceRead | undefined {
   const adapter = getAdapter(target.type, manifest.adapters);
   if (!adapter) return undefined;
   const input = isRecord(payload.tool_input) ? payload.tool_input : {};
@@ -196,11 +115,11 @@ function settle(tw: TargetWrite, failed: boolean, reason: string, at: string, ke
   return sent.approval ? { ...sent, approval: { ...sent.approval, used: true } } : sent;
 }
 
-async function recordWrite(store: BoardStore, manifest: Manifest, name: string, payload: HookPayload, at: string): Promise<ResultOutcome> {
+async function recordWrite(store: BoardStore, manifest: Manifest, name: string, target: ManifestTarget, payload: HookPayload, at: string): Promise<ResultOutcome> {
   const tool = payload.tool_name!;
   const items = await store.listItems<Item>();
   const byId = new Map(items.map((i) => [i.id, i]));
-  const isStamp = stampTest(manifest.targets[name]!.stampFormat);
+  const isStamp = stampTest(target.stampFormat);
   for (const item of items.sort((a, b) => (a.id < b.id ? -1 : 1))) {
     const index = item.writes.findIndex((w) => {
       const tw = w.targets[name];
@@ -212,7 +131,7 @@ async function recordWrite(store: BoardStore, manifest: Manifest, name: string, 
     });
     if (index === -1) continue;
     const failed = payload.hook_event_name === 'PostToolUseFailure';
-    const key = !failed && item.writes[index]!.op.startsWith('create_') ? createdKey(manifest, manifest.targets[name]!, payload) : undefined;
+    const key = !failed && item.writes[index]!.op.startsWith('create_') ? createdKey(manifest, target, payload) : undefined;
     const reason = failed ? String(payload.error ?? tBoard('board.result.toolFailed')) : '';
     await store.updateItem<Item>(item.id, (current) => {
       const base = current ?? item;
@@ -228,15 +147,17 @@ async function recordWrite(store: BoardStore, manifest: Manifest, name: string, 
 /** Registra no board o resultado de uma ferramenta de destino externo. */
 export async function recordResult(store: BoardStore, manifest: Manifest, payload: HookPayload, at = new Date().toISOString()): Promise<ResultOutcome> {
   const tool = String(payload.tool_name ?? '');
+  const forge = await recordForgeResult(store, manifest, payload, at);
+  if (forge) return forge;
   const found = targetOf(manifest, tool);
   if (!found) return { action: 'ignored', why: tBoard('board.result.notFactoryTarget', { tool }) };
   const [name, target] = found;
   if (tool === target.getIssueTool) {
     if (!target.source) return { action: 'ignored', why: tBoard('board.result.notSource', { name }) };
-    const read = sourceRead(manifest, name, payload, at);
+    const read = sourceRead(manifest, name, target, payload, at);
     if (!read) return { action: 'ignored', why: tBoard('board.result.noIssue') };
     return { action: 'read', item: (await recordSourceRead(store, read)).id };
   }
   if (!target.writeTools[tool]) return { action: 'ignored', why: tBoard('board.result.notWrite', { tool }) };
-  return recordWrite(store, manifest, name, payload, at);
+  return recordWrite(store, manifest, name, target, payload, at);
 }

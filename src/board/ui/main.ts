@@ -1,11 +1,12 @@
 import { App, applyDocumentTheme, applyHostFonts, applyHostStyleVariables } from '@modelcontextprotocol/ext-apps';
+import { tBoardBoth } from '../../i18n/board-both.js';
 import { tBoardUi, type en as UiMessages } from '../../i18n/board-ui.js';
 import { isLocale, setLocale } from '../../i18n/locale.js';
 import { parseHtml, type Block, type Inline } from '../../lote/html.js';
 import { waitingLabel } from '../approval-state.js';
 import { TARGET_STATUSES, type TargetStatus } from '../items.js';
 import { emptyText, statusLabel, type BoardData, type Card, type CardWrite } from '../view.js';
-import { approvalNotes, approveLabel, approveLine, byColumn, canWithdraw, copyBlock, detailRequest, formatDate, isApproved, isHtml, openTargetNames, openTargets, rereadRequest, revokeLine, safeHref, syncedLine, uploadRequest, visibleCards, waitingLines, type ScreenFilter } from './model.js';
+import { approvalNotes, approveLabel, approveLine, byColumn, canWithdraw, checksLabel, copyBlock, detailRequest, formatDate, isApproved, isHtml, openTargetNames, openTargets, pullRequestLabel, rereadRequest, revokeLine, safeHref, shortSha, syncedLine, uploadRequest, visibleCards, waitingLines, type ScreenFilter } from './model.js';
 
 type McpUiHostContext = ReturnType<App['getHostContext']>;
 
@@ -122,6 +123,19 @@ function chip(target: string, status: TargetStatus): HTMLElement {
 /** The lines still to confirm, beside the status of the target. */
 const waitingChips = (card: Card, target: string): HTMLElement[] => waitingLines(card, target).map((w) => el('span', { className: 'chip waiting', text: `${target}: ${waitingLabel(w)}` }));
 
+/** The branch, the pull request and the checks. The names came from the forge: they go as text. */
+function codeRow({ code }: Card): HTMLElement | undefined {
+  if (!code) return undefined;
+  const { pullRequest: pr, checks } = code;
+  return el(
+    'div',
+    { className: 'row' },
+    el('span', { className: 'key', text: code.branch }),
+    pr ? el('span', { className: `chip pr-${pr.state}`, text: pullRequestLabel(pr) }) : undefined,
+    checks ? el('span', { className: `chip c-${checks.state}`, text: checksLabel(checks) }) : undefined,
+  );
+}
+
 function cardNode(card: Card): HTMLElement {
   const keys = Object.entries(card.keys).map(([t, k]) => el('span', { className: 'key', text: `${t} ${k}` }));
   const statuses = Object.entries(card.targets).flatMap(([t, s]) => [chip(t, s), ...waitingChips(card, t)]);
@@ -131,6 +145,7 @@ function cardNode(card: Card): HTMLElement {
     { className: `card${card.id === selected ? ' selected' : ''}` },
     el('div', { className: 'title', text: card.title }),
     keys.length ? el('div', { className: 'row' }, ...keys) : undefined,
+    codeRow(card),
     statuses.length || flags.length ? el('div', { className: 'row' }, ...statuses, ...flags.map((f) => el('span', { className: 'chip flag', text: f }))) : undefined,
     card.station ? el('div', { className: 'station', text: tBoardUi('boardUi.lastStation', { station: card.station }) }) : undefined,
   );
@@ -196,6 +211,20 @@ function sourceList(card: Card): HTMLElement | undefined {
   return el('dl', {}, ...rows.filter(([, v]) => v).flatMap(([k, v]) => [el('dt', { text: k }), el('dd', { text: v })]));
 }
 
+/** The branch and the pull request in the detail, with the factory's commits. */
+function codeNodes({ code }: Card): HTMLElement[] {
+  if (!code) return [];
+  const { pullRequest: pr, checks, commits = [] } = code;
+  const rows: [string, Node | undefined][] = [
+    [tBoardUi('boardUi.row.branch'), document.createTextNode(`${code.branch}${code.base === undefined ? '' : ` → ${code.base}`}`)],
+    [tBoardUi('boardUi.row.pullRequest'), pr && linkNode(pr.url, [{ kind: 'text', text: `${pullRequestLabel(pr)} ${pr.title ?? ''}` }])],
+    [tBoardUi('boardUi.row.checks'), checks && document.createTextNode([checksLabel(checks), ...checks.failing].join(' · '))],
+  ];
+  const list = rows.flatMap(([label, value]) => (value ? [el('dt', { text: label }), el('dd', {}, value)] : []));
+  const lines = commits.map((c) => el('div', {}, el('span', { className: 'key', text: `${shortSha(c.sha)} ` }), el('span', { text: `${c.subject} · ${c.station} · ${formatDate(c.at)}` })));
+  return [el('h4', { text: tBoardUi('boardUi.code') }), el('dl', {}, ...list), ...lines];
+}
+
 function writeNode(write: CardWrite): HTMLElement {
   const targets = Object.entries(write.targets).map(([t, s]) => el('span', { className: `chip s-${s.status}`, text: `${t}: ${statusLabel(s.status)}${s.key ? ` ${s.key}` : ''}${s.reason ? ` (${s.reason})` : ''}` }));
   const fields = Object.entries(write.html ?? {}).map(([name, value]) => el('div', { className: 'field' }, el('div', { className: 'label', text: name }), fieldValue(value)));
@@ -243,7 +272,7 @@ function targetNodes(card: Card, target: string, board: BoardData): HTMLElement[
     canWithdraw(card, target) ? action(tBoardUi('boardUi.revoke'), () => void send(revokeLine(card, target), tBoardUi('boardUi.revokeSent'))) : undefined,
     action(tBoardUi('boardUi.uploadTo', { target: name }), () => void send(uploadRequest(card, target), tBoardUi('boardUi.uploadSent'))),
   ];
-  const approved = isApproved(card, target) ? ` · ${tBoardUi('boardUi.approved')}` : '';
+  const approved = isApproved(card, target) ? ` · ${tBoardBoth('boardUi.approved')}` : '';
   const notes = approvalNotes(card, target).map((text) => el('p', { className: 'waiting', text }));
   const hint = line ? [] : [el('p', { className: 'empty', text: tBoardUi('boardUi.seeTextFirst') })];
   return [el('h4', { text: tBoardUi('boardUi.pendingFor', { target: name, count: open.length, approved }) }), ...notes, ...texts, ...hint, el('div', { className: 'row' }, ...buttons), ...manualNodes(card, target, name)];
@@ -311,6 +340,7 @@ function renderDetail(board: BoardData): void {
     el('div', { className: 'key', text: card.id }),
     sourceList(card) ?? el('p', { className: 'empty', text: tBoardUi('boardUi.noSource') }),
     ...description,
+    ...codeNodes(card),
     ...openTargetNames(card).flatMap((t) => targetNodes(card, t, board)),
     el('h4', { text: tBoardUi('boardUi.history') }),
     ...historyNodes(card),
