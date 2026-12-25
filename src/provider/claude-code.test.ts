@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { sha256Text } from '../util/hash.js';
 import { FAKE_GITHUB_TOKEN, tempDir, writeTree } from '../testing/fixtures.js';
 import { setLocale } from '../i18n/index.js';
 import { getProvider } from './registry.js';
@@ -99,6 +100,13 @@ test('Claude Code: a denied command matches the program that runs, by path, with
       // A script by its relative path that only quotes the text.
       './scripts/lint.sh "gh issue"', '..\\tools\\check.ps1 "gh api"']) assert.ok(!matches(cmd), `${tool}: ${cmd}`);
   }
+});
+
+test('Claude Code: the deny rules are the same, byte for byte, with the list of programs shared with the shell guard', () => {
+  const rules = getProvider().shellDenyRules(['gh issue', 'gh api']);
+  // Taken before the list moved to src/util/shell-runners.ts. Another program in the list changes both, and every generated settings file.
+  assert.equal(rules.length, 696);
+  assert.equal(sha256Text(rules.join('\n')), '08af3072e861c2b8190d219e1031854484cab41e45d7965a9fd3535e9f8058e1');
 });
 
 test('Claude Code: the MCP server of a session, by scope, with the variables filled in and the secrets listed', async (t) => {

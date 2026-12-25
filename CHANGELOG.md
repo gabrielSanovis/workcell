@@ -45,6 +45,11 @@ estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração m
   case with code, the judge now also gets the `git diff` against `repo`, including what the machine changed. This
   also applies to the cases that already had `repo`, so their results may change. A case file inside a `.git`
   folder is refused.
+- The engine can now tell what a shell command does to the repository and to the forge (#154): it only reads,
+  changes the local repository, may write to the remote, or cannot be understood. It reads Bash and
+  PowerShell, chained commands and the ones inside `bash -c` or `sudo`, and a command that only quotes
+  `git push` is not a push. Nothing uses it yet: the hook will, in a plant with a forge target (spec 009).
+  The generated `permissions.deny` does not change.
 
 ## 0.43.1
 
