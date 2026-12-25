@@ -111,12 +111,19 @@ export interface ItemCode {
   commits: (ByStation & { subject: string })[];
   deliveries: ByStation[];
   /** What the item's branch has on the remote. */
-  remote?: { sha: string; at: string };
+  remote?: {
+    sha: string;
+    at: string;
+    /** The commits git said have this one in their history: they are ahead of the remote, whoever pushed it. */
+    in?: string[];
+  };
   pullRequest?: ItemPullRequest;
   checks?: ItemChecks;
   reviews: ItemReview[];
   openReview?: OpenReview;
   threads: ItemThread[];
+  /** The last answer of the factory to a comment: the comments read before it do not have it. */
+  repliedAt?: string;
   reviewsRead?: ListReadInfo & { pending?: PendingReview };
   threadsRead?: ListReadInfo;
   /** The last read of each role the state of the checks comes from. */
@@ -124,10 +131,11 @@ export interface ItemCode {
 }
 
 /** Why an open write does not go out although its call is ready (contracts/board.md, contracts/review.md). */
-export type HoldCode = 'stale-pull-request' | 'pending-review-exists' | 'pending-review-changed' | 'push-failed';
+export type HoldCode = 'stale-pull-request' | 'review-in-progress' | 'pending-review-exists' | 'pending-review-changed' | 'push-failed';
 
 /** The pull request a write was built on: a later read that is not this one makes the write stale. */
 export interface BasedOn {
+  number: number;
   readAt: string;
   headSha: string;
   state: ItemPullRequest['state'];

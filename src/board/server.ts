@@ -9,7 +9,7 @@ import { VERSION } from '../version.js';
 import { BatchError, batchText, recordBatch } from './batch.js';
 import { markSyncedByTool } from './commands.js';
 import { BOARD_SERVER, BoardConfigError, projectRoot, readBoardConfig, readBoardLocale, readPerson, type BoardConfig } from './config.js';
-import { gitDiff } from './diff.js';
+import { gitContains, gitDiff } from './diff.js';
 import { createLocalItem, TARGET_STATUSES, type Item } from './items.js';
 import { boardDir, BoardStore } from './store.js';
 import { VERDICT_CODES, VERDICT_TOOL, VerdictError, verdictText } from './verdict.js';
@@ -185,7 +185,7 @@ export function createBoardServer(deps: BoardServerDeps): McpServer {
       guarded(locale, async () => {
         const { config, store } = await context(deps);
         try {
-          const result = await recordBatch(store, config.manifest, { station, issue, lote, at: new Date().toISOString() }, { diff: gitDiff(deps.root, deps.env) });
+          const result = await recordBatch(store, config.manifest, { station, issue, lote, at: new Date().toISOString() }, { diff: gitDiff(deps.root, deps.env), contains: gitContains(deps.root, deps.env) });
           return { content: text(batchText(result)) };
         } catch (e) {
           if (e instanceof BatchError || e instanceof LoteError) return { content: text(e instanceof LoteError ? tBoard('board.recordBatch.refusedAt', { reason: e.message, line: e.line }) : tBoard('board.recordBatch.refused', { reason: e.message })), isError: true };

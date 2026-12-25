@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { ForgeWrite } from '../tracker/declarative/spec.js';
 import type { ForgeAdapter } from '../tracker/declarative/forge-adapter.js';
+import type { ContainsCommit } from './diff.js';
 import type { ForgePlace, ItemCode, ManifestForgeTarget } from './code.js';
 import type { Item, ItemWrite, TargetWrite } from './items.js';
 import { forgeTarget, type Manifest } from './manifest.js';
@@ -43,17 +44,27 @@ export function forgeTools(target: ManifestForgeTarget, write: ForgeWrite): stri
 }
 
 /**
- * What the remote has of the item's branch went past a commit: with one the factory made after it, or with
- * one the board does not know and saw after the commit was made.
+ * What the remote has of the item's branch is not in the history of a commit: one the factory made after it,
+ * or one of someone else that git did not find below it (`withOrder`). When it is not known, it is past.
  */
-export function remotePast(code: ItemCode, commit: string): boolean {
-  const { remote, commits } = code;
-  if (!remote || remote.sha === commit) return false;
-  const at = commits.findIndex((c) => c.sha === commit);
-  const head = commits.findIndex((c) => c.sha === remote.sha);
-  if (at === -1) return true;
-  return head === -1 ? remote.at > commits[at]!.at : head > at;
+export function remotePast({ remote, commits }: ItemCode, commit: string): boolean {
+  if (!remote || remote.sha === commit || remote.in?.includes(commit)) return false;
+  const [at, head] = [commit, remote.sha].map((sha) => commits.findIndex((c) => c.sha === sha));
+  return at === -1 || head === -1 || head! > at!;
 }
+
+/** Asks git about the commits the board cannot place by itself; the answer does not change, so it is kept. */
+export async function withOrder(code: ItemCode, commits: (string | undefined)[], contains: ContainsCommit | undefined): Promise<ItemCode> {
+  const { remote } = code;
+  if (!remote || !contains || code.commits.some((c) => c.sha === remote.sha)) return code;
+  const asked = [...new Set(commits)].filter((c): c is string => c !== undefined && remotePast(code, c));
+  const answers = await Promise.all(asked.map((c) => contains(c, remote.sha)));
+  const found = asked.filter((_c, i) => answers[i]);
+  return found.length === 0 ? code : { ...code, remote: { ...remote, in: [...(remote.in ?? []), ...found] } };
+}
+
+/** The commits of the item's open writes in the forge. */
+export const openCommits = (item: Item, name: string): (string | undefined)[] => item.writes.map((w) => (['to-push', 'pending'].includes(w.targets[name]?.status ?? '') ? w.attrs?.commit : undefined));
 
 /** Changes the open writes of the item in the forge. */
 export function mapOpen(item: Item, name: string, change: (tw: TargetWrite, write: ItemWrite) => TargetWrite): Item {

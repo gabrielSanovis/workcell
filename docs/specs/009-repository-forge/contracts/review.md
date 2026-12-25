@@ -70,11 +70,15 @@ is that one. So:
 1. **Before `open`,** the board needs a read of the reviews made after the batch was recorded. With a pending
    review in it, the write waits with **`pending-review-exists`**, and the message has its link: the person
    submits or discards it. The forge only shows pending reviews to their owner, so any that appears is the
-   token's. The threads are read then too: 4 compares with what was there before.
+   token's. The threads are read then too: 4 compares with what was there before. An answer of the factory
+   (`reply_review_comment`) is also a comment of the token's owner, so both reads have to be later than the last
+   one, and while the review is half published an answer waits (`review-in-progress`).
 2. **`open` fails if one appeared in between:** the forge accepts one pending review per person on a pull
    request. The write goes back to waiting, for reads made after the failure.
 3. **`comment` and `submit` only follow an `open` of this same write** that went through. The board keeps it in
-   `code.openReview`.
+   `code.openReview`. When a `comment` goes through and there is no `openReview`, the result of `open` was not
+   recorded: the board does not guess whose review the comment entered. The write waits for new reads, and
+   if they have a pending review, for the person to look at it and submit or discard it.
 4. **Before `submit`,** the board needs the reviews and the threads read after the last step. When the
    review it opened is no longer there, somebody sent or discarded it, and the write stops
    (`pending-review-changed`). With a comment of the token's owner that is not in the write
@@ -127,5 +131,6 @@ depend on either answer:
 
 | Code | When |
 |---|---|
-| `pending-review-exists` | the token's owner has a pending review the factory did not open |
+| `pending-review-exists` | the token's owner has a pending review the board did not record as the factory's |
+| `review-in-progress` | an answer to a comment waits while a review of the factory is half published |
 | `pending-review-changed` | the factory's pending review has a comment that is not in the write, or is no longer there |

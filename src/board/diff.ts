@@ -102,18 +102,31 @@ const DIFF = [
 ];
 const HASH = /^[0-9a-f]{40,64}$/;
 
-/** `git diff` in the project, by argument list and with nothing that points it at another repository. */
-export function gitDiff(root: string, env: NodeJS.ProcessEnv = process.env): DiffReader {
+/** Runs git in the project, by argument list and with nothing that points it at another repository. */
+function runGit(root: string, env: NodeJS.ProcessEnv, args: string[], timeout: number): Promise<string> {
   const clean = Object.fromEntries(Object.entries(env).filter(([name]) => !/^GIT_/i.test(name)));
-  return (base, commit) =>
-    new Promise((resolve, reject) => {
-      if (!HASH.test(base) || !HASH.test(commit)) {
-        reject(new Error(`${base}...${commit}`));
-        return;
-      }
-      execFile('git', [...DIFF, `${base}...${commit}`, '--'], { cwd: root, env: clean, timeout: 60_000, maxBuffer: 256 * 1024 * 1024, windowsHide: true }, (error, stdout, stderr) => {
-        if (error) reject(new Error(stderr.trim() || error.message));
-        else resolve(stdout);
-      });
+  return new Promise((resolve, reject) => {
+    execFile('git', args, { cwd: root, env: clean, timeout, maxBuffer: 256 * 1024 * 1024, windowsHide: true }, (error, stdout, stderr) => {
+      if (error) reject(new Error(stderr.trim() || error.message));
+      else resolve(stdout);
     });
+  });
+}
+
+/** `git diff` in the project. */
+export function gitDiff(root: string, env: NodeJS.ProcessEnv = process.env): DiffReader {
+  return async (base, commit) => {
+    if (!HASH.test(base) || !HASH.test(commit)) throw new Error(`${base}...${commit}`);
+    return runGit(root, env, [...DIFF, `${base}...${commit}`, '--'], 60_000);
+  };
+}
+
+/** Whether `commit` has `other` in its history. What git cannot tell, such as a commit nobody fetched, is no. */
+export type ContainsCommit = (commit: string, other: string) => Promise<boolean>;
+
+export function gitContains(root: string, env: NodeJS.ProcessEnv = process.env): ContainsCommit {
+  return async (commit, other) => {
+    if (!HASH.test(commit) || !HASH.test(other)) return false;
+    return runGit(root, env, ['--no-replace-objects', 'merge-base', '--is-ancestor', other, commit], 10_000).then(() => true, () => false);
+  };
 }

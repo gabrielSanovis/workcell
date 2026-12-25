@@ -26,7 +26,7 @@ function changed(code: ItemCode, write: ItemWrite, tw: TargetWrite): 'alreadyOpe
 }
 
 function differs(pr: ItemPullRequest, basedOn: BasedOn, write: ItemWrite): 'state' | 'body' | 'head' | undefined {
-  if (pr.state !== basedOn.state) return 'state';
+  if (pr.number !== basedOn.number || pr.state !== basedOn.state) return 'state';
   if (!COMMIT_OPS.includes(write.op)) return undefined;
   if (bodyHash(pr.body) !== basedOn.body) return 'body';
   return pr.headSha === basedOn.headSha || pr.headSha === write.attrs?.commit ? undefined : 'head';
@@ -49,6 +49,8 @@ function hasForeignComment(code: ItemCode, open: OpenReview, write: ItemWrite): 
 }
 
 function reviewHold(code: ItemCode, write: ItemWrite, tw: TargetWrite): Hold | undefined {
+  // The board could not tell an answer sent now from a comment of the person in the factory's review.
+  if (write.op === 'reply_review_comment') return code.openReview && !isGone(code, code.openReview) ? hold('review-in-progress', 'board.hold.reviewInProgress') : undefined;
   if (write.op !== 'submit_review') return undefined;
   const open = openReviewOf(code, tw);
   if (!open) return draftHold(code);

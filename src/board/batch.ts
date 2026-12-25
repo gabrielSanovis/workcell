@@ -2,8 +2,8 @@ import { tBoard } from '../i18n/board.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { isForgeOp, type LoteOp, type LoteWrite } from '../lote/envelope.js';
 import type { WriteFinding } from './code.js';
-import type { DiffReader } from './diff.js';
-import { forgeTools } from './forge.js';
+import type { ContainsCommit, DiffReader } from './diff.js';
+import { forgeTools, openCommits, withOrder } from './forge.js';
 import { BatchError, type ForgeBatch, type ForgeEntry, forgeWrite, prepareForge } from './forge-batch.js';
 import { getAdapter, UnsupportedWrite, type CallContext } from '../tracker/registry.js';
 import { sourceItemId, type Item, type ItemWrite, type TargetWrite } from './items.js';
@@ -53,6 +53,8 @@ export { BatchError };
 export interface BatchDeps {
   /** Reads the change of a commit, to find the place of each finding of a review. */
   diff?: DiffReader;
+  /** Tells whether a commit has another below it, when someone else pushed to the item's branch. */
+  contains?: ContainsCommit;
 }
 
 /** Item ainda sem chave no destino e que não é criado neste lote: a escrita espera. */
@@ -266,12 +268,19 @@ export async function recordBatch(store: BoardStore, manifest: Manifest, input: 
   const main = await itemFor(ctx, input.issue);
   const warnings = main.changedAtSource ? [tBoard('board.batch.changedAtSource', { issue: input.issue })] : [];
   const batch = createHash('sha256').update(JSON.stringify([input.station, input.issue, input.lote]), 'utf8').digest('hex');
-  const forge = await prepareForge(manifest, input, render.lote.writes, main, deps.diff);
-  const step: Step = { ctx, render, input, batch, forge, replaced: new Map(), created: new Set(), stamp: stationStamp(manifest.factory, input.station, station), result: { items: [], calls: [], waiting: [], skipped: [], warnings } };
+  if (main.code) main.code = await withOrder(main.code, render.lote.writes.map((w) => w.attrs.commit), deps.contains);
+  const forge = await prepareForge(manifest, input, render.lote.writes, main, (index) => wasSent(main, batch, index, manifest), deps.diff);
+  const step: Step = { ctx, render, input, batch, forge, contains: deps.contains, replaced: new Map(), created: new Set(), stamp: stationStamp(manifest.factory, input.station, station), result: { items: [], calls: [], waiting: [], skipped: [], warnings } };
   for (const [index, write] of render.lote.writes.entries()) await addWrite(step, write, index);
   for (const item of ctx.items.values()) await saveStep(step, item);
   step.result.items = [...ctx.items.keys()];
   return step.result;
+}
+
+/** An earlier try of this batch already sent this write to the forge. */
+function wasSent(item: Item, batch: string, index: number, manifest: Manifest): boolean {
+  const tw = item.writes.find((w) => w.batch === batch && w.batchIndex === index)?.targets[forgeTarget(manifest)?.name ?? ''];
+  return tw !== undefined && !OPEN.has(tw.status);
 }
 
 /** O destino que é a origem das issues. */
@@ -282,7 +291,7 @@ function sourceOf(manifest: Manifest): string {
 
 async function saveStep(step: Step, item: Item): Promise<void> {
   const { ctx, forge } = step;
-  const saved = await saveItem(ctx.store, item, ctx.loaded.get(item.id) ?? 0, step.replaced.get(item.id) ?? [], forge?.forge.name);
+  const saved = await saveItem(ctx.store, item, ctx.loaded.get(item.id) ?? 0, step.replaced.get(item.id) ?? [], forge?.forge.name, step.contains);
   if (forge) addForgeResult(step, forge, saved);
 }
 
@@ -317,6 +326,7 @@ interface Step {
   result: BatchResult;
   /** Only in a plant with a forge. */
   forge: ForgeBatch | undefined;
+  contains: ContainsCommit | undefined;
 }
 
 /**
@@ -475,8 +485,8 @@ const sameWrite = (a: ItemWrite, b: ItemWrite) => (a.batch !== undefined ? a.bat
  * Grava o item sob a trava: as escritas novas entram depois das que outra sessão gravou, e as refeitas
  * no lugar (nova tentativa) trocam a versão anterior.
  */
-async function saveItem(store: BoardStore, item: Item, known: number, replaced: Replaced[], forge?: string): Promise<Item> {
-  const saved = await store.updateItem<Item>(item.id, (current) => {
+async function saveItem(store: BoardStore, item: Item, known: number, replaced: Replaced[], forge?: string, contains?: ContainsCommit): Promise<Item> {
+  const saved = await store.updateItem<Item>(item.id, async (current) => {
     if (!current) return item;
     const writes = current.writes.map((w) => {
       const redone = replaced.find((r) => sameWrite(r.old, w));
@@ -485,7 +495,8 @@ async function saveItem(store: BoardStore, item: Item, known: number, replaced: 
     // A batch does not change the requests nor the handled lines: the ones this item had when it was read may be old.
     const next = { ...current, ...item, requests: current.requests, handledLines: current.handledLines, keys: { ...current.keys, ...item.keys }, writes: [...writes, ...item.writes.slice(known)] };
     // Nor what the board has of the branch and of the pull request: a read may have come since.
-    return forge === undefined ? next : withHolds(current.code ? { ...next, code: current.code } : next, forge);
+    if (forge === undefined || !current.code) return next;
+    return withHolds({ ...next, code: await withOrder(current.code, openCommits(next, forge), contains) }, forge);
   });
   const keys = Object.entries(item.keys).map(([target, key]) => [`${target}:${key}`, item.id]);
   if (keys.length) await store.addKeys(Object.fromEntries(keys));

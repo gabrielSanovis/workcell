@@ -5,9 +5,10 @@ import { ENGINE_OPERATIONS } from '../tracker/declarative/spec.js';
 import { mcpToolName } from '../tracker/adapter.js';
 import { isRecord } from '../tracker/read.js';
 import type { ByStation, ItemCode, ItemPullRequest, ItemReview, StepCall } from './code.js';
-import { addCommit, applyChecks, applyPullRequest, applyReviews, applyThreads, setRemote, startCode } from './code-state.js';
+import { addCommit, applyChecks, applyPullRequest, applyReviews, applyThreads, openedPullRequest, setRemote, startCode } from './code-state.js';
 import { compareArg, type Match, stampTest } from './compare.js';
-import { bodyHash, branchName, type Forge, forgeOf, mapOpen, placeOf } from './forge.js';
+import type { ContainsCommit } from './diff.js';
+import { bodyHash, branchName, type Forge, forgeOf, mapOpen, openCommits, placeOf, withOrder } from './forge.js';
 import { submitWithLinks } from './forge-batch.js';
 import { type Item, type ItemWrite, moveTarget, sourceItemId, type TargetWrite } from './items.js';
 import { type Manifest, trackerTargets } from './manifest.js';
@@ -31,6 +32,7 @@ interface Call {
   failed: boolean;
   payload: HookPayload;
   at: string;
+  contains: ContainsCommit | undefined;
 }
 
 function parse(text: string): unknown {
@@ -46,11 +48,13 @@ const answerText = ({ payload }: Call): string => unwrapResult(responseText(payl
 const ignored = (why: string): ResultOutcome => ({ action: 'ignored', why });
 
 /** Changes the item under its lock and looks again at which of its writes may go out. */
-function change({ store, forge }: Call, id: string, next: (item: Item) => Item): Promise<Item> {
-  return store.updateItem<Item>(id, (current) => {
+function change({ store, forge, contains }: Call, id: string, next: (item: Item) => Item): Promise<Item> {
+  return store.updateItem<Item>(id, async (current) => {
     const base = current ?? { id, keys: {}, writes: [] };
     const changed = next(base);
-    return changed === base ? base : withHolds(changed, forge.name);
+    if (changed === base) return base;
+    const code = changed.code && (await withOrder(changed.code, openCommits(changed, forge.name), contains));
+    return withHolds(code ? { ...changed, code } : changed, forge.name);
   });
 }
 
@@ -295,6 +299,15 @@ function published(call: Call, write: ItemWrite, tw: TargetWrite, code: ItemCode
   };
 }
 
+/** What a review that was published leaves on the board. */
+function reviewed(call: Call, write: ItemWrite, tw: TargetWrite, code: ItemCode): ItemCode {
+  const next: ItemCode = { ...code, reviews: [...code.reviews, published(call, write, tw, code)] };
+  delete next.openReview;
+  // The pending review the board read was this one.
+  if (next.reviewsRead) next.reviewsRead = { at: next.reviewsRead.at, complete: next.reviewsRead.complete, usable: next.reviewsRead.usable };
+  return next;
+}
+
 /** What a write that went through changes in the item, besides its own status. */
 function done(call: Call, item: Item, write: ItemWrite, tw: TargetWrite): Item {
   const { code } = item;
@@ -305,7 +318,7 @@ function done(call: Call, item: Item, write: ItemWrite, tw: TargetWrite): Item {
     case 'open_pull_request': {
       const pullRequest = opened(call, write, code);
       if (!pullRequest) return { ...item, code: delivered(code) };
-      return { ...item, code: delivered({ ...code, pullRequest }), keys: { ...item.keys, [name]: keyOf(call.forge, pullRequest) } };
+      return { ...item, code: delivered(openedPullRequest(code, pullRequest)), keys: { ...item.keys, [name]: keyOf(call.forge, pullRequest) } };
     }
     case 'update_pull_request': {
       const before = code.pullRequest;
@@ -313,13 +326,10 @@ function done(call: Call, item: Item, write: ItemWrite, tw: TargetWrite): Item {
       if (!before) return { ...item, code: delivered(code) };
       return rebase({ ...item, code: delivered({ ...code, pullRequest: { ...before, body } }) }, name, before.body, body);
     }
-    case 'submit_review': {
-      const next: ItemCode = { ...code, reviews: [...code.reviews, published(call, write, tw, code)] };
-      delete next.openReview;
-      // The pending review the board read was this one.
-      if (next.reviewsRead) next.reviewsRead = { at: next.reviewsRead.at, complete: next.reviewsRead.complete, usable: next.reviewsRead.usable };
-      return { ...item, code: next };
-    }
+    case 'submit_review':
+      return { ...item, code: reviewed(call, write, tw, code) };
+    case 'reply_review_comment':
+      return { ...item, code: { ...code, repliedAt: call.at } };
     case 'merge':
       return code.pullRequest ? { ...item, code: { ...code, pullRequest: { ...code.pullRequest, state: 'merged' } } } : item;
     default:
@@ -360,12 +370,19 @@ function stepped(call: Call, item: Item, index: number, step: StepCall): Item {
   return { ...setWrite(item, index, name, tw), code: { ...code, openReview: { ...open, done: [...open.done, step.key], at: call.at } } };
 }
 
+/** The review a step of this write adds to is open on the board. */
+const isOpen = (call: Call, item: Item, index: number): boolean => item.code !== undefined && openReviewOf(item.code, item.writes[index]!.targets[call.forge.name]!) !== undefined;
+
 function failed(call: Call, item: Item, index: number, reason: string, step: StepCall | undefined): Item {
   const { name } = call.forge;
-  const tw = moveTarget(item.writes[index]!.targets[name]!, 'pending', { reason });
-  const next = setWrite(item, index, name, step?.step === 'open' ? { ...tw, retryAt: call.at } : tw);
-  // The step may have gone through all the same: the last one waits for reads made after this.
-  return step && step.step !== 'open' ? withCode(next, (code) => (code.openReview ? { ...code, openReview: { ...code.openReview, at: call.at } } : code)) : next;
+  const write = item.writes[index]!;
+  const tw = moveTarget(write.targets[name]!, 'pending', { reason });
+  // Without an open review, the next step is the first one, which needs to know what is there now.
+  if (step && !isOpen(call, item, index)) return setWrite(item, index, name, { ...tw, retryAt: call.at });
+  const next = setWrite(item, index, name, tw);
+  // The call may have gone through all the same: what depends on it waits for reads made after this.
+  if (write.op === 'reply_review_comment') return withCode(next, (code) => ({ ...code, repliedAt: call.at }));
+  return step ? withCode(next, (code) => ({ ...code, openReview: { ...code.openReview!, at: call.at } })) : next;
 }
 
 async function recordWrite(call: Call): Promise<ResultOutcome> {
@@ -373,26 +390,28 @@ async function recordWrite(call: Call): Promise<ResultOutcome> {
   const items = (await store.listItems<Item>()).filter((i) => i.code).sort((a, b) => (a.id < b.id ? -1 : 1));
   const item = items.find((i) => findWrite(call, i));
   if (!item) return ignored(tBoard('board.result.noMatch', { tool: call.tool }));
-  const reason = call.failed ? errorOf(call) : '';
+  let reason = call.failed ? errorOf(call) : undefined;
   const saved = await change(call, item.id, (current) => {
     const found = findWrite(call, current);
     if (!found) return current;
     const { index, step } = found;
-    if (call.failed) return failed(call, current, index, reason, step);
+    // The result of `open` was not recorded. The comment went to a pending review that may be the person's.
+    if (step?.step === 'comment' && !isOpen(call, current, index)) reason ??= tBoard('board.result.notOpened');
+    if (reason !== undefined) return failed(call, current, index, reason, step);
     return step && step.step !== 'submit' ? stepped(call, current, index, step) : pushed(call, current, index);
   });
   const key = saved.keys[forge.name];
   if (key !== undefined && key !== item.keys[forge.name]) await store.addKeys({ [`${forge.name}:${key}`]: saved.id });
-  return call.failed ? { action: 'pending', item: saved.id, target: forge.name, reason } : { action: 'pushed', item: saved.id, target: forge.name, ...(key === undefined ? {} : { key }) };
+  return reason !== undefined ? { action: 'pending', item: saved.id, target: forge.name, reason } : { action: 'pushed', item: saved.id, target: forge.name, ...(key === undefined ? {} : { key }) };
 }
 
 /** The result of a tool of the git server or of the forge; `undefined` when the tool is of neither. */
-export async function recordForgeResult(store: BoardStore, manifest: Manifest, payload: HookPayload, at: string): Promise<ResultOutcome | undefined> {
+export async function recordForgeResult(store: BoardStore, manifest: Manifest, payload: HookPayload, at: string, contains?: ContainsCommit): Promise<ResultOutcome | undefined> {
   const forge = forgeOf(manifest);
   if (!forge) return undefined;
   const { target, adapter } = forge;
   const tool = String(payload.tool_name ?? '');
-  const call: Call = { store, manifest, forge, tool, input: isRecord(payload.tool_input) ? payload.tool_input : {}, failed: payload.hook_event_name === 'PostToolUseFailure', payload, at };
+  const call: Call = { store, manifest, forge, tool, input: isRecord(payload.tool_input) ? payload.tool_input : {}, failed: payload.hook_event_name === 'PostToolUseFailure', payload, at, contains };
   const git = gitTool(call);
   if (git) return recordGit(call, git);
   if (target.writeTools[tool]) return recordWrite(call);

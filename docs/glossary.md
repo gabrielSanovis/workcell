@@ -199,6 +199,7 @@ this table in step with `src/config/codes.ts` (a test checks it).
 | `read-pattern-matches-operation` | — |
 | `read-tool-is-operation` | — |
 | `read-tool-outside-pattern` | — |
+| `review-in-progress` | — |
 | `removal-without-deprecation` | `remocao-sem-depreciacao` |
 | `repository-without-https` | `repositorio-sem-https` |
 | `required-field` | `campo-obrigatorio` |

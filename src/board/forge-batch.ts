@@ -84,13 +84,16 @@ async function readLines(code: ItemCode, commit: string, diff: DiffReader | unde
   }
 }
 
-/** What all the forge's writes of a batch share; `undefined` in a plant without a forge, where nothing is checked. */
-export async function prepareForge(manifest: Manifest, input: { station: string; issue: string }, writes: LoteWrite[], item: Item, diff?: DiffReader): Promise<ForgeBatch | undefined> {
+/**
+ * What all the forge's writes of a batch share; `undefined` in a plant without a forge, where nothing is
+ * checked. `isSent` says which writes an earlier try already sent: they are not looked at again.
+ */
+export async function prepareForge(manifest: Manifest, input: { station: string; issue: string }, writes: LoteWrite[], item: Item, isSent: (index: number) => boolean, diff?: DiffReader): Promise<ForgeBatch | undefined> {
   const forge = forgeOf(manifest);
   if (!forge) return undefined;
   checkRoutes(manifest, input.station, writes);
   const batch: ForgeBatch = { forge, manifest, ...input, item };
-  const review = writes.find((w) => w.findings?.some((f) => f.line !== undefined));
+  const review = writes.find((w, i) => !isSent(i) && w.findings?.some((f) => f.line !== undefined));
   // Without a pull request the review waits, and the station prepares it again.
   if (review && item.code?.pullRequest) {
     checkWrite(batch, review, item);
@@ -154,7 +157,7 @@ function callContext({ manifest, target }: { manifest: Manifest; target: Forge['
 }
 
 function basedOn({ pullRequest: pr }: ItemCode): BasedOn | undefined {
-  return pr && { readAt: pr.readAt, headSha: pr.headSha, state: pr.state, body: bodyHash(pr.body) };
+  return pr && { number: pr.number, readAt: pr.readAt, headSha: pr.headSha, state: pr.state, body: bodyHash(pr.body) };
 }
 
 function stepCalls(forge: Forge, calls: ReviewCall[], placed: string[]): StepCall[] {

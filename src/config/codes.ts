@@ -171,6 +171,7 @@ export const CODES_WITHOUT_LEGACY: readonly string[] = [
   'read-pattern-matches-operation',
   'read-tool-is-operation',
   'read-tool-outside-pattern',
+  'review-in-progress',
   'route-delivers-mismatch',
   'route-without-final-product',
   'single-origin',

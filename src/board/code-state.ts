@@ -23,7 +23,7 @@ export function addCommit(code: ItemCode, by: ByStation, subject: string): ItemC
   return { ...code, commits: [...code.commits, { ...by, subject }] };
 }
 
-/** `at` is when the board first saw the remote at this commit: it tells what came after what (`remotePast`). */
+/** `at` is when the board first saw the remote at this commit: it tells what came after what. */
 export function setRemote(code: ItemCode, sha: string, at: string): ItemCode {
   return code.remote?.sha === sha ? code : { ...code, remote: { sha, at } };
 }
@@ -69,6 +69,12 @@ function withChecks(code: ItemCode, read: ItemCode['checksRead'], roles: readonl
 /** Another pull request: what was read of the last one is of no use. What the factory published stays. */
 function withoutReads(code: ItemCode): ItemCode {
   return { ...without(code, 'checks', 'checksRead', 'reviewsRead', 'threadsRead', 'openReview', 'pullRequest'), threads: [] };
+}
+
+/** The pull request the factory just opened. The reads of the one before it are not of this one. */
+export function openedPullRequest(code: ItemCode, pullRequest: ItemPullRequest): ItemCode {
+  const kept = code.pullRequest && code.pullRequest.number !== pullRequest.number ? withoutReads(code) : code;
+  return { ...kept, pullRequest };
 }
 
 export function applyPullRequest(code: ItemCode, read: PullRequestRead, roles: readonly ('checks' | 'statuses')[], at: string): ItemCode {

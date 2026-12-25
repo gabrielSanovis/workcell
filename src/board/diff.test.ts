@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { tempDir, writeTree } from '../testing/fixtures.js';
-import { gitDiff, inDiff, parseDiff } from './diff.js';
+import { gitContains, gitDiff, inDiff, parseDiff } from './diff.js';
 
 /** Where a finding has a place in the diff (spec 009, contracts/review.md). */
 
@@ -66,4 +66,8 @@ test('git gives the change since the two parted, whatever the configuration of t
   assert.ok(inDiff(lines, { path: 'ação.ts', line: 3 }), 'with three lines of context');
   await assert.rejects(gitDiff(root)(base, '--output=x'));
   await assert.rejects(gitDiff(root)(base, 'f'.repeat(40)));
+
+  const contains = gitContains(root, { ...process.env, GIT_DIR: join(root, 'nowhere') });
+  const pairs: [string, string][] = [[change, base], [base, base], [base, change], [change, later], [change, 'f'.repeat(40)], [change, '--help']];
+  assert.deepEqual(await Promise.all(pairs.map(([commit, other]) => contains(commit, other))), [true, true, false, false, false, false]);
 });

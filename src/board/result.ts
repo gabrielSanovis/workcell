@@ -1,6 +1,7 @@
 import { tBoard } from '../i18n/board.js';
 import { isRecord } from '../tracker/read.js';
 import { compareArg, type Match, stampTest } from './compare.js';
+import type { ContainsCommit } from './diff.js';
 import { recordForgeResult } from './forge-result.js';
 import { moveTarget, recordSourceRead, type Item, type SourceRead, type TargetWrite } from './items.js';
 import { type Manifest, type ManifestTarget, trackerTargets } from './manifest.js';
@@ -145,9 +146,9 @@ async function recordWrite(store: BoardStore, manifest: Manifest, name: string, 
 }
 
 /** Registra no board o resultado de uma ferramenta de destino externo. */
-export async function recordResult(store: BoardStore, manifest: Manifest, payload: HookPayload, at = new Date().toISOString()): Promise<ResultOutcome> {
+export async function recordResult(store: BoardStore, manifest: Manifest, payload: HookPayload, at = new Date().toISOString(), contains?: ContainsCommit): Promise<ResultOutcome> {
   const tool = String(payload.tool_name ?? '');
-  const forge = await recordForgeResult(store, manifest, payload, at);
+  const forge = await recordForgeResult(store, manifest, payload, at, contains);
   if (forge) return forge;
   const found = targetOf(manifest, tool);
   if (!found) return { action: 'ignored', why: tBoard('board.result.notFactoryTarget', { tool }) };

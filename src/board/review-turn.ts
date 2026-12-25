@@ -56,12 +56,14 @@ export function reviewTurn(code: ItemCode | undefined, write: ItemWrite, tw: Tar
   if (tw.hold) return { waits: tw.reason ?? tw.hold, left };
   const [next] = left;
   if (!next || !code) return { left };
-  const waits = missingRead(code, next, tw.retryAt ?? write.at, open);
+  const since = [write.at, tw.retryAt, code.repliedAt].reduce<string>((last, at) => (at !== undefined && at > last ? at : last), '');
+  const waits = missingRead(code, next, since, open);
   return waits === undefined ? { next, left } : { waits, left };
 }
 
-function missingRead(code: ItemCode, { step }: StepCall, recordedAt: string, open: OpenReview | undefined): string | undefined {
-  if (step === 'open' && !readSince(code, recordedAt)) return tBoard('board.review.readFirst');
+/** `since`: the batch was recorded, a try failed, or an answer of the factory went out, whichever came last. */
+function missingRead(code: ItemCode, { step }: StepCall, since: string, open: OpenReview | undefined): string | undefined {
+  if (step === 'open' && !readSince(code, since)) return tBoard('board.review.readFirst');
   return step === 'submit' && !(open && readSince(code, open.at)) ? tBoard('board.review.readBefore') : undefined;
 }
 

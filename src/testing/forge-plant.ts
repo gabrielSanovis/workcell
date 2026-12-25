@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { parseYamlText } from '../config/files.js';
 import { type BatchResult, recordBatch } from '../board/batch.js';
 import type { ItemCode, ManifestForgeTarget } from '../board/code.js';
-import type { DiffReader } from '../board/diff.js';
+import type { ContainsCommit, DiffReader } from '../board/diff.js';
 import type { Item, TargetWrite } from '../board/items.js';
 import { type Manifest, type ManifestStation, manifestWriteTool, type ManifestWriteTool } from '../board/manifest.js';
 import { recordResult, type ResultOutcome } from '../board/result.js';
@@ -157,6 +157,14 @@ export class FakeForge {
     return comment;
   }
 
+  reply(to: number, body: string): Comment {
+    const answered = this.reviews.flatMap((r) => r.comments).find((c) => c.id === to);
+    if (!answered) throw new ForgeRefusal('Not Found');
+    const comment: Comment = { ...answered, id: this.id(), author: this.me, body };
+    this.reviews.push({ id: this.id(), author: this.me, state: 'COMMENTED', body: '', commit: this.head(), comments: [comment] });
+    return comment;
+  }
+
   open(pull: Omit<Pull, 'number' | 'state'>): Pull {
     if (!this.heads.has(pull.branch)) throw new ForgeRefusal('head does not exist');
     if (this.pulls.some((p) => p.state === 'open' && p.branch === pull.branch)) throw new ForgeRefusal('A pull request already exists');
@@ -219,7 +227,8 @@ const GITHUB: Record<string, Tool> = {
     Object.assign(review, { state: 'COMMENTED', body: text(a.body) });
     return 'pending pull request review successfully submitted';
   },
-  add_reply_to_pull_request_comment: (f, a) => ({ id: f.id(), in_reply_to: a.commentId }),
+  // An answer is published at once, and is a comment of the token's owner like any other.
+  add_reply_to_pull_request_comment: (f, a) => ({ id: f.reply(Number(a.commentId), text(a.body)).id, in_reply_to: a.commentId }),
   merge_pull_request: (f, a) => {
     if (a.expectedHeadSha !== f.head()) throw new ForgeRefusal('Head branch was modified');
     f.pull.state = 'merged';
@@ -257,6 +266,9 @@ export class ForgePlant {
   /** The diff the board gets from git, or its error. */
   diff = 'diff --git a/src/login.ts b/src/login.ts\n--- a/src/login.ts\n+++ b/src/login.ts\n@@ -40,2 +40,4 @@\n const a = 1;\n+const b = 2;\n+const c = 3;\n const d = 4;\n';
   pushFails: string | undefined;
+  /** The parent of each commit, and where the person's copy is. */
+  private readonly parents = new Map<string, string>();
+  private tip = sha('base');
   session: string;
   private clock = Date.parse('2026-12-24T12:00:00.000Z');
 
@@ -269,6 +281,18 @@ export class ForgePlant {
     return new ForgePlant(await BoardStore.open(await tempDir(t), 'exemplo'), forgeManifest(adapter), adapter, options);
   }
 
+  /** What git answers: a commit it does not have is in the history of none. */
+  private readonly contains: ContainsCommit = async (commit, other) => {
+    let at: string | undefined = commit;
+    while (at !== undefined && at !== other) at = this.parents.get(at);
+    return at === other;
+  };
+
+  /** Someone pushed a commit made on another one. */
+  pushedOnTopOf(commit: string, parent: string): void {
+    this.parents.set(commit, parent);
+  }
+
   /** Each thing that happens is a second after the last one. */
   now(): string {
     this.clock += 1000;
@@ -277,7 +301,7 @@ export class ForgePlant {
 
   batch(station: string, lote: string, issue = 'DEMO-1'): Promise<BatchResult> {
     const diff: DiffReader = () => Promise.resolve(this.diff);
-    return recordBatch(this.store, this.manifest, { station, issue, lote, at: this.now() }, { diff });
+    return recordBatch(this.store, this.manifest, { station, issue, lote, at: this.now() }, { diff, contains: this.contains });
   }
 
   async item(id = 'jira-DEMO-1'): Promise<Item> {
@@ -293,10 +317,20 @@ export class ForgePlant {
     return (await this.item()).writes.filter((w) => w.op === op).at(-1)!.targets[target]!;
   }
 
+  /** A commit goes on top of where the person's copy is. */
+  private committed(commit: string): string {
+    this.parents.set(commit, this.tip);
+    this.tip = commit;
+    return commit;
+  }
+
   private git(tool: string, args: Args): unknown {
     const branch = BRANCH;
-    if (tool === 'start_branch') return { branch, base: 'main', baseCommit: sha('base'), resumed: false };
-    if (tool === 'commit') return { branch, commit: sha(text(args.message)), subject: text(args.message), added: [], suspects: [] };
+    if (tool === 'start_branch') {
+      this.tip = this.forge.heads.get(branch) ?? sha('base');
+      return { branch, base: 'main', baseCommit: sha('base'), resumed: false };
+    }
+    if (tool === 'commit') return { branch, commit: this.committed(sha(text(args.message))), subject: text(args.message), added: [], suspects: [] };
     if (tool === 'branch_status') return { branch, base: 'main', baseCommit: sha('base'), checkedOut: true, tip: this.forge.heads.get(branch) ?? null, ahead: 0, remote: this.forge.heads.get(branch) ?? null, clean: true };
     if (this.pushFails !== undefined) throw new ForgeRefusal(this.pushFails);
     const previous = this.forge.heads.get(branch) ?? null;
@@ -317,10 +351,10 @@ export class ForgePlant {
     try {
       const value = this.answer(tool, args);
       const response = [{ type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value) }];
-      return await recordResult(this.store, this.manifest, { hook_event_name: 'PostToolUse', ...base, tool_response: response }, this.now());
+      return await recordResult(this.store, this.manifest, { hook_event_name: 'PostToolUse', ...base, tool_response: response }, this.now(), this.contains);
     } catch (e) {
       if (!(e instanceof ForgeRefusal)) throw e;
-      return recordResult(this.store, this.manifest, { hook_event_name: 'PostToolUseFailure', ...base, error: e.message }, this.now());
+      return recordResult(this.store, this.manifest, { hook_event_name: 'PostToolUseFailure', ...base, error: e.message }, this.now(), this.contains);
     }
   }
 
