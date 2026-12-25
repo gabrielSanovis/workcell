@@ -1,6 +1,7 @@
 import { t } from '../i18n/index.js';
 import { getFormat } from '../tracker/registry.js';
 import type { Reader } from './check.js';
+import { type PlantTargets, readForgePlace } from './forge.js';
 import { type ExternalTarget, LOCAL, readTextMap, type Targets } from './trackers.js';
 
 /**
@@ -90,11 +91,13 @@ interface Place {
   byType?: Record<string, string>;
 }
 
-function readPlace(r: Reader, product: string, name: string, value: unknown, targets: Targets): void {
+function readPlace(r: Reader, product: string, name: string, value: unknown, targets: PlantTargets): void {
   const field = `products.${product}.lives.${name}`;
+  const forge = targets.forges && Object.hasOwn(targets.forges, name) ? targets.forges[name] : undefined;
+  if (forge) return readForgePlace(r, product, field, value, forge);
   const known = placeWord(targets, name);
   if (!known) {
-    const names = [LOCAL, ...Object.keys(targets.trackers)].join(', ');
+    const names = [LOCAL, ...Object.keys(targets.trackers), ...Object.keys(targets.forges ?? {})].join(', ');
     r.diag.error(r.file, field, 'unknown-field', t('config.productTargetUnknown', { target: name, targets: names }));
     return;
   }
@@ -148,7 +151,7 @@ function store(targets: Targets, target: ExternalTarget | undefined, product: st
  * `products.<name>.lives.<target>`: the product's place in each target. Returns the product names as
  * written, so the check against the preset can name the ones it does not have (`unknown-product`).
  */
-export function readProducts(r: Reader, value: unknown, targets: Targets): string[] | undefined {
+export function readProducts(r: Reader, value: unknown, targets: PlantTargets): string[] | undefined {
   const map = r.record(value ?? {}, 'products');
   if (!map) return undefined;
   for (const [product, v] of Object.entries(map)) {

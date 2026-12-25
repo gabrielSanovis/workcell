@@ -1,5 +1,5 @@
 import type { ArgRule } from '../adapter.js';
-import { WRITES, type Write } from '../../preset/model.js';
+import { ENGINE_OPERATIONS, FORGE_WRITES, type ForgeWrite, WRITES, type Write } from '../../preset/model.js';
 import { isRecord } from '../read.js';
 import { tAdapter } from '../../i18n/adapter.js';
 import { stableJson } from '../../generate/text.js';
@@ -24,12 +24,7 @@ export function defaultApproval(cls: OperationClass): Approval | undefined {
   return undefined;
 }
 
-/** The operations of a forge that an adapter maps (009, data model, "Kind `forge`"). */
-export const FORGE_WRITES = ['open_pull_request', 'update_pull_request', 'submit_review', 'reply_review_comment', 'pull_request_comment', 'merge'] as const;
-export type ForgeWrite = (typeof FORGE_WRITES)[number];
-
-/** The git operations of a forge: the engine's, the same for every forge (`engine-operation`, 009 FR-004). */
-export const ENGINE_OPERATIONS = ['start_branch', 'commit', 'push_branch'] as const;
+export { ENGINE_OPERATIONS, FORGE_WRITES, type ForgeWrite };
 
 /** The kinds the engine drives (008 R3): a `tracker` has the six writes, a `forge` the ones of 009. */
 export const KINDS = { tracker: WRITES, forge: FORGE_WRITES } as const satisfies Record<string, readonly string[]>;

@@ -20,6 +20,12 @@ import type { TargetFormat } from './format.js';
 export const FORGE_ARG_RULES = ['itemBranch', 'baseBranch', 'pullNumber', 'commit', 'block', 'diffPath', 'diffLine', 'reviewComment'] as const;
 export type ForgeArgRule = (typeof FORGE_ARG_RULES)[number];
 
+/**
+ * The rules of the engine's git tools (spec 009): `stationItem` is the item the station is on, `itemCommit` a
+ * commit of that item, `activeStation` the station itself. An adapter cannot name them.
+ */
+export type EngineArgRule = 'stationItem' | 'itemCommit' | 'activeStation';
+
 export type ArgRule =
   | 'content'
   | 'contentList'
@@ -30,6 +36,7 @@ export type ArgRule =
   | 'repoName'
   | 'free'
   | ForgeArgRule
+  | EngineArgRule
   | { list: Record<string, ArgRule> }
   | { oneOf: string[] }
   | { json: Record<string, ArgRule> };

@@ -98,7 +98,7 @@ export async function bundleHooks(outfile = HOOKS_OUTFILE) {
 const REPO_MAX_BYTES = 1024 * 1024;
 export const REPO_OUTFILE = fileURLToPath(new URL('bin/repo.mjs', root));
 
-/** The engine's MCP server for git (spec 009): `apply` will write it to `.claude/factory/repo.mjs`. */
+/** The engine's MCP server for git (spec 009): `apply` writes it to `.claude/factory/repo.mjs`. */
 export async function bundleRepo(outfile = REPO_OUTFILE) {
   await build({
     entryPoints: [fileURLToPath(new URL('src/repository/main.ts', root))],
@@ -121,7 +121,7 @@ export async function bundleRepo(outfile = REPO_OUTFILE) {
 export async function bundle(outfile = fileURLToPath(new URL('bin/workcell.js', root))) {
   const board = readFileSync(await bundleBoard(), 'utf8');
   const hooks = readFileSync(await bundleHooks(), 'utf8');
-  await bundleRepo();
+  const repo = readFileSync(await bundleRepo(), 'utf8');
   await build({
     entryPoints: [fileURLToPath(new URL('src/main.ts', root))],
     outfile,
@@ -136,6 +136,7 @@ export async function bundle(outfile = fileURLToPath(new URL('bin/workcell.js', 
       FACTORY_HOOKS_SOURCE: JSON.stringify(hooks),
       FACTORY_INSTALLER_SOURCE: JSON.stringify(readFileSync(new URL('src/templates/install.ps1', root), 'utf8')),
       FACTORY_BOARD_SOURCE: JSON.stringify(board),
+      FACTORY_REPO_SOURCE: JSON.stringify(repo),
       FACTORY_BUILTIN_ADAPTERS: ADAPTERS,
     },
     logLevel: 'warning',

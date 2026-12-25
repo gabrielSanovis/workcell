@@ -106,6 +106,7 @@ this table in step with `src/config/codes.ts` (a test checks it).
 | `content-rule-on-local` | — |
 | `conversion-mismatch` | `conversao-falha` |
 | `cost-not-measured` | `custo-sem-medida` |
+| `credential-in-remote` | — |
 | `deprecated-station` | `estacao-depreciada` |
 | `duplicate-file` | `arquivo-repetido` |
 | `duplicate-line` | — |
@@ -125,15 +126,19 @@ this table in step with `src/config/codes.ts` (a test checks it).
 | `field-moved` | `campo-movido` |
 | `general-status-for-type` | `status-geral-no-tipo` |
 | `generated-mismatch` | `gerado-diferente` |
+| `git-missing` | — |
 | `git-not-logged-in` | `sem-login` |
 | `hook-not-blocking` | `hook-nao-bloqueia` |
 | `hooks-windows-only` | `hooks-so-windows` |
+| `impact-all-low` | — |
 | `implicit-line-dependency` | — |
 | `incompatible-contract` | `contrato-incompativel` |
 | `incompatible-engine` | `motor-incompativel` |
 | `incomplete-review-steps` | — |
 | `internal-error` | `erro-interno` |
+| `invalid-branch-template` | — |
 | `invalid-id` | `id-invalido` |
+| `invalid-impact` | — |
 | `invalid-input` | `entrada-invalida` |
 | `invalid-locale` | `locale-invalido` |
 | `invalid-lockfile` | `lockfile-invalido` |
@@ -142,6 +147,7 @@ this table in step with `src/config/codes.ts` (a test checks it).
 | `invalid-operator` | `operador-invalido` |
 | `invalid-path` | `caminho-invalido` |
 | `invalid-pattern` | — |
+| `invalid-place-value` | — |
 | `invalid-range` | `faixa-invalida` |
 | `invalid-shared-file` | `arquivo-compartilhado-invalido` |
 | `invalid-source` | `origem-invalida` |
@@ -153,6 +159,7 @@ this table in step with `src/config/codes.ts` (a test checks it).
 | `irreversible-needs-approval` | — |
 | `key-env-unset` | `chave-ausente` |
 | `key-header-without-key-env` | `sem-chave` |
+| `key-visible-to-shell` | — |
 | `limits-disabled` | `limites-desligados` |
 | `line-delivers-mismatch` | — |
 | `line-without-final-product` | — |
@@ -180,6 +187,8 @@ this table in step with `src/config/codes.ts` (a test checks it).
 | `old-schema` | `schema-antiga` |
 | `operation-removed` | — |
 | `operation-without-class` | — |
+| `operation-without-target` | — |
+| `other-forge-server` | — |
 | `other-tracker-server` | `outro-servidor-do-tracker` |
 | `outdated-lockfile` | `lockfile-desatualizado` |
 | `pack-changed` | `pacote-mudou` |
@@ -187,6 +196,7 @@ this table in step with `src/config/codes.ts` (a test checks it).
 | `path-outside-project` | `caminho-fora-do-projeto` |
 | `pending-migration` | `migracao-pendente` |
 | `permission-outside-station` | `permissao-fora-da-estacao` |
+| `place-without-write` | — |
 | `plant-operations-reserved` | — |
 | `preset-forge` | — |
 | `preset-pack` | `pacote-do-preset` |
@@ -199,6 +209,7 @@ this table in step with `src/config/codes.ts` (a test checks it).
 | `read-pattern-matches-operation` | — |
 | `read-tool-is-operation` | — |
 | `read-tool-outside-pattern` | — |
+| `remote-mismatch` | — |
 | `review-in-progress` | — |
 | `removal-without-deprecation` | `remocao-sem-depreciacao` |
 | `repository-without-https` | `repositorio-sem-https` |
@@ -212,6 +223,7 @@ this table in step with `src/config/codes.ts` (a test checks it).
 | `secret-in-generated` | `segredo-no-gerado` |
 | `shared-type` | `tipo-compartilhado` |
 | `single-external-target` | `destino-externo` |
+| `single-forge-target` | — |
 | `single-origin` | — |
 | `skill-missing-from-pack` | `skill-ausente-no-pacote` |
 | `skill-not-installed` | `skill-nao-instalada` |

@@ -8,6 +8,7 @@ import { t } from '../i18n/index.js';
 import { FIND_RUNNER, POWERSHELL_RUNNERS, UNIX_RUNNERS, WINDOWS_RUNNERS } from '../util/shell-runners.js';
 import type { HookProbe, McpServerConfig, ProviderAdapter } from './adapter.js';
 import { GUARD_FILES } from './claude-code-guard-files.js';
+import { EDIT_TOOLS, SHELL_TOOLS, shellTextRules, variableRules, withoutVariablesLine } from './claude-code-shell.js';
 import { personMessage, userHome } from './claude-code-transcript.js';
 
 /** The hooks' `onFailure: block` (https://code.claude.com/docs/en/hooks) exists from 2.1.295 on. */
@@ -229,6 +230,12 @@ export const claudeCode: ProviderAdapter = {
   settingsFile: SETTINGS,
 
   guardFiles: GUARD_FILES,
+
+  shellTools: SHELL_TOOLS,
+  editTools: EDIT_TOOLS,
+  shellTextRules,
+  withoutVariablesLine,
+  variableRules,
 
   agentFile: (name) => `.claude/agents/${name}.md`,
 

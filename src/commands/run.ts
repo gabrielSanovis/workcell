@@ -25,6 +25,8 @@ export interface Outcome {
   file?: string;
   /** Resumo pronto para o terminal (update, bench). */
   summary?: string;
+  /** What the command cannot check and the person has to look at (doctor); shown whatever the result, and in the `--json`. */
+  notes?: string[];
   /** Campos a mais no --json (bench). */
   extra?: Record<string, unknown>;
   /** The plant graph (`plan` only): Mermaid in the terminal, nodes and edges in the `--json` (issue #105). */

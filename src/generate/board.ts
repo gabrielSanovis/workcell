@@ -54,7 +54,11 @@ function stationStep(model: FactoryModel, id: string, type: string, previous: st
   const setup = model.setups.find((s) => s.station.id === id);
   if (!setup) return `\`${entrySkillName(id)}\``;
   const locale = model.config.locale;
-  const status = (state: string) => t('generated.board.status', { state, status: statusName(model.config.tracker, state, type) ?? state }, locale);
+  const status = (state: string) => {
+    const name = statusName(model.config.tracker, state, type);
+    const place = name === undefined ? model.config.forge?.places[state] : undefined;
+    return place ? t('generated.board.place', { state, place }, locale) : t('generated.board.status', { state, status: name ?? state }, locale);
+  };
   const before = previous === undefined ? undefined : model.preset.stations.find((s) => s.id === previous)?.produces;
   const start = before === undefined ? t('generated.board.startFresh', {}, locale) : t('generated.board.startIn', { status: status(before) }, locale);
   return t('generated.board.step', { skill: entrySkillName(id), start, end: status(setup.station.produces) }, locale);
@@ -130,6 +134,7 @@ function boardSkill(model: FactoryModel): string {
       openBoard: tool('open_board'),
       pending: tool('pending'),
       markSynced: tool('mark_synced'),
+      pullRequest: config.forge ? t('generated.board.pullRequest', { getItem: tool('get_item') }, config.locale) : '',
       routes: routesTable(model),
       inference: inferenceText(model),
     },

@@ -4,6 +4,26 @@ import type { PresetAdapter } from './adapters.js';
 export const WRITES = ['update_issue', 'create_issue', 'create_subtask', 'link_issues', 'transition_issue', 'add_comment'] as const;
 export type Write = (typeof WRITES)[number];
 
+/** The operations of a forge that an adapter maps (spec 009, data-model.md, "Kind `forge`"). */
+export const FORGE_WRITES = ['open_pull_request', 'update_pull_request', 'submit_review', 'reply_review_comment', 'pull_request_comment', 'merge'] as const;
+export type ForgeWrite = (typeof FORGE_WRITES)[number];
+
+/** The git operations of a forge: the engine's, the same for every forge (`engine-operation`, 009 FR-004). */
+export const ENGINE_OPERATIONS = ['start_branch', 'commit', 'push_branch'] as const;
+export type EngineOperation = (typeof ENGINE_OPERATIONS)[number];
+
+/** Everything a station can write: an operation belongs to one kind of target only, so the list is flat. */
+export const OPERATIONS = [...WRITES, ...ENGINE_OPERATIONS, ...FORGE_WRITES] as const;
+export type Operation = (typeof OPERATIONS)[number];
+
+const among =
+  <T extends string>(names: readonly T[]) =>
+  (op: string): op is T =>
+    (names as readonly string[]).includes(op);
+export const isTrackerWrite = among(WRITES);
+export const isForgeWrite = among(FORGE_WRITES);
+export const isEngineOperation = among(ENGINE_OPERATIONS);
+
 export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
 export type Effort = (typeof EFFORTS)[number];
 
@@ -21,7 +41,7 @@ export interface Machine {
   tooling: Tooling;
   engine?: Engine;
   operator: 'claude-code';
-  can: Write[];
+  can: Operation[];
   body: string;
   /** De onde veio: o catálogo do preset ou `factory/machines/` do projeto. */
   origin: 'preset' | 'projeto';
@@ -54,7 +74,7 @@ export interface Station {
   accepts: string[];
   /** The product the station delivers (`delivers` in `presetSchema` 2, `produces` in 1). */
   produces: string;
-  writes: Write[];
+  writes: Operation[];
   defaultMachine: string;
   params: Record<string, Param>;
   inspection: { maxReturns: number; checks: string[] };

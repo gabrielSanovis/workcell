@@ -103,6 +103,16 @@ export interface ProviderAdapter {
    * boundary.
    */
   shellDenyRules(commands: readonly string[]): string[];
+  /** The permission rules over the text of a shell command, `*` being anything; for whoever writes the pattern. */
+  shellTextRules(texts: readonly string[]): string[];
+  /** The tools that run a command of a shell. */
+  readonly shellTools: readonly string[];
+  /** The tools that change a file. */
+  readonly editTools: readonly string[];
+  /** The line that, before a command of the shell tool `tool`, takes the variables out of what it inherits. */
+  withoutVariablesLine(tool: string, names: readonly string[]): string;
+  /** The permission rules that let that line pass alone and refuse the commands that read one of the variables. */
+  variableRules(names: readonly string[]): { allow: string[]; deny: string[] };
   /**
    * Whether the person wrote the message in the main conversation, with the line in it. Never throws:
    * what it cannot confirm comes back with the reason.

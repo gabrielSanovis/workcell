@@ -1,4 +1,4 @@
-import { MANIFEST_VERSION, type Manifest, type ManifestTarget, type ManifestWriteTool, manifestWriteTool } from '../board/manifest.js';
+import { MANIFEST_VERSION, type Manifest, type ManifestStation, type ManifestTarget, type ManifestWriteTool, manifestWriteTool } from '../board/manifest.js';
 import { issueTypeName, SUBTASK_TYPE } from '../config/factory-config.js';
 import type { FactoryModel } from '../factory.js';
 import { hookMessages } from '../i18n/index.js';
@@ -6,6 +6,7 @@ import { inspectorName } from '../config/names.js';
 import { allowedWriteTools } from '../templates/station.js';
 import { mcpToolName } from '../tracker/registry.js';
 import { boardManifest } from './board.js';
+import { forgeManifest, plantForge, stationLoops } from './repository.js';
 import type { TextFile } from './skills.js';
 import { stableJson } from './text.js';
 import { generatedNote } from './types.js';
@@ -54,6 +55,11 @@ function targetManifest(model: FactoryModel): ManifestTarget {
 /** O que os hooks em PowerShell e o servidor do board leem: eles não leem YAML nem conhecem o preset (contracts/hooks.md). */
 export function generateManifest(model: FactoryModel): TextFile[] {
   const { config, preset } = model;
+  const forge = plantForge(model);
+  const loopsOf = (id: string): Pick<ManifestStation, 'loops'> => {
+    const loops = forge ? stationLoops(model, id) : [];
+    return loops.length > 0 ? { loops } : {};
+  };
   const stations = Object.fromEntries(
     model.setups.map((s) => [
       s.station.id,
@@ -66,6 +72,7 @@ export function generateManifest(model: FactoryModel): TextFile[] {
         tools: allowedWriteTools(model, s),
         inspector: inspectorName(config.schemaVersion, s.station.id),
         maxReturns: s.station.inspection.maxReturns,
+        ...loopsOf(s.station.id),
       },
     ]),
   );
@@ -77,7 +84,7 @@ export function generateManifest(model: FactoryModel): TextFile[] {
     locale: config.locale,
     preset: { name: preset.name, version: preset.version },
     board: boardManifest(model),
-    targets: { [config.tracker.name]: targetManifest(model) },
+    targets: { [config.tracker.name]: targetManifest(model), ...(forge ? { [forge.target.name]: forgeManifest(model, forge) } : {}) },
     stations,
     limits: { ...limits, stations: stationLimits },
     enforce,

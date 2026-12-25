@@ -352,6 +352,18 @@ function shellOf(value: unknown): ForgeSpec['shell'] {
   return { program, reads: strList(s.reads, 'shell.reads') };
 }
 
+/**
+ * The run-time copy of a preset's forge (008 R12), in the shape `parseForgeAdapter` reads: without the document,
+ * which only `apply` writes, and the read pattern, which the engine writes again when it reads the copy.
+ */
+export function runtimeForgeAdapter(spec: ForgeSpec): Record<string, unknown> {
+  const { operations, review, sides, reads, ...rest } = spec;
+  const out: Partial<typeof rest> = { ...rest };
+  delete out.doc;
+  const { tools, roles, diff } = reads;
+  return { ...out, operations: { ...operations, submit_review: { ...review, sides } }, reads: { tools, ...roles, ...(diff ? { diff } : {}) } };
+}
+
 const PLACEHOLDERS = ['generatedMd', 'repository', 'base', 'branch', 'mcpServer', 'gitServer', 'tool'];
 const PLANT_KEYS = ['repository', 'base'];
 

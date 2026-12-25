@@ -181,6 +181,8 @@ export interface ManifestForgeTarget {
   gitServer: string;
   repository: string;
   base: string;
+  /** The variable with the key of the forge's server, never the value. */
+  keyEnv?: string;
   /** The names of the key variables of every target: `factory-repo` keeps them from git, and looks for their values. */
   keyVariables: string[];
   /** The template of an item's branch, with `{key}`. */

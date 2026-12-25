@@ -2,8 +2,9 @@ import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Diagnostics } from './config/diagnostics.js';
 import { CONFIG_FILE, checkAgainstPreset, parseFactoryConfig, type FactoryConfig, type StationSetup } from './config/factory-config.js';
+import type { ForgeGate } from './config/forge.js';
 import type { Machine, Preset } from './preset/model.js';
-import { adaptersOf } from './preset/adapters.js';
+import { adaptersOf, forgeOf } from './preset/adapters.js';
 import { readMachines } from './preset/preset.js';
 import { loadPreset } from './preset/preset.js';
 import { LocalPresetMissing, resolvePreset, type RemoteFetcher, type ResolvedPreset } from './preset/resolve.js';
@@ -12,6 +13,7 @@ import { insideRoot } from './util/paths.js';
 import { SKILLS_DIR } from './generate/vendor.js';
 import { OWNED_ROOTS } from './generate/lock.js';
 import { LOCK_FILE } from './generate/types.js';
+import type { ForgeAdapter } from './tracker/declarative/forge-adapter.js';
 import { getAdapter, type TrackerAdapter } from './tracker/registry.js';
 
 /** Tudo que a geração precisa, já validado. */
@@ -23,9 +25,11 @@ export interface FactoryModel {
   presetRef: ResolvedPreset;
   setups: StationSetup[];
   adapter: TrackerAdapter;
+  /** The adapter of `config.forge` (spec 009); absent in a plant without a forge. */
+  forgeAdapter?: ForgeAdapter;
 }
 
-export interface LoadDeps {
+export interface LoadDeps extends ForgeGate {
   motorVersion: string;
   remote?: RemoteFetcher;
   /** Outra máquina numa estação, só nesta leitura (workcell bench --machine). */
@@ -39,7 +43,7 @@ export async function loadFactory(root: string, deps: LoadDeps, diag: Diagnostic
     diag.error(CONFIG_FILE, '', 'missing-config', t('config.factoryMissing'));
     return undefined;
   }
-  const config = parseFactoryConfig(text, diag);
+  const config = parseFactoryConfig(text, diag, deps);
   if (!config) return undefined;
   if (deps.machineFor) useMachine(config, deps.machineFor);
   const presetRef = await resolveOrReport(config, root, deps, diag);
@@ -52,8 +56,9 @@ export async function loadFactory(root: string, deps: LoadDeps, diag: Diagnostic
   await checkProjectSkills(root, config, setups.map((s) => s.machine), diag);
   // The target's type is known only now: the adapter may be one of the preset's (spec 008, "Load order").
   const adapter = getAdapter(config.tracker.type, adaptersOf(preset));
+  const forge = config.forge && forgeOf(preset, config.forge.type);
   if (!diag.ok || !adapter) return undefined;
-  return { root, motorVersion: deps.motorVersion, config, preset, presetRef, setups, adapter };
+  return { root, motorVersion: deps.motorVersion, config, preset, presetRef, setups, adapter, ...(forge ? { forgeAdapter: forge } : {}) };
 }
 
 function useMachine(config: FactoryConfig, { station, machine }: { station: string; machine: string }): void {

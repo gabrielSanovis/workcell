@@ -217,5 +217,7 @@ class TargetCheck {
 
 export async function checkTarget(dir: string, env: NodeJS.ProcessEnv, fetcher: typeof fetch, diag: Diagnostics): Promise<void> {
   const { targets, keyEnv } = JSON.parse(readFileSync(join(dir, MANIFEST), 'utf8')) as { targets: Record<string, ManifestTarget>; keyEnv?: string | null };
-  for (const [name, target] of Object.entries(targets)) await new TargetCheck(name, target, keyEnv, diag).run(dir, env, fetcher);
+  // A forge is checked in the clone, without its server: src/commands/doctor-forge.ts.
+  const trackers = Object.entries(targets).filter(([, target]) => (target as { kind?: string }).kind !== 'forge');
+  for (const [name, target] of trackers) await new TargetCheck(name, target, keyEnv, diag).run(dir, env, fetcher);
 }

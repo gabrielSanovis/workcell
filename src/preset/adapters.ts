@@ -9,7 +9,7 @@ import { type ForgeAdapter, fixedReviewArguments, forgeAdapter } from '../tracke
 import { callsOf, freedForgeReads, isStepped, parseForgeAdapter } from '../tracker/declarative/forge-spec.js';
 import { AdapterError, adapterKind, type AdapterSpec, type Approval, defaultApproval, freedReads, type OperationClass, parseAdapter } from '../tracker/declarative/spec.js';
 import type { ForgeExamples } from '../tracker/forge-conformance.js';
-import { type Adapters, forgeTypes, formatTypes } from '../tracker/registry.js';
+import { type Adapters, forgeTypes, formatTypes, getForge } from '../tracker/registry.js';
 import { hashDir } from '../util/hash.js';
 import type { Preset } from './model.js';
 
@@ -108,6 +108,17 @@ export async function readPresetAdapters(dir: string, label: string): Promise<Pr
 /** The preset's tracker adapters that can be used, by type. */
 export function adaptersOf(preset: Pick<Preset, 'adapters'>): Adapters {
   return Object.fromEntries(preset.adapters.flatMap((a) => ('adapter' in a ? [[a.type, a.adapter]] : [])));
+}
+
+/** The adapter of a forge, by type: the engine's, then the preset's (spec 009). */
+export function forgeOf(preset: Pick<Preset, 'adapters'>, type: string): ForgeAdapter | undefined {
+  return getForge(type) ?? presetForge(preset, type)?.forge;
+}
+
+/** The preset's forge of a type; `undefined` for a built-in type or one the preset does not have. */
+export function presetForge(preset: Pick<Preset, 'adapters'>, type: string): LoadedForge | undefined {
+  const found = preset.adapters.find((a) => a.type === type);
+  return found && 'forge' in found ? found : undefined;
 }
 
 /** The preset's tracker adapter of a type; `undefined` for a built-in type or one the preset does not have. */

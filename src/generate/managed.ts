@@ -1,12 +1,14 @@
 import { isDeepStrictEqual } from 'node:util';
 import { isRecord } from '../config/check.js';
 import { generatedNames } from '../config/names.js';
-import { DEFAULT_KEY_HEADER } from '../config/trackers.js';
+import { DEFAULT_KEY_HEADER, type Wiring } from '../config/trackers.js';
 import type { FactoryModel } from '../factory.js';
 import { claudeBlock } from '../templates/station.js';
 import { boardMcpServer, boardSettings } from './board.js';
 import { FACTORY_PATH_MARK, hookSettings } from './hooks.js';
-import { mcpToolName } from '../tracker/registry.js';
+import { REPO_SERVER } from '../repository/names.js';
+import { mcpToolName, type TrackerAdapter, type WriteTool } from '../tracker/registry.js';
+import { plantForge, repositoryMcpServer, repositorySettings } from './repository.js';
 import { presetAdapter } from '../preset/adapters.js';
 import { freedReads } from '../tracker/declarative/spec.js';
 import type { ManagedJsonItem, ManagedOutput } from './types.js';
@@ -26,10 +28,15 @@ export const IGNORED = ['factory/local.yaml', '.claude/factory/state/'];
 
 const arrayItem = (path: string[], value: string): ManagedJsonItem => ({ key: `${path.join('.')}[${value}]`, path, kind: 'arrayItem', value });
 
+/** What a target's adapter says of its MCP server; the same for a tracker and a forge. */
+type ServerAdapter = Pick<TrackerAdapter, 'keyHeader' | 'keyScheme' | 'mcpUrlHeaders'>;
+
 /** The target's MCP server in `.mcp.json`, with the headers of the address and of the key. */
-function trackerMcpServer({ config, adapter }: FactoryModel, mcpUrl: string): ManagedJsonItem {
+function targetMcpServer(target: Wiring, adapter: ServerAdapter): ManagedJsonItem[] {
+  const { mcpUrl } = target;
+  if (!mcpUrl) return [];
   // Só a referência à variável vai no .mcp.json; o Claude Code troca pelo valor ao iniciar o servidor.
-  const { mcpServer: server, keyEnv, keyHeader = adapter.keyHeader ?? DEFAULT_KEY_HEADER } = config.tracker;
+  const { mcpServer: server, keyEnv, keyHeader = adapter.keyHeader ?? DEFAULT_KEY_HEADER } = target;
   // A server that wants a scheme before the key (`Authorization: Bearer <token>` on GitHub) gets it from the adapter.
   const scheme = adapter.keyScheme ? `${adapter.keyScheme} ` : '';
   const url = URL.parse(mcpUrl);
@@ -38,7 +45,7 @@ function trackerMcpServer({ config, adapter }: FactoryModel, mcpUrl: string): Ma
     ...(keyEnv ? { [keyHeader]: `${scheme}\${${keyEnv}}` } : {}),
   };
   const value = { type: 'http', url: mcpUrl, ...(Object.keys(headers).length > 0 ? { headers } : {}) };
-  return { key: `mcpServers.${server}`, path: ['mcpServers', server], kind: 'set', value };
+  return [{ key: `mcpServers.${server}`, path: ['mcpServers', server], kind: 'set', value }];
 }
 
 /** Chaves, bloco e linhas que o motor gerencia em arquivos que também têm conteúdo à mão (R11). */
@@ -52,20 +59,31 @@ export function managedOutput(model: FactoryModel): ManagedOutput {
   // A preset adapter's hook frees exactly its listed reads and role tools (008 R7): `allow` says the
   // same, or the provider would ask at every listed read. A built-in keeps its `reads.tools` (FR-014).
   const own = presetAdapter(model.preset, config.tracker.type);
-  const reads = (own ? freedReads(own.spec.reads) : adapter.readTools).map((t) => mcpToolName(server, t)).sort();
-  const irreversible = [...new Set(adapter.writes.map((w) => adapter.writeTool(w)).filter((w) => w.class === 'irreversible').map((w) => mcpToolName(server, w.tool)))].sort();
+  const forge = plantForge(model);
+  const forgeWrites = forge ? forge.adapter.writes.flatMap((w) => Object.values(forge.adapter.writeTools(w))) : [];
+  const reads = [
+    ...(own ? freedReads(own.spec.reads) : adapter.readTools).map((t) => mcpToolName(server, t)),
+    ...(forge ? forge.adapter.readTools.map((t) => mcpToolName(forge.target.mcpServer, t)) : []),
+  ].sort();
+  const isIrreversible = (w: WriteTool): boolean => w.class === 'irreversible';
+  const irreversible = [
+    ...new Set([
+      ...adapter.writes.map((w) => adapter.writeTool(w)).filter(isIrreversible).map((w) => mcpToolName(server, w.tool)),
+      ...forgeWrites.filter(isIrreversible).map((w) => mcpToolName(forge!.target.mcpServer, w.tool)),
+    ]),
+  ].sort();
   const settings = [
     ...reads.map((t) => arrayItem(['permissions', 'allow'], t)),
     ...irreversible.map((t) => arrayItem(['permissions', 'ask'], t)),
-    ...hookSettings(server, generatedNames(config.schemaVersion).inspectorPrefix),
+    ...hookSettings(server, generatedNames(config.schemaVersion).inspectorPrefix, forge ? [forge.target.mcpServer, REPO_SERVER] : []),
     ...boardSettings(),
+    ...(forge ? repositorySettings(model, forge) : []),
     // Writes to the tracker by another path (the `gh` CLI on GitHub) would skip station, inspection and stamp.
     ...getProvider()
       .shellDenyRules(adapter.shellDenied ?? [])
       .map((rule) => arrayItem(['permissions', 'deny'], rule)),
   ];
-  const servers: ManagedJsonItem[] = [boardMcpServer()];
-  if (config.tracker.mcpUrl) servers.push(trackerMcpServer(model, config.tracker.mcpUrl));
+  const servers = [boardMcpServer(), ...targetMcpServer(config.tracker, adapter), ...(forge ? [repositoryMcpServer(), ...targetMcpServer(forge.target, forge.adapter)] : [])];
   const json = [
     { file: SETTINGS, items: settings },
     { file: MCP_JSON, items: servers },
