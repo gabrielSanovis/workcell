@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { setLocale } from '../i18n/locale.js';
+import { tRepo } from '../i18n/repository.js';
 import { plantGit, searchCurrentFolder } from '../testing/planted-git.js';
 import { BRANCH, KEY, repositoryProject, scenario, refused, commitArgs, push, oneCommit, type Made } from '../testing/repository.js';
 
@@ -104,6 +105,10 @@ scenario('the remote does not answer, or does not have the base', async (p) => {
   p.git(['remote', 'set-url', 'origin', `${p.remote.replace('/acme/', '/gone/acme/')}`]);
   for (const name of ['start_branch', 'branch_status']) await refused(p, 'repo.baseUnknown', name);
   await refused(p, 'repo.baseUnknown', 'push_branch', push(commit));
+  p.git(['remote', 'set-url', 'origin', p.remote]);
+  p.git(['update-ref', '-d', 'refs/heads/main'], p.remote);
+  for (const name of ['start_branch', 'branch_status']) assert.ok((await refused(p, 'repo.baseUnknown', name)).includes(tRepo('repo.baseMissing')));
+  p.git(['update-ref', 'refs/heads/main', p.first], p.remote);
 });
 
 test('a plant with no complete forge target has nothing to serve', async (t) => {
