@@ -192,6 +192,12 @@ with the same product (`decide`, then `approve`, both `ready → ready`). A late
 that product out of another one (`tickets`, `specified → ready`) is a way back to it (issue #106). "Every product cited is declared" is
 already `unknown-state` in the preset and `unknown-product` in the plant, so it needs no new code.
 
+**Amended by [spec 009, R14](../009-repository-forge/research.md#r14-what-this-changes-in-specs-007-and-008)
+(issue #155):** a declared loop of the line is also a source for the first station's products. A line may
+start at a station that receives only what a loop brings back (`implement`, `receives: [review-report]`):
+the issue enters new, and in that product on the way back. A product no loop brings still needs its source
+outside the line, and an `early` loop (R17) brings none. `implicit-line-dependency` does not change.
+
 **Why only on 4:** the checks can refuse a preset that validates today (a third-party
 `presetSchema: 1` whose route starts with a station that receives a product). A plant that did not
 migrate keeps the `validate` it had, as principle VIII asks; moving to 4 is the moment to take the
@@ -300,6 +306,15 @@ example and for #88's lines; a second one can come when a line needs it.
 the issue goes back to `to`, which comes earlier on a path of the line and receives what `from`
 delivers (`broken-loop`). A declared loop is not `undeclared-cycle`. Route and loop names share the
 field, so they are unique in a line (`duplicate-route`).
+
+**Amended by [spec 009, R16](../009-repository-forge/research.md#r16-leaving-a-station-before-the-delivery)
+(issue #155):** a loop may have `early: true` (default `false`). `from` leaves by it **before** delivering:
+its batch has only comments on the issue, and the last one ends with `route: <name>`. So `to` does not have
+to receive what `from` delivers, and `from` has to list `add_comment` in `writes` (`broken-loop`). An `early`
+loop does not declare the way back of a delivered product: if `to` receives it, that is still
+`undeclared-cycle` or a line without its final product. In the graph (R19) the `loop` edge has `early: true`,
+and its Mermaid label is `"name (early)"`; the generated texts say how the station leaves and that `to`
+takes the issue whatever its status.
 
 **In the example preset:** none. The loops #90 asks for start at `implement`, `review` and `qa`, which
 come with #76 and #92; declaring one from a station the preset has (`tickets` → `decide`) would be a

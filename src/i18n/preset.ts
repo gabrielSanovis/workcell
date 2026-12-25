@@ -22,6 +22,8 @@ export const en = {
   'preset.routeDeliversMismatch': 'route {route} of line {line} delivers {delivers}, but its last station, {station}, delivers {produces}',
   'preset.loopNotBack': 'loop {loop} goes from {from} to {to}, but {to} does not come before {from} on a path of line {line}',
   'preset.loopNotReceived': 'loop {loop} takes the issue back to {to}, which does not receive {produces}, the product {from} delivers',
+  'preset.loopEarlyNoComment':
+    'loop {loop} is early: {from} leaves with only a comment that says the route, so {from} has to list add_comment in writes',
   'preset.motorRange': 'use space-separated comparators (e.g. ">=0.1.0 <1.0.0")',
   'preset.motorIncompatible': 'the preset requires motor {motor} and this CLI is {version}; update workcell or use another preset version',
   'preset.routeEmpty': 'the route needs at least one station',
@@ -112,6 +114,8 @@ export const ptBR: Record<keyof typeof en, string> = {
   'preset.routeDeliversMismatch': 'a rota {route} da esteira {line} entrega {delivers}, mas a última estação dela, {station}, entrega {produces}',
   'preset.loopNotBack': 'a volta {loop} vai de {from} para {to}, mas {to} não vem antes de {from} em nenhum caminho da esteira {line}',
   'preset.loopNotReceived': 'a volta {loop} leva a issue de volta para {to}, que não recebe {produces}, o produto que {from} entrega',
+  'preset.loopEarlyNoComment':
+    'a volta {loop} é early: {from} sai só com um comentário que diz a rota, então {from} precisa ter add_comment em writes',
   'preset.motorRange': 'use comparadores separados por espaço (ex.: ">=0.1.0 <1.0.0")',
   'preset.motorIncompatible': 'o preset pede o motor {motor} e este CLI é {version}; atualize o workcell ou use outra versão do preset',
   'preset.routeEmpty': 'o roteiro precisa de ao menos uma estação',

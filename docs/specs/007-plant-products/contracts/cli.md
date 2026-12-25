@@ -65,5 +65,6 @@ or was migrated.
   with routes ([R18](../research.md#r18-every-route-ends-in-its-final-product)).
 - **Routes and loops (issue #106):** edges of kind `route` and `loop`, and the `ends` of each route,
   carry `route`, the value of the field that chooses them; in Mermaid a route is an arrow labelled
-  with its name and a loop a dotted one
+  with its name and a loop a dotted one; a loop that leaves before the delivery has `early: true` in the edge
+  and `(early)` in the label (spec 009, R16)
   ([research R19](../research.md#r19-routes-and-loops-in-the-graph-and-the-generated-texts)).

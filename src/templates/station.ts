@@ -34,7 +34,7 @@ export function routesText(model: FactoryModel): string {
 function splitText(line: Line, locale: Locale): string {
   const routes = (line.routes ?? []).map((r) => (r.stations.length ? t('generated.route.goes', { route: r.name, stations: r.stations.join(' → ') }, locale) : t('generated.route.ends', { route: r.name }, locale)));
   const split = routes.length ? t('generated.route.split', { station: line.stations[line.stations.length - 1]!, routes: routes.join(', ') }, locale) : '';
-  return split + (line.loops ?? []).map((l) => t('generated.route.loop', { route: l.name, from: l.from, to: l.to }, locale)).join('');
+  return split + (line.loops ?? []).map((l) => t(l.early ? 'generated.route.loopEarly' : 'generated.route.loop', { route: l.name, from: l.from, to: l.to }, locale)).join('');
 }
 
 /**
@@ -75,7 +75,8 @@ function entries(model: FactoryModel, setup: StationSetup): { opens: string[]; a
 /**
  * Where the issue comes in by a `route` value (issue #106, spec 007 R16, R17): at the first station of
  * a route, in the product the line splits on, when the decision of the line's last station picked
- * it; at the end of a loop, in the product its `from` delivers, when the comment of `from` picked it.
+ * it; at the end of a loop, in the product its `from` delivers, when the comment of `from` picked it;
+ * at the end of an `early` loop, whatever the state, because of that comment (spec 009 R16).
  */
 function routeEntries(model: FactoryModel, id: string): string[] {
   const locale = model.config.locale;
@@ -86,7 +87,9 @@ function routeEntries(model: FactoryModel, id: string): string[] {
     .filter((l) => isRouteAvailable(model.config, l.type))
     .flatMap((l) => [
       ...(l.routes ?? []).filter((r) => r.stations[0] === id).map((r) => text('generated.entry.byRoute', l, l.delivers, l.stations[l.stations.length - 1]!, r.name)),
-      ...(l.loops ?? []).filter((loop) => loop.to === id).map((loop) => text('generated.entry.byLoop', l, produces.get(loop.from) ?? '', loop.from, loop.name)),
+      ...(l.loops ?? []).filter((loop) => loop.to === id).map((loop) =>
+        loop.early ? t('generated.entry.byLoopEarly', { station: loop.from, route: loop.name }, locale) : text('generated.entry.byLoop', l, produces.get(loop.from) ?? '', loop.from, loop.name),
+      ),
     ]);
 }
 
@@ -163,7 +166,21 @@ const OP_HELP: Record<Write, MessageKey> = {
 function loteSection(model: FactoryModel, setup: StationSetup): string {
   const locale = model.config.locale;
   const ops = setup.machine.can.map((w) => `  - \`${w}\`: ${t(OP_HELP[w], {}, locale)}`).join('\n');
-  return t('generated.lote', { project: model.config.tracker.project, produces: setup.station.produces, ops, tracker: model.adapter.displayName }, locale);
+  return t('generated.lote', { project: model.config.tracker.project, produces: setup.station.produces, ops, tracker: model.adapter.displayName }, locale) + earlyExits(model, setup);
+}
+
+/**
+ * The `early` loops that start at this station (spec 009 R16): how it leaves without delivering. Nothing
+ * for a station without one, or whose machine cannot write the comment that carries the route.
+ */
+function earlyExits(model: FactoryModel, setup: StationSetup): string {
+  const { config, preset } = model;
+  if (!setup.machine.can.includes('add_comment')) return '';
+  return preset.lines
+    .filter((l) => isRouteAvailable(config, l.type))
+    .flatMap((l) => (l.loops ?? []).filter((loop) => loop.early && loop.from === setup.station.id).map((loop) => ({ type: issueTypeName(config, l.type), route: loop.name, to: loop.to })))
+    .map((exit) => t('generated.lote.early', { ...exit, produces: setup.station.produces }, config.locale))
+    .join('');
 }
 
 /**

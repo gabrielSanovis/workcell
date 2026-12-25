@@ -85,6 +85,9 @@ lines:
 - **`loops.<name>`:** `from` and `to`, two stations of the line with `to` earlier than `from` on a path;
   the issue goes back to `to` when `from`'s comment ends with `route: <name>`
   ([research R17](../research.md#r17-loops-a-declared-way-back)).
+  With `early: true` (default `false`, [spec 009, R16](../../009-repository-forge/research.md#r16-leaving-a-station-before-the-delivery)),
+  `from` leaves before delivering, with only comments in the batch. An engine from before it refuses the key
+  (`unknown-field`), so the preset's `motor` must ask for one that has it.
 - Names follow the line names (`[a-z][a-z0-9-]*`) and are unique across a line's routes and loops
   (`duplicate-route`): they are values of one field.
 - A route's first station enters through the route: it must take the line's issue type
@@ -93,7 +96,8 @@ lines:
   repeat a station of the line (`broken-route`); it delivers what its last station delivers, or, with
   no stations, what the line delivers (`route-delivers-mismatch`).
 - A loop's `to` comes before its `from` on a path of the line and receives what `from` delivers
-  (`broken-loop`).
+  (`broken-loop`). With `early`, `to` does not have to receive it, and `from` lists `add_comment` in
+  `writes` (`broken-loop`).
 - On a plant on 4, every route ends in its final product (`route-without-final-product`), and a way
   back that is not a loop is `undeclared-cycle`
   ([research R18](../research.md#r18-every-route-ends-in-its-final-product)).

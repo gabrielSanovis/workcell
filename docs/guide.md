@@ -626,10 +626,27 @@ the later one delivers (`broken-loop`); and, on a plant on 4, every route ends i
 (`route-without-final-product`): no station of the line takes that product on, unless a loop says
 so.
 
+A line may start at a station that receives only what one of its loops brings back: the issue enters
+new, and in that product on the way back.
+
+A loop with `early: true` leaves its station **before** the delivery, for when the work shows that the
+issue should not go on from there:
+
+```yaml
+    loops:
+      rethink: { from: implement, to: decide, early: true }
+```
+
+The station's batch then has only comments on the issue, the last one ending with `route: rethink`. The
+issue keeps its status, and `/factory` takes it to `decide` because of that comment. So `decide` does not
+have to receive what `implement` delivers, but `implement` has to list `add_comment` in `writes`
+(`broken-loop`). To go back after the delivery too, declare another loop, without `early`.
+
 The graph of the example preset with its `compat/1.3.0-products.yaml` plant. The final products,
 `ready` and `specified` (where the bug line's `spec` route ends), have the thick border; a line whose issue type the target does not
 have in `issueTypes` is dashed and gets no edge from the origin. The bug line splits after
-`decide`: each route is an arrow with its name, and a loop would be a dotted one.
+`decide`: each route is an arrow with its name, and a loop would be a dotted one (with `(early)` after the
+name when it leaves before the delivery).
 
 ```mermaid
 flowchart LR
@@ -758,6 +775,11 @@ and stations is a MINOR: `preset-check` compares what the engine reads, not the 
 plant from `schemaVersion` 1 to 4 works with either.
 
 - **Bench:** at least three cases per station under `bench/<station>/`, with no real customer data.
+  A case may have code: `repo` is the base, `change` a second commit on the item's branch (`null`
+  deletes a file), and `pullRequest` the text of its pull request (`title`, `body`, and optionally
+  `checks`, which is `pending`, `passing` or `failing`, and `reviews`). In a case with `repo` or `change`
+  the judge also reads the `git diff` of the folder against `repo`: the change of the case and whatever
+  the machine changed.
 - **Compatibility:** `compat/` keeps one sample `factory.yaml` per published version.
   `workcell preset-check --dir presets/example --previous <published version>` verifies that the new
   version accepts all of them and obeys semver rules: MINOR and PATCH cannot drop a station, product,

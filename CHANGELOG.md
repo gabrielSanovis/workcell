@@ -41,6 +41,14 @@ estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração m
   updates, reviews and merges a pull request, and which answers it reads. The engine brings `github-forge`.
   `preset-check` runs a conformance suite on it and lists, in the new `preset-forge` warning, what only a person
   can check. **No plant can use it yet:** `validate` still refuses a target of a forge, until its guards exist.
+- For preset authors (#155): a loop of a line may have `early: true`, to send the issue back **before** the
+  station delivers, with only a comment. `to` does not have to receive the product, and `from` has to list
+  `add_comment` in `writes`. The graph and the generated skills say it. A preset without it generates the same texts.
+- A line may start at a station that receives only what one of its own loops brings back (#155).
+- A bench case may have `change`, a second commit on top of `repo`, and `pullRequest`, given as text (#155). In a
+  case with code, the judge now also gets the `git diff` against `repo`, including what the machine changed. This
+  also applies to the cases that already had `repo`, so their results may change. A case file inside a `.git`
+  folder is refused.
 
 ## 0.43.1
 
