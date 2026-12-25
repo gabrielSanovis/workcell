@@ -619,10 +619,27 @@ seguinte entrega (`broken-loop`); e, numa planta na 4, toda rota termina no prod
 (`route-without-final-product`): nenhuma estação da esteira pega esse produto adiante, a não ser
 que uma volta diga isso.
 
+Uma esteira pode começar numa estação que só recebe o que uma das voltas dela traz: a issue entra
+nova e, na volta, entra nesse produto.
+
+Uma volta com `early: true` sai da estação **antes** da entrega, para quando o trabalho mostra que a
+issue não deve seguir dali:
+
+```yaml
+    loops:
+      rethink: { from: implement, to: decide, early: true }
+```
+
+O lote da estação tem então só comentários na issue, e o último termina com `route: rethink`. A issue
+fica no status em que está, e o `/factory` a leva para a `decide` por causa desse comentário. Por isso a
+`decide` não precisa receber o que a `implement` entrega, mas a `implement` precisa ter `add_comment` em
+`writes` (`broken-loop`). Para voltar também depois da entrega, declare outra volta, sem `early`.
+
 O grafo do preset de exemplo com a planta `compat/1.3.0-products.yaml`. Os produtos finais, `ready`
 e `specified` (onde termina a rota `spec` da esteira de bug), têm a borda grossa; uma esteira cujo tipo de issue o destino não tem em
 `issueTypes` fica tracejada e não recebe aresta da origem. A esteira de bug se divide depois da
-`decide`: cada rota é uma seta com o nome dela, e uma volta seria pontilhada.
+`decide`: cada rota é uma seta com o nome dela, e uma volta seria pontilhada (com `(early)` depois do nome quando
+sai antes da entrega).
 
 ```mermaid
 flowchart LR
@@ -748,6 +765,10 @@ produtos e estações é uma MINOR: o `preset-check` compara o que o motor lê, 
 planta da `schemaVersion` 1 à 4 funciona com qualquer um dos dois.
 
 - **Bancada:** ao menos três casos por estação em `bench/<estação>/`, sem dado real de cliente.
+  Um caso pode ter código: `repo` é a base, `change` um segundo commit na branch do item (`null` apaga
+  um arquivo) e `pullRequest` o texto do pull request dela (`title`, `body` e, se quiser, `checks`, que é
+  `pending`, `passing` ou `failing`, e `reviews`). Num caso com `repo` ou `change`, o juiz lê também o
+  `git diff` da pasta contra o `repo`: a mudança do caso e o que a máquina mudou.
 - **Compatibilidade:** `compat/` guarda um `factory.yaml` de exemplo por versão publicada.
   `workcell preset-check --dir presets/example --previous <versão publicada>` confere
   que a versão nova aceita todos e segue as regras de versão: MINOR e PATCH não tiram estação,

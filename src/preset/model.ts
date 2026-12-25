@@ -102,6 +102,11 @@ export interface Loop {
   name: string;
   from: string;
   to: string;
+  /**
+   * `from` leaves without delivering (spec 009 R16): its batch has only comments, the issue keeps the
+   * product it had, and `to` takes it because of that comment. Absent: the loop starts after the delivery.
+   */
+  early?: true;
 }
 
 /** One way an issue can go through a line, from its first station to a final product. */

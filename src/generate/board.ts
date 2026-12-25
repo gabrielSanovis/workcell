@@ -87,7 +87,7 @@ function splitSteps(model: FactoryModel, line: Line): string[] {
     return t('generated.board.routeGoes', { route: r.name, steps }, locale);
   });
   const split = routes.length ? [t('generated.board.split', { skill: entrySkillName(last) }, locale), ...routes] : [];
-  const loops = (line.loops ?? []).map((l) => t('generated.board.loop', { route: l.name, from: entrySkillName(l.from), to: entrySkillName(l.to) }, locale));
+  const loops = (line.loops ?? []).map((l) => t(l.early ? 'generated.board.loopEarly' : 'generated.board.loop', { route: l.name, from: entrySkillName(l.from), to: entrySkillName(l.to) }, locale));
   return [...split, ...loops];
 }
 
