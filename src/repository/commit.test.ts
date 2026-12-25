@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setLocale } from '../i18n/locale.js';
-import { KEY_VALUE, scenario, refused, commitArgs, hook, TOKEN, HEADER, type Made } from '../testing/repository.js';
+import { BRANCH, KEY_VALUE, scenario, refused, commitArgs, hook, TOKEN, HEADER, type Made } from '../testing/repository.js';
 
 /** `factory-repo` against a bare repository in a folder: commit. After each test the remote has only the item's branch (SC-004). */
 
@@ -94,4 +94,12 @@ scenario('two calls at once run one after the other', async (p) => {
   await p.write({ 'src/a.ts': '1\n', 'src/b.ts': '2\n' });
   await Promise.all([p.ok('commit', commitArgs(['src/a.ts'])), p.ok('commit', commitArgs(['src/b.ts']))]);
   assert.equal(p.git(['rev-list', '--count', `${p.first}..HEAD`]), '2');
+});
+
+scenario('a hook of the project that makes a commit of its own: refused, and nothing is undone', async (p) => {
+  await p.ok('start_branch');
+  await p.write({ 'src/a.ts': 'changed\n' });
+  hook(p, 'post-commit', 'seen="$(git rev-parse --git-dir)/seen"; [ -f "$seen" ] || { : > "$seen"; git commit --quiet --allow-empty -m "from the hook"; }');
+  assert.match(await refused(p, 'repo.hookMoved', 'commit', commitArgs(['src/a.ts'])), new RegExp(BRANCH));
+  assert.equal(p.git(['log', '--format=%s', `${p.first}..HEAD`]), 'from the hook\nfix: a thing');
 });
