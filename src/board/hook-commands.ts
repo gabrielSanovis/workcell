@@ -2,6 +2,7 @@ import { tBoard } from '../i18n/board.js';
 import { setLocale } from '../i18n/locale.js';
 import { reserveApproval, runCommands } from './commands.js';
 import { BoardConfigError, readBoardConfig, readBoardLocale } from './config.js';
+import { gitContains } from './diff.js';
 import type { LineRequest } from './items.js';
 import { renderForHook } from './render.js';
 import { confirmRequests as confirmInStore, type RequestAnswer, type RequestOutcome, type RequestScope } from './requests.js';
@@ -52,7 +53,7 @@ const HOOK_COMMANDS: Record<HookCommand, (input: Record<string, unknown>, root: 
   render: async (input, root) => renderForHook(String(input.lote ?? ''), (await readBoardConfig(root)).manifest),
   result: async (input, root, env) => {
     const { store, manifest } = await openStore(root, env);
-    return { ok: true, ...(await recordResult(store, manifest, input as HookPayload)) };
+    return { ok: true, ...(await recordResult(store, manifest, input as HookPayload, undefined, gitContains(root, env))) };
   },
   command: (input, root, env) => runLines(input, root, env, false),
   // The hook spends the board approval before allowing the call; a busy or read-only board does not spend it.

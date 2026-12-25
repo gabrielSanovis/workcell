@@ -1,3 +1,5 @@
+import { translator } from './locale.js';
+
 /** Mensagens comuns: o uso do CLI, os resumos dos comandos e a leitura tipada dos arquivos. */
 export const en = {
   'cli.usage': `Usage: workcell <command> [--dir <folder>] [--json]
@@ -102,3 +104,6 @@ Códigos de saída: 0 ok, 1 validação ou diferença, 2 uso, 3 dependência ext
   'files.noFrontmatter': 'falta o cabeçalho entre linhas "---" no início do arquivo',
   'files.frontmatterOpen': 'o cabeçalho não fecha com uma linha "---"',
 };
+
+/** The `t` of this area only: what the hooks read a file with does not bring the whole catalog to their bundle. */
+export const tCore = /* @__PURE__ */ translator(en, ptBR);

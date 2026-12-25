@@ -1,5 +1,5 @@
 import { parseDocument } from 'yaml';
-import { t } from '../i18n/index.js';
+import { tCore as t } from '../i18n/core.js';
 
 /** Erro de sintaxe num arquivo de configuração, com a linha (1 em diante) quando se sabe. */
 export class FileFormatError extends Error {

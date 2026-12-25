@@ -66,7 +66,7 @@ test('no source file emits an old code', async () => {
 
 test('every "code: message" error the board and hooks send uses a code from the table', async () => {
   const files = (await readdir(join(ROOT, 'src'), { recursive: true })).filter((f) => /\.(ts|ps1)$/.test(f) && !/\.test\.ts$/.test(f));
-  const known = new Set(Object.values(LEGACY_CODES));
+  const known = new Set([...Object.values(LEGACY_CODES), ...CODES_WITHOUT_LEGACY]);
   const found: string[] = [];
   for (const f of files) {
     for (const m of (await readFile(join(ROOT, 'src', f), 'utf8')).matchAll(/['"`]([a-z]+(?:-[a-z]+)+): /g)) found.push(`${f}: ${m[1]}`);

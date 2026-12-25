@@ -236,7 +236,7 @@ const ROLES: Record<ReadRole, RoleRules> = {
   checks: CHECK,
   statuses: CHECK,
   reviews: { required: ['id', 'sha'], optional: ['url', 'author', 'body', 'pending'], values: { pending: BOOLEAN }, list: true },
-  threads: { required: ['comment', 'url'], optional: ['path', 'line', 'author', 'resolved'], values: { resolved: BOOLEAN }, list: true },
+  threads: { required: ['comment', 'url'], optional: ['path', 'line', 'author', 'resolved', 'body'], values: { resolved: BOOLEAN }, list: true },
 };
 
 /** A closed translation: what it can give stays in the field's own values. */

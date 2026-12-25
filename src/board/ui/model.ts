@@ -1,3 +1,4 @@
+import { tBoardBoth } from '../../i18n/board-both.js';
 import { tBoardUi } from '../../i18n/board-ui.js';
 import type { TargetStatus } from '../items.js';
 import { newestByKind, waitingNote, type WaitingLine } from '../approval-state.js';
@@ -38,6 +39,18 @@ export function isHtml(value: string): boolean {
   return value.trimStart().startsWith('<');
 }
 
+export const shortSha = (sha: string): string => sha.slice(0, 7);
+
+/** The pull request's state as one word: a draft is an open one that is not ready. */
+export function pullRequestLabel({ number, state, draft }: NonNullable<NonNullable<Card['code']>['pullRequest']>): string {
+  return `#${number} ${tBoardUi(state === 'open' && draft ? 'boardUi.pr.draft' : `boardUi.pr.${state}`)}`;
+}
+
+/** The checks, with the commit they are of when it is known. */
+export function checksLabel({ state, sha }: NonNullable<NonNullable<Card['code']>['checks']>): string {
+  return `${tBoardUi(`boardUi.checks.${state}`)}${sha === undefined ? '' : ` · ${shortSha(sha)}`}`;
+}
+
 /** Só endereço web vira link: o resto do texto aparece, mas não navega. */
 export function safeHref(href: string): string | undefined {
   return /^https?:\/\//i.test(href) ? href : undefined;
@@ -71,7 +84,7 @@ export const canWithdraw = (card: Card, target: string): boolean => openTargets(
 /** What the person should know about the lines sent for the target. */
 export function approvalNotes(card: Card, target: string): string[] {
   const old = openTargets(card, target).some((tw) => tw.noMessageRecord);
-  return [...waitingLines(card, target).map((w) => waitingNote(w, formatDate(w.at))), ...(old ? [tBoardUi('boardUi.noMessageRecordNote')] : [])];
+  return [...waitingLines(card, target).map((w) => waitingNote(w, formatDate(w.at))), ...(old ? [tBoardBoth('boardUi.noMessageRecordNote')] : [])];
 }
 
 /**

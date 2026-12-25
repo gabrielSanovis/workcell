@@ -41,6 +41,7 @@ with an alias or a new `schemaVersion` and `workcell migrate`.
 | forge | forge | where the branches, the pull requests and the reviews of the project live (GitHub): the kind of a target, next to `tracker` |
 | block | bloco | the part of a pull request's body that one station writes, between its two marks; the rest is of people and of other stations |
 | finding | achado | one point of a review, with its severity and, when it has one, its line of the diff |
+| held write | escrita retida | a write of a forge that is open on the board and may not go out now, with the reason (`hold`): the pull request changed, or the person has a draft review there |
 | origin | origem | where raw material comes from and what wakes the factory (`origins.<name>`) |
 | source | origem | the tracker issues are read from (the origin's target); also where a preset comes from |
 | lockfile | lockfile | `factory/factory.lock`: the exact versions and hashes generated |
@@ -84,6 +85,11 @@ this table in step with `src/config/codes.ts` (a test checks it).
 | `adapter-removed` | — |
 | `adapter-schema` | — |
 | `adapter-shadows-builtin` | — |
+| `broken-block` | — |
+| `pending-review-changed` | — |
+| `pending-review-exists` | — |
+| `push-failed` | — |
+| `stale-pull-request` | — |
 | `approval-required` | `aval-obrigatorio` |
 | `board-busy` | `board-ocupado` |
 | `board-failed` | `board-falhou` |
@@ -193,6 +199,7 @@ this table in step with `src/config/codes.ts` (a test checks it).
 | `read-pattern-matches-operation` | — |
 | `read-tool-is-operation` | — |
 | `read-tool-outside-pattern` | — |
+| `review-in-progress` | — |
 | `removal-without-deprecation` | `remocao-sem-depreciacao` |
 | `repository-without-https` | `repositorio-sem-https` |
 | `required-field` | `campo-obrigatorio` |

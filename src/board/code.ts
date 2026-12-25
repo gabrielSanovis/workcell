@@ -1,10 +1,10 @@
-import type { CheckState } from '../tracker/declarative/forge-reads.js';
+import type { ChecksRead, CheckState } from '../tracker/declarative/forge-reads.js';
 import type { ReviewStep } from '../tracker/declarative/forge-spec.js';
 import type { ManifestWriteTool } from './manifest.js';
 
 /**
  * The types of a forge on the board and in the manifest (spec 009, data-model.md and contracts/board.md).
- * Only the shapes, shared by the parts that fill and read them: nothing writes them yet.
+ * Only the shapes, shared by the parts that fill and read them.
  */
 
 /** Who did it: `session` is the one the provider gives to the hook (009 FR-030). */
@@ -48,6 +48,8 @@ export interface ItemFinding {
 
 /** A review the factory published; one only read in the forge never enters here. */
 export interface ItemReview extends ByStation {
+  /** Its number in the forge, when the board read it. */
+  id?: string;
   route?: string;
   url?: string;
   findings: ItemFinding[];
@@ -62,6 +64,41 @@ export interface OpenReview {
   id?: string;
   /** `open`, `comment:<finding>` and `submit`, as each one goes through. */
   done: string[];
+  /** The owner of the pending review, which is the token's: a comment of theirs may enter it. */
+  author?: string;
+  openedAt: string;
+  /** The last step tried: a read that has to come after it is later than this. */
+  at: string;
+  /** The comments the pull request had before `open`; absent when the board did not have all of them. */
+  before?: string[];
+  /** The last step failed, and may have gone through all the same: its key, and the text that was sent. */
+  unsure?: { key: string; text: string };
+}
+
+/**
+ * A read of a list of the pull request, of one page or of several in a row; `at` is the first one.
+ * `usable`: all the pages were read. `complete`: and everything in them could be read, so that what is not
+ * there does not exist.
+ */
+export interface ListReadInfo {
+  at: string;
+  complete: boolean;
+  usable: boolean;
+  /** Until the last page comes: what the ones before it had. */
+  pages?: { number: number; keys: string[]; items: string[]; total?: number; readable: boolean };
+}
+
+/** A pending review the forge showed: it only shows one to its owner, so it is the token's. */
+export interface PendingReview {
+  id: string;
+  url?: string;
+  author?: string;
+}
+
+/** A read of checks, before it is known to be of the head: `head` is the one the board had then. */
+export interface StoredChecks extends ChecksRead {
+  at: string;
+  head: string;
 }
 
 export interface ItemThread {
@@ -82,13 +119,56 @@ export interface ItemCode {
   commits: (ByStation & { subject: string })[];
   deliveries: ByStation[];
   /** What the item's branch has on the remote. */
-  remote?: { sha: string; at: string };
+  remote?: {
+    sha: string;
+    at: string;
+    /** The commits git said have this one in their history: they are ahead of the remote, whoever pushed it. */
+    in?: string[];
+  };
   pullRequest?: ItemPullRequest;
   checks?: ItemChecks;
   reviews: ItemReview[];
   openReview?: OpenReview;
   threads: ItemThread[];
+  /** The last answer of the factory to a comment: the comments read before it do not have it. */
+  repliedAt?: string;
+  reviewsRead?: ListReadInfo & { pending?: PendingReview };
+  threadsRead?: ListReadInfo;
+  /** The last read of each role the state of the checks comes from. */
+  checksRead?: Partial<Record<'checks' | 'statuses', StoredChecks>>;
 }
+
+/** Why an open write does not go out although its call is ready (contracts/board.md, contracts/review.md). */
+export type HoldCode = 'stale-pull-request' | 'review-in-progress' | 'pending-review-exists' | 'pending-review-changed' | 'push-failed';
+
+/** The pull request a write was built on: a later read that is not this one makes the write stale. */
+export interface BasedOn {
+  number: number;
+  readAt: string;
+  headSha: string;
+  state: ItemPullRequest['state'];
+  /** Hash of the body, with the line ends normalized. */
+  body: string;
+}
+
+/** One call of a review published by steps, as `record_batch` built it. */
+export interface StepCall {
+  /** The key of `openReview.done`. */
+  key: string;
+  step: ReviewStep;
+  finding?: string;
+  tool: string;
+  args: Record<string, unknown>;
+}
+
+/** A finding of a write on the board; `placed` when it is a comment on the diff. */
+export interface WriteFinding extends BatchFinding {
+  summary: string;
+  placed: boolean;
+}
+
+/** The values of a product's place in a forge (`products.<p>.lives.<forge>.pullRequest`). */
+export type ForgePlace = 'draft' | 'ready' | 'review';
 
 /** An enabled target of kind `forge` in the manifest (`targets.<name>`). */
 export interface ManifestForgeTarget {
@@ -117,6 +197,8 @@ export interface ManifestForgeTarget {
   /** Tool (full name), of the forge's server and of `gitServer` → how the hook checks and stamps it. */
   writeTools: Record<string, ManifestWriteTool>;
   stampFormat: string;
+  /** Preset product → how it lives in the pull request: the item's state moves by it. */
+  places?: Record<string, ForgePlace>;
 }
 
 /** The place of a finding in a batch (`<finding>`), before the converters. */

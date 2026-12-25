@@ -1,4 +1,3 @@
-import { registerAppResource, registerAppTool, RESOURCE_MIME_TYPE } from '@modelcontextprotocol/ext-apps/server';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
@@ -10,9 +9,11 @@ import { VERSION } from '../version.js';
 import { BatchError, batchText, recordBatch } from './batch.js';
 import { markSyncedByTool } from './commands.js';
 import { BOARD_SERVER, BoardConfigError, projectRoot, readBoardConfig, readBoardLocale, readPerson, type BoardConfig } from './config.js';
+import { gitContains, gitDiff } from './diff.js';
 import { createLocalItem, TARGET_STATUSES, type Item } from './items.js';
 import { boardDir, BoardStore } from './store.js';
 import { VERDICT_CODES, VERDICT_TOOL, VerdictError, verdictText } from './verdict.js';
+import { forgeTarget } from './manifest.js';
 import { boardData, itemDetailText, pendingText, pendingWrites, summaryText, toCard, type BoardFilter, type CopyContext } from './view.js';
 
 /**
@@ -21,6 +22,14 @@ import { boardData, itemDetailText, pendingText, pendingWrites, summaryText, toC
  */
 
 export const BOARD_UI_URI = 'ui://factory-board/board.html';
+
+/**
+ * How an MCP App says that a tool has a screen, and the type of the screen: the same as the `server` part of
+ * `@modelcontextprotocol/ext-apps` writes. A test compares them; importing it brings 17 KB of schemas the
+ * board does not use to the bundle that goes in each project.
+ */
+export const UI_META = { ui: { resourceUri: BOARD_UI_URI }, 'ui/resourceUri': BOARD_UI_URI };
+export const UI_MIME_TYPE = 'text/html;profile=mcp-app';
 
 /** No bundle, o esbuild troca isto pela tela pronta (scripts/bundle.mjs). */
 declare const FACTORY_BOARD_UI: string | undefined;
@@ -38,6 +47,8 @@ export interface BoardServerDeps {
   html?: string;
   /** O idioma das mensagens; sem ele, o do projeto (`readBoardLocale`). */
   locale?: Locale;
+  /** Takes a plant with a forge: only the tests pass it (`BoardConfigOptions`). */
+  forge?: boolean;
 }
 
 interface Context {
@@ -48,10 +59,12 @@ interface Context {
 }
 
 async function context(deps: BoardServerDeps): Promise<Context> {
-  const config = await readBoardConfig(deps.root);
+  const config = await readBoardConfig(deps.root, { forge: deps.forge ?? false });
   const store = await BoardStore.open(boardDir(config.factory, deps.env ?? process.env), config.factory, { format: config.manifest.board.format });
   const stampFormats = Object.fromEntries(Object.entries(config.manifest.targets).map(([name, t]) => [name, t.stampFormat]));
-  return { config, store, copy: { stampFormats, person: await readPerson(deps.root) } };
+  const tools = forgeTarget(config.manifest)?.target.writeTools ?? {};
+  const textFields = Object.fromEntries(Object.entries(tools).flatMap(([tool, { textField }]) => (textField === undefined ? [] : [[tool, textField]])));
+  return { config, store, copy: { stampFormats, textFields, person: await readPerson(deps.root) } };
 }
 
 const text = (value: string): CallToolResult['content'] => [{ type: 'text', text: value }];
@@ -106,15 +119,14 @@ export function createBoardServer(deps: BoardServerDeps): McpServer {
   const server = new McpServer({ name: BOARD_SERVER, version: VERSION });
   const html = localizeUi(deps.html ?? (typeof FACTORY_BOARD_UI === 'string' ? FACTORY_BOARD_UI : fallbackUi()), locale);
 
-  registerAppTool(
-    server,
+  server.registerTool(
     'open_board',
     {
       title: tBoard('board.openBoard.title'),
       description: tBoard('board.openBoard.description'),
       inputSchema: filterSchema(),
       annotations: { readOnlyHint: true, openWorldHint: false },
-      _meta: { ui: { resourceUri: BOARD_UI_URI }, 'anthropic/alwaysLoad': true },
+      _meta: { ...UI_META, 'anthropic/alwaysLoad': true },
     },
     async ({ filter }) =>
       guarded(locale, async () => {
@@ -176,7 +188,7 @@ export function createBoardServer(deps: BoardServerDeps): McpServer {
       guarded(locale, async () => {
         const { config, store } = await context(deps);
         try {
-          const result = await recordBatch(store, config.manifest, { station, issue, lote, at: new Date().toISOString() });
+          const result = await recordBatch(store, config.manifest, { station, issue, lote, at: new Date().toISOString() }, { diff: gitDiff(deps.root, deps.env), contains: gitContains(deps.root, deps.env) });
           return { content: text(batchText(result)) };
         } catch (e) {
           if (e instanceof BatchError || e instanceof LoteError) return { content: text(e instanceof LoteError ? tBoard('board.recordBatch.refusedAt', { reason: e.message, line: e.line }) : tBoard('board.recordBatch.refused', { reason: e.message })), isError: true };
@@ -244,8 +256,8 @@ export function createBoardServer(deps: BoardServerDeps): McpServer {
     },
   );
 
-  registerAppResource(server, tBoard('board.resource'), BOARD_UI_URI, { mimeType: RESOURCE_MIME_TYPE }, async () => ({
-    contents: [{ uri: BOARD_UI_URI, mimeType: RESOURCE_MIME_TYPE, text: html }],
+  server.registerResource(tBoard('board.resource'), BOARD_UI_URI, { mimeType: UI_MIME_TYPE }, async () => ({
+    contents: [{ uri: BOARD_UI_URI, mimeType: UI_MIME_TYPE, text: html }],
   }));
 
   return server;

@@ -1,4 +1,4 @@
-import { tLote } from '../i18n/lote.js';
+import { tLoteHtml } from '../i18n/lote-html.js';
 
 /**
  * HTML restrito do lote (docs/specs/005-board-local/contracts/lote.md): um tokenizador estrito que só
@@ -46,7 +46,7 @@ export const ACCEPTED_TAGS = ['p', 'h1', 'h2', 'h3', 'ul', 'ol', 'li', 'strong',
 const TAGS = new Set<string>(ACCEPTED_TAGS);
 export const ACCEPTED_ENTITIES: Record<string, string> = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'" };
 /** O que o HTML do lote aceita, para a mensagem de recusa dizer o que usar no lugar. */
-const accepted = (): string => tLote('lote.html.accepted', { tags: ACCEPTED_TAGS.join(', '), entities: Object.keys(ACCEPTED_ENTITIES).join(' ') });
+const accepted = (): string => tLoteHtml('lote.html.accepted', { tags: ACCEPTED_TAGS.join(', '), entities: Object.keys(ACCEPTED_ENTITIES).join(' ') });
 
 type Token =
   | { type: 'text'; text: string; line: number }
@@ -75,7 +75,7 @@ export function lineIndex(source: string, firstLine = 1): (index: number) => num
 function decodeText(raw: string, line: number): string {
   return raw.replace(/&[^;\s<>]*;?/g, (entity) => {
     const value = ACCEPTED_ENTITIES[entity];
-    if (value === undefined) throw new LoteError(tLote('lote.html.entity', { entity, accepted: accepted() }), line, entity);
+    if (value === undefined) throw new LoteError(tLoteHtml('lote.html.entity', { entity, accepted: accepted() }), line, entity);
     return value;
   });
 }
@@ -90,7 +90,7 @@ function parseAttrs(text: string, raw: string, line: number): Record<string, str
     if (/^\s*$/.test(text.slice(pos))) break;
     ATTR.lastIndex = pos;
     const m = ATTR.exec(text);
-    if (!m) throw new LoteError(tLote('lote.html.attrMalformed', { raw, accepted: accepted() }), line, raw);
+    if (!m) throw new LoteError(tLoteHtml('lote.html.attrMalformed', { raw, accepted: accepted() }), line, raw);
     attrs[m[1]!] = decodeText(m[2] ?? m[3] ?? '', line);
     pos = ATTR.lastIndex;
   }
@@ -100,15 +100,15 @@ function parseAttrs(text: string, raw: string, line: number): Record<string, str
 const TAG = /<(\/?)([a-zA-Z][a-zA-Z0-9]*)([^<>]*?)(\/?)>/y;
 
 function readTag(source: string, at: number, line: number): { token: Token; end: number } {
-  if (source.startsWith('<!--', at)) throw new LoteError(tLote('lote.html.comment', { accepted: accepted() }), line, '<!--');
+  if (source.startsWith('<!--', at)) throw new LoteError(tLoteHtml('lote.html.comment', { accepted: accepted() }), line, '<!--');
   TAG.lastIndex = at;
   const m = TAG.exec(source);
-  if (!m) throw new LoteError(tLote('lote.html.looseLt', { accepted: accepted() }), line, source.slice(at, at + 12));
+  if (!m) throw new LoteError(tLoteHtml('lote.html.looseLt', { accepted: accepted() }), line, source.slice(at, at + 12));
   const [raw, slash, rawName, attrText, selfClose] = m as unknown as [string, string, string, string, string];
   const name = rawName.toLowerCase();
-  if (!TAGS.has(name)) throw new LoteError(tLote('lote.html.tag', { tag: slash + rawName, accepted: accepted() }), line, raw);
+  if (!TAGS.has(name)) throw new LoteError(tLoteHtml('lote.html.tag', { tag: slash + rawName, accepted: accepted() }), line, raw);
   if (slash) {
-    if (attrText.trim()) throw new LoteError(tLote('lote.html.closeAttrs', { raw }), line, raw);
+    if (attrText.trim()) throw new LoteError(tLoteHtml('lote.html.closeAttrs', { raw }), line, raw);
     return { token: { type: 'close', name, raw, line }, end: TAG.lastIndex };
   }
   const attrs = parseAttrs(attrText, raw, line);
@@ -147,20 +147,20 @@ class Parser {
 
   private next(): Token {
     const t = this.tokens[this.i++];
-    if (!t) throw new LoteError(tLote('lote.html.unclosed'), this.lastLine);
+    if (!t) throw new LoteError(tLoteHtml('lote.html.unclosed'), this.lastLine);
     return t;
   }
 
   private noAttrs(t: Token & { type: 'open' }): void {
     const names = Object.keys(t.attrs);
-    if (names.length) throw new LoteError(tLote('lote.html.attrOn', { tag: t.name, names: names.join(', '), accepted: accepted() }), t.line, t.raw);
+    if (names.length) throw new LoteError(tLoteHtml('lote.html.attrOn', { tag: t.name, names: names.join(', '), accepted: accepted() }), t.line, t.raw);
   }
 
   private expectClose(name: string, opened: Token): void {
     const t = this.next();
     if (t.type !== 'close' || t.name !== name) {
-      const found = t.type === 'text' ? tLote('lote.html.textWord') : t.raw;
-      throw new LoteError(tLote('lote.html.expectedClose', { tag: name, line: opened.line, found }), t.line, found);
+      const found = t.type === 'text' ? tLoteHtml('lote.html.textWord') : t.raw;
+      throw new LoteError(tLoteHtml('lote.html.expectedClose', { tag: name, line: opened.line, found }), t.line, found);
     }
   }
 
@@ -177,8 +177,8 @@ class Parser {
     const out: Block[] = [];
     while (!this.atEnd()) {
       const t = this.next();
-      if (t.type === 'text') throw new LoteError(tLote('lote.html.looseText', { text: t.text.trim().slice(0, 40) }), t.line, t.text.trim().slice(0, 40));
-      if (t.type === 'close') throw new LoteError(tLote('lote.html.closeWithoutOpen', { raw: t.raw }), t.line, t.raw);
+      if (t.type === 'text') throw new LoteError(tLoteHtml('lote.html.looseText', { text: t.text.trim().slice(0, 40) }), t.line, t.text.trim().slice(0, 40));
+      if (t.type === 'close') throw new LoteError(tLoteHtml('lote.html.closeWithoutOpen', { raw: t.raw }), t.line, t.raw);
       out.push(this.block(t));
     }
     return out;
@@ -201,7 +201,7 @@ class Parser {
       case 'table':
         return this.table();
       default:
-        throw new LoteError(tLote('lote.html.notDirect', { tag: t.name }), t.line, t.raw);
+        throw new LoteError(tLoteHtml('lote.html.notDirect', { tag: t.name }), t.line, t.raw);
     }
   }
 
@@ -216,7 +216,7 @@ class Parser {
 
   private inline(t: Token, opened: Token, parent: string): Inline {
     if (t.type === 'text') return { kind: 'text', text: t.text };
-    if (t.type === 'close') throw new LoteError(tLote('lote.html.expectedClose', { tag: parent, line: opened.line, found: t.raw }), t.line, t.raw);
+    if (t.type === 'close') throw new LoteError(tLoteHtml('lote.html.expectedClose', { tag: parent, line: opened.line, found: t.raw }), t.line, t.raw);
     if (t.name === 'a') return this.link(t);
     this.noAttrs(t);
     switch (t.name) {
@@ -228,7 +228,7 @@ class Parser {
       case 'code':
         return { kind: 'code', text: this.plainText('code') };
       default:
-        throw new LoteError(tLote('lote.html.notInside', { tag: t.name, parent }), t.line, t.raw);
+        throw new LoteError(tLoteHtml('lote.html.notInside', { tag: t.name, parent }), t.line, t.raw);
     }
   }
 
@@ -241,10 +241,10 @@ class Parser {
 
   private link(t: Token & { type: 'open' }): Inline {
     const { href, ...rest } = t.attrs;
-    if (Object.keys(rest).length) throw new LoteError(tLote('lote.html.attrOn', { tag: 'a', names: Object.keys(rest).join(', '), accepted: accepted() }), t.line, t.raw);
-    if (!href || !/^https?:\/\/\S+$/.test(href)) throw new LoteError(tLote('lote.html.href'), t.line, t.raw);
+    if (Object.keys(rest).length) throw new LoteError(tLoteHtml('lote.html.attrOn', { tag: 'a', names: Object.keys(rest).join(', '), accepted: accepted() }), t.line, t.raw);
+    if (!href || !/^https?:\/\/\S+$/.test(href)) throw new LoteError(tLoteHtml('lote.html.href'), t.line, t.raw);
     const children = this.inlineUntil('a', t);
-    if (children.some((c) => c.kind === 'a')) throw new LoteError(tLote('lote.html.nestedLink'), t.line, t.raw);
+    if (children.some((c) => c.kind === 'a')) throw new LoteError(tLoteHtml('lote.html.nestedLink'), t.line, t.raw);
     return { kind: 'a', href, children };
   }
 
@@ -253,7 +253,7 @@ class Parser {
     for (;;) {
       const t = this.next();
       if (t.type === 'close' && t.name === name) return text;
-      if (t.type !== 'text') throw new LoteError(tLote('lote.html.onlyText', { tag: name, raw: t.raw }), t.line, t.raw);
+      if (t.type !== 'text') throw new LoteError(tLoteHtml('lote.html.onlyText', { tag: name, raw: t.raw }), t.line, t.raw);
       text += t.text;
     }
   }
@@ -265,8 +265,8 @@ class Parser {
       const n = this.next();
       if (n.type === 'close' && n.name === t.name) return { kind: 'list', ordered: t.name === 'ol', items };
       if (n.type !== 'open' || n.name !== 'li') {
-        const found = n.type === 'text' ? tLote('lote.html.textWord') : n.raw;
-        throw new LoteError(tLote('lote.html.onlyLi', { tag: t.name, found }), n.line, found);
+        const found = n.type === 'text' ? tLoteHtml('lote.html.textWord') : n.raw;
+        throw new LoteError(tLoteHtml('lote.html.onlyLi', { tag: t.name, found }), n.line, found);
       }
       this.noAttrs(n);
       items.push(this.listItem(n));
@@ -284,7 +284,7 @@ class Parser {
       } else if (!item.lists.length) {
         item.inline.push(this.inline(t, opened, 'li'));
       } else if (!isBlank(t)) {
-        throw new LoteError(tLote('lote.html.afterSublist'), t.line, describe(t));
+        throw new LoteError(tLoteHtml('lote.html.afterSublist'), t.line, describe(t));
       }
     }
   }
@@ -293,13 +293,13 @@ class Parser {
     this.noAttrs(t);
     this.skipSpace();
     const code = this.next();
-    if (code.type !== 'open' || code.name !== 'code') throw new LoteError(tLote('lote.html.preCode'), code.line, code.type === 'text' ? code.text.trim() : code.raw);
+    if (code.type !== 'open' || code.name !== 'code') throw new LoteError(tLoteHtml('lote.html.preCode'), code.line, code.type === 'text' ? code.text.trim() : code.raw);
     const { class: cls, ...rest } = code.attrs;
-    if (Object.keys(rest).length) throw new LoteError(tLote('lote.html.codeAttr', { names: Object.keys(rest).join(', ') }), code.line, code.raw);
+    if (Object.keys(rest).length) throw new LoteError(tLoteHtml('lote.html.codeAttr', { names: Object.keys(rest).join(', ') }), code.line, code.raw);
     let lang: string | undefined;
     if (cls !== undefined) {
       const m = /^language-([a-z0-9+#-]+)$/.exec(cls);
-      if (!m) throw new LoteError(tLote('lote.html.codeClass', { cls }), code.line, code.raw);
+      if (!m) throw new LoteError(tLoteHtml('lote.html.codeClass', { cls }), code.line, code.raw);
       lang = m[1];
     }
     const text = this.plainText('code');
@@ -320,7 +320,7 @@ class Parser {
   }
 
   private tablePart(n: Token, head: Inline[][][], body: Inline[][][]): void {
-    if (n.type !== 'open' || !['thead', 'tbody', 'tr'].includes(n.name)) throw new LoteError(tLote('lote.html.tableChildren', { found: describe(n) }), n.line, describe(n));
+    if (n.type !== 'open' || !['thead', 'tbody', 'tr'].includes(n.name)) throw new LoteError(tLoteHtml('lote.html.tableChildren', { found: describe(n) }), n.line, describe(n));
     this.noAttrs(n);
     if (n.name === 'tr') {
       const isHead = body.length === 0 && head.length === 0 && this.isHeaderRow();
@@ -348,7 +348,7 @@ class Parser {
       this.skipSpace();
       const n = this.next();
       if (n.type === 'close' && n.name === group.name) return;
-      if (n.type !== 'open' || n.name !== 'tr') throw new LoteError(tLote('lote.html.onlyTr', { tag: group.name }), n.line, n.type === 'text' ? n.text.trim() : n.raw);
+      if (n.type !== 'open' || n.name !== 'tr') throw new LoteError(tLoteHtml('lote.html.onlyTr', { tag: group.name }), n.line, n.type === 'text' ? n.text.trim() : n.raw);
       this.noAttrs(n);
       into.push(this.row(group.name === 'thead' ? 'th' : 'td'));
     }
@@ -364,9 +364,9 @@ class Parser {
       this.skipSpace();
       const n = this.next();
       if (n.type === 'close' && n.name === 'tr') return cells;
-      if (n.type !== 'open' || (n.name !== 'td' && n.name !== 'th')) throw new LoteError(tLote('lote.html.trCells'), n.line, n.type === 'text' ? n.text.trim() : n.raw);
+      if (n.type !== 'open' || (n.name !== 'td' && n.name !== 'th')) throw new LoteError(tLoteHtml('lote.html.trCells'), n.line, n.type === 'text' ? n.text.trim() : n.raw);
       if (n.name !== cell) {
-        const why = cell === 'th' ? tLote('lote.html.headOnlyTh') : tLote('lote.html.thInBody');
+        const why = cell === 'th' ? tLoteHtml('lote.html.headOnlyTh') : tLoteHtml('lote.html.thInBody');
         throw new LoteError(why, n.line, n.raw);
       }
       this.noAttrs(n);

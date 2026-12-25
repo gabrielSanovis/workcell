@@ -183,7 +183,7 @@ test('na tabela de roteiros, cada passo entra só no estado do passo anterior da
 
 test('record_batch: a transição usa o status do tipo da issue lida na origem', async (t) => {
   const manifest = testManifest();
-  manifest.targets.jira!.statesByType = { Incidente: { ready: 'Accepted' } };
+  Object.assign(manifest.targets.jira!, { statesByType: { Incidente: { ready: 'Accepted' } } });
   const store = await BoardStore.open(await tempDir(t), 'exemplo');
   const at = '2026-12-01T12:00:00.000Z';
   const put = (key: string, type: string) =>

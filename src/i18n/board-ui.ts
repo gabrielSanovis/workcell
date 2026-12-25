@@ -1,18 +1,12 @@
 import { translator } from './locale.js';
 
 /**
- * Mensagens da tela do board (MCP App, no navegador) e o que ela divide com o servidor: os nomes das
- * situações e o texto do board vazio. Área à parte para o script da tela levar só isto. Os pedidos
+ * Mensagens da tela do board (MCP App, no navegador); o que ela divide com o servidor está em
+ * `board-both.ts`. Área à parte para o script da tela levar só isto. Os pedidos
  * que os botões põem na caixa de entrada ("Abra no board o item…") são para o Claude e seguem o
  * idioma; as linhas de aval ("Aprovo subir…") não passam por aqui: o hook e o board as conferem.
  */
 export const en = {
-  'boardUi.status.to-push': 'to push',
-  'boardUi.status.pending': 'pending',
-  'boardUi.status.pushed': 'sent',
-  'boardUi.status.synced-manually': 'synced by hand',
-  'boardUi.empty':
-    'The board of the factory {factory} is empty. An item reaches the board when a station reads an issue at the source (for example, /factory-refinar with the issue key) and when it records a batch approved by inspection. The board is local: it does not query Jira.',
   'boardUi.title': 'Factory board',
   'boardUi.titleOf': 'Board of the factory {factory}',
   'boardUi.waiting': 'waiting for the board data…',
@@ -44,16 +38,6 @@ export const en = {
   'boardUi.approveFor': 'Approve for {target}',
   'boardUi.approveAgainFor': 'Approve again for {target}',
   'boardUi.approveSent': 'The approval is in your input box: send it. It counts once the factory confirms the message, while the text does not change.',
-  'boardUi.approved': 'with board approval',
-  'boardUi.waitingApprove': 'approval to be confirmed',
-  'boardUi.waitingSynced': 'sync by hand to be confirmed',
-  'boardUi.waitingApproveNote':
-    'Approval line sent on {at}, still to be confirmed: it does not count yet. The factory confirms it when the conversation it was sent in goes on (end of the turn, next message or next write). To go on from another conversation, send the line again there, or withdraw the approval.',
-  'boardUi.waitingSyncedNote':
-    'Sync by hand reported on {at}, still to be confirmed: the write stays open. The factory confirms it when the conversation it was sent in goes on (end of the turn, next message or next write). To go on from another conversation, send the line again there.',
-  'boardUi.noMessageRecord': 'approval without its message, does not count',
-  'boardUi.noMessageRecordNote':
-    'There is an approval that does not say which message gave it (it is from before the factory update), so it does not count. To approve, send the line again in the conversation; it can also be withdrawn.',
   'boardUi.revoke': 'Withdraw approval',
   'boardUi.revokeSent': 'The request is in your input box: send it to withdraw the approval.',
   'boardUi.uploadTo': 'Push to {target}',
@@ -76,15 +60,20 @@ export const en = {
   'boardUi.detailRequest': 'Open the item {id} on the board.',
   'boardUi.uploadRequest': 'Push {id} to {target}.',
   'boardUi.rereadRequest': 'Re-read from the source: {keys}',
+  'boardUi.code': 'Code',
+  'boardUi.row.branch': 'branch',
+  'boardUi.row.pullRequest': 'pull request',
+  'boardUi.row.checks': 'checks',
+  'boardUi.pr.draft': 'draft',
+  'boardUi.pr.open': 'open',
+  'boardUi.pr.closed': 'closed',
+  'boardUi.pr.merged': 'merged',
+  'boardUi.checks.pending': 'checks running',
+  'boardUi.checks.passing': 'checks passing',
+  'boardUi.checks.failing': 'checks failing',
 } as const satisfies Record<string, string>;
 
 export const ptBR: Record<keyof typeof en, string> = {
-  'boardUi.status.to-push': 'a subir',
-  'boardUi.status.pending': 'pendente',
-  'boardUi.status.pushed': 'enviado',
-  'boardUi.status.synced-manually': 'sincronizado à mão',
-  'boardUi.empty':
-    'O board da fábrica {factory} está vazio. Um item chega ao board quando uma estação lê uma issue na origem (por exemplo, /factory-refinar com a chave da issue) e quando grava um lote aprovado pela inspeção. O board é local: ele não consulta o Jira.',
   'boardUi.title': 'Board da fábrica',
   'boardUi.titleOf': 'Board da fábrica {factory}',
   'boardUi.waiting': 'aguardando os dados do board…',
@@ -116,16 +105,6 @@ export const ptBR: Record<keyof typeof en, string> = {
   'boardUi.approveFor': 'Aprovar para {target}',
   'boardUi.approveAgainFor': 'Aprovar de novo para {target}',
   'boardUi.approveSent': 'O aval está na sua caixa de entrada: envie. Ele vale depois que a fábrica confirmar a mensagem, enquanto o texto não mudar.',
-  'boardUi.approved': 'com aval do board',
-  'boardUi.waitingApprove': 'aval a confirmar',
-  'boardUi.waitingSynced': 'sincronização à mão a confirmar',
-  'boardUi.waitingApproveNote':
-    'Linha de aval enviada em {at}, a confirmar: ela ainda não vale. A fábrica a confirma quando a conversa em que ela foi enviada continuar (fim do turno, próxima mensagem ou próxima escrita). Para seguir em outra conversa, envie a linha de novo lá, ou retire o aval.',
-  'boardUi.waitingSyncedNote':
-    'Sincronização à mão informada em {at}, a confirmar: a escrita continua aberta. A fábrica a confirma quando a conversa em que ela foi enviada continuar (fim do turno, próxima mensagem ou próxima escrita). Para seguir em outra conversa, envie a linha de novo lá.',
-  'boardUi.noMessageRecord': 'aval sem a mensagem que o deu, não vale',
-  'boardUi.noMessageRecordNote':
-    'Há um aval que não diz que mensagem o deu (é de antes da atualização da fábrica), por isso não vale. Para aprovar, envie a linha de novo na conversa; também dá para retirá-lo.',
   'boardUi.revoke': 'Retirar aval',
   'boardUi.revokeSent': 'O pedido está na sua caixa de entrada: envie para retirar o aval.',
   'boardUi.uploadTo': 'Subir para {target}',
@@ -148,6 +127,17 @@ export const ptBR: Record<keyof typeof en, string> = {
   'boardUi.detailRequest': 'Abra no board o item {id}.',
   'boardUi.uploadRequest': 'Suba {id} para {target}.',
   'boardUi.rereadRequest': 'Releia na origem: {keys}',
+  'boardUi.code': 'Código',
+  'boardUi.row.branch': 'branch',
+  'boardUi.row.pullRequest': 'pull request',
+  'boardUi.row.checks': 'checks',
+  'boardUi.pr.draft': 'rascunho',
+  'boardUi.pr.open': 'aberto',
+  'boardUi.pr.closed': 'fechado',
+  'boardUi.pr.merged': 'integrado',
+  'boardUi.checks.pending': 'checks em andamento',
+  'boardUi.checks.passing': 'checks passando',
+  'boardUi.checks.failing': 'checks falhando',
 };
 
 /** O `t` da tela: só esta área vai para o script do navegador. */

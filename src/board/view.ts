@@ -1,9 +1,12 @@
 import { tBoard } from '../i18n/board.js';
-import { tBoardUi } from '../i18n/board-ui.js';
+import { tBoardBoth } from '../i18n/board-both.js';
 import { getLocale, type Locale } from '../i18n/locale.js';
 import { approvalState, newestByKind, waitingLabel, waitingNote, type ApprovalState, type WaitingLine } from './approval-state.js';
+import type { ItemChecks, ItemCode, ItemPullRequest, StepCall } from './code.js';
 import type { BoardConfig as FullConfig } from './config.js';
 import { lineHashes, TARGET_STATUSES, type Item, type TargetStatus } from './items.js';
+
+import { afterText, comesAfter, reviewTurn, writeTurn } from './review-turn.js';
 
 /** Do que a fábrica sabe, a vista do board só precisa do nome, das colunas e dos destinos. */
 export type BoardConfig = Pick<FullConfig, 'factory' | 'columns' | 'targets'>;
@@ -59,6 +62,20 @@ export interface Card {
   missingAtSource?: boolean;
   updatedAt: string;
   writes: CardWrite[];
+  /** The branch and the pull request, in a plant with a forge. What came from the forge is data. */
+  code?: CardCode;
+}
+
+export interface CardCode {
+  branch: string;
+  pullRequest?: Pick<ItemPullRequest, 'number' | 'url' | 'state' | 'draft' | 'headSha'> & Partial<Pick<ItemPullRequest, 'title' | 'body'>>;
+  checks?: Omit<ItemChecks, 'readAt'>;
+  /** Only in the detail. */
+  base?: string;
+  remote?: string;
+  commits?: ItemCode['commits'];
+  reviews?: ItemCode['reviews'];
+  threads?: ItemCode['threads'];
 }
 
 export interface BoardData {
@@ -77,7 +94,7 @@ export interface BoardData {
 const ATTENTION: TargetStatus[] = ['pending', 'to-push', 'synced-manually', 'pushed'];
 
 /** O nome da situação para a pessoa; o valor (`to-push`...) é contrato e não muda com o idioma. */
-export const statusLabel = (status: TargetStatus): string => tBoardUi(`boardUi.status.${status}`);
+export const statusLabel = (status: TargetStatus): string => tBoardBoth(`boardUi.status.${status}`);
 
 /** Escritas que ainda não chegaram ao destino. */
 const OPEN: readonly TargetStatus[] = ['to-push', 'pending'];
@@ -106,6 +123,8 @@ function updatedAt(item: Item): string {
 /** O que o texto para copiar precisa: o formato do carimbo de cada destino e quem copia. */
 export interface CopyContext {
   stampFormats: Record<string, string>;
+  /** The argument with the text of each tool of a forge. */
+  textFields?: Record<string, string>;
   person: string;
 }
 
@@ -114,7 +133,10 @@ export interface CopyContext {
  * carimbo no formato do destino, com a origem "à mão", porque a gravação não passa pela fábrica.
  */
 export function copyText(write: Item['writes'][number], tw: Item['writes'][number]['targets'][string], target: string, copy: CopyContext): string {
-  const fields = Object.entries(tw.fields).map(([name, v]) => `${name}:\n${Array.isArray(v) ? v.join(', ') : v}`);
+  // The approved summary of a review by steps has marks where the links go; its last step has the text without them.
+  const last = tw.steps?.find((s) => s.step === 'submit');
+  const summary = last?.args[copy.textFields?.[last.tool] ?? ''];
+  const fields = Object.entries({ ...tw.fields, ...(typeof summary === 'string' ? { comment: summary } : {}) }).map(([name, v]) => `${name}:\n${Array.isArray(v) ? v.join(', ') : v}`);
   const format = copy.stampFormats[target] ?? '\n\n{stamp}';
   const stamp = format.replace('{stamp}', `${write.stamp} · aval de ${copy.person || '<seu nome>'} (à mão)`);
   return `${fields.join('\n\n')}${stamp}`;
@@ -145,6 +167,17 @@ function cardSource(item: Item, detail: boolean): Card['source'] {
   return { name, key, readAt, ...(type ? { type } : {}), ...(status ? { status } : {}), ...(updated ? { updated } : {}), ...(detail && description ? { description } : {}) };
 }
 
+function cardCode(code: ItemCode, detail: boolean): CardCode {
+  const { branch, base, remote, commits, reviews, threads, pullRequest: pr, checks } = code;
+  const { title, body } = pr ?? {};
+  return {
+    branch,
+    ...(pr ? { pullRequest: { number: pr.number, url: pr.url, state: pr.state, draft: pr.draft, headSha: pr.headSha, ...(detail ? { title: title!, body: body! } : {}) } } : {}),
+    ...(checks ? { checks: { ...(checks.sha === undefined ? {} : { sha: checks.sha }), state: checks.state, failing: checks.failing } } : {}),
+    ...(detail ? { base, ...(remote ? { remote: remote.sha } : {}), commits, reviews, threads } : {}),
+  };
+}
+
 export function toCard(item: Item, detail = false, copy?: CopyContext): Card {
   const card: Card = {
     id: item.id,
@@ -157,6 +190,7 @@ export function toCard(item: Item, detail = false, copy?: CopyContext): Card {
   };
   const source = cardSource(item, detail);
   if (source) card.source = source;
+  if (item.code) card.code = cardCode(item.code, detail);
   if (item.station) card.station = item.station;
   if (item.parent) card.parent = item.parent;
   if (item.changedAtSource) card.changedAtSource = true;
@@ -230,7 +264,7 @@ function targetLine(data: BoardData, target: BoardConfig['targets'][number]): st
 }
 
 export function emptyText(factory: string): string {
-  return tBoardUi('boardUi.empty', { factory });
+  return tBoardBoth('boardUi.empty', { factory });
 }
 
 /** O resumo em texto: o que o modelo lê do resultado (a tela recebe os itens à parte). */
@@ -251,14 +285,14 @@ export function summaryText(data: BoardData): string {
 /** The status of a write in a target and, when it has one, the state of its approval. */
 function writeStatus(tw: CardTarget): string {
   const state = [
-    ...(tw.approved ? [tBoardUi('boardUi.approved')] : []),
+    ...(tw.approved ? [tBoardBoth('boardUi.approved')] : []),
     ...(tw.waiting ?? []).map(waitingLabel),
-    ...(tw.noMessageRecord ? [tBoardUi('boardUi.noMessageRecord')] : []),
+    ...(tw.noMessageRecord ? [tBoardBoth('boardUi.noMessageRecord')] : []),
   ];
   return `${statusLabel(tw.status)}${state.length ? ` (${state.join(', ')})` : ''}`;
 }
 
-const stateNotes = (state: ApprovalState): string[] => [...(state.waiting ?? []).map((w) => waitingNote(w, w.at)), ...(state.noMessageRecord ? [tBoardUi('boardUi.noMessageRecordNote')] : [])];
+const stateNotes = (state: ApprovalState): string[] => [...(state.waiting ?? []).map((w) => waitingNote(w, w.at)), ...(state.noMessageRecord ? [tBoardBoth('boardUi.noMessageRecordNote')] : [])];
 
 /** What the lines of the item still depend on, once for each target. */
 function itemNotes(card: Card): string[] {
@@ -285,6 +319,10 @@ export interface PendingWrite {
   fields: Record<string, string | string[]>;
   /** A chamada pronta para o destino; sem ela, a escrita espera a chave de outro item. */
   call?: { tool: string; args: Record<string, unknown>; note?: string };
+  /** In a forge: why there is no call to make now, and what to do. */
+  waitsFor?: string;
+  /** The steps of a review that are not done, in order. */
+  steps?: string[];
   /** Há aval do board confirmado e ainda não usado: a gravação não pergunta de novo. */
   approved?: boolean;
   /** The lines received and not confirmed yet, which are not approvals. */
@@ -306,12 +344,23 @@ function pendingState({ approved, waiting, noMessageRecord }: ApprovalState): Pi
   return {
     ...(approved !== undefined && { approved }),
     ...(waiting && { waiting: waiting.map((w) => ({ ...w, note: waitingNote(w, w.at) })) }),
-    ...(noMessageRecord && { approvalNote: tBoardUi('boardUi.noMessageRecordNote') }),
+    ...(noMessageRecord && { approvalNote: tBoardBoth('boardUi.noMessageRecordNote') }),
   };
 }
 
-function pendingEntry(item: Item, write: Item['writes'][number], name: string, copy?: CopyContext): PendingWrite {
+const stepName = ({ step, finding }: StepCall): string => (finding === undefined ? step : `${step} ${finding}`);
+
+/** The call to make now. A write of the forge may have one that must not go out yet, or be a review by steps. */
+function pendingCall(item: Item, write: Item['writes'][number], tw: Item['writes'][number]['targets'][string]): Pick<PendingWrite, 'call' | 'waitsFor' | 'steps'> {
+  if (!tw.hold && !tw.steps) return tw.call ? { call: tw.call } : {};
+  const { call, waits } = writeTurn(item, write, tw);
+  const steps = tw.steps ? { steps: reviewTurn(item.code, write, tw).left.map(stepName) } : {};
+  return { ...(call ? { call } : { waitsFor: waits ?? '' }), ...steps };
+}
+
+function pendingEntry(items: Item[], item: Item, write: Item['writes'][number], name: string, copy?: CopyContext): PendingWrite {
   const tw = write.targets[name]!;
+  const first = comesAfter(items, write);
   return {
     item: item.id,
     title: title(item),
@@ -323,20 +372,21 @@ function pendingEntry(item: Item, write: Item['writes'][number], name: string, c
     op: write.op,
     stamp: write.stamp,
     fields: tw.fields,
-    ...(tw.call ? { call: tw.call } : {}),
+    ...(first ? { waitsFor: afterText(first) } : pendingCall(item, write, tw)),
     ...pendingState(openState(item, name, tw)),
     ...(copy ? { copy: copyText(write, tw, name, copy) } : {}),
   };
 }
 
-function itemPending(item: Item, filter: PendingFilter, copy?: CopyContext): PendingWrite[] {
+function itemPending(items: Item[], item: Item, filter: PendingFilter, copy?: CopyContext): PendingWrite[] {
   const wanted = (name: string, status: TargetStatus) => (filter.target === undefined || name === filter.target) && OPEN.includes(status) && (filter.status === undefined || status === filter.status);
-  return item.writes.flatMap((write) => Object.keys(write.targets).filter((name) => wanted(name, write.targets[name]!.status)).map((name) => pendingEntry(item, write, name, copy)));
+  return item.writes.flatMap((write) => Object.keys(write.targets).filter((name) => wanted(name, write.targets[name]!.status)).map((name) => pendingEntry(items, item, write, name, copy)));
 }
 
 export function pendingWrites(items: Item[], filter: PendingFilter = {}, copy?: CopyContext): PendingWrite[] {
-  const out = items.filter((i) => filter.item === undefined || i.id === filter.item || Object.values(i.keys).includes(filter.item)).flatMap((i) => itemPending(i, filter, copy));
-  return out.sort((a, b) => (a.at === b.at ? (a.item < b.item ? -1 : 1) : a.at < b.at ? -1 : 1));
+  const out = items.filter((i) => filter.item === undefined || i.id === filter.item || Object.values(i.keys).includes(filter.item)).flatMap((i) => itemPending(items, i, filter, copy));
+  const order = (a: string, b: string): number => (a === b ? 0 : a < b ? -1 : 1);
+  return out.sort((a, b) => order(a.at, b.at) || order(a.item, b.item));
 }
 
 export function pendingText(list: PendingWrite[]): string {
@@ -356,6 +406,31 @@ function writeLines(w: CardWrite): string[] {
   return [`- ${w.at} · ${w.station} · ${w.op} · ${w.stamp}`, ...Object.entries(w.html ?? {}).map(([f, v]) => `  ${f}: ${Array.isArray(v) ? v.join(', ') : v}`)];
 }
 
+const checksText = ({ state, sha, failing }: NonNullable<CardCode['checks']>): string => `${state}${sha === undefined ? '' : ` (${sha})`}${failing.length ? `: ${failing.join(', ')}` : ''}`;
+
+const pullRequestLine = ({ number, state, draft, headSha, url, title }: NonNullable<CardCode['pullRequest']>): string => `- pull request: #${number} · ${state}${draft ? ' (draft)' : ''} · ${headSha} · ${url} · ${title ?? ''}`;
+
+const threadLine = ({ comment, author, path, line, resolved, url }: ItemCode['threads'][number]): string => `- comment: ${comment} · ${author ?? ''} · ${path ?? ''}:${line ?? ''}${resolved ? ' (resolved)' : ''} · ${url}`;
+
+/** The branch, the pull request and the reviews. The titles, the names and the body came from the forge. */
+function codeLines({ branch, base, remote, commits = [], pullRequest: pr, checks, reviews, threads = [] }: CardCode): string[] {
+  return [
+    tBoard('board.view.code'),
+    `- branch: ${branch} · base: ${base ?? ''}${remote === undefined ? '' : ` · remote: ${remote}`}`,
+    ...commits.map((c) => `- commit: ${c.sha} · ${c.station} · ${c.at} · ${c.subject}`),
+    ...(pr ? [pullRequestLine(pr)] : []),
+    ...(checks ? [`- checks: ${checksText(checks)}`] : []),
+    ...reviewLines(reviews ?? []),
+    ...threads.map(threadLine),
+    ...(pr?.body ? ['', pr.body] : []),
+  ];
+}
+
+function reviewLines(reviews: ItemCode['reviews']): string[] {
+  const findings = (r: ItemCode['reviews'][number]): string[] => r.findings.map((f) => `  ${f.id} · ${f.severity}${f.path === undefined ? '' : ` · ${f.path}:${f.line ?? ''}`}${f.comment === undefined ? '' : ` · ${f.comment}`}`);
+  return reviews.flatMap((r) => [`- review: ${r.sha} · ${r.station} · ${r.at}${r.route === undefined ? '' : ` · route: ${r.route}`}${r.url === undefined ? '' : ` · ${r.url}`}`, ...findings(r)]);
+}
+
 /** O item inteiro em texto, para a estação ler um item do board como leria a issue na origem. */
 export function itemDetailText(card: Card): string {
   const s = card.source;
@@ -365,6 +440,7 @@ export function itemDetailText(card: Card): string {
     ...(s ? [sourceLine(s)] : []),
     tBoard('board.view.state', { state: card.state || tBoard('board.view.noState'), station: card.station ? tBoard('board.view.lastStation', { station: card.station }) : '' }),
   ];
+  if (card.code) lines.push('', ...codeLines(card.code));
   if (s?.description) lines.push('', tBoard('board.view.text'), s.description);
   if (card.writes.length) lines.push('', tBoard('board.view.writes'), ...card.writes.flatMap(writeLines));
   return lines.join('\n');

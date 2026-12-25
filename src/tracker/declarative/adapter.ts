@@ -5,7 +5,7 @@ import { type AccessProbe, type BuiltCall, type CallContext, type CallFields, mc
 import { generatedMd } from '../../generate/types.js';
 import { CONVERTERS } from './converters.js';
 import { askedKey, createdKey, readIssue } from './reads.js';
-import { tGenerated } from '../../i18n/generated.js';
+import { tAdapter } from '../../i18n/adapter.js';
 import { type AccessSpec, type AdapterSpec, type Condition, defaultApproval, FLOORS, type Kind, type Message, type OperationSpec } from './spec.js';
 import { callValue, type CallInput, expressionsIn, fillArgs, fillText, sub } from './template.js';
 
@@ -22,14 +22,14 @@ export function messageText(message: Message, locale: Locale = getLocale()): str
 /** The operation of a write; a preset adapter may not map it, and then the target cannot take the write. */
 function operationOf(spec: AdapterSpec, write: Write): OperationSpec {
   const op = spec.operations[write];
-  if (!op) throw new UnsupportedWrite(tGenerated('generated.adapter.unmapped', { operations: write }));
+  if (!op) throw new UnsupportedWrite(tAdapter('generated.adapter.unmapped', { operations: write }));
   return op;
 }
 
 export function writeTool(op: OperationSpec, kind: Kind, write: string): WriteTool {
   // Unreachable while every write has a floor above `read` (parseAdapter refuses it); refused here too
   // rather than read as external (R9).
-  if (op.class === 'read') throw new UnsupportedWrite(tGenerated('generated.adapter.classBelowFloor', { class: op.class, floor: FLOORS[kind][write]!, kind }));
+  if (op.class === 'read') throw new UnsupportedWrite(tAdapter('generated.adapter.classBelowFloor', { class: op.class, floor: FLOORS[kind][write]!, kind }));
   return {
     tool: op.tool,
     ...(op.textField ? { textField: op.textField } : {}),

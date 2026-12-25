@@ -29,7 +29,7 @@ export interface TargetFormat {
 /** Valor de um campo do lote no destino: texto, lista (rótulos) ou o motivo de não cobrir. */
 export type FieldValue = { text: string } | { items: string[] } | { notCovered: string };
 
-export function renderField(format: TargetFormat, field: LoteField, op?: string): FieldValue {
+export function renderField(format: Pick<TargetFormat, 'renderHtml'>, field: LoteField, op?: string): FieldValue {
   if (field.kind === 'text') return { text: field.text };
   if (field.kind === 'list') return { items: field.items };
   return format.renderHtml(field.blocks, op === undefined ? undefined : { op, field: field.name });

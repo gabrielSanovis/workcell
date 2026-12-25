@@ -1,5 +1,5 @@
 import type { Block, Inline, ListBlock } from '../lote/html.js';
-import { tGenerated } from '../i18n/generated.js';
+import { tAdapter } from '../i18n/adapter.js';
 import type { Rendered } from './format.js';
 
 /**
@@ -14,7 +14,7 @@ type Reason = 'codeBreak' | 'emptyEmphasis' | 'tableBreak' | 'tableNoHeader' | '
 
 class NotCovered extends Error {
   constructor(reason: Reason) {
-    super(tGenerated(`generated.github.notCovered.${reason}`, {}));
+    super(tAdapter(`generated.github.notCovered.${reason}`, {}));
   }
 }
 

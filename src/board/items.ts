@@ -1,5 +1,5 @@
 import { tBoard } from '../i18n/board.js';
-import type { ItemCode } from './code.js';
+import type { BasedOn, HoldCode, ItemCode, StepCall, WriteFinding } from './code.js';
 import type { BoardStore } from './store.js';
 
 /**
@@ -80,6 +80,14 @@ export interface TargetWrite {
     /** Marcador de chave na chamada → item criado no mesmo lote: o resultado confere a chave dele. */
     placeholders?: Record<string, string>;
   };
+  /** The calls of a review published by steps, in order, in the place of `call` (spec 009). */
+  steps?: StepCall[];
+  /** In a forge: why the call may not go out now; the status is `pending`. */
+  hold?: HoldCode;
+  /** In a forge: the pull request the call was built on. */
+  basedOn?: BasedOn;
+  /** The first step of a review failed at this instant: the next try needs reads after it. */
+  retryAt?: string;
 }
 
 export interface ItemWrite {
@@ -94,6 +102,10 @@ export interface ItemWrite {
   batch?: string;
   /** Posição da escrita no lote, a partir de 0. */
   batchIndex?: number;
+  /** The attributes of a write of a forge (`commit`, `to`), which a tracker's call has in it. */
+  attrs?: Record<string, string>;
+  /** The findings of a review; the text of each one is in `html`, as `finding:<id>`. */
+  findings?: WriteFinding[];
 }
 
 /**
@@ -187,6 +199,7 @@ export function moveTarget(current: TargetWrite, next: TargetStatus, extra: Part
   if (!NEXT[current.status].includes(next)) throw new TransitionError(tBoard('board.items.badTransition', { from: current.status, to: next }));
   const rest = { ...current };
   delete rest.reason;
+  delete rest.hold;
   return { ...rest, ...extra, status: next, ...(next === 'pending' ? { reason: extra.reason ?? current.reason ?? tBoard('board.items.noReason') } : {}) };
 }
 

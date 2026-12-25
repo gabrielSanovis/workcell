@@ -157,7 +157,13 @@ async function revoke(ctx: CommandContext, taken: Taken, id: string, target: str
 }
 
 function checkKey(ctx: CommandContext, target: string, key: string): void {
-  const format = getFormat(ctx.manifest.targets[target]!.type, ctx.manifest.adapters);
+  const known = ctx.manifest.targets[target]!;
+  if (known.kind === 'forge') {
+    const [repository, number = ''] = key.split('#');
+    if (repository?.toLowerCase() !== known.repository.toLowerCase() || !/^[1-9]\d*$/.test(number)) throw new Refused(tBoard('board.cmd.badKey', { key, target: known.displayName }));
+    return;
+  }
+  const format = getFormat(known.type, ctx.manifest.adapters);
   if (format && !new RegExp(format.keyPattern).test(key)) throw new Refused(tBoard('board.cmd.badKey', { key, target: format.displayName }));
 }
 
@@ -207,19 +213,22 @@ export interface ReserveInput {
   hashes: string[];
 }
 
+/** The write waits, and its approval is confirmed, not used and of these texts. */
+function canReserve(tw: TargetWrite | undefined, hashes: string[]): boolean {
+  // A write the board holds does not go out, approved or not: the approval stays for when it does.
+  if (!tw || tw.hold || !OPEN.has(tw.status)) return false;
+  const { approval } = tw;
+  if (!approval || approval.used || !isConfirmed(approval)) return false;
+  return approval.hashes.length === hashes.length && approval.hashes.every((h, i) => h === hashes[i]);
+}
+
 /**
  * O comando `reserve`: o hook gasta o aval do board antes de liberar a chamada (FR-028). Um aval libera
  * uma chamada só, mesmo se o registro do resultado falhar depois; sem aval válido, nada muda. An approval
  * without the message that confirmed it is not valid.
  */
 export async function reserveApproval(store: BoardStore, input: ReserveInput, at: string): Promise<{ reserved: boolean; why?: string }> {
-  const valid = (item: Item | undefined): TargetWrite | undefined => {
-    const tw = item?.writes[input.write]?.targets[input.target];
-    const approval = tw && OPEN.has(tw.status) ? tw.approval : undefined;
-    if (!approval || approval.used || !isConfirmed(approval)) return undefined;
-    const same = approval.hashes.length === input.hashes.length && approval.hashes.every((h, i) => h === input.hashes[i]);
-    return same ? tw : undefined;
-  };
+  const valid = (item: Item | undefined): boolean => canReserve(item?.writes[input.write]?.targets[input.target], input.hashes);
   const item = await store.readItem<Item>(input.item);
   if (!valid(item)) return { reserved: false, why: tBoard('board.cmd.noApprovalToUse', { item: input.item, target: input.target }) };
   let reserved = false;

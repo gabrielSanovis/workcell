@@ -53,11 +53,25 @@ export interface ThreadRead {
   line?: number;
   author?: string;
   resolved: boolean;
+  body?: string;
+}
+
+/** What one answer says of the whole list, to put it together with the other pages. */
+export interface PageRead {
+  /** What tells each thing of the page from the others, readable or not. */
+  keys: string[];
+  /** How many there are in all, when the answer says. */
+  total?: number;
+  /** Without a total: the page was asked with the largest size and is not full, so none follows. */
+  last: boolean;
+  /** Everything in the page could be read. */
+  readable: boolean;
 }
 
 export interface ListRead<T> {
   items: T[];
   complete: boolean;
+  page: PageRead;
 }
 
 function at(value: unknown, path: string[]): unknown {
@@ -134,10 +148,23 @@ export function roleOfCall(spec: ForgeSpec, tool: string, input: Input, reposito
 const source = (role: RoleSpec, input: Input, ...objects: unknown[]): Source => ({ input, objects, updatedField: role.updatedField ?? '' });
 
 /** The list of an answer, and whether it is all of it. An answer with no list is none, never an empty one. */
-function listOf(role: RoleSpec, input: Input, response: unknown): ListRead<unknown> | undefined {
+function listOf(role: RoleSpec, input: Input, response: unknown): Omit<ListRead<unknown>, 'page'> | undefined {
   const items = at(response, role.list ?? []);
   if (!Array.isArray(items)) return undefined;
   return { items, complete: isComplete(role, input, response, items.length) };
+}
+
+/** The list with what could be read of each thing in it; one with a part that could not is not whole. */
+function readList<T>(role: RoleSpec, input: Input, response: unknown, read: (raw: unknown) => { found: T[]; readable: boolean; key: string | undefined }): ListRead<T> | undefined {
+  const list = listOf(role, input, response);
+  if (!list) return undefined;
+  const parts = list.items.map(read);
+  const readable = parts.every((p) => p.readable);
+  const total = role.total && Number(textOf(at(response, role.total)) ?? NaN);
+  const { pages } = role;
+  const last = !role.total && (!pages || (Number(input[pages.size]) === pages.max && list.items.length < pages.max));
+  const keys = parts.map((p, i) => p.key ?? JSON.stringify(list.items[i]));
+  return { items: parts.flatMap((p) => p.found), complete: list.complete && readable, page: { keys, ...(total !== undefined && Number.isSafeInteger(total) ? { total } : {}), last, readable } };
 }
 
 function isComplete(role: RoleSpec, input: Input, response: unknown, length: number): boolean {
@@ -205,45 +232,30 @@ export function checksState(reads: (ChecksRead | undefined)[]): CheckState {
 
 export function readReviews(spec: ForgeSpec, input: Input, response: unknown): ListRead<ReviewRead> | undefined {
   const role = spec.reads.roles.reviews!;
-  const list = listOf(role, input, response);
-  if (!list) return undefined;
-  let complete = list.complete;
-  const items = list.items.flatMap((item): ReviewRead[] => {
+  return readList<ReviewRead>(role, input, response, (item) => {
     const from = source(role, input, item);
     const field = (name: string): string | undefined => first(role.fields[name], from);
     const [id, sha, url, author, pending] = ['id', 'sha', 'url', 'author', 'pending'].map(field);
     // One that cannot be read may be the person's draft: the list does not count as whole.
-    if (!id || (role.fields.pending && pending === undefined)) {
-      complete = false;
-      return [];
-    }
-    return [{ id, ...(sha ? { sha: sha.toLowerCase() } : {}), ...(url ? { url } : {}), ...(author ? { author } : {}), body: field('body') ?? '', pending: pending === 'true' }];
+    if (!id || (role.fields.pending && pending === undefined)) return { found: [], readable: false, key: id };
+    const review = { id, ...(sha ? { sha: sha.toLowerCase() } : {}), ...(url ? { url } : {}), ...(author ? { author } : {}), body: field('body') ?? '', pending: pending === 'true' };
+    return { found: [review], readable: true, key: id };
   });
-  return { items, complete };
 }
 
 export function readThreads(spec: ForgeSpec, input: Input, response: unknown): ListRead<ThreadRead> | undefined {
   const role = spec.reads.roles.threads;
-  const list = role && listOf(role, input, response);
-  if (!role || !list) return undefined;
-  let complete = list.complete;
-  const items = list.items.flatMap((thread) => {
+  return role && readList<ThreadRead>(role, input, response, (thread) => {
     const comments = role.comments ? at(thread, role.comments) : [thread];
-    if (!Array.isArray(comments)) {
-      complete = false;
-      return [];
-    }
-    return comments.flatMap((comment): ThreadRead[] => {
+    if (!Array.isArray(comments)) return { found: [], readable: false, key: undefined };
+    const found = comments.flatMap((comment): ThreadRead[] => {
       const from = source(role, input, comment, thread);
       const field = (name: string): string | undefined => first(role.fields[name], from);
-      const [id, url, path, author] = ['comment', 'url', 'path', 'author'].map(field);
+      const [id, url, path, author, body] = ['comment', 'url', 'path', 'author', 'body'].map(field);
       const line = positiveInt(field('line'));
-      if (!id || !url) {
-        complete = false;
-        return [];
-      }
-      return [{ comment: id, url, ...(path ? { path } : {}), ...(line ? { line } : {}), ...(author ? { author } : {}), resolved: field('resolved') === 'true' }];
+      if (!id || !url) return [];
+      return [{ comment: id, url, ...(path ? { path } : {}), ...(line ? { line } : {}), ...(author ? { author } : {}), resolved: field('resolved') === 'true', ...(body ? { body } : {}) }];
     });
+    return { found, readable: found.length === comments.length, key: found[0]?.comment };
   });
-  return { items, complete };
 }

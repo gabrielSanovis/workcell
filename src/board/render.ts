@@ -1,10 +1,12 @@
 import { tBoard } from '../i18n/board.js';
-import { parseLote, type Lote, type LoteField } from '../lote/envelope.js';
-import { LoteError } from '../lote/html.js';
+import { isForgeOp, parseLote, type Lote, type LoteField, type LoteWrite } from '../lote/envelope.js';
+import { type Block, LoteError } from '../lote/html.js';
 import { normalizeText, textHash } from '../lote/normalize.js';
 import { toHtml } from '../lote/serialize.js';
-import { type Adapters, getFormat, renderField } from '../tracker/registry.js';
+import type { ForgeAdapter } from '../tracker/declarative/forge-adapter.js';
+import { type Adapters, type FieldValue, getFormat, type Rendered, renderField } from '../tracker/registry.js';
 import type { ManifestTarget } from './manifest.js';
+import { findingsHtml, reviewOf } from './review-text.js';
 
 /**
  * O lote convertido para cada destino externo, por código (FR-016). É o que o hook guarda na
@@ -36,13 +38,17 @@ function canonical(field: LoteField): FieldText {
   return toHtml(field.blocks);
 }
 
-function renderWrite(type: string, op: string, fields: LoteField[], adapters?: Adapters): RenderedWrite {
-  const format = getFormat(type, adapters);
-  if (!format) throw new Error(tBoard('board.render.unknownType', { type }));
+/** What turns the fields of a target's writes into its text: the format of a tracker, or the adapter of a forge. */
+interface TextFormat {
+  displayName: string;
+  renderHtml(blocks: Block[], where?: { op: string; field: string }): Rendered;
+}
+
+function renderFields({ displayName, renderHtml }: TextFormat, op: string, fields: LoteField[]): RenderedWrite {
   const out: RenderedWrite = { fields: {}, hashes: {} };
   const missing: string[] = [];
   for (const field of fields) {
-    const value = renderField(format, field, op);
+    const value: FieldValue = renderField({ renderHtml }, field, op);
     if ('notCovered' in value) missing.push(`${field.name}: ${value.notCovered}`);
     else if ('items' in value) out.fields[field.name] = value.items;
     else {
@@ -50,20 +56,38 @@ function renderWrite(type: string, op: string, fields: LoteField[], adapters?: A
       out.hashes[field.name] = textHash(value.text);
     }
   }
-  if (missing.length) out.notCovered = tBoard('board.render.notCovered', { target: format.displayName, missing: missing.join('; ') });
+  if (missing.length) out.notCovered = tBoard('board.render.notCovered', { target: displayName, missing: missing.join('; ') });
   return out;
+}
+
+/** The fields of a write, and each finding of a review as one more: the place of a finding in the diff comes later. */
+function textsOf(write: LoteWrite): LoteField[] {
+  const findings = write.findings?.length ? reviewOf(write, false, () => true).findings : [];
+  const html = findingsHtml(findings);
+  return [...write.fields, ...Object.keys(html).map((name, i): LoteField => ({ name, kind: 'html', blocks: findings[i]!.text }))];
+}
+
+/** A target of another kind does not get the write: there is nothing to convert. */
+const NOTHING: RenderedWrite = { fields: {}, hashes: {} };
+
+function renderTarget({ type, kind }: RenderManifest['targets'][string], writes: LoteWrite[], { adapters, forges }: RenderManifest): RenderedWrite[] {
+  const isForge = kind === 'forge';
+  const format: TextFormat | undefined = isForge ? forges?.[type] : getFormat(type, adapters);
+  if (!format) throw new Error(tBoard('board.render.unknownType', { type }));
+  return writes.map((w) => (isForgeOp(w.op) === isForge ? renderFields(format, w.op, textsOf(w)) : NOTHING));
 }
 
 /** What the conversion needs of the manifest: the type of each target, and the preset's adapters. */
 export interface RenderManifest {
-  targets: Record<string, Pick<ManifestTarget, 'type'>>;
+  targets: Record<string, Pick<ManifestTarget, 'type'> & { kind?: 'tracker' | 'forge' }>;
   adapters?: Adapters;
+  forges?: Readonly<Record<string, ForgeAdapter>>;
 }
 
 /** Converte o lote para todos os destinos do manifest. Lote recusado pelo parser lança `LoteError`. */
 export function renderLote(text: string, manifest: RenderManifest): LoteRender {
-  const lote = parseLote(text);
-  const targets = Object.fromEntries(Object.entries(manifest.targets).map(([name, t]) => [name, lote.writes.map((w) => renderWrite(t.type, w.op, w.fields, manifest.adapters))]));
+  const lote = parseLote(text, { forge: Object.values(manifest.targets).some((t) => t.kind === 'forge') });
+  const targets = Object.fromEntries(Object.entries(manifest.targets).map(([name, t]) => [name, renderTarget(t, lote.writes, manifest)]));
   const html = lote.writes.map((w) => Object.fromEntries(w.fields.map((f) => [f.name, canonical(f)])));
   return { lote, html, targets };
 }
