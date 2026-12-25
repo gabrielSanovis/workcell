@@ -90,7 +90,9 @@ New ones, checked by the hook against the item of the call:
 
 | `{ list: <rules> }` | the list of `{findings}`: one item per finding with a place, in order, each argument with its rule |
 
-An empty or absent value is refused by these rules: a merge with an empty expected head would merge anything.
+An empty value is refused by these rules, and so is a call that leaves their argument out: a merge with no expected head
+would merge anything. In a call to a forge the same holds for `repoOwner`, `repoName` and a `oneOf` with one
+value. Of `diffLine`, the call must have each line the finding has.
 
 `repoOwner`, `repoName`, `free`, `oneOf`, `json`, `content` and `contentList` are 008's. `issueKey`,
 `projectKey` and `issueNumber` are the tracker's: `unknown-arg-rule` in a forge adapter, as these are in

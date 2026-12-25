@@ -164,9 +164,38 @@ function checkJsonArg(ctx: ArgContext, value: unknown, rules: Loose, name: strin
   }
 }
 
+const isEmpty = (value: unknown): boolean => !has(value) || value === '';
+
+/** The rules that tie a call to the item or fix a value: in a forge, the call cannot leave their argument out. */
+function isMandatory(rule: Loose): boolean {
+  if (isForgeRule(rule)) return rule !== 'diffLine';
+  if (isRecord(rule)) return has(rule.list) || (has(rule.oneOf) && list(rule.oneOf).length === 1);
+  return rule === 'repoOwner' || rule === 'repoName';
+}
+
+/**
+ * The argument a call to a forge left out, or ''. A forge does something else without it: a merge with no
+ * expected head takes whatever is in the branch.
+ */
+function missingArg(forge: ForgeArgContext, obj: Loose, rules: Loose): string {
+  const names = Object.keys(rules);
+  const missing = names.find((name) => isMandatory(rules[name]) && isEmpty(obj[name]));
+  if (missing !== undefined) return missing;
+  // A finding of one line has no first line: each line it does have must be in the call.
+  const lines = names.filter((name) => rules[name] === 'diffLine');
+  const sent = lines.map((name) => s(obj[name]));
+  const wanted = [forge.finding?.line, forge.finding?.startLine].filter((line) => line !== undefined);
+  return wanted.every((line) => sent.includes(String(line))) ? '' : (lines.find((name) => isEmpty(obj[name])) ?? lines[0] ?? '');
+}
+
+function checkMissing(ctx: ArgContext, obj: Loose, rules: Loose, prefix: string): string {
+  const name = ctx.forge && isRecord(rules) ? missingArg(ctx.forge, obj, rules) : '';
+  return name === '' ? '' : ctx.msg('hooks.arg.missing', { name: `${prefix}${name}` });
+}
+
 /** Closed by default: every write argument needs a rule in the adapter. Returns the refusal reason, or ''. */
 export function checkArgs(ctx: ArgContext, obj: Loose, rules: Loose, prefix = ''): string {
-  if (!has(obj)) return '';
+  if (!has(obj)) return checkMissing(ctx, {}, rules, prefix);
   if (!isRecord(obj)) return ctx.msg('hooks.arg.invalidJson', { name: prefix.replace(/\.$/, '') || 'tool_input' });
   for (const [key, value] of Object.entries(obj)) {
     const name = `${prefix}${key}`;
@@ -175,5 +204,5 @@ export function checkArgs(ctx: ArgContext, obj: Loose, rules: Loose, prefix = ''
     const why = checkArg(ctx, value, rule, name);
     if (why !== '') return why;
   }
-  return '';
+  return checkMissing(ctx, obj, rules, prefix);
 }

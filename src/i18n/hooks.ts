@@ -34,6 +34,7 @@ export const en = {
   'hooks.arg.notDiffPath': '{name} is not the file of the approved finding',
   'hooks.arg.notDiffLine': '{name} is not a line of the approved finding',
   'hooks.arg.notReviewComment': "{name} is not a comment the board read on the item's pull request",
+  'hooks.arg.missing': 'the call leaves out {name}, which ties it to the item',
   'hooks.arg.notFindings': '{name} does not have one item per approved finding',
   'hooks.arg.unexpected': "the argument {name} is not expected in the factory's writes",
 
@@ -177,6 +178,7 @@ export const ptBR: Record<keyof typeof en, string> = {
   'hooks.arg.notDiffPath': '{name} não é o arquivo do achado aprovado',
   'hooks.arg.notDiffLine': '{name} não é uma linha do achado aprovado',
   'hooks.arg.notReviewComment': '{name} não é um comentário que o board leu no pull request do item',
+  'hooks.arg.missing': 'a chamada não traz {name}, que a prende ao item',
   'hooks.arg.notFindings': '{name} não tem um item por achado aprovado',
   'hooks.arg.unexpected': 'o argumento {name} não é previsto nas escritas da fábrica',
 

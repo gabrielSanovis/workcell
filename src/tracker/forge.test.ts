@@ -156,7 +156,6 @@ test('the rules of a forge refuse what is not of the item, an empty value includ
     ['pullNumber', [57, '57'], [58, '', null]],
     ['commit', [SHA], [SHA.slice(0, 12), SHA.toUpperCase(), 'main', '', null]],
     ['diffPath', ['a.ts'], ['b.ts', '']],
-    ['diffLine', [4, 2], [5, '']],
     ['reviewComment', [9], [8, '']],
     ['block', [withBlock('P', 'implement', 'T'), withBlock('P', 'implement', 'T').replace(/\n/g, '\r\n')], ['T', withBlock('P2', 'implement', 'T'), withBlock('P', 'implement', 'T2'), withBlock('P', 'review', 'T')]],
     [{ list: { path: 'diffPath' } }, [[{ path: 'a.ts' }]], [[], [{ path: 'b.ts' }], [{ path: 'a.ts' }, { path: 'a.ts' }], [{ path: 'a.ts', other: 1 }], '']],
@@ -166,6 +165,44 @@ test('the rules of a forge refuse what is not of the item, an empty value includ
     for (const value of bad) assert.notEqual(check(rule, value), '', `${JSON.stringify(rule)} ${JSON.stringify(value)}`);
     assert.notEqual(checkArgs({ project: '', repository: REPO, approved: '', msg: (key) => key }, { x: good[0] }, { x: rule }), '', 'with no item, nothing passes');
   }
+});
+
+test('a call to a forge that leaves out what ties it to the item is refused', () => {
+  const forge: ForgeArgContext = {
+    branch: 'factory/demo-101', base: 'main', pullNumber: 57, commit: SHA, reviewComments: ['4788586617'],
+    block: { body: '', station: 'implement', text: `New text.\n\nCommit: ${SHA}` },
+  };
+  const body = { number: 57, body: '' };
+  const check = (args: Loose, rules: Record<string, ArgRule>, more: Partial<ForgeArgContext> = {}): string =>
+    checkArgs({ project: '', repository: REPO, approved: 'Title New text. Fixed. Summary. One. Two.', forge: { ...forge, ...more }, msg: (key, params) => `${key} ${String(params?.name)}` }, args, rules);
+  const refusedWithout = (args: Loose, rules: Record<string, ArgRule>, names: string[], more: Partial<ForgeArgContext> = {}): void => {
+    assert.equal(check(args, rules, more), '', 'the whole call passes');
+    for (const name of names) assert.equal(check(Object.fromEntries(Object.entries(args).filter(([n]) => n !== name)), rules, more), `hooks.arg.missing ${name}`);
+  };
+  const ops: [Parameters<typeof github.buildCall>[0], string[]][] = [
+    ['open_pull_request', ['owner', 'repo', 'head', 'base', 'body']],
+    ['update_pull_request', ['owner', 'repo', 'pullNumber', 'body']],
+    ['reply_review_comment', ['owner', 'repo', 'pullNumber', 'commentId']],
+    ['merge', ['owner', 'repo', 'pullNumber', 'expectedHeadSha']],
+  ];
+  for (const [op, names] of ops) refusedWithout(github.buildCall(op, input(op === 'open_pull_request' ? undefined : body)).args, github.writeTools(op).call!.args, names);
+  assert.match(check(undefined, github.writeTools('merge').call!.args), /hooks\.arg\.missing/, 'a call with no arguments at all');
+
+  const steps = github.writeTools('submit_review');
+  const [open, one, range, submit] = github.buildReview(input(body));
+  refusedWithout(open!.args, steps.open!.args, ['owner', 'repo', 'pullNumber', 'commitID']);
+  refusedWithout(one!.args, steps.comment!.args, ['pullNumber', 'path', 'line'], { finding: { path: 'a.ts', line: 4 } });
+  refusedWithout(range!.args, steps.comment!.args, ['pullNumber', 'path', 'line', 'startLine'], { finding: { path: 'b.ts', line: 9, startLine: 7 } });
+  refusedWithout(submit!.args, steps.submit!.args, ['pullNumber', 'event']);
+
+  const other = acme();
+  const findings = [{ path: 'a.ts', line: 4 }, { path: 'b.ts', line: 9, startLine: 7 }];
+  const [single] = other.buildReview(input(body));
+  const rules = other.writeTools('submit_review').call!.args;
+  refusedWithout(single!.args, rules, ['project_owner', 'change', 'commit', 'verdict', 'notes'], { findings });
+  const notes = structuredClone(single!.args.notes) as Loose[];
+  delete notes[1]!.first;
+  assert.equal(check({ ...single!.args, notes }, rules, { findings }), 'hooks.arg.missing notes[1].first');
 });
 
 test('the blocks of a body: a broken one is refused, and the text of a batch cannot make one', () => {
