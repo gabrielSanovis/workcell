@@ -147,7 +147,7 @@ Only what is new, and only in a plant with a forge target.
 | `settings.json` `permissions.ask` | `merge`, and the text rules of the shell writes |
 | `settings.json` `permissions.deny` | calling `repo.mjs` from a shell, and the forms that read a key variable |
 | `settings.json` hooks | the shell and editing tools in the `PreToolUse` matcher |
-| `manifest.json` `targets.<forge>` | `kind`, `impact`, `repository`, `base`, `branch`, `remotes`, `gitServer`, `writeTools` (both servers), read roles |
+| `manifest.json` `targets.<forge>` | `kind`, `impact`, `repository`, `base`, `branch`, `remotes`, `gitServer`, `keyVariables` (names only), `writeTools` (both servers), read roles |
 | station skills | the operations of `can`, with the exact call shape |
 | `docs/agents/forge.md` | `doc.<locale>.md` of the adapter |
 | board `record_batch` | each write's kind, to pick its target; `item.code` |
