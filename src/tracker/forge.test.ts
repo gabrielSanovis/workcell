@@ -273,7 +273,7 @@ test('the reviews are whole only on a first page of the largest size that is not
 test('the threads give the number of each comment, from its address', () => {
   const { input: call, response } = get('threads');
   const { items, complete } = readThreads(github.spec, call, response)!;
-  assert.deepEqual(items[0], { comment: '4788586617', url: 'https://github.com/example-org/app/pull/57#discussion_r4788586617', path: 'src/login.ts', line: 42, author: 'octocat', resolved: true });
+  assert.deepEqual(items[0], { comment: '4788586617', url: 'https://github.com/example-org/app/pull/57#discussion_r4788586617', path: 'src/login.ts', line: 42, author: 'octocat', resolved: true, body: 'Check the length after the trim.' });
   assert.equal(complete, true);
   assert.equal(readThreads(github.spec, get('threads.partial').input, get('threads.partial').response)!.items[0]!.line, 40);
 });

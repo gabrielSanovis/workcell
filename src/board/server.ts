@@ -13,6 +13,7 @@ import { gitContains, gitDiff } from './diff.js';
 import { createLocalItem, TARGET_STATUSES, type Item } from './items.js';
 import { boardDir, BoardStore } from './store.js';
 import { VERDICT_CODES, VERDICT_TOOL, VerdictError, verdictText } from './verdict.js';
+import { forgeTarget } from './manifest.js';
 import { boardData, itemDetailText, pendingText, pendingWrites, summaryText, toCard, type BoardFilter, type CopyContext } from './view.js';
 
 /**
@@ -61,7 +62,9 @@ async function context(deps: BoardServerDeps): Promise<Context> {
   const config = await readBoardConfig(deps.root, { forge: deps.forge ?? false });
   const store = await BoardStore.open(boardDir(config.factory, deps.env ?? process.env), config.factory, { format: config.manifest.board.format });
   const stampFormats = Object.fromEntries(Object.entries(config.manifest.targets).map(([name, t]) => [name, t.stampFormat]));
-  return { config, store, copy: { stampFormats, person: await readPerson(deps.root) } };
+  const tools = forgeTarget(config.manifest)?.target.writeTools ?? {};
+  const textFields = Object.fromEntries(Object.entries(tools).flatMap(([tool, { textField }]) => (textField === undefined ? [] : [[tool, textField]])));
+  return { config, store, copy: { stampFormats, textFields, person: await readPerson(deps.root) } };
 }
 
 const text = (value: string): CallToolResult['content'] => [{ type: 'text', text: value }];

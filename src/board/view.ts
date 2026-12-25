@@ -6,7 +6,7 @@ import type { ItemChecks, ItemCode, ItemPullRequest, StepCall } from './code.js'
 import type { BoardConfig as FullConfig } from './config.js';
 import { lineHashes, TARGET_STATUSES, type Item, type TargetStatus } from './items.js';
 
-import { reviewTurn, writeTurn } from './review-turn.js';
+import { afterText, comesAfter, reviewTurn, writeTurn } from './review-turn.js';
 
 /** Do que a fábrica sabe, a vista do board só precisa do nome, das colunas e dos destinos. */
 export type BoardConfig = Pick<FullConfig, 'factory' | 'columns' | 'targets'>;
@@ -123,6 +123,8 @@ function updatedAt(item: Item): string {
 /** O que o texto para copiar precisa: o formato do carimbo de cada destino e quem copia. */
 export interface CopyContext {
   stampFormats: Record<string, string>;
+  /** The argument with the text of each tool of a forge. */
+  textFields?: Record<string, string>;
   person: string;
 }
 
@@ -131,7 +133,10 @@ export interface CopyContext {
  * carimbo no formato do destino, com a origem "à mão", porque a gravação não passa pela fábrica.
  */
 export function copyText(write: Item['writes'][number], tw: Item['writes'][number]['targets'][string], target: string, copy: CopyContext): string {
-  const fields = Object.entries(tw.fields).map(([name, v]) => `${name}:\n${Array.isArray(v) ? v.join(', ') : v}`);
+  // The approved summary of a review by steps has marks where the links go; its last step has the text without them.
+  const last = tw.steps?.find((s) => s.step === 'submit');
+  const summary = last?.args[copy.textFields?.[last.tool] ?? ''];
+  const fields = Object.entries({ ...tw.fields, ...(typeof summary === 'string' ? { comment: summary } : {}) }).map(([name, v]) => `${name}:\n${Array.isArray(v) ? v.join(', ') : v}`);
   const format = copy.stampFormats[target] ?? '\n\n{stamp}';
   const stamp = format.replace('{stamp}', `${write.stamp} · aval de ${copy.person || '<seu nome>'} (à mão)`);
   return `${fields.join('\n\n')}${stamp}`;
@@ -353,8 +358,9 @@ function pendingCall(item: Item, write: Item['writes'][number], tw: Item['writes
   return { ...(call ? { call } : { waitsFor: waits ?? '' }), ...steps };
 }
 
-function pendingEntry(item: Item, write: Item['writes'][number], name: string, copy?: CopyContext): PendingWrite {
+function pendingEntry(items: Item[], item: Item, write: Item['writes'][number], name: string, copy?: CopyContext): PendingWrite {
   const tw = write.targets[name]!;
+  const first = comesAfter(items, write);
   return {
     item: item.id,
     title: title(item),
@@ -366,20 +372,21 @@ function pendingEntry(item: Item, write: Item['writes'][number], name: string, c
     op: write.op,
     stamp: write.stamp,
     fields: tw.fields,
-    ...pendingCall(item, write, tw),
+    ...(first ? { waitsFor: afterText(first) } : pendingCall(item, write, tw)),
     ...pendingState(openState(item, name, tw)),
     ...(copy ? { copy: copyText(write, tw, name, copy) } : {}),
   };
 }
 
-function itemPending(item: Item, filter: PendingFilter, copy?: CopyContext): PendingWrite[] {
+function itemPending(items: Item[], item: Item, filter: PendingFilter, copy?: CopyContext): PendingWrite[] {
   const wanted = (name: string, status: TargetStatus) => (filter.target === undefined || name === filter.target) && OPEN.includes(status) && (filter.status === undefined || status === filter.status);
-  return item.writes.flatMap((write) => Object.keys(write.targets).filter((name) => wanted(name, write.targets[name]!.status)).map((name) => pendingEntry(item, write, name, copy)));
+  return item.writes.flatMap((write) => Object.keys(write.targets).filter((name) => wanted(name, write.targets[name]!.status)).map((name) => pendingEntry(items, item, write, name, copy)));
 }
 
 export function pendingWrites(items: Item[], filter: PendingFilter = {}, copy?: CopyContext): PendingWrite[] {
-  const out = items.filter((i) => filter.item === undefined || i.id === filter.item || Object.values(i.keys).includes(filter.item)).flatMap((i) => itemPending(i, filter, copy));
-  return out.sort((a, b) => (a.at === b.at ? (a.item < b.item ? -1 : 1) : a.at < b.at ? -1 : 1));
+  const out = items.filter((i) => filter.item === undefined || i.id === filter.item || Object.values(i.keys).includes(filter.item)).flatMap((i) => itemPending(items, i, filter, copy));
+  const order = (a: string, b: string): number => (a === b ? 0 : a < b ? -1 : 1);
+  return out.sort((a, b) => order(a.at, b.at) || order(a.item, b.item));
 }
 
 export function pendingText(list: PendingWrite[]): string {

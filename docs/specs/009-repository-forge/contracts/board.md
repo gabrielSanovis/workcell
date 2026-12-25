@@ -60,6 +60,13 @@ A write that may not go out although its call is ready has a **`hold`** with the
 `to-push` when the reason is over. `pending` gives no call for a held write, and `reserve` does not use
 its approval.
 
+**The calls are given in the order of the batch.** A write of the tracker that comes after one of the forge waits
+for it, with no call in `record_batch` nor in `pending`, while that one has no call to make now, is a review with
+steps to go, or failed: the comment on the issue does not say that a pull request exists before it does.
+
+The text to copy by hand has the place of each finding (`path:line`), without the marks the approved text has where
+the links go.
+
 The same batch recorded again after it was sent gives only today's "already sent" warning, before any of the refusals
 above. This is decided write by write: when only part of the batch went out, that part gives the warning and
 the rest is checked and goes on.

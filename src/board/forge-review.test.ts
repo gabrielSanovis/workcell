@@ -213,6 +213,8 @@ test('a step that fails keeps what was done, and the last one waits for a read a
   const [, tw] = await last(p);
   assert.deepEqual([tw.status, tw.reason], ['pending', 'No pending review found for the viewer']);
   review!.author = 'octocat';
+  assert.match((await turn(p)).waits!, /may have gone through/);
+  await p.readReviews();
   await step(p);
   assert.deepEqual([(await last(p))[1].status, (await p.code()).openReview!.done], ['to-push', ['open', 'comment:f1']]);
 });

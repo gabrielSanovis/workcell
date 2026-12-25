@@ -175,6 +175,7 @@ createdKey:
   value is compared as text (`true`, `open`), one outside `values` and without `else` gives nothing, and
   `else` does not apply to an absent value; and a path that ends in a boolean, which `draft`
   takes as such. `list` is the path of the list in the response.
+- `threads.fields.body` is optional: with it, the board finds a comment whose call failed and went through.
 - One tool may have several roles, told apart by `only` (008).
 - `checks.fields.sha` is optional: a forge that does not say it gets the commit from the pull request reads
   around it ([board.md](board.md#the-commit-of-the-checks)).

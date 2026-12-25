@@ -29,6 +29,7 @@ It never approves and never requests changes.
 </write>
 ```
 
+- A `start-line` equal to `line` is no range, and does not go in the call.
 - `severity`: `high`, `medium` or `low`. `line` is in the new version of the file; `start-line` makes it a range;
   `side="old"` points at a removed line.
 - The engine writes the rest of the summary: the heading (changes recommended when the text ends with a
@@ -76,14 +77,21 @@ is that one. So:
 2. **`open` fails if one appeared in between:** the forge accepts one pending review per person on a pull
    request. The write goes back to waiting, for reads made after the failure.
 3. **`comment` and `submit` only follow an `open` of this same write** that went through. The board keeps it in
-   `code.openReview`. When a `comment` goes through and there is no `openReview`, the result of `open` was not
+   `code.openReview`, with the steps done. When one of them **fails, it may have gone through all the same** (an answer that never
+   came), so the step waits for new reads. A new comment of the token's owner in the finding's place, with the whole
+   text that was sent, stamp included, is the factory's, and the step is done; without one, it is called again. The same words
+   without the stamp are the person's. The same goes for `submit`: the review the board opened, now sent and
+   with the text of the write, is published. When a `comment` goes through and there is no `openReview`, the result of `open` was not
    recorded: the board does not guess whose review the comment entered. The write waits for new reads, and
    if they have a pending review, for the person to look at it and submit or discard it.
-4. **Before `submit`,** the board needs the reviews and the threads read after the last step. When the
-   review it opened is no longer there, somebody sent or discarded it, and the write stops
+4. **Before `submit`,** the board needs the reviews and the threads read after the last step, with the review it
+   opened among them. When it is no longer in the whole list, or another is in its place, somebody sent or discarded it, and the write stops
    (`pending-review-changed`). With a comment of the token's owner that is not in the write
    and came after `open`, it does not submit (`pending-review-changed`): the person started to comment
    meanwhile, and their comment entered this same review.
+   What is not in a page may be in the next one, so both reads are of **every page**: the board puts them together
+   (`reviewsRead`, `threadsRead`), in order for a list without a total, or until so many different ones came as
+   the total says.
 5. **The factory never discards a pending review.** The tool that does it finds the review in the same way, and
    could delete the person's.
 

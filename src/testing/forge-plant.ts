@@ -123,6 +123,8 @@ export class FakeForge {
   checks: { name: string; ok: boolean | undefined }[] = [];
   /** Whether the read of the comments shows the ones of a pending review to its owner. */
   showsPending = true;
+  /** The next write goes through, and its answer never arrives. */
+  loseAnswer = false;
   private next = 100;
 
   get pull(): Pull {
@@ -183,6 +185,13 @@ const number = (value: unknown): number | undefined => (value === undefined ? un
 
 type Tool = (forge: FakeForge, args: Args) => unknown;
 
+/** The part of a list a call asks for: by number, or after a cursor, which is the index of the last one seen. */
+function page<T>(list: T[], { perPage, page: n, after }: Args): T[] {
+  const size = Math.min(Number(perPage ?? 30), 100);
+  const from = after === undefined ? (Number(n ?? 1) - 1) * size : Number(after);
+  return list.slice(from, from + size);
+}
+
 const pullUrl = (n: number): string => `https://github.com/${REPO}/pull/${n}`;
 
 const GITHUB_READS: Record<string, (forge: FakeForge, args: Args) => unknown> = {
@@ -193,13 +202,13 @@ const GITHUB_READS: Record<string, (forge: FakeForge, args: Args) => unknown> = 
   }),
   get_check_runs: (f) => ({ total_count: f.checks.length, check_runs: f.checks.map((c) => ({ name: c.name, status: c.ok === undefined ? 'queued' : 'completed', ...(c.ok === undefined ? {} : { conclusion: c.ok ? 'success' : 'failure' }) })) }),
   get_status: (f) => ({ sha: f.head(), total_count: 0, statuses: [] }),
-  get_reviews: (f) => f.seen().map((r) => ({ id: r.id, state: r.state, body: r.body, html_url: `${pullUrl(f.pull.number)}#pullrequestreview-${r.id}`, user: { login: r.author }, commit_id: r.commit })),
-  get_review_comments: (f) => {
+  get_reviews: (f, a) => page(f.seen(), a).map((r) => ({ id: r.id, state: r.state, body: r.body, html_url: `${pullUrl(f.pull.number)}#pullrequestreview-${r.id}`, user: { login: r.author }, commit_id: r.commit })),
+  get_review_comments: (f, a) => {
     const threads = f.seen().filter((r) => f.showsPending || r.state !== 'PENDING').flatMap((r) => r.comments).map((c) => ({
       is_resolved: false,
       comments: [{ body: c.body, path: c.path, line: c.line, author: c.author, html_url: `${pullUrl(f.pull.number)}#discussion_r${c.id}` }],
     }));
-    return { review_threads: threads, totalCount: threads.length };
+    return { review_threads: page(threads, a), totalCount: threads.length };
   },
 };
 
@@ -350,6 +359,10 @@ export class ForgePlant {
     const base = { tool_name: tool, tool_input: args, session_id: this.session };
     try {
       const value = this.answer(tool, args);
+      if (this.forge.loseAnswer) {
+        this.forge.loseAnswer = false;
+        throw new ForgeRefusal('Request timed out');
+      }
       const response = [{ type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value) }];
       return await recordResult(this.store, this.manifest, { hook_event_name: 'PostToolUse', ...base, tool_response: response }, this.now(), this.contains);
     } catch (e) {

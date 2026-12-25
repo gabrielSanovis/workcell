@@ -215,7 +215,8 @@ function readFinding(attrText: string, content: string, line: number, contentLin
     severity: severity as Severity,
     ...(path === undefined ? {} : { path }),
     ...(at === undefined ? {} : { line: Number(at) }),
-    ...(start === undefined ? {} : { startLine: Number(start) }),
+    // One that starts on its own line is no range.
+    ...(start === undefined || Number(start) === Number(at) ? {} : { startLine: Number(start) }),
     ...(side === undefined ? {} : { side: side as 'new' | 'old' }),
     fields: readFields(content, contentLine, 'finding', FINDING_FIELDS, line, raw),
   };

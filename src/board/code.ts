@@ -71,13 +71,21 @@ export interface OpenReview {
   at: string;
   /** The comments the pull request had before `open`; absent when the board did not have all of them. */
   before?: string[];
+  /** The last step failed, and may have gone through all the same: its key, and the text that was sent. */
+  unsure?: { key: string; text: string };
 }
 
-/** A read of a list of the pull request: `usable` when there is no better one to ask for. */
+/**
+ * A read of a list of the pull request, of one page or of several in a row; `at` is the first one.
+ * `usable`: all the pages were read. `complete`: and everything in them could be read, so that what is not
+ * there does not exist.
+ */
 export interface ListReadInfo {
   at: string;
   complete: boolean;
   usable: boolean;
+  /** Until the last page comes: what the ones before it had. */
+  pages?: { number: number; keys: string[]; items: string[]; total?: number; readable: boolean };
 }
 
 /** A pending review the forge showed: it only shows one to its owner, so it is the token's. */

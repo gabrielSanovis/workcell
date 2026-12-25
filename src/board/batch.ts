@@ -10,7 +10,7 @@ import { sourceItemId, type Item, type ItemWrite, type TargetWrite } from './ite
 import { forgeTarget, stationStamp, trackerTargets, type Manifest, type ManifestTarget } from './manifest.js';
 import { renderLote, type LoteRender } from './render.js';
 import { withHolds } from './holds.js';
-import { isGone, openReviewOf, writeTurn } from './review-turn.js';
+import { afterText, comesAfter, isGone, openReviewOf, writeTurn } from './review-turn.js';
 import type { BoardStore } from './store.js';
 
 /**
@@ -270,11 +270,27 @@ export async function recordBatch(store: BoardStore, manifest: Manifest, input: 
   const batch = createHash('sha256').update(JSON.stringify([input.station, input.issue, input.lote]), 'utf8').digest('hex');
   if (main.code) main.code = await withOrder(main.code, render.lote.writes.map((w) => w.attrs.commit), deps.contains);
   const forge = await prepareForge(manifest, input, render.lote.writes, main, (index) => wasSent(main, batch, index, manifest), deps.diff);
-  const step: Step = { ctx, render, input, batch, forge, contains: deps.contains, replaced: new Map(), created: new Set(), stamp: stationStamp(manifest.factory, input.station, station), result: { items: [], calls: [], waiting: [], skipped: [], warnings } };
+  const step: Step = { ctx, render, input, batch, forge, saved: [], contains: deps.contains, replaced: new Map(), created: new Set(), stamp: stationStamp(manifest.factory, input.station, station), result: { items: [], calls: [], waiting: [], skipped: [], warnings } };
   for (const [index, write] of render.lote.writes.entries()) await addWrite(step, write, index);
   for (const item of ctx.items.values()) await saveStep(step, item);
   step.result.items = [...ctx.items.keys()];
+  if (forge) inOrder(step);
   return step.result;
+}
+
+/** The station makes the calls in the order of the batch, and one that follows a write of the forge that waits also waits. */
+function inOrder({ batch, saved, result }: Step): void {
+  const writeOf = (n: number): ItemWrite | undefined => saved.flatMap((i) => i.writes).find((w) => w.batch === batch && w.batchIndex === n - 1);
+  const byWrite = (a: { write: number }, b: { write: number }): number => a.write - b.write;
+  const calls: BatchResult['calls'] = [];
+  for (const call of result.calls) {
+    const write = writeOf(call.write);
+    const first = write && comesAfter(saved, write);
+    if (first) result.waiting.push({ write: call.write, item: call.item, target: call.target, reason: afterText(first) });
+    else calls.push(call);
+  }
+  result.calls = calls.sort(byWrite);
+  result.waiting.sort(byWrite);
 }
 
 /** An earlier try of this batch already sent this write to the forge. */
@@ -292,6 +308,7 @@ function sourceOf(manifest: Manifest): string {
 async function saveStep(step: Step, item: Item): Promise<void> {
   const { ctx, forge } = step;
   const saved = await saveItem(ctx.store, item, ctx.loaded.get(item.id) ?? 0, step.replaced.get(item.id) ?? [], forge?.forge.name, step.contains);
+  step.saved.push(saved);
   if (forge) addForgeResult(step, forge, saved);
 }
 
@@ -327,6 +344,7 @@ interface Step {
   /** Only in a plant with a forge. */
   forge: ForgeBatch | undefined;
   contains: ContainsCommit | undefined;
+  saved: Item[];
 }
 
 /**

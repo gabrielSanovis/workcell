@@ -209,6 +209,7 @@ reads:
       author: [[author]]
       url: [[html_url]]
       resolved: [[is_resolved]]
+      body: [[body]]
   diff: { tool: pull_request_read, only: { arg: method, in: [get_diff] } }
 
 createdKey:

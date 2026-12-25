@@ -1,5 +1,5 @@
-import { checksState, type ChecksRead, type ListRead, type PullRequestRead, type ReviewRead, type ThreadRead } from '../tracker/declarative/forge-reads.js';
-import type { ByStation, ItemChecks, ItemCode, ItemPullRequest, ListReadInfo, StoredChecks } from './code.js';
+import { checksState, type ChecksRead, type ListRead, type PageRead, type PullRequestRead, type ReviewRead, type ThreadRead } from '../tracker/declarative/forge-reads.js';
+import type { ByStation, ItemChecks, ItemCode, ItemPullRequest, ItemThread, ListReadInfo, PendingReview, StoredChecks } from './code.js';
 
 /**
  * What each answer of git and of the forge changes in `item.code` (spec 009, contracts/board.md#the-item).
@@ -92,27 +92,83 @@ export function applyChecks(code: ItemCode, role: 'checks' | 'statuses', read: C
   return withChecks(code, { ...code.checksRead, [role]: { ...read, at, head } }, roles);
 }
 
-/** The reviews read are not the item's `reviews`, which are what the factory published: only the pending one matters. */
-export function applyReviews(code: ItemCode, read: ListRead<ReviewRead>, usable: boolean, at: string): ItemCode {
-  const found = [...read.items].reverse().find((r) => r.pending);
-  const pending = found && { id: found.id, ...(found.url ? { url: found.url } : {}), ...(found.author ? { author: found.author } : {}) };
-  const { openReview } = code;
-  const urls = new Map(read.items.map((r) => [r.id, r.url]));
-  const reviews = code.reviews.map((r) => (r.url === undefined && r.id !== undefined && urls.get(r.id) !== undefined ? { ...r, url: urls.get(r.id)! } : r));
-  // The first pending review seen after the factory opened one is the factory's: the forge takes one per person.
-  const mine = pending && openReview && openReview.id === undefined && at > openReview.openedAt;
-  return {
-    ...code,
-    reviews,
-    reviewsRead: { at, complete: read.complete, usable, ...(pending ? { pending } : {}) },
-    ...(mine ? { openReview: { ...openReview, id: pending.id, ...(pending.author ? { author: pending.author } : {}) } } : {}),
-  };
+/** The first page of a list, one with its number, or one that goes on from a place the forge gave. */
+export type PageAsked = number | 'next';
+
+type Pages = NonNullable<ListReadInfo['pages']>;
+const NO_PAGES: Pages = { number: 0, keys: [], items: [], readable: true };
+
+function follows(last: Pages, { total }: PageRead, asked: PageAsked): boolean {
+  if (asked === 1) return true;
+  if (last.number === 0) return false;
+  return total === undefined ? asked === last.number + 1 : last.total === total;
 }
 
-export function applyThreads(code: ItemCode, read: ListRead<ThreadRead>, usable: boolean, at: string): ItemCode {
-  const threadsRead: ListReadInfo = { at, complete: read.complete, usable };
+const goesOn = (before: ListReadInfo | undefined): ListReadInfo | undefined => (before?.pages ? before : undefined);
+
+/**
+ * A page put together with the ones before it; `undefined` when it does not follow them, and then it says nothing
+ * of the whole. With a total, the pages are all when so many different things came; without one, when they
+ * came in order and the last one was not full.
+ */
+function joinPages(before: ListReadInfo | undefined, { page }: ListRead<unknown>, ids: string[], asked: PageAsked, at: string): { info: ListReadInfo; items: string[] } | undefined {
+  const start = { at, pages: NO_PAGES };
+  const { at: since, pages: last = NO_PAGES } = asked === 1 ? start : goesOn(before) ?? start;
+  if (!follows(last, page, asked)) return undefined;
+  const { total } = page;
+  const known = total === undefined ? {} : { total };
+  const pages: Pages = {
+    number: last.number + 1,
+    keys: [...new Set([...last.keys, ...page.keys])],
+    items: [...last.items, ...ids],
+    readable: last.readable && page.readable,
+    ...known,
+  };
+  const usable = total === undefined ? page.last : pages.keys.length === total;
+  const info = { at: since, complete: usable && pages.readable, usable };
+  return { info: usable ? info : { ...info, pages }, items: pages.items };
+}
+
+/** The draft of the token's owner in a page: it only shows to them. */
+function pendingIn({ items }: ListRead<ReviewRead>): PendingReview | undefined {
+  const found = [...items].reverse().find((r) => r.pending);
+  return found && { id: found.id, ...(found.url ? { url: found.url } : {}), ...(found.author ? { author: found.author } : {}) };
+}
+
+/** The pending review, until the first page of another read. */
+const pendingBefore = ({ reviewsRead }: ItemCode, asked: PageAsked): PendingReview | undefined => (asked === 1 ? undefined : reviewsRead?.pending);
+
+/** The first pending review seen after the factory opened one is the factory's: the forge takes one per person. */
+function withId(code: ItemCode, pending: PendingReview | undefined, at: string): ItemCode {
+  const { openReview: open } = code;
+  if (!pending || !open || open.id !== undefined || at <= open.openedAt) return code;
+  return { ...code, openReview: { ...open, id: pending.id, ...(pending.author ? { author: pending.author } : {}) } };
+}
+
+/** The reviews read are not the item's `reviews`, which are what the factory published: only the pending one matters. */
+export function applyReviews(code: ItemCode, read: ListRead<ReviewRead>, asked: PageAsked, at: string): ItemCode {
+  const joined = joinPages(code.reviewsRead, read, [], asked, at);
+  if (!joined) return code;
+  const { info } = joined;
+  const pending = pendingIn(read) ?? pendingBefore(code, asked);
+  const urls = new Map(read.items.map((r) => [r.id, r.url]));
+  const reviews = code.reviews.map((r) => (r.url === undefined && r.id !== undefined && urls.get(r.id) !== undefined ? { ...r, url: urls.get(r.id)! } : r));
+  return withId({ ...code, reviews, reviewsRead: { ...info, ...(pending ? { pending } : {}) } }, pending, info.at);
+}
+
+/** The texts stay in the forge: the board keeps where each comment is. */
+function threadOf(read: ThreadRead): ItemThread {
+  const thread = { ...read };
+  delete thread.body;
+  return thread;
+}
+
+export function applyThreads(code: ItemCode, read: ListRead<ThreadRead>, asked: PageAsked, at: string): ItemCode {
   // A page of the comments adds to the ones known; the whole list also says which ones are gone.
   const seen = new Set(read.items.map((t) => t.comment));
-  const threads = read.complete ? read.items : [...code.threads.filter((t) => !seen.has(t.comment)), ...read.items];
-  return { ...code, threads, threadsRead };
+  const threads = [...code.threads.filter((t) => !seen.has(t.comment)), ...read.items.map(threadOf)];
+  const joined = joinPages(code.threadsRead, read, [...seen], asked, at);
+  if (!joined) return { ...code, threads };
+  const { items, info: threadsRead } = joined;
+  return { ...code, threads: threadsRead.complete ? threads.filter((t) => items.includes(t.comment)) : threads, threadsRead };
 }

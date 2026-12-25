@@ -25,11 +25,14 @@ export function placedComments(code: ItemCode, open: OpenReview, write: ItemWrit
   return { found, others };
 }
 
-/** The pending review the factory opened is no longer the one there: somebody sent it or threw it away. */
+/**
+ * The pending review the factory opened is no longer the one there: somebody sent it or threw it away. Another
+ * one in its place says so, or its absence from the whole list; it may be on a page not read yet.
+ */
 export function isGone(code: ItemCode, open: OpenReview): boolean {
   const { reviewsRead } = code;
-  if (!reviewsRead?.usable || reviewsRead.at <= open.openedAt) return false;
-  return !reviewsRead.pending || (open.id !== undefined && reviewsRead.pending.id !== open.id);
+  if (!reviewsRead || reviewsRead.at <= open.openedAt) return false;
+  return reviewsRead.pending ? open.id !== undefined && reviewsRead.pending.id !== open.id : reviewsRead.complete;
 }
 
 export interface ReviewTurn {
@@ -62,10 +65,34 @@ export function reviewTurn(code: ItemCode | undefined, write: ItemWrite, tw: Tar
 }
 
 /** `since`: the batch was recorded, a try failed, or an answer of the factory went out, whichever came last. */
-function missingRead(code: ItemCode, { step }: StepCall, since: string, open: OpenReview | undefined): string | undefined {
-  if (step === 'open' && !readSince(code, since)) return tBoard('board.review.readFirst');
-  return step === 'submit' && !(open && readSince(code, open.at)) ? tBoard('board.review.readBefore') : undefined;
+function missingRead(code: ItemCode, { step, key }: StepCall, since: string, open: OpenReview | undefined): string | undefined {
+  if (!open) return step === 'open' && readSince(code, since) ? undefined : tBoard('board.review.readFirst');
+  return readAfter(code, key, step, open);
 }
+
+/** What the steps after the first one need. */
+function readAfter(code: ItemCode, key: string, step: StepCall['step'], open: OpenReview): string | undefined {
+  const isRead = readSince(code, open.at);
+  if (open.unsure?.key === key && !isRead) return tBoard('board.review.readUnsure');
+  // The factory's review has to be seen there, which is more than not seeing that it is gone.
+  const isSeen = isRead && code.reviewsRead?.pending !== undefined;
+  return step === 'submit' && !isSeen ? tBoard('board.review.readBefore') : undefined;
+}
+
+const isOpen = (tw: TargetWrite): boolean => tw.status === 'to-push' || tw.status === 'pending';
+
+/**
+ * The write of the forge a later one of the same batch, in the tracker, comes after: it says what the first one did,
+ * so it waits while that one has no call to make now, has steps to go, or failed. Only a write of a
+ * forge has `attrs`.
+ */
+export function comesAfter(items: Pick<Item, 'writes'>[], write: ItemWrite): ItemWrite | undefined {
+  if (write.batch === undefined || write.attrs) return undefined;
+  const isReady = (tw: TargetWrite): boolean => tw.status === 'to-push' && tw.call !== undefined && !tw.hold;
+  return items.flatMap((i) => i.writes).find((w) => w.batch === write.batch && w.attrs && w.batchIndex! < write.batchIndex! && Object.values(w.targets).some((tw) => isOpen(tw) && !isReady(tw)));
+}
+
+export const afterText = ({ batchIndex, op }: ItemWrite): string => tBoard('board.review.comesAfter', { n: batchIndex! + 1, op });
 
 export interface WriteTurn {
   /** The call to make now. */

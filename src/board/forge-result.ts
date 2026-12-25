@@ -1,11 +1,12 @@
 import { tBoard } from '../i18n/board.js';
 import { type ReadRole, type RoleSpec } from '../tracker/declarative/forge-spec.js';
-import { type PullRequestRead, readChecks, readPullRequest, readReviews, readThreads, roleOfCall } from '../tracker/declarative/forge-reads.js';
+import { type ListRead, type PullRequestRead, type ReviewRead, type ThreadRead, readChecks, readPullRequest, readReviews, readThreads, roleOfCall } from '../tracker/declarative/forge-reads.js';
 import { ENGINE_OPERATIONS } from '../tracker/declarative/spec.js';
 import { mcpToolName } from '../tracker/adapter.js';
 import { isRecord } from '../tracker/read.js';
-import type { ByStation, ItemCode, ItemPullRequest, ItemReview, StepCall } from './code.js';
-import { addCommit, applyChecks, applyPullRequest, applyReviews, applyThreads, openedPullRequest, setRemote, startCode } from './code-state.js';
+import { normalizeText } from '../lote/normalize.js';
+import { type ByStation, type ItemCode, type ItemPullRequest, type ItemReview, type ItemThread, type OpenReview, type StepCall, stepDone } from './code.js';
+import { addCommit, applyChecks, applyPullRequest, applyReviews, applyThreads, openedPullRequest, type PageAsked, setRemote, startCode } from './code-state.js';
 import { compareArg, type Match, stampTest } from './compare.js';
 import type { ContainsCommit } from './diff.js';
 import { bodyHash, branchName, type Forge, forgeOf, mapOpen, openCommits, placeOf, withOrder } from './forge.js';
@@ -144,14 +145,67 @@ function numberArgs({ target }: Forge): string[] {
   return [...new Set(Object.values(target.writeTools).flatMap((w) => Object.entries(w.args).flatMap(([name, rule]) => (rule === 'pullNumber' ? [name] : []))))];
 }
 
+/** The arguments besides the ones of every read of the role; one that asks for the first page is none. */
+function moreArgs(forge: Forge, role: RoleSpec, input: Record<string, unknown>): string[] {
+  const known = new Set([...Object.keys(role.with ?? {}), 'owner', 'repo', 'repository', ...(role.only ? [role.only.arg] : []), ...numberArgs(forge)]);
+  return Object.keys(input).filter((name) => !known.has(name) && Number(input[name]) !== 1);
+}
+
+/** Which page of the list was asked for; `undefined` when the read was not asked as the adapter says. */
+function pageAsked(forge: Forge, role: RoleSpec, input: Record<string, unknown>): PageAsked | undefined {
+  if (!Object.entries(role.with ?? {}).every(([name, value]) => String(input[name]) === String(value))) return undefined;
+  const more = moreArgs(forge, role, input);
+  if (more.length === 0) return 1;
+  // With a total, the pages say by themselves when they are all; without one, only their numbers do.
+  if (role.total) return 'next';
+  if (more.length > 1 || !role.pages?.other.includes(more[0]!)) return undefined;
+  const number = Number(input[more[0]!]);
+  return Number.isSafeInteger(number) && number > 1 ? number : undefined;
+}
+
+/** The text sent in a call, as it was, stamp included. */
+function sentText({ forge, tool, input }: Call): string {
+  const { textField } = forge.target.writeTools[tool] ?? {};
+  return textField === undefined ? '' : String(input[textField] ?? '');
+}
+
+const sameWords = (a: string | undefined, b: string): boolean => a !== undefined && normalizeText(a) === normalizeText(b);
+
+/** The write whose last step failed, if there is one. */
+function unsureWrite({ forge }: Call, { code, writes }: Item): { code: ItemCode; open: OpenReview; unsure: NonNullable<OpenReview['unsure']>; index: number } | undefined {
+  const open = code?.openReview;
+  const index = writes.findIndex((w) => w.targets[forge.name]?.id !== undefined && w.targets[forge.name]!.id === open?.write);
+  return open?.unsure && index !== -1 ? { code: code!, open, unsure: open.unsure, index } : undefined;
+}
+
+function stepIsDone<T extends Omit<OpenReview, 'at'>>(open: T, key: string): T {
+  const next = { ...open, done: [...open.done, key] };
+  delete next.unsure;
+  return next;
+}
+
 /**
- * The read was asked as the adapter says, and of the first page: when it does not have the whole list, there
- * is no better one to ask for.
+ * A comment whose call failed is there all the same: a new one of the token's owner, in the finding's place, with
+ * all the text that was sent. The factory's has its stamp, so one the person wrote with the same words is not it.
  */
-function askedWhole(forge: Forge, role: RoleSpec, input: Record<string, unknown>): boolean {
-  const wanted = role.with ?? {};
-  const known = new Set([...Object.keys(wanted), 'owner', 'repo', 'repository', ...(role.only ? [role.only.arg] : []), ...numberArgs(forge)]);
-  return Object.entries(wanted).every(([name, value]) => String(input[name]) === String(value)) && Object.keys(input).every((name) => known.has(name) || Number(input[name]) === 1);
+function findComment(call: Call, item: Item, read: ListRead<ThreadRead>): Item {
+  const found = unsureWrite(call, item);
+  if (!found?.open.before) return item;
+  const { code, open, unsure, index } = found;
+  const write = item.writes[index]!;
+  const finding = write.findings?.find((f) => stepDone('comment', f.id) === unsure.key);
+  const bodies = new Map(read.items.map((t) => [t.comment, t.body]));
+  const isIt = (t: ItemThread): boolean => t.path === finding?.path && t.line === finding?.line && sameWords(bodies.get(t.comment), unsure.text);
+  if (!finding || !placedComments(code, open, write).others.some(isIt)) return item;
+  return { ...setWrite(item, index, call.forge.name, release(write.targets[call.forge.name]!)), code: { ...code, openReview: stepIsDone(open, unsure.key) } };
+}
+
+/** The last step failed, and the review was sent all the same, with the text of the write. */
+function findReview(call: Call, item: Item, read: ListRead<ReviewRead>): Item {
+  const found = unsureWrite(call, item);
+  if (found?.unsure.key !== 'submit') return item;
+  const { open, unsure, index } = found;
+  return read.items.some((r) => r.id === open.id && !r.pending && sameWords(r.body, unsure.text)) ? pushed(call, item, index) : item;
 }
 
 function readsPullRequest(forge: Forge, input: Record<string, unknown>, number: number | undefined): boolean {
@@ -194,14 +248,16 @@ function linkReviews({ manifest, forge }: Call, item: Item): Item {
 function onList(call: Call, role: Exclude<ReadRole, 'pullRequest'>, answer: unknown): ((item: Item) => Item) | undefined {
   const { forge, input, at } = call;
   const { spec } = forge.adapter;
-  const usable = askedWhole(forge, spec.reads.roles[role]!, input);
+  const asked = pageAsked(forge, spec.reads.roles[role]!, input);
   if (role === 'reviews') {
     const read = readReviews(spec, input, answer);
-    return read && ((item) => withCode(item, (code) => applyReviews(code, read, usable || read.complete, at)));
+    // One that came whole is whole, however it was asked.
+    const page = read?.complete ? 1 : asked;
+    return read && ((item) => (page === undefined ? item : findReview(call, withCode(item, (code) => applyReviews(code, read, page, at)), read)));
   }
   if (role === 'threads') {
     const read = readThreads(spec, input, answer);
-    return read && ((item) => linkReviews(call, withCode(item, (code) => applyThreads(code, read, usable || read.complete, at))));
+    return read && ((item) => linkReviews(call, findComment(call, withCode(item, (code) => applyThreads(code, read, read.complete ? 1 : (asked ?? 'next'), at)), read)));
   }
   const read = readChecks(spec, role, input, answer);
   return read && ((item) => withCode(item, (code) => applyChecks(code, role, read, checkRoles(forge), at)));
@@ -366,8 +422,8 @@ function stepped(call: Call, item: Item, index: number, step: StepCall): Item {
   delete tw.retryAt;
   const code = item.code!;
   const before = code.threadsRead?.complete ? { before: code.threads.map((t) => t.comment) } : {};
-  const open = step.step === 'open' ? { write: tw.id!, sha: write.attrs?.commit ?? '', openedAt: call.at, done: [], ...before } : code.openReview!;
-  return { ...setWrite(item, index, name, tw), code: { ...code, openReview: { ...open, done: [...open.done, step.key], at: call.at } } };
+  const open: Omit<OpenReview, 'at'> = step.step === 'open' ? { write: tw.id!, sha: write.attrs?.commit ?? '', openedAt: call.at, done: [], ...before } : code.openReview!;
+  return { ...setWrite(item, index, name, tw), code: { ...code, openReview: { ...stepIsDone(open, step.key), at: call.at } } };
 }
 
 /** The review a step of this write adds to is open on the board. */
@@ -382,7 +438,7 @@ function failed(call: Call, item: Item, index: number, reason: string, step: Ste
   const next = setWrite(item, index, name, tw);
   // The call may have gone through all the same: what depends on it waits for reads made after this.
   if (write.op === 'reply_review_comment') return withCode(next, (code) => ({ ...code, repliedAt: call.at }));
-  return step ? withCode(next, (code) => ({ ...code, openReview: { ...code.openReview!, at: call.at } })) : next;
+  return step ? withCode(next, (code) => ({ ...code, openReview: { ...code.openReview!, at: call.at, unsure: { key: step.key, text: sentText(call) } } })) : next;
 }
 
 async function recordWrite(call: Call): Promise<ResultOutcome> {
