@@ -25,13 +25,15 @@ export type GraphNode =
  * final product. With routes (issue #106, spec 007 R18): `route` goes from the station where the line
  * splits to the first station of a route (or to its final product, for a route with no stations), and
  * `loop` from a station back to an earlier one; both, and the `ends` of each route, carry `route`, the
- * value of the product's `route` field that chooses them.
+ * value of the product's `route` field that chooses them. A loop that leaves its station before the
+ * delivery has `early` (spec 009 R16).
  */
 export interface GraphEdge {
   from: string;
   to: string;
   kind: 'feeds' | 'starts' | 'delivers' | 'receives' | 'ends' | 'route' | 'loop';
   route?: string;
+  early?: true;
 }
 
 export interface PlantGraph {
@@ -81,7 +83,7 @@ function lineGraph(line: Line, byId: Map<string, Station>, nodes: GraphNode[], e
     add({ from: lineId(line.name), to: productId(route.delivers), kind: 'ends', route: route.name });
   }
   if (!line.routes?.length) add({ from: lineId(line.name), to: productId(line.delivers), kind: 'ends' });
-  for (const loop of line.loops ?? []) add({ from: station(loop.from), to: station(loop.to), kind: 'loop', route: loop.name });
+  for (const loop of line.loops ?? []) add({ from: station(loop.from), to: station(loop.to), kind: 'loop', route: loop.name, ...(loop.early ? { early: true } : {}) });
 }
 
 const edgeKey = (e: GraphEdge) => `${e.from} ${e.kind} ${e.to} ${e.route ?? ''}`;
@@ -120,6 +122,8 @@ function mermaidId(id: string): string {
 /** An edge label: the route's name, which the preset keeps to `[a-z0-9-]`. */
 const routeLabel = (name: string) => name.replace(/[^a-z0-9-]/g, '');
 const label = (text: string) => `"${text.replace(/"/g, '#quot;')}"`;
+/** An `early` loop says so after its name; the quotes let the label have parentheses. */
+const loopLabel = (e: GraphEdge) => (e.early ? label(`${routeLabel(e.route!)} (early)`) : routeLabel(e.route!));
 
 function nodeLine(node: GraphNode): string {
   const id = mermaidId(node.id);
@@ -149,7 +153,7 @@ function mermaidEdges(graph: PlantGraph): string[] {
     if (e.kind === 'feeds') return [`  ${mermaidId(e.from)} --> ${mermaidId(first.get(e.to)!)}`];
     if (e.kind === 'delivers' || e.kind === 'receives') return [`  ${mermaidId(e.from)} --> ${mermaidId(e.to)}`];
     if (e.kind === 'route') return [`  ${mermaidId(e.from)} -->|${routeLabel(e.route!)}| ${mermaidId(e.to)}`];
-    if (e.kind === 'loop') return [`  ${mermaidId(e.from)} -.->|${routeLabel(e.route!)}| ${mermaidId(e.to)}`];
+    if (e.kind === 'loop') return [`  ${mermaidId(e.from)} -.->|${loopLabel(e)}| ${mermaidId(e.to)}`];
     return [];
   });
 }

@@ -89,9 +89,21 @@ changedBeforeWrite:              # opcional: a issue muda entre a leitura e a gr
   description: "..."
 repo:                            # opcional: arquivos do repositório de teste (caminho relativo → conteúdo);
   src/total.js: "..."            # obrigatório na diagnosticar, que reproduz o bug no código
+change:                          # opcional (spec 009): segundo commit, na branch do item; null apaga o arquivo
+  src/total.js: "..."
+pullRequest:                     # opcional (spec 009): o pull request dessa branch, dado como texto
+  title: "..."
+  body: "..."
+  checks: passing                # opcional: pending, passing ou failing
+  reviews:                       # opcional
+    - "..."
 expect:
   - "a descrição tem critério de aceite que dá para testar"
 ```
+
+Num caso com `repo` ou `change`, o juiz recebe também o `git diff` da pasta contra a base (o `repo`),
+com a mudança do caso e o que a máquina mudou
+([spec 009](../../009-repository-forge/contracts/stations.md#bench)).
 
 Ao menos três casos por estação do primeiro corte. Nenhum dado real de cliente.
 

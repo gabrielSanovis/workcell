@@ -54,7 +54,7 @@ state); see [contracts/configuration.md](contracts/configuration.md#rules).
 | `delivers` | `delivers` | the last station's `produces` |
 | `origin` | the plant's single origin (not a preset key) | the plant's single origin |
 | `routes` | `routes` (issue #106): name → `{ stations, delivers }` | — |
-| `loops` | `loops` (issue #106): name → `{ from, to }` | — |
+| `loops` | `loops` (issue #106): name → `{ from, to, early? }` (`early`: [spec 009, R16](../009-repository-forge/research.md#r16-leaving-a-station-before-the-delivery)) | — |
 
 A line with routes has one **path** per route: the line's stations followed by the route's, ending in
 the route's `delivers`. A line without routes has one path, itself.
@@ -72,6 +72,7 @@ the route's `delivers`. A line without routes has one path, itself.
 5. Exactly one origin, on the enabled external target, with `trigger: manual` (`single-origin`).
 6. On a plant on 4 (issue #105, [research R12](research.md#r12-the-chain-validate-checks-issue-105)):
    a line's first station that receives products gets them from outside the line
+   or from a declared loop of the line ([spec 009, R14](../009-repository-forge/research.md#r14-what-this-changes-in-specs-007-and-008))
    (`product-without-origin`), never from another line (`implicit-line-dependency`); no station takes
    back what a later station of its line delivers (`line-without-final-product` for the line's own
    product, `undeclared-cycle` for any other).

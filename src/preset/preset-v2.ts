@@ -76,17 +76,18 @@ function readRoutes(r: Reader, value: unknown, line: string): Route[] {
   });
 }
 
-/** `lines.<name>.loops`: loop name → `{ from, to }`, a declared way back (R17). */
+/** `lines.<name>.loops`: loop name → `{ from, to, early? }`, a declared way back (R17; `early`, spec 009 R16). */
 function readLoops(r: Reader, value: unknown, line: string): Loop[] {
   const map = r.record(value, `${line}.loops`);
   return Object.entries(map ?? {}).flatMap(([name, v]) => {
     const field = `${line}.loops.${name}`;
     const loop = r.record(v, field);
     if (!loop) return [];
-    r.onlyKeys(loop, field, ['from', 'to']);
+    r.onlyKeys(loop, field, ['from', 'to', 'early']);
     const from = r.string(loop.from, `${field}.from`);
     const to = r.string(loop.to, `${field}.to`);
-    return from && to ? [{ name, from, to }] : [];
+    const early = r.boolean(loop.early, `${field}.early`, false);
+    return from && to ? [{ name, from, to, ...(early ? { early } : {}) }] : [];
   });
 }
 
@@ -158,7 +159,8 @@ export function checkRoutes(line: Line, byId: Map<string, Station>, file: string
 
 /**
  * A loop goes from a station of the line back to an earlier one on the same path, which takes what
- * the later one delivers (`broken-loop`).
+ * the later one delivers (`broken-loop`). An `early` loop leaves before that delivery, so `to` does not
+ * have to receive it, and `from` has to write the comment that carries the route (spec 009 R16).
  */
 export function checkLoops(line: Line, byId: Map<string, Station>, file: string, diag: Diagnostics): void {
   for (const loop of line.loops ?? []) {
@@ -166,7 +168,9 @@ export function checkLoops(line: Line, byId: Map<string, Station>, file: string,
     const [from, to] = [byId.get(loop.from), byId.get(loop.to)];
     const back = linePaths(line).some((p) => p.stations.indexOf(loop.to) >= 0 && p.stations.indexOf(loop.to) < p.stations.indexOf(loop.from));
     if (!back) diag.error(file, field, 'broken-loop', t('preset.loopNotBack', { loop: loop.name, from: loop.from, to: loop.to, line: line.name }));
-    else if (from && to && !to.accepts.includes(from.produces)) {
+    else if (loop.early) {
+      if (from && !from.writes.includes('add_comment')) diag.error(file, field, 'broken-loop', t('preset.loopEarlyNoComment', { loop: loop.name, from: from.id }));
+    } else if (from && to && !to.accepts.includes(from.produces)) {
       diag.error(file, field, 'broken-loop', t('preset.loopNotReceived', { loop: loop.name, from: from.id, produces: from.produces, to: to.id }));
     }
   }
