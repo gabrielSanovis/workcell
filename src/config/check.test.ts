@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { looksLikeSecret, Reader, rejectSecrets } from './check.js';
 import { FAKE_GITHUB_TOKEN } from '../testing/fixtures.js';
 import { Diagnostics } from './diagnostics.js';
+import { hasKnownSecret } from './secrets.js';
 import { compareVersions, isValidRange, parseVersion, satisfies } from './semver.js';
 
 test('valores com cara de segredo', () => {
@@ -34,6 +35,34 @@ test('nomes, endereços, versões e textos comuns não são segredo', () => {
   ]) {
     assert.equal(looksLikeSecret(s), false, s);
   }
+});
+
+test('in code, a name that starts like a key is not one, and a key is', () => {
+  for (const line of [
+    '.sk-folding-cube { }',
+    'import x from "sk-learn-helpers"',
+    '<div class="sk-loading-spinner">',
+    '.sk-cube-grid-loading-animation-2 { }',
+    'const github_pat_expires_at = 90;',
+  ]) {
+    assert.equal(hasKnownSecret(line), false, line);
+  }
+  const body = 'aB3dE5gH7jK9mN1pQ3sT5vX7';
+  const keys = [
+    ['sk', body + body],
+    ['sk', '8f14e45fceea167a5a36dedd4bea2543'],
+    ['sk', 'proj', `${body}_${body}-${body}`],
+    ['sk', 'ant', 'api03', `${body}-${body}_${body}-AA`],
+    ['sk', 'or', 'v1', '8f14e45fceea167a5a36dedd4bea2543'.repeat(2)],
+  ].map((parts) => parts.join('-'));
+  for (const key of [...keys, ['github', 'pat', body.slice(0, 22), body + body].join('_')]) {
+    for (const line of [key, `const key = "${key}";`, `https://x.example/?token=${key}`]) assert.equal(hasKnownSecret(line), true, line);
+  }
+});
+
+test('in the configuration, a short value that starts with sk- still counts', () => {
+  assert.equal(looksLikeSecret(['sk', 'folding', 'cube'].join('-')), true);
+  assert.equal(looksLikeSecret(`x=${['sk', 'folding', 'cube'].join('-')}`), true);
 });
 
 test('rejectSecrets aponta o caminho do campo', () => {

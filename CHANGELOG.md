@@ -44,6 +44,9 @@ estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração m
 - The package has `factory-repo`, the engine's MCP server for git (#159, spec 009): it checks out an item's branch,
   commits only the files asked for and pushes only what the factory committed, never with force. It takes no
   branch, remote or option of git from the agent. **No factory gets it yet**: `apply` does not write it.
+- On Windows, the session start check no longer runs a `git.exe` that is in the project's folder (#159). It takes
+  the installed git from `PATH`, skipping relative entries and folders inside the project. A git that exists only
+  inside the project is not used.
 - For preset authors (#155): a loop of a line may have `early: true`, to send the issue back **before** the
   station delivers, with only a comment. `to` does not have to receive the product, and `from` has to list
   `add_comment` in `writes`. The graph and the generated skills say it. A preset without it generates the same texts.

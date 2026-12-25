@@ -1,5 +1,6 @@
 import { type ChildProcess, spawn } from 'node:child_process';
 import { join } from 'node:path';
+import { gitProgram } from '../util/git-program.js';
 import { RepoError } from './error.js';
 
 /**
@@ -75,9 +76,9 @@ function stopTree(child: ChildProcess, then: () => void): void {
   then();
 }
 
-function start(args: readonly string[], cwd: string, env: NodeJS.ProcessEnv, { input, timeoutMs = LOCAL_MS }: GitOptions): Promise<GitResult> {
+function start(program: string, args: readonly string[], cwd: string, env: NodeJS.ProcessEnv, { input, timeoutMs = LOCAL_MS }: GitOptions): Promise<GitResult> {
   return new Promise((resolve) => {
-    const child = spawn('git', args, { cwd, env, windowsHide: true, detached: process.platform !== 'win32', stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(program, args, { cwd, env, windowsHide: true, detached: process.platform !== 'win32', stdio: ['pipe', 'pipe', 'pipe'] });
     const out: Buffer[] = [];
     const err: Buffer[] = [];
     let size = 0;
@@ -116,8 +117,10 @@ export function createGit(cwd: string, env: NodeJS.ProcessEnv, keyVariables: rea
   const keyValues = Object.entries(env).flatMap(([name, value]) => (names.has(name.toUpperCase()) && value !== undefined && value.length >= MIN_KEY_LENGTH ? [value] : []));
   const childEnv = { ...without(env, [...keyVariables, ...REPOSITORY_VARIABLES]), ...NO_QUESTIONS };
   const clean = cleaner(keyValues);
+  const program = gitProgram(cwd, childEnv);
   // `git replace` can swap the content of a commit for another one: what is checked must be what is sent.
-  const run = (args: readonly string[], opts: GitOptions = {}): Promise<GitResult> => start(['--no-replace-objects', '--literal-pathspecs', ...args], cwd, childEnv, opts);
+  const run = async (args: readonly string[], opts: GitOptions = {}): Promise<GitResult> =>
+    program === undefined ? { code: null, stdout: '', stderr: 'git was not found in PATH' } : start(program, ['--no-replace-objects', '--literal-pathspecs', ...args], cwd, childEnv, opts);
   return {
     clean,
     keyValues,

@@ -28,5 +28,13 @@ function isTokenShaped(value: string): boolean {
 
 const PRIVATE_KEY = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY( BLOCK)?-----/;
 
+/**
+ * The same formats for a text that is code. There `sk-` and `github_pat_` also start ordinary names
+ * (`.sk-folding-cube`, `github_pat_expires_at`), so after them it takes a body that looks generated: 20
+ * characters or more, 12 of them letters and digits in a row, in a run that has a digit.
+ */
+const GENERATED_BODY = String.raw`(?=[A-Za-z0-9_-]{20})[A-Za-z0-9_-]{0,200}?(?=[A-Za-z]{0,64}\d)[A-Za-z0-9]{12}`;
+const SECRET_IN_CODE = new RegExp(String.raw`(^|[^A-Za-z0-9])((ghp_|gho_|xox[abpr]-|ATATT)[A-Za-z0-9_-]{10,}|(sk-|github_pat_)${GENERATED_BODY}|AKIA[0-9A-Z]{12}|eyJ[A-Za-z0-9_-]{10,}\.)`);
+
 /** A text with a known format of key in it: certain enough to refuse, unlike the general rule above. */
-export const hasKnownSecret = (text: string): boolean => EMBEDDED_SECRET.test(text) || PRIVATE_KEY.test(text);
+export const hasKnownSecret = (text: string): boolean => SECRET_IN_CODE.test(text) || PRIVATE_KEY.test(text);

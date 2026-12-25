@@ -126,8 +126,10 @@ The push comes before the inspection, so a secret in a commit is public (or in t
 reads the diff. `commit` and `push_branch` read the added lines and the message of each commit, and refuse
 (`repo.secret`):
 
-- the known formats of keys and tokens, the ones `looksLikeSecret` has today (`src/config/check.ts`), plus the
-  header of a private key (`-----BEGIN ... PRIVATE KEY-----`);
+- the known formats of keys and tokens, the ones `looksLikeSecret` has today (`src/config/secrets.ts`), plus the
+  header of a private key (`-----BEGIN ... PRIVATE KEY-----`). After `sk-` and `github_pat_`, which also start
+  ordinary names (`.sk-folding-cube`), the body has to look generated: 20 characters or more, 12 of them letters
+  and digits in a row, in a run that has a digit. The rule of the configuration does not ask for this;
 - the value of any key variable of the plant that this server has.
 
 The refusal gives the file and the line, never the value.
@@ -157,6 +159,10 @@ compared with an older one.
 ## Running git
 
 - By argument list, never through a shell; `--` before every path.
+- On Windows, by the full path of the first `git.exe` in `PATH`, skipping empty and relative entries and the
+  folders of the project: a bare name is looked for in the current folder first, so a `git.exe` in the project
+  would run. With none, the call fails (`repo.git`). The environment does not change for this, since git and
+  the project's git hooks inherit it.
 - With the environment of the server **minus** the key variables of every target, and with
   `GIT_TERMINAL_PROMPT=0`: a missing credential is an error, not a question nobody sees.
 - With a time limit per command, which stops git and every process it started. The calls to one server run one at a time; between two sessions, git's own lock

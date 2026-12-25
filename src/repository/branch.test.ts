@@ -3,11 +3,19 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { setLocale } from '../i18n/locale.js';
+import { plantGit, searchCurrentFolder } from '../testing/planted-git.js';
 import { BRANCH, KEY, repositoryProject, scenario, refused, commitArgs, push, oneCommit, type Made } from '../testing/repository.js';
 
 /** `factory-repo` against a bare repository in a folder: branch. After each test the remote has only the item's branch (SC-004). */
 
 setLocale('en');
+
+test('a git.exe in the root of the project is not the git that runs', { skip: process.platform !== 'win32' && 'only Windows looks in the current folder' }, async (t) => {
+  const p = await repositoryProject(t);
+  searchCurrentFolder(t);
+  plantGit(p.top);
+  assert.deepEqual(await p.ok('branch_status'), { branch: BRANCH, base: 'main', baseCommit: p.first, checkedOut: false, tip: null, ahead: 0, remote: null, clean: false });
+});
 
 scenario('a branch from start to push: only the asked file, with the trailers, and nothing else on the remote', async (p) => {
   assert.deepEqual(await p.ok('start_branch'), { branch: BRANCH, base: 'main', baseCommit: p.first, resumed: false });

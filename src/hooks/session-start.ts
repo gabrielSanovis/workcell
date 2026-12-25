@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { MIN_NODE_MAJOR } from '../board/hook-commands.js';
+import { gitProgram } from '../util/git-program.js';
 import { sha256Text } from '../util/hash.js';
 import { boardPath, type HookIO, isEnforced, isRecord, list, type Loose, message, projectDir, readJsonFile, readLocalConfig, readManifest, readPayload, s } from './common.js';
 
@@ -107,7 +108,9 @@ class SessionStart {
 
   /** git with a time limit and no credential prompt: session start cannot be left waiting. */
   private git(args: string[], timeoutMs = 5000): GitResult | null {
-    const r = spawnSync('git', args, {
+    const program = gitProgram(this.project, this.io.env);
+    if (program === undefined) return null;
+    const r = spawnSync(program, args, {
       cwd: this.project,
       encoding: 'utf8',
       timeout: timeoutMs,
