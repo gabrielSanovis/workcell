@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { gitProgram } from '../util/git-program.js';
 import type { BatchFinding } from './code.js';
 
 /**
@@ -106,7 +107,12 @@ const HASH = /^[0-9a-f]{40,64}$/;
 function runGit(root: string, env: NodeJS.ProcessEnv, args: string[], timeout: number): Promise<string> {
   const clean = Object.fromEntries(Object.entries(env).filter(([name]) => !/^GIT_/i.test(name)));
   return new Promise((resolve, reject) => {
-    execFile('git', args, { cwd: root, env: clean, timeout, maxBuffer: 256 * 1024 * 1024, windowsHide: true }, (error, stdout, stderr) => {
+    const program = gitProgram(root, clean);
+    if (program === undefined) {
+      reject(new Error('spawn git ENOENT'));
+      return;
+    }
+    execFile(program, args, { cwd: root, env: clean, timeout, maxBuffer: 256 * 1024 * 1024, windowsHide: true }, (error, stdout, stderr) => {
       if (error) reject(new Error(stderr.trim() || error.message));
       else resolve(stdout);
     });

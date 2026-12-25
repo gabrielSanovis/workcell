@@ -94,9 +94,34 @@ export async function bundleHooks(outfile = HOOKS_OUTFILE) {
   return outfile;
 }
 
+/** Size limit of the bundle of `factory-repo`: it is committed in every project with a forge target. */
+const REPO_MAX_BYTES = 1024 * 1024;
+export const REPO_OUTFILE = fileURLToPath(new URL('bin/repo.mjs', root));
+
+/** The engine's MCP server for git (spec 009): `apply` will write it to `.claude/factory/repo.mjs`. */
+export async function bundleRepo(outfile = REPO_OUTFILE) {
+  await build({
+    entryPoints: [fileURLToPath(new URL('src/repository/main.ts', root))],
+    outfile,
+    bundle: true,
+    platform: 'node',
+    format: 'esm',
+    target: 'node24',
+    minify: true,
+    legalComments: 'eof',
+    banner: { js: "import { createRequire as __repoRequire } from 'node:module';\nconst require = __repoRequire(import.meta.url);" },
+    define: { FACTORY_VERSION: JSON.stringify(version), FACTORY_BUILTIN_ADAPTERS: ADAPTERS },
+    logLevel: 'warning',
+  });
+  const size = statSync(outfile).size;
+  if (size > REPO_MAX_BYTES) throw new Error(`the factory-repo bundle has ${size} bytes; the limit is ${REPO_MAX_BYTES}`);
+  return outfile;
+}
+
 export async function bundle(outfile = fileURLToPath(new URL('bin/workcell.js', root))) {
   const board = readFileSync(await bundleBoard(), 'utf8');
   const hooks = readFileSync(await bundleHooks(), 'utf8');
+  await bundleRepo();
   await build({
     entryPoints: [fileURLToPath(new URL('src/main.ts', root))],
     outfile,

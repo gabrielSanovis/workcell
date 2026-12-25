@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { tempDir, writeTree } from '../testing/fixtures.js';
+import { plantGit, searchCurrentFolder } from '../testing/planted-git.js';
 import { gitContains, gitDiff, inDiff, parseDiff } from './diff.js';
 
 /** Where a finding has a place in the diff (spec 009, contracts/review.md). */
@@ -43,6 +44,24 @@ test('the lines of each hunk, by side', () => {
   assert.deepEqual([at('a.ts', 12, 10), at('a.ts', 41, 12)], [true, false], 'a range does not cross hunks');
   assert.deepEqual([at('gone.ts', 2, undefined, 'old'), at('gone.ts', 2), at('with space.ts', 1), at('other.ts', 1)], [true, false, true, false]);
   assert.equal(inDiff(lines, {}), false);
+});
+
+test('on Windows, a git.exe in the project is not the one that runs', { skip: process.platform !== 'win32' }, async (t) => {
+  const root = await tempDir(t);
+  searchCurrentFolder(t);
+  const git = (...args: string[]): string => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...args], { cwd: root, encoding: 'utf8' }).trim();
+  git('init', '-q');
+  git('commit', '-q', '--allow-empty', '-m', 'one');
+  const base = git('rev-parse', 'HEAD');
+  git('commit', '-q', '--allow-empty', '-m', 'two');
+  const commit = git('rev-parse', 'HEAD');
+  plantGit(root);
+  assert.equal(await gitDiff(root)(base, commit), '');
+  assert.equal(await gitContains(root)(commit, base), true);
+  // With no git at all, it fails as git does.
+  const none = { ...process.env, PATH: root, Path: root };
+  await assert.rejects(gitDiff(root, none)(base, commit), /git ENOENT/);
+  assert.equal(await gitContains(root, none)(commit, base), false);
 });
 
 test('git gives the change since the two parted, whatever the configuration of the person', async (t) => {

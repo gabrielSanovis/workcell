@@ -7,6 +7,7 @@ import { compareVersions, parseVersion, type Version } from '../config/semver.js
 import { t } from '../i18n/index.js';
 import { FIND_RUNNER, POWERSHELL_RUNNERS, UNIX_RUNNERS, WINDOWS_RUNNERS } from '../util/shell-runners.js';
 import type { HookProbe, McpServerConfig, ProviderAdapter } from './adapter.js';
+import { GUARD_FILES } from './claude-code-guard-files.js';
 import { personMessage, userHome } from './claude-code-transcript.js';
 
 /** The hooks' `onFailure: block` (https://code.claude.com/docs/en/hooks) exists from 2.1.295 on. */
@@ -226,6 +227,8 @@ function commandForms(command: string): string[] {
 /** O Claude Code: hooks no `.claude/settings.json`, na forma exec (`command` e `args`). */
 export const claudeCode: ProviderAdapter = {
   settingsFile: SETTINGS,
+
+  guardFiles: GUARD_FILES,
 
   agentFile: (name) => `.claude/agents/${name}.md`,
 

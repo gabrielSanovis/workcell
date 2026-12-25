@@ -7,6 +7,7 @@ import { runApply } from '../commands/run.js';
 import { HOOKS_BUNDLE } from '../generate/hooks.js';
 import { fakeGit, PROJECT_CONFIG, projectFixture, tempDir, writeTree } from '../testing/fixtures.js';
 import { runHook } from '../testing/hooks.js';
+import { plantGit, searchCurrentFolder } from '../testing/planted-git.js';
 import { nodeTooOld, sessionStart } from './session-start.js';
 
 const HOOK = 'session-start';
@@ -73,6 +74,13 @@ test('clone atrás da main nos arquivos da fábrica: avisa como atualizar e não
   assert.match(out.systemMessage, /1 aviso\(s\)/);
   assert.match(out.systemMessage, /A fábrica deste clone está 1 commit\(s\) atrás da main\. Atualize da main/);
   assert.equal(git(clone, 'rev-parse', 'HEAD'), head);
+});
+
+test('a git.exe in the root of the project is not the git that runs', { skip: process.platform !== 'win32' && 'only Windows looks in the current folder' }, async (t) => {
+  const { clone } = await computers(t, { behind: true });
+  searchCurrentFolder(t);
+  plantGit(clone);
+  assert.deepEqual(codes(clone), ['factory-outdated']);
 });
 
 test('mudança na main fora dos arquivos da fábrica não conta', async (t) => {
