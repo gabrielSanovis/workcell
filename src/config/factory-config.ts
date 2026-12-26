@@ -224,9 +224,18 @@ export function statusText(config: FactoryConfig, state: string, types: readonly
     const status = config.tracker.statesByType?.[t]?.[state];
     return status === undefined || status === general ? [] : [{ type: issueTypeName(config, t), status }];
   });
-  if (general === undefined && own.length === 0) return placeText(config, state) ?? `"${state}"`;
-  if (general === undefined && own.every((o) => o.status === own[0]!.status)) return `"${own[0]!.status}"`;
-  return [...(general === undefined ? [] : [`"${general}"`]), ...own.map((o) => t('generated.status.byType', { type: o.type, status: o.status }, config.locale))].join('; ');
+  if (general === undefined) return ownStatusText(config, state, types, own);
+  return [`"${general}"`, ...own.map((o) => t('generated.status.byType', o, config.locale))].join('; ');
+}
+
+/** The status of a state that only has one by type. A product in the pull request may have none in some types (spec 009). */
+function ownStatusText(config: FactoryConfig, state: string, types: readonly string[], own: { type: string; status: string }[]): string {
+  const place = placeText(config, state);
+  if (own.length === 0) return place ?? `"${state}"`;
+  const others = place === undefined ? [] : types.filter((type) => statusName(config.tracker, state, type) === undefined);
+  if (others.length === 0 && own.every((o) => o.status === own[0]!.status)) return `"${own[0]!.status}"`;
+  const inPullRequest = others.length === 0 ? [] : [t('generated.status.othersInPullRequest', { types: others.map((type) => issueTypeName(config, type)).join(', '), place: place! }, config.locale)];
+  return [...own.map((o) => t('generated.status.byType', o, config.locale)), ...inPullRequest].join('; ');
 }
 
 /** Where a product that has no status is: in the pull request of the forge, and the issue keeps the status it had. */

@@ -1,7 +1,7 @@
 import { type PlantForge, plantForge } from '../generate/repository.js';
-import type { StationSetup } from '../config/factory-config.js';
+import { issueTypeName, type StationSetup, statusName } from '../config/factory-config.js';
 import type { FactoryModel } from '../factory.js';
-import { type MessageKey, t } from '../i18n/index.js';
+import { type Locale, type MessageKey, t } from '../i18n/index.js';
 import { type EngineOperation, type ForgeWrite, isEngineOperation, isForgeWrite, isTrackerWrite } from '../preset/model.js';
 import { BRANCH_STATUS, GIT_WRITES, REPO_SERVER } from '../repository/names.js';
 import { mcpToolName } from '../tracker/registry.js';
@@ -71,12 +71,26 @@ export function inspectorReads(model: FactoryModel, setup: StationSetup): string
   return forge ? [mcpToolName(REPO_SERVER, BRANCH_STATUS), ...forge.adapter.readTools.map((tool) => mcpToolName(forge.target.mcpServer, tool))] : [];
 }
 
-/** How the product the station delivers gets to the pull request; nothing when it lives only in the tracker. */
-export function deliveryText(model: FactoryModel, { station }: StationSetup): string {
-  const place = model.config.forge?.places[station.produces];
+/** The rule about the code and the merge: a machine that has `merge` sends it in the batch, and by no other way. */
+export function codeRule(setup: StationSetup, locale: Locale): string {
+  const merges = setup.machine.can.includes('merge');
+  if (!changesCode(setup)) return t(merges ? 'generated.rule.noCodeButMerge' : 'generated.rule.noCode', {}, locale);
+  return t('generated.rule.code', { merge: t(merges ? 'generated.rule.code.merge' : 'generated.rule.code.noMerge', {}, locale) }, locale);
+}
+
+/**
+ * How the product the station delivers gets to the pull request; nothing when it lives only in the tracker.
+ * The board refuses the transition of a type that has no status for it, so the text says in which `types` there is one.
+ */
+export function deliveryText({ config }: FactoryModel, { station: { produces } }: StationSetup, types: readonly string[]): string {
+  const place = config.forge?.places[produces];
   if (place === undefined) return '';
-  const { locale } = model.config;
-  const isTracked = model.config.tracker.states[station.produces] !== undefined || Object.values(model.config.tracker.statesByType ?? {}).some((states) => states[station.produces] !== undefined);
-  const how = t(place === 'review' ? 'generated.delivery.review' : 'generated.delivery.pullRequest', { produces: station.produces, place }, locale);
-  return how + t(isTracked ? 'generated.delivery.andStatus' : 'generated.delivery.noStatus', { produces: station.produces }, locale);
+  const { locale, tracker } = config;
+  const hasStatus = (type: string): boolean => statusName(tracker, produces, type) !== undefined;
+  const names = (list: string[]): string => list.map((type) => issueTypeName(config, type)).join(', ');
+  const tracked = types.filter(hasStatus);
+  const untracked = types.filter((type) => !hasStatus(type));
+  const how = t(place === 'review' ? 'generated.delivery.review' : 'generated.delivery.pullRequest', { produces, place }, locale);
+  if (tracked.length > 0 && untracked.length > 0) return how + t('generated.delivery.someStatus', { produces, tracked: names(tracked), untracked: names(untracked) }, locale);
+  return how + t(untracked.length === 0 ? 'generated.delivery.andStatus' : 'generated.delivery.noStatus', { produces }, locale);
 }

@@ -5,10 +5,13 @@ import type { Reader } from './check.js';
 export const IMPACT_LEVELS = ['low', 'medium', 'high'] as const;
 export type ImpactLevels = Partial<Record<(typeof IMPACT_LEVELS)[number], string[]>>;
 
-/** Relative to the repository's root, with `/`: the paths come from git, which writes them so. */
+/**
+ * Relative to the repository's root, with `/`: the paths come from git, which writes them so. A pattern
+ * git never writes (`./x`, `x/`, `x//y`) would match nothing, and a `high` would count for nothing.
+ */
 function isPattern(value: unknown): value is string {
-  if (typeof value !== 'string' || value.trim() === '' || value.includes('\\')) return false;
-  return !value.startsWith('/') && !/^[A-Za-z]:/.test(value) && !value.split('/').includes('..');
+  if (typeof value !== 'string' || value !== value.trim() || value.includes('\\') || /^[A-Za-z]:/.test(value)) return false;
+  return !value.split('/').some((part) => ['', '.', '..'].includes(part));
 }
 
 /** `**` alone, or only with other `*` and `/`: no path of the repository is left out. */

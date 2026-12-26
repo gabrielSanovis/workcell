@@ -20,6 +20,8 @@ export const en = {
   'generated.delivery.review': '- `{produces}` is a review of the pull request: `submit_review` delivers it.',
   'generated.delivery.andStatus': ` The transition to \`{produces}\` is the
   last write.`,
+  'generated.delivery.someStatus': ` In {tracked}, the transition to \`{produces}\` is the
+  last write. In {untracked}, the batch has no transition: the issue keeps its status.`,
   'generated.delivery.noStatus': ' The issue keeps its status, with no transition to `{produces}`.',
   'generated.op.open_pull_request': '`issue="<key>" commit="<full hash>"`; fields `summary` (the title, required), `description` (required)',
   'generated.op.update_pull_request': '`issue="<key>" commit="<full hash>"`; field `description` (required), which replaces only the part this station wrote',
@@ -48,14 +50,18 @@ export const en = {
   The rules of the forge are in \`{doc}\`.
 `,
   'generated.rule.noCode': '- No merge, push or code change at this station.',
+  'generated.rule.noCodeButMerge': '- No push or code change at this station. The merge goes out only as a write of the approved batch.',
   'generated.rule.code': `- The code goes to the repository only by the calls of the section "Repository": no \`git commit\`, \`git push\`
-  or program of the forge in a shell, and no merge. The files of the factory and of the agent configuration are
+  or program of the forge in a shell{merge}. The files of the factory and of the agent configuration are
   not changed here.`,
+  'generated.rule.code.noMerge': ', and no merge',
+  'generated.rule.code.merge': '; the merge goes out only as a write of the approved batch',
   'generated.existing.pullRequest': 'pull request: when the item already has one open, the batch has `update_pull_request`, not `open_pull_request`;',
   'generated.existing.reviews': 'review: one of this station on the same commit is not sent again;',
   'generated.step.repository': `Commit and send the branch with the calls of the section "Repository", before the inspection: the batch names
    the commit, and the inspector reads it.`,
   'generated.status.byType': 'in {type}, "{status}"',
+  'generated.status.othersInPullRequest': 'in {types}, {place}',
   'generated.doc.statusByType': 'in {type}, {status}',
   'generated.route.unavailable': ' (no issue type in {tracker}: unavailable)',
   'generated.route.split': '; after {station}, by the `route` of its decision: {routes}',
@@ -454,6 +460,8 @@ export const ptBR: Record<keyof typeof en, string> = {
   'generated.delivery.review': '- `{produces}` é uma revisão do pull request: `submit_review` o entrega.',
   'generated.delivery.andStatus': ` A transição para \`{produces}\` é a
   última escrita.`,
+  'generated.delivery.someStatus': ` Em {tracked}, a transição para \`{produces}\` é a
+  última escrita. Em {untracked}, o lote não leva transição: a issue fica com o status que tem.`,
   'generated.delivery.noStatus': ' A issue fica com o status que tem, sem transição para `{produces}`.',
   'generated.op.open_pull_request': '`issue="<chave>" commit="<hash completo>"`; campos `summary` (o título, obrigatório), `description` (obrigatório)',
   'generated.op.update_pull_request': '`issue="<chave>" commit="<hash completo>"`; campo `description` (obrigatório), que troca só a parte que esta estação escreveu',
@@ -482,14 +490,18 @@ export const ptBR: Record<keyof typeof en, string> = {
   As regras do forge estão em \`{doc}\`.
 `,
   'generated.rule.noCode': '- Nada de merge, push ou alteração de código nesta estação.',
+  'generated.rule.noCodeButMerge': '- Nada de push ou alteração de código nesta estação. O merge só sai como escrita do lote aprovado.',
   'generated.rule.code': `- O código vai ao repositório só pelas chamadas da seção "Repositório": nada de \`git commit\`, \`git push\`
-  ou programa do forge em um shell, nem de merge. Os arquivos da fábrica e da configuração do agente não
+  ou programa do forge em um shell{merge}. Os arquivos da fábrica e da configuração do agente não
   mudam aqui.`,
+  'generated.rule.code.noMerge': ', nem de merge',
+  'generated.rule.code.merge': '; o merge só sai como escrita do lote aprovado',
   'generated.existing.pullRequest': 'pull request: quando o item já tem um aberto, o lote leva `update_pull_request`, não `open_pull_request`;',
   'generated.existing.reviews': 'revisão: uma desta estação no mesmo commit não é enviada de novo;',
   'generated.step.repository': `Commite e envie a branch com as chamadas da seção "Repositório", antes da inspeção: o lote diz o
    commit, e o inspetor o lê.`,
   'generated.status.byType': 'em {type}, "{status}"',
+  'generated.status.othersInPullRequest': 'em {types}, {place}',
   'generated.doc.statusByType': 'em {type}, {status}',
   'generated.route.unavailable': ' (sem tipo de issue no {tracker}: indisponível)',
   'generated.route.split': '; depois de {station}, pela `route` da decisão: {routes}',

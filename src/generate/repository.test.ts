@@ -186,6 +186,43 @@ test('the skill of a station has the calls it can make, and what lives in the pu
   for (const text of ['acme/shop', 'main', 'factory/{key}', 'mcp__github-code__']) assert.ok(doc.includes(text), text);
 });
 
+/** The project with `merge` in the station and in its machine. */
+const withMerge = (id: string, config = FORGE_CONFIG): Record<string, string> =>
+  forgeProject(config, Object.fromEntries([`stations/${id}.md`, `machines/${id}-machine.md`].map((path) => [path, forgePreset()[path]!.replace(/^(writes|can): \[/m, '$1: [merge, ')])));
+
+test('a machine with merge: the skill sends it in the batch, and does not forbid what it lists', async (t) => {
+  const rule = async (id: string, config?: string): Promise<string> => {
+    const text = (await applied(t, withMerge(id, config))).files[`.claude/skills/factory-${id}/SKILL.md`]!;
+    assert.match(text, /- `merge`: `issue=/);
+    assert.doesNotMatch(text, /[Nn]o merge|Nada de merge|nem de merge/);
+    return text;
+  };
+  assert.match(await rule('review'), /- No push or code change at this station\. The merge goes out only as a write of the approved batch\./);
+  assert.match(await rule('implement'), /no `git commit`, `git push`\n {2}or program of the forge in a shell; the merge goes out only as a write of the approved batch\./);
+  const ptBR = FORGE_CONFIG.replace('name: shop\n', 'name: shop\nlocale: pt-BR\n');
+  assert.match(await rule('review', ptBR), /Nada de push ou alteração de código nesta estação\. O merge só sai como escrita do lote aprovado\./);
+  assert.match(await rule('implement', ptBR), /em um shell; o merge só sai como escrita do lote aprovado\./);
+});
+
+/** A second line, of Bug, through the same stations. */
+function twoTypes(jira: string): Record<string, string> {
+  const preset = Object.fromEntries(Object.entries(forgePreset()).map(([path, text]) => [path, text.replace('issueTypes: [Story]', 'issueTypes: [Story, Bug]')]));
+  preset['preset.yaml'] = preset['preset.yaml']!.replace('packs:\n', '  fix:\n    type: Bug\n    stations: [tickets, implement, review]\n    delivers: review-report\n    loops:\n      rework: { from: review, to: implement }\npacks:\n');
+  return forgeProject(FORGE_CONFIG.replace('jira: { status: "In review" }', jira), preset);
+}
+
+test('a status only in some types: the skill says in which there is a transition', async (t) => {
+  const review = async (jira: string): Promise<string> => (await applied(t, twoTypes(jira))).files['.claude/skills/factory-review/SKILL.md']!;
+  const some = await review('jira: { byType: { Bug: "In review" } }');
+  assert.match(some, /`submit_review` delivers it\. In Bug, the transition to `review-report` is the\n {2}last write\. In Story, the batch has no transition: the issue keeps its status\./);
+  assert.match(some, /When done: `review-report` \(status in Bug, "In review"; in Story, none of its own: it is in the pull request, as `review`, and the issue keeps the one it has\)/);
+  for (const jira of ['jira: { status: "In review" }', 'jira: { byType: { Bug: "In review", Story: "In review" } }']) {
+    const all = await review(jira);
+    assert.match(all, /`submit_review` delivers it\. The transition to `review-report` is the\n {2}last write\./);
+    assert.match(all, /When done: `review-report` \(status "In review"\)/);
+  }
+});
+
 test('in the language of the factory', async (t) => {
   const { files } = await applied(t, forgeProject(FORGE_CONFIG.replace('name: shop\n', 'name: shop\nlocale: pt-BR\n')));
   const skill = files['.claude/skills/factory-implement/SKILL.md']!;

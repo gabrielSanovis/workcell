@@ -91,7 +91,7 @@ const CASES: [name: string, files: () => Files, expected: string[]][] = [
   ['the server of the tracker', () => changed('mcpServer: github-code', 'mcpServer: mcp-atlassian'), ['duplicate-server targets.code.mcpServer']],
   ["the factory's own server", () => changed('mcpServer: github-code', 'mcpServer: factory-repo'), ['duplicate-server targets.code.mcpServer']],
   ['an impact level that does not exist', () => changed('      low:', '      none:'), ['invalid-impact targets.code.impact.none']],
-  ...['', '/docs/**', 'C:/docs', '../docs', 'docs\\\\x'].map(
+  ...['', '/docs/**', 'C:/docs', '../docs', 'docs\\\\x', './src/**', 'src/./x', 'src/hooks/', 'src//hooks/**', ' src/**', 'src/** '].map(
     (pattern): (typeof CASES)[number] => [`the impact pattern "${pattern}"`, () => changed('"docs/**"', `"src/**", "${pattern}"`), ['invalid-impact targets.code.impact.low[1]']],
   ),
   ['a word that is not of the forge', () => changed('{ pullRequest: draft }', '{ status: draft }'), ['unsupported-place products.change.lives.code.status']],

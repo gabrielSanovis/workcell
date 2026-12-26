@@ -12,7 +12,7 @@ import { SKILLS_DIR } from '../generate/vendor.js';
 import { type Locale, type MessageKey, t } from '../i18n/index.js';
 import { REPO_SERVER } from '../repository/names.js';
 import { mcpToolName } from '../tracker/registry.js';
-import { changesCode, deliveryText, destinations, exampleKey, FORGE_OP_HELP, inspectorReads, repositorySection, stationForge } from './forge.js';
+import { changesCode, codeRule, deliveryText, destinations, exampleKey, FORGE_OP_HELP, inspectorReads, repositorySection, stationForge } from './forge.js';
 
 export const entrySkillName = (stationId: string): string => `factory-${stationId}`;
 
@@ -181,7 +181,7 @@ function loteSection(model: FactoryModel, setup: StationSetup): string {
   const ops = setup.machine.can.filter((w) => !isEngineOperation(w)).map((w) => `  - \`${w}\`: ${t(OP_HELP[w], {}, locale)}`).join('\n');
   const { project } = model.config.tracker;
   const { produces } = setup.station;
-  return t('generated.lote', { example: t(exampleKey(setup), { project, produces }, locale), produces, ops, tracker: model.adapter.displayName, delivery: deliveryText(model, setup) || t('generated.delivery.transition', { produces }, locale) }, locale) + earlyExits(model, setup) + repositorySection(model, setup);
+  return t('generated.lote', { example: t(exampleKey(setup), { project, produces }, locale), produces, ops, tracker: model.adapter.displayName, delivery: deliveryText(model, setup, stationTypes(model, setup)) || t('generated.delivery.transition', { produces }, locale) }, locale) + earlyExits(model, setup) + repositorySection(model, setup);
 }
 
 /**
@@ -268,7 +268,7 @@ export function entrySkill(model: FactoryModel, setup: StationSetup): string {
       tracker: adapter.displayName,
       destinations: destinations(model, setup),
       forgeRules: stationForge(model, setup) ? t('generated.rule.forge', { doc: FORGE_DOC }, locale) : '',
-      code: t(changesCode(setup) ? 'generated.rule.code' : 'generated.rule.noCode', {}, locale),
+      code: codeRule(setup, locale),
       project: config.tracker.project,
       model: engine.model,
       effort: engine.effort,

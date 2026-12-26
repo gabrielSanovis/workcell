@@ -26,11 +26,14 @@ const GITHUB_ISSUES = FORGE_CONFIG.replace(/ {2}jira:\n {4}mcpServer: .*\n {4}mc
   .replace('jira: { target: jira,', 'issues: { target: issues,')
   .replace(/jira: \{ status: "(Ready for dev|In review)" \}/g, 'issues: { label: "$1" }');
 
-/** git without the person's own configuration: no rewrite of an address comes from it. */
+/**
+ * git without the person's own configuration: no rewrite of an address comes from it. Nor does it reach the
+ * network: the session start fetches from `origin`, which here is an address of the real GitHub.
+ */
 async function isolated(t: T, config = ''): Promise<NodeJS.ProcessEnv> {
   const home = await tempDir(t);
   await writeTree(home, { gitconfig: config });
-  return { ...process.env, GIT_CONFIG_GLOBAL: join(home, 'gitconfig'), GIT_CONFIG_NOSYSTEM: '1', CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: '', LOCALAPPDATA: home, XDG_DATA_HOME: home, HOME: home, USERPROFILE: home, FORGE_MCP_TOKEN: SECRET, TRACKER_MCP_KEY: SECRET };
+  return { ...process.env, GIT_CONFIG_GLOBAL: join(home, 'gitconfig'), GIT_CONFIG_NOSYSTEM: '1', GIT_ALLOW_PROTOCOL: 'file', CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: '', LOCALAPPDATA: home, XDG_DATA_HOME: home, HOME: home, USERPROFILE: home, FORGE_MCP_TOKEN: SECRET, TRACKER_MCP_KEY: SECRET };
 }
 
 async function withOrigin(t: T, origin?: string, files = forgeProject()): Promise<string> {
@@ -109,7 +112,8 @@ test('the whole command, in text and in JSON: the reminder shows, and the tracke
     await run(['doctor', '--dir', root, ...flags], deps);
     return out;
   };
-  const report = JSON.parse(await doctor('--json')) as { errors: { code: string }[]; notes: string[] };
+  const report = JSON.parse(await doctor('--json')) as { errors: { code: string }[]; warnings: { code: string }[]; notes: string[] };
+  assert.equal(report.warnings.some((w) => w.code === 'offline'), true, 'the fetch of the session start stays on this computer');
   assert.equal(report.notes.length, 1);
   assert.equal(report.errors.some((e) => e.code === 'hook-not-blocking'), false, JSON.stringify(report.errors));
   assert.ok(urls.length > 0 && urls.every((url) => url.includes('/x/issues')), urls.join());
@@ -123,6 +127,9 @@ test('session start: another server of the forge has its own warning, and the se
   type Checks = { checks: { code: string; message: string }[] };
   const start = (extra: Record<string, string> = {}, dir = root) => (runHook(dir, 'session-start', { session_id: 's1', hook_event_name: 'SessionStart', cwd: dir }, { ...(env as Record<string, string>), FACTORY_DOCTOR: '1', ...extra }).json as Checks).checks;
   const of = (checks: Checks['checks'], ...codes: string[]) => checks.filter((c) => codes.includes(c.code));
+  const [fetched, ...others] = of(start(), 'offline', 'git-not-logged-in');
+  assert.deepEqual([fetched?.code, others], ['offline', []], 'the fetch stays on this computer');
+  assert.doesNotMatch(fetched!.message, /15 s/, 'refused at once, not by the time limit');
   assert.deepEqual(of(start(), 'other-forge-server', 'other-tracker-server', 'target-without-server', 'key-missing'), []);
   // Two targets of the same service: neither server is a stranger to the other.
   assert.deepEqual(of(start({}, both), 'other-forge-server', 'other-tracker-server'), []);
