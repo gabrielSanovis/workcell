@@ -10,9 +10,10 @@ import { checkChain } from './chain.js';
 import { checkMachineFitsStation, readEngine } from './machine.js';
 import { LATEST_SCHEMA, PRODUCTS_SCHEMA, SCHEMA_VERSIONS, type SchemaVersion } from './schema-version.js';
 import { type Origin, originOf, readOrigins, readProducts } from './products.js';
-import { checkOperations, checkTargetAdapters } from './target-adapters.js';
+import { checkForgeAdapters, checkOperations, checkPlaceWrites, checkTargetAdapters } from './target-adapters.js';
 import { adaptersOf } from '../preset/adapters.js';
-import { type ExternalTarget, type LocalTarget, readTargetsV4, readTrackersV1, readTrackersV2, type Targets } from './trackers.js';
+import { type ForgeGate, type ForgeTarget, type PlantTargets as ReadTargets, readPlantTargets } from './forge.js';
+import { type ExternalTarget, type LocalTarget, readTrackersV1, readTrackersV2 } from './trackers.js';
 
 export const CONFIG_FILE = 'factory/factory.yaml';
 /** Aviso das `schemaVersion` antigas: continuam aceitas até a próxima MAJOR, mas existe a 4 (`workcell migrate`). */
@@ -34,6 +35,9 @@ export interface FactoryConfig {
   tracker: ExternalTarget;
   /** Todos os destinos externos declarados, habilitados ou não (spec 005). */
   trackers: Record<string, ExternalTarget>;
+  /** The forges declared and the enabled one (spec 009); a plant without a forge has neither. */
+  forges?: Record<string, ForgeTarget>;
+  forge?: ForgeTarget;
   /** O board local, que recebe toda escrita antes dos destinos externos. */
   local: LocalTarget;
   /** Where raw material comes from: `origins` in 4; the enabled external target before it (spec 007 R7). */
@@ -93,7 +97,7 @@ function movedKeys(r: Reader, root: Record<string, unknown>, schemaVersion: Sche
   return ['tracker', 'access', 'trackers'];
 }
 
-export function parseFactoryConfig(text: string, diag: Diagnostics): FactoryConfig | undefined {
+export function parseFactoryConfig(text: string, diag: Diagnostics, gate: ForgeGate = {}): FactoryConfig | undefined {
   const raw = readRoot(text, diag);
   if (!raw) return undefined;
   const r = new Reader(diag, CONFIG_FILE);
@@ -106,7 +110,7 @@ export function parseFactoryConfig(text: string, diag: Diagnostics): FactoryConf
   const locale = readLocale(r, root.locale);
   const parts = {
     preset: readPresetRef(r, root.preset),
-    targets: readTargets(r, root, schemaVersion),
+    targets: readTargets(r, root, schemaVersion, gate),
     stations: readStations(r, root.stations),
     defaults: readDefaults(r, root.defaults),
     limits: readLimits(r, root.limits),
@@ -116,7 +120,7 @@ export function parseFactoryConfig(text: string, diag: Diagnostics): FactoryConf
   return { schemaVersion, name, locale, ...required, ...targets, ...(limits ? { limits } : {}) };
 }
 
-type PlantTargets = Targets & Pick<FactoryConfig, 'origin' | 'products'>;
+type PlantTargets = ReadTargets & Pick<FactoryConfig, 'origin' | 'products'>;
 type Parts = Omit<FactoryConfig, 'schemaVersion' | 'name' | 'locale' | keyof PlantTargets> & { targets: PlantTargets };
 
 function complete(parts: { [K in keyof Parts]: Parts[K] | undefined }): parts is Parts {
@@ -124,14 +128,14 @@ function complete(parts: { [K in keyof Parts]: Parts[K] | undefined }): parts is
 }
 
 /** The targets, the origin and the products, read into one model from any version (spec 007 R8). */
-function readTargets(r: Reader, root: Record<string, unknown>, schemaVersion: SchemaVersion): PlantTargets | undefined {
-  if (schemaVersion === PRODUCTS_SCHEMA) return readTargetsWithProducts(r, root);
+function readTargets(r: Reader, root: Record<string, unknown>, schemaVersion: SchemaVersion, gate: ForgeGate): PlantTargets | undefined {
+  if (schemaVersion === PRODUCTS_SCHEMA) return readTargetsWithProducts(r, root, gate);
   const targets = schemaVersion === 1 ? readTrackersV1(r, root.tracker, readAccessV1(r, root.access)) : readTrackersV2(r, root.trackers);
   return targets && { ...targets, origin: originOf(targets.tracker) };
 }
 
-function readTargetsWithProducts(r: Reader, root: Record<string, unknown>): PlantTargets | undefined {
-  const targets = readTargetsV4(r, root.targets);
+function readTargetsWithProducts(r: Reader, root: Record<string, unknown>, gate: ForgeGate): PlantTargets | undefined {
+  const targets = readPlantTargets(r, root.targets, gate);
   if (!targets) return undefined;
   const origin = readOrigins(r, root.origins, targets);
   const products = readProducts(r, root.products, targets);
@@ -220,9 +224,24 @@ export function statusText(config: FactoryConfig, state: string, types: readonly
     const status = config.tracker.statesByType?.[t]?.[state];
     return status === undefined || status === general ? [] : [{ type: issueTypeName(config, t), status }];
   });
-  if (general === undefined && own.length === 0) return `"${state}"`;
-  if (general === undefined && own.every((o) => o.status === own[0]!.status)) return `"${own[0]!.status}"`;
-  return [...(general === undefined ? [] : [`"${general}"`]), ...own.map((o) => t('generated.status.byType', { type: o.type, status: o.status }, config.locale))].join('; ');
+  if (general === undefined) return ownStatusText(config, state, types, own);
+  return [`"${general}"`, ...own.map((o) => t('generated.status.byType', o, config.locale))].join('; ');
+}
+
+/** The status of a state that only has one by type. A product in the pull request may have none in some types (spec 009). */
+function ownStatusText(config: FactoryConfig, state: string, types: readonly string[], own: { type: string; status: string }[]): string {
+  const place = placeText(config, state);
+  if (own.length === 0) return place ?? `"${state}"`;
+  const others = place === undefined ? [] : types.filter((type) => statusName(config.tracker, state, type) === undefined);
+  if (others.length === 0 && own.every((o) => o.status === own[0]!.status)) return `"${own[0]!.status}"`;
+  const inPullRequest = others.length === 0 ? [] : [t('generated.status.othersInPullRequest', { types: others.map((type) => issueTypeName(config, type)).join(', '), place: place! }, config.locale)];
+  return [...own.map((o) => t('generated.status.byType', o, config.locale)), ...inPullRequest].join('; ');
+}
+
+/** Where a product that has no status is: in the pull request of the forge, and the issue keeps the status it had. */
+export function placeText(config: FactoryConfig, state: string): string | undefined {
+  const place = config.forge?.places[state];
+  return place && t('generated.status.inPullRequest', { place }, config.locale);
 }
 
 /** Com tradução de tipos, um roteiro cujo tipo não foi traduzido não tem issue no tracker. */
@@ -340,9 +359,11 @@ export function checkAgainstPreset(
   const r = new Reader(diag, CONFIG_FILE);
   const catalog = machineCatalog(preset, projectMachines, diag);
   checkTargetAdapters(r, config.trackers, preset, presetLabel, config.schemaVersion === 1);
-  checkOperations(r, config.tracker, preset, preset.stations);
+  checkForgeAdapters(r, config.forges ?? {}, preset, presetLabel);
+  checkOperations(r, config, preset);
   checkStationIds(config, preset, presetLabel, diag);
   checkStates(config, preset, diag);
+  checkPlaceWrites(r, config.forge, preset);
   if (config.schemaVersion === PRODUCTS_SCHEMA) checkChain(preset, config.origin, presetLabel, diag);
   for (const target of Object.values(config.trackers).filter((t) => t.enabled)) checkIssueTypes(target, preset, diag);
   const setups: StationSetup[] = [];
@@ -492,7 +513,7 @@ function checkStates(config: FactoryConfig, preset: Preset, diag: Diagnostics): 
   for (const target of Object.values(config.trackers).filter((t) => t.enabled)) {
     if (!config.products) checkUnknownStates(target.states, target.path, preset, diag);
     checkStatesByType(config, target, preset, diag);
-    for (const state of produced.filter((s) => !isMapped(target, preset, s))) reportUnmapped(config, target, preset, state, diag);
+    for (const state of produced.filter((s) => config.forge?.places[s] === undefined && !isMapped(target, preset, s))) reportUnmapped(config, target, preset, state, diag);
   }
 }
 
@@ -514,7 +535,9 @@ function reportUnmapped(config: FactoryConfig, target: ExternalTarget, preset: P
     return;
   }
   const word = getFormat(target.type, adaptersOf(preset))?.place ?? '';
-  diag.error(CONFIG_FILE, `products.${state}.lives.${target.name}`, 'unmapped-product', t('config.productUnmapped', { product: state, target: target.name, word }));
+  const params = { product: state, target: target.name, word };
+  const message = config.forge ? t('config.forge.productUnmapped', { ...params, forge: config.forge.name }) : t('config.productUnmapped', params);
+  diag.error(CONFIG_FILE, `products.${state}.lives${config.forge ? '' : `.${target.name}`}`, 'unmapped-product', message);
 }
 
 function stationSetup(r: Reader, config: FactoryConfig, station: Station, catalog: Map<string, Machine>): StationSetup | undefined {

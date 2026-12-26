@@ -86,7 +86,7 @@ reads. The levels are the owner's judgment, by folder.
 
 | Code | When |
 |---|---|
-| `invalid-impact` | a level other than the three, or a pattern that is empty, absolute or has `..` |
+| `invalid-impact` | a level other than the three, or a pattern git never writes a path as, which would match nothing: empty, absolute, with `.`, `..` or an empty part (`./x`, `x/`, `x//y`), or with a space at the ends |
 | `impact-all-low` (warning) | a `low` pattern matches everything (`**`) |
 
 ## A person confirms

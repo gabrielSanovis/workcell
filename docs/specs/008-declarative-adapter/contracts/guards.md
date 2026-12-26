@@ -36,7 +36,8 @@ A tool of the server that is no operation and no read: deny, in every column (cl
 the `content` rules do not apply to it (`validate` refuses a `content` or `contentList` rule on a
 `local` operation: `content-rule-on-local`). Every other rule applies, and so does closed by default:
 an argument with no rule, or one that fails its key rule (`issue_key: OTHER-1`), is denied, inspection
-or not. #76 adds the item-branch rule.
+or not. The rules about the item, its commit and the active station are the engine's, in
+[spec 009, contracts/guards.md](../../009-repository-forge/contracts/guards.md) (issue #165).
 
 **`local` on a halted station:** a station that stopped because of inspection rejections (`halted`)
 does nothing until the person starts it again, so its `local` operations are denied too

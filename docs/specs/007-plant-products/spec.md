@@ -165,7 +165,9 @@ third-party presets must not break.
   declares which places it offers: Jira offers `status`, GitHub offers `label`, the local board offers
   `column`. Every product a station delivers MUST have a place in every enabled external target, with
   the exceptions `unmapped-state` has today (see
-  [contracts/configuration.md](contracts/configuration.md#rules)).
+  [contracts/configuration.md](contracts/configuration.md#rules)). **Amended by
+  [spec 009, R14](../009-repository-forge/research.md#r14-what-this-changes-in-specs-007-and-008) (issue #165):**
+  in a plant with a forge, the place may be in the tracker, in the forge or in both.
 - **FR-005**: A place MAY have `byType`, the place for issues of one type (today's `statesByType`). A
   place has at most one word of the adapter; the word MAY be missing when `byType` covers every line
   the target can take that delivers the product.
@@ -186,7 +188,9 @@ third-party presets must not break.
   alone writes the same lockfile as 0.41.0, and a lockfile without them MUST be read as one of a plant
   below 4 (as `checkLocale` reads a lockfile without `locale` as `pt-BR`).
 - **FR-011**: Places other than the ones in FR-004 (`description`, `comment`, a repository path, a pull
-  request) MUST be refused with `unsupported-place` in this version; they belong to #74 and #76.
+  request) MUST be refused with `unsupported-place` in this version; they belong to #74 and #76. **Amended by
+  [spec 009, R14](../009-repository-forge/research.md#r14-what-this-changes-in-specs-007-and-008) (issue #165):** a
+  forge target takes `pullRequest`; `repo`, `description`, `comment` and `release` stay reserved.
 - **FR-012**: Diagnostic codes added by this spec MUST be in English and in the glossary table.
 
 ### Key Entities

@@ -68,7 +68,7 @@ const CREDENTIAL = /(_TOKEN|_KEY|_PAT|_SECRET|_PASSWORD)$/i;
 
 /** O ambiente do claude -p da bancada: sem a chave do servidor MCP de cada destino nem outras chaves. */
 export function benchEnv(model: FactoryModel, env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
-  const keys = new Set(Object.values(model.config.trackers).flatMap((t) => (t.keyEnv ? [t.keyEnv] : [])));
+  const keys = new Set([...Object.values(model.config.trackers), ...Object.values(model.config.forges ?? {})].flatMap((t) => (t.keyEnv ? [t.keyEnv] : [])));
   return Object.fromEntries(Object.entries(env).filter(([name]) => !keys.has(name) && (MODEL_CREDENTIALS.test(name) || !CREDENTIAL.test(name))));
 }
 const SHARED = ['.claude/skills', '.claude/agents', 'docs/agents'];

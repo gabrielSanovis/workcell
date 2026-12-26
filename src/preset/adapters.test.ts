@@ -206,7 +206,9 @@ test('a plant with a forge target is still refused, built-in or of the preset, a
     const beside = await at(t, acmeProject(ACME_CONFIG.replace('origins:\n', `${forge(type)}origins:\n`), preset));
     assert.ok((await runValidate(beside.opts(), beside.deps)).diag.errors.some((e) => e.code === 'single-external-target'), type);
     const alone = await at(t, acmeProject(ACME_CONFIG.replace('  acme:\n    mcpServer', `  acme:\n    type: ${type}\n    mcpServer`), preset));
-    assert.ok((await runValidate(alone.opts(), alone.deps)).diag.errors.some((e) => e.code === 'unknown-tracker'), type);
+    // The type of a forge the engine ships says what the block is; one of the preset is only known once it is loaded.
+    const code = type === 'github-forge' ? 'single-external-target' : 'unknown-tracker';
+    assert.ok((await runValidate(alone.opts(), alone.deps)).diag.errors.some((e) => e.code === code), type);
   }
 });
 

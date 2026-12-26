@@ -2,20 +2,29 @@ import { BOARD_SERVER } from '../board/config.js';
 import { VERDICT_TOOL } from '../board/verdict.js';
 import { isRouteAvailable, issueTypeName, statusText, type StationSetup } from '../config/factory-config.js';
 import type { FactoryModel } from '../factory.js';
-import { type Line, linePaths, type Write } from '../preset/model.js';
+import { type ForgeWrite, isEngineOperation, isTrackerWrite, type Line, linePaths, type Write } from '../preset/model.js';
 import { toolingSkill } from '../factory.js';
 import { inspectorName } from '../config/names.js';
+import { FORGE_DOC } from '../generate/repository.js';
 import { fillParams } from '../generate/text.js';
 import { generatedMd } from '../generate/types.js';
 import { SKILLS_DIR } from '../generate/vendor.js';
 import { type Locale, type MessageKey, t } from '../i18n/index.js';
+import { REPO_SERVER } from '../repository/names.js';
 import { mcpToolName } from '../tracker/registry.js';
+import { changesCode, codeRule, deliveryText, destinations, exampleKey, FORGE_OP_HELP, inspectorReads, repositorySection, stationForge } from './forge.js';
 
 export const entrySkillName = (stationId: string): string => `factory-${stationId}`;
 
 /** As ferramentas de escrita do MCP que a máquina desta estação pode usar (do `can`). */
 export function allowedWriteTools(model: FactoryModel, setup: StationSetup): string[] {
-  const tools = setup.machine.can.map((w) => mcpToolName(model.config.tracker.mcpServer, model.adapter.writeTool(w).tool));
+  const { config, adapter, forgeAdapter } = model;
+  const tools = setup.machine.can.flatMap((w) => {
+    if (isTrackerWrite(w)) return [mcpToolName(config.tracker.mcpServer, adapter.writeTool(w).tool)];
+    if (isEngineOperation(w)) return [mcpToolName(REPO_SERVER, w)];
+    // Every step of a review: the hook looks for the tool of the call among these.
+    return Object.values(forgeAdapter?.writeTools(w) ?? {}).map((write) => mcpToolName(config.forge!.mcpServer, write.tool));
+  });
   return [...new Set(tools)].sort();
 }
 
@@ -146,6 +155,8 @@ function existingStep(model: FactoryModel, setup: StationSetup): string[] {
     can.has('create_subtask') && t('generated.existing.subtasks', { tool: tool(adapter.listSubtasks.tool), how: adapter.listSubtasks.how(locale) }, locale),
     can.has('create_issue') && t('generated.existing.issues', {}, locale),
     can.has('link_issues') && t('generated.existing.links', {}, locale),
+    can.has('open_pull_request') && t('generated.existing.pullRequest', {}, locale),
+    can.has('submit_review') && t('generated.existing.reviews', {}, locale),
     can.has('add_comment') && t('generated.existing.comments', {}, locale),
   ].filter((c): c is string => typeof c === 'string');
   if (checks.length === 0) return [];
@@ -153,7 +164,8 @@ function existingStep(model: FactoryModel, setup: StationSetup): string[] {
 }
 
 /** Atributos e campos de cada escrita do envelope (docs/specs/005-board-local/contracts/lote.md). */
-const OP_HELP: Record<Write, MessageKey> = {
+const OP_HELP: Record<Write | ForgeWrite, MessageKey> = {
+  ...FORGE_OP_HELP,
   update_issue: 'generated.op.update_issue',
   create_issue: 'generated.op.create_issue',
   create_subtask: 'generated.op.create_subtask',
@@ -165,8 +177,11 @@ const OP_HELP: Record<Write, MessageKey> = {
 /** Como a estação escreve o lote: envelope de escritas com o conteúdo em HTML restrito (spec 005, R8). */
 function loteSection(model: FactoryModel, setup: StationSetup): string {
   const locale = model.config.locale;
-  const ops = setup.machine.can.map((w) => `  - \`${w}\`: ${t(OP_HELP[w], {}, locale)}`).join('\n');
-  return t('generated.lote', { project: model.config.tracker.project, produces: setup.station.produces, ops, tracker: model.adapter.displayName }, locale) + earlyExits(model, setup);
+  // The git operations have tools of their own: a batch with one is refused.
+  const ops = setup.machine.can.filter((w) => !isEngineOperation(w)).map((w) => `  - \`${w}\`: ${t(OP_HELP[w], {}, locale)}`).join('\n');
+  const { project } = model.config.tracker;
+  const { produces } = setup.station;
+  return t('generated.lote', { example: t(exampleKey(setup), { project, produces }, locale), produces, ops, tracker: model.adapter.displayName, delivery: deliveryText(model, setup, stationTypes(model, setup)) || t('generated.delivery.transition', { produces }, locale) }, locale) + earlyExits(model, setup) + repositorySection(model, setup);
 }
 
 /**
@@ -197,6 +212,7 @@ function steps(model: FactoryModel, setup: StationSetup): string[] {
   const locale = config.locale;
   const tool = (name: string) => `\`${mcpToolName(config.tracker.mcpServer, name)}\``;
   const tracker = adapter.displayName;
+  const targets = destinations(model, setup);
   const recordBatch = `\`${mcpToolName(BOARD_SERVER, 'record_batch')}\``;
   const getIssue = tool(adapter.getIssueTool);
   const { maxReturns } = station.inspection;
@@ -215,6 +231,7 @@ function steps(model: FactoryModel, setup: StationSetup): string[] {
       },
       locale,
     ),
+    ...(changesCode(setup) ? [t('generated.step.repository', {}, locale)] : []),
     t(
       'generated.step.inspect',
       {
@@ -227,9 +244,9 @@ function steps(model: FactoryModel, setup: StationSetup): string[] {
     ),
     ...existingStep(model, setup),
     t('generated.step.board', { recordBatch, station: station.id }, locale),
-    t('generated.step.ask', { tracker, recordBatch }, locale),
+    t('generated.step.ask', { tracker: targets, recordBatch }, locale),
     t('generated.step.reread', { getIssue }, locale),
-    t('generated.step.write', { tracker, recordBatch, getTransitions: tool(adapter.getTransitionsTool) }, locale),
+    t('generated.step.write', { tracker: targets, recordBatch, getTransitions: tool(adapter.getTransitionsTool) }, locale),
     t('generated.step.next', {}, locale),
   ];
 }
@@ -249,6 +266,9 @@ export function entrySkill(model: FactoryModel, setup: StationSetup): string {
       title: station.title,
       types: typesText(model, setup),
       tracker: adapter.displayName,
+      destinations: destinations(model, setup),
+      forgeRules: stationForge(model, setup) ? t('generated.rule.forge', { doc: FORGE_DOC }, locale) : '',
+      code: codeRule(setup, locale),
       project: config.tracker.project,
       model: engine.model,
       effort: engine.effort,
@@ -275,7 +295,7 @@ export function inspectorAgent(model: FactoryModel, setup: StationSetup): string
   const { station, engine } = setup;
   // O item do board (`local-<n>`) é lido pelo servidor do board, como a issue pelo do tracker.
   const verdict = mcpToolName(BOARD_SERVER, VERDICT_TOOL);
-  const tools = ['Read', 'Grep', 'Glob', mcpToolName(config.tracker.mcpServer, adapter.getIssueTool), mcpToolName(BOARD_SERVER, 'get_item'), verdict];
+  const tools = ['Read', 'Grep', 'Glob', mcpToolName(config.tracker.mcpServer, adapter.getIssueTool), mcpToolName(BOARD_SERVER, 'get_item'), ...inspectorReads(model, setup), verdict];
   const checks = station.inspection.checks.map((c, i) => `${i + 1}. ${fillParams(c, setup.params)}`).join('\n');
   return t(
     'generated.inspector',

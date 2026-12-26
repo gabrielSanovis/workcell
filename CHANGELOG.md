@@ -68,6 +68,13 @@ estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração m
   factory without a forge has nothing to change.
 - The files `apply` writes in `.claude/factory/` are smaller: `hooks.mjs` lost about 120 KB and no longer
   carries messages that only the command line uses (#161).
+- The plant has a second kind of target, the forge (#165, spec 009): `validate` checks its repository, base, branch
+  pattern, impact levels and the places of the products in the pull request, and refuses an operation a machine or a
+  station has without a target that can do it. The generators know what to write for such a plant: the forge in the
+  manifest, `factory-repo` and the forge's server in `.mcp.json`, the permission rules, `docs/agents/forge.md` and
+  the calls in the skills. `doctor` checks git and the address of `origin`. **No plant can use it yet:** outside
+  the engine's tests `validate` refuses a target of a forge, with the reason. A factory without a forge generates the
+  same files, except for the engine's bundles and the hooks' messages in the manifest.
 
 ## 0.43.1
 

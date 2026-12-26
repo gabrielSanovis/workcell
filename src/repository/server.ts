@@ -10,15 +10,13 @@ import { branchStatus, startBranch } from './branch.js';
 import { commit } from './commit.js';
 import { type RepoContext, repoContext } from './context.js';
 import { RepoError } from './error.js';
+import { REPO_SERVER } from './names.js';
 import { pushBranch } from './push.js';
 
 /**
  * `factory-repo`, the engine's MCP server for git (spec 009, contracts/repository-server.md): it has no
  * client of any forge, and no argument for a branch, a remote or an option of git.
  */
-
-export const REPO_SERVER = 'factory-repo';
-export const REPO_BUNDLE = '.claude/factory/repo.mjs';
 
 export interface RepoServerDeps {
   root: string;

@@ -1,4 +1,4 @@
-import { EFFORTS, WRITES, type Effort, type Engine, type Machine, type Station, type Tooling, type Write } from '../preset/model.js';
+import { EFFORTS, OPERATIONS, type Effort, type Engine, type Machine, type Station, type Tooling, type Operation } from '../preset/model.js';
 import { t } from '../i18n/index.js';
 import { allDefined, Reader, readMarkdownHead } from './check.js';
 import type { Diagnostics } from './diagnostics.js';
@@ -52,7 +52,7 @@ export function checkMachineFitsStation(machine: Machine, station: Station, diag
   if (extra.length > 0) diag.error(at.file, at.canField, 'permission-outside-station', writesNotAllowed(station, extra));
 }
 
-function writesNotAllowed(station: Station, extra: Write[]): string {
+function writesNotAllowed(station: Station, extra: Operation[]): string {
   const params = { station: station.id, extra: extra.join(', ') };
   if (station.writes.length === 0) return t('config.machine.writesNotAllowedNone', params);
   return t('config.machine.writesNotAllowed', { ...params, allowed: station.writes.join(', ') });
@@ -89,15 +89,15 @@ export function readEngine(r: Reader, value: unknown, field: string): Engine | u
   return model && effort ? { model, effort: effort as Effort } : undefined;
 }
 
-export function readWrites(r: Reader, value: unknown, field: string): Write[] | undefined {
+export function readWrites(r: Reader, value: unknown, field: string): Operation[] | undefined {
   const list = r.stringList(value ?? [], field);
   if (!list) return undefined;
-  const unknown = list.filter((w) => !(WRITES as readonly string[]).includes(w));
+  const unknown = list.filter((w) => !(OPERATIONS as readonly string[]).includes(w));
   if (unknown.length > 0) {
-    r.diag.error(r.file, field, 'unknown-write', t('config.machine.writeUnknown', { unknown: unknown.join(', '), known: WRITES.join(', ') }));
+    r.diag.error(r.file, field, 'unknown-write', t('config.machine.writeUnknown', { unknown: unknown.join(', '), known: OPERATIONS.join(', ') }));
     return undefined;
   }
-  return [...new Set(list)] as Write[];
+  return [...new Set(list)] as Operation[];
 }
 
 /** YAML lê `1.0` como número; os dois casos viram o mesmo erro, com o formato esperado. */

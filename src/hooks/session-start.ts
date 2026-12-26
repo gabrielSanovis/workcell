@@ -204,14 +204,18 @@ class SessionStart {
 
   /**
    * Another MCP server pointing to the same tracker is outside the factory hooks (the matcher only sees
-   * the configured server): writes through it go out without station, inspection, or stamp.
+   * the configured server): writes through it go out without station, inspection, or stamp. The servers of
+   * the factory's own targets do not count: the tracker and the forge may be of the same service.
    */
   private checkOtherServers(groups: { where: string; servers: Record<string, Loose> }[]): void {
-    for (const target of Object.values<Loose>(this.manifest.targets ?? {})) {
+    const targets = Object.values<Loose>(this.manifest.targets ?? {});
+    const own = new Set(targets.map((target) => s(target.mcpServer)));
+    for (const target of targets) {
+      const isForge = target.kind === 'forge';
       for (const { where, servers } of groups) {
         for (const [name, server] of Object.entries(servers)) {
-          if (name !== s(target.mcpServer) && reachesTarget(server, target)) {
-            this.add('warn', 'other-tracker-server', where, this.msg('hooks.session.otherServer', { server: name, where, target: target.mcpServer }));
+          if (!own.has(name) && reachesTarget(server, target)) {
+            this.add('warn', isForge ? 'other-forge-server' : 'other-tracker-server', where, this.msg(isForge ? 'hooks.session.otherForgeServer' : 'hooks.session.otherServer', { server: name, where, target: target.mcpServer }));
           }
         }
       }
@@ -246,8 +250,8 @@ class SessionStart {
   }
 
   private checkEnvironment(): void {
-    const keyEnv = s(this.manifest.keyEnv);
-    if (keyEnv !== '' && !this.io.env[keyEnv]) this.add('error', 'key-env-unset', this.msg('hooks.where.env'), this.msg('hooks.session.keyMissing', { env: keyEnv }));
+    const keys = new Set([this.manifest.keyEnv, ...Object.values<Loose>(this.manifest.targets ?? {}).map((target) => target?.keyEnv)].map(s));
+    for (const keyEnv of keys) if (keyEnv !== '' && !this.io.env[keyEnv]) this.add('error', 'key-env-unset', this.msg('hooks.where.env'), this.msg('hooks.session.keyMissing', { env: keyEnv }));
     this.checkNode(this.nodeVersion);
     this.checkBoard();
     const groups = this.serverGroups();

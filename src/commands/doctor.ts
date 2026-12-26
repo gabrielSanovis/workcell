@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { Diagnostics } from '../config/diagnostics.js';
 import { HOOKS_BUNDLE } from '../generate/hooks.js';
 import { checkBoard } from './doctor-board.js';
+import { checkForge } from './doctor-forge.js';
 import { checkTarget } from './doctor-target.js';
 import { readLock } from '../generate/lock.js';
 import { MANIFEST } from '../generate/manifest.js';
@@ -54,9 +55,10 @@ export async function runDoctor(opts: CommandOptions, deps: CommandDeps): Promis
   checkWriteHookBlocks(opts.dir, env, diag);
   await checkProviderVersion(opts.dir, deps, diag);
   await checkTarget(opts.dir, env, deps.fetch ?? fetch, diag);
+  const notes = await checkForge(opts.dir, env, diag);
   // With an old Node, session start already warned; the board would not even start.
   if (!diag.warnings.some((w) => w.code === 'node-outdated')) await checkBoard(opts.dir, env, diag);
-  return { diag };
+  return { diag, ...(notes.length > 0 ? { notes } : {}) };
 }
 
 /**
@@ -177,8 +179,8 @@ function runCommand(command: string, args: string[], input: string, env: NodeJS.
  */
 function checkWriteHookBlocks(dir: string, env: NodeJS.ProcessEnv, diag: Diagnostics): void {
   const provider = getProvider();
-  const manifest = JSON.parse(readFileSync(join(dir, MANIFEST), 'utf8')) as { targets: Record<string, { writeTools: Record<string, unknown> }> };
-  const tool = Object.values(manifest.targets).flatMap((t) => Object.keys(t.writeTools)).sort()[0]!;
+  const manifest = JSON.parse(readFileSync(join(dir, MANIFEST), 'utf8')) as { targets: Record<string, { kind?: string; writeTools: Record<string, unknown> }> };
+  const tool = Object.values(manifest.targets).filter((t) => t.kind !== 'forge').flatMap((t) => Object.keys(t.writeTools)).sort()[0]!;
   const hook = provider.toolHookProbe(dir, tool, 'doctor-sem-estacao');
   if (!hook) {
     diag.error(HOOKS_BUNDLE, '', 'hook-not-blocking', t('commands.doctor.hookNotRegistered', { settings: provider.settingsFile, tool }));

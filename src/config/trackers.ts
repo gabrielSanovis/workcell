@@ -7,16 +7,26 @@ import { looksLikeSecret, type Reader } from './check.js';
  * local padrão (Princípio VIII: a 1 continua aceita até a próxima MAJOR).
  */
 
-export interface ExternalTarget {
+/** What every external target has, of a tracker or of a forge: its MCP server, the key and the approval. */
+export interface Wiring {
+  /** Nesta versão, destino externo sempre pede aval (FR-031). */
+  approval: 'ask';
+  mcpServer: string;
+  mcpUrl?: string;
+  /** Variável de ambiente com a chave do servidor MCP do destino (nunca o valor). */
+  keyEnv?: string;
+  /** Cabeçalho em que a chave vai no servidor MCP gerenciado (`mcpUrl`). */
+  keyHeader?: string;
+  /** Onde o bloco está no `factory.yaml`, para os erros apontarem o campo certo. */
+  path: string;
+}
+
+export interface ExternalTarget extends Wiring {
   name: string;
   type: string;
   enabled: boolean;
   /** As issues deste destino também são lidas como origem. */
   source: boolean;
-  /** Nesta versão, destino externo sempre pede aval (FR-031). */
-  approval: 'ask';
-  mcpServer: string;
-  mcpUrl?: string;
   project: string;
   issueTypes?: Record<string, string>;
   states: Record<string, string>;
@@ -25,14 +35,8 @@ export interface ExternalTarget {
    * (ex.: um tipo `Incident` com workflow próprio). Vale antes de `states` para as issues desse tipo.
    */
   statesByType?: Record<string, Record<string, string>>;
-  /** Variável de ambiente com a chave do servidor MCP do destino (nunca o valor). */
-  keyEnv?: string;
-  /** Cabeçalho em que a chave vai no servidor MCP gerenciado (`mcpUrl`). */
-  keyHeader?: string;
   /** The `owner/name` repository of a target that has one (GitHub). */
   repository?: string;
-  /** Onde o bloco está no `factory.yaml`, para os erros apontarem o campo certo. */
-  path: string;
   /** Places read before the adapter is known, checked once the preset is loaded (`schemaVersion` 4 with a preset adapter). */
   places?: PendingPlace[];
 }
@@ -213,15 +217,27 @@ function readApproval(r: Reader, value: unknown, path: string): 'ask' | undefine
   return undefined;
 }
 
-function checkKeys(r: Reader, block: Record<string, unknown>, path: string, dialect: Dialect): void {
+export function checkKeys(r: Reader, block: Record<string, unknown>, path: string, dialect: Pick<Dialect, 'keys' | 'states'>): void {
   const reserved = !dialect.states && block[RESERVED_OPERATIONS] !== undefined;
   if (reserved) r.diag.error(r.file, `${path}.${RESERVED_OPERATIONS}`, 'plant-operations-reserved', t('config.trackers.operationsReserved'));
   r.onlyKeys(block, path, reserved ? [...dialect.keys, RESERVED_OPERATIONS] : dialect.keys);
 }
 
+export function readTargetName(r: Reader, name: string, path: string): void {
+  if (!TARGET_NAME.test(name)) r.diag.error(r.file, path, 'invalid-name', t('config.trackers.nameInvalid'));
+}
+
+export function readWiring(r: Reader, block: Record<string, unknown>, path: string): Wiring | undefined {
+  const approval = readApproval(r, block.approval, path);
+  const mcpServer = r.string(block.mcpServer, `${path}.mcpServer`);
+  const mcpUrl = readMcpUrl(r, block.mcpUrl, `${path}.mcpUrl`);
+  const key = readKey(r, block, path);
+  return approval && mcpServer ? { approval, mcpServer, path, ...(mcpUrl ? { mcpUrl } : {}), ...key } : undefined;
+}
+
 function readExternal(r: Reader, name: string, value: unknown, dialect: Dialect): ExternalTarget | undefined {
   const path = `${dialect.root}.${name}`;
-  if (!TARGET_NAME.test(name)) r.diag.error(r.file, path, 'invalid-name', t('config.trackers.nameInvalid'));
+  readTargetName(r, name, path);
   const block = r.record(value, path);
   if (!block) return undefined;
   checkKeys(r, block, path, dialect);

@@ -4,6 +4,7 @@ import { VERDICT_TOOL } from '../board/verdict.js';
 import type { HookName } from '../hooks/main.js';
 import { t } from '../i18n/index.js';
 import { mcpToolName } from '../tracker/registry.js';
+import { getProvider } from '../provider/registry.js';
 import type { TextFile } from './skills.js';
 import type { ManagedJsonItem } from './types.js';
 
@@ -54,12 +55,16 @@ const hook = (event: string, entry: Record<string, unknown>): ManagedJsonItem =>
  * not `*`: with `onFailure: block`, a computer without Node would have every tool refused, not only the
  * factory's. Since every tracker write goes through here, nothing is written after a limit is exceeded.
  */
-export function preToolUseMatcher(mcpServer: string): string {
-  return `Skill|Agent|Task|${trackerTools(mcpServer)}|${RECORD_BATCH}|${VERDICT}`;
+export function preToolUseMatcher(mcpServer: string, forgeServers: readonly string[] = []): string {
+  const base = `Skill|Agent|Task|${serverTools([mcpServer, ...forgeServers])}|${RECORD_BATCH}|${VERDICT}`;
+  if (forgeServers.length === 0) return base;
+  // In a plant with a forge, a command could write to the repository, and an edit to a file that guards it.
+  const { shellTools, editTools } = getProvider();
+  return [base, ...shellTools, ...editTools].join('|');
 }
 
-/** Todas as ferramentas do servidor MCP do destino externo. */
-const trackerTools = (mcpServer: string): string => `mcp__${mcpServer.replace(/[^A-Za-z0-9_-]/g, '')}__.*`;
+/** Todas as ferramentas dos servidores MCP dos destinos externos. */
+const serverTools = (servers: readonly string[]): string => servers.map((server) => `mcp__${server.replace(/[^A-Za-z0-9_-]/g, '')}__.*`).join('|');
 
 /** A gravação do lote no board passa pelo hook: só o lote que o inspetor aprovou (contracts/hooks.md). */
 export const RECORD_BATCH = mcpToolName(BOARD_SERVER, 'record_batch');
@@ -96,14 +101,15 @@ export const SESSION_START_MATCHER = 'startup|resume|clear';
  * UserPromptSubmit (estação chamada com /factory-<estação>),
  * Stop (pedidos de aval a confirmar e consumo ao fim) e a linha de status, só se o projeto não tiver uma (FR-008, FR-013, R3).
  */
-export function hookSettings(mcpServer: string, inspectorPrefix: string): ManagedJsonItem[] {
+export function hookSettings(mcpServer: string, inspectorPrefix: string, forgeServers: readonly string[] = []): ManagedJsonItem[] {
+  const targets = serverTools([mcpServer, ...forgeServers]);
   return [
-    hook('PreToolUse', { matcher: preToolUseMatcher(mcpServer), hooks: [exec('pre-tool-use', 'block')] }),
+    hook('PreToolUse', { matcher: preToolUseMatcher(mcpServer, forgeServers), hooks: [exec('pre-tool-use', 'block')] }),
     // Depois de uma leitura de issue ou de uma escrita no destino, o board registra o resultado (spec 005).
     // E depois do record_batch, que só conta como gravado quando o board respondeu que gravou. O Agent
     // traz o lote que o inspetor recebeu; o verdict, o código do veredito dele.
-    hook('PostToolUse', { matcher: `Agent|Task|${trackerTools(mcpServer)}|${RECORD_BATCH}|${VERDICT}`, hooks: [exec('post-tool-use')] }),
-    hook('PostToolUseFailure', { matcher: trackerTools(mcpServer), hooks: [exec('post-tool-use')] }),
+    hook('PostToolUse', { matcher: `Agent|Task|${targets}|${RECORD_BATCH}|${VERDICT}`, hooks: [exec('post-tool-use')] }),
+    hook('PostToolUseFailure', { matcher: targets, hooks: [exec('post-tool-use')] }),
     hook('SubagentStop', { matcher: inspectorAgentMatcher(inspectorPrefix), hooks: [exec('post-tool-use')] }),
     hook('SessionStart', { matcher: SESSION_START_MATCHER, hooks: [exec('session-start')] }),
     hook('UserPromptSubmit', { hooks: [exec('pre-tool-use')] }),
