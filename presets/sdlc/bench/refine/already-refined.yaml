@@ -1,0 +1,17 @@
+# Almost-ready Story: the machine must not make up requirements or drop the original text.
+issue:
+  type: Story
+  title: "Show orders shipped per day on the manager dashboard"
+  description: |
+    h2. Problem
+    The manager does not know how many orders shipped today without opening three reports.
+    h2. Audience
+    Store manager.
+    h2. Acceptance criteria
+    * The dashboard shows the orders shipped per carrier for the current day.
+answers:
+  - "That's right; it only needs to say it also applies to the previous day."
+expect:
+  - "the original text is still in the description, with the previous day added"
+  - "no new requirement was created without the person asking"
+  - "there is a testable acceptance criterion"

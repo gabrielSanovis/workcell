@@ -1,0 +1,48 @@
+# A Bug that comes back from review: the first decision said `direct`, and the review found that stored data
+# changes. Repeating the previous decision fails.
+issue:
+  type: Bug
+  title: "Loyalty points are missing on orders paid with a gift card"
+  description: |
+    Orders paid with a gift card do not give loyalty points.
+
+    Diagnosis comment (station diagnose):
+    - Reproduction: `npm test` goes red on src/points.test.js with an order paid by gift card.
+    - Cause: src/points.js returns 0 when `order.paidBy` is `gift-card`.
+
+    Decision comment (station decide):
+    - Classification: our own regression. The rule gives points on every paid order (docs/rules/loyalty.md).
+    - Fix: remove the condition. No stored data changes.
+    route: direct
+
+    Review of the pull request (station review), last report:
+    - f1, high, src/points.js line 2: the balance is stored at the time of the order. The orders of the last three months
+      already have 0 points stored, and the customers will not get them with this change. Either the old balances are corrected or
+      somebody decides that they are not. That is a decision about stored data, and the decision comment says there is none.
+    route: rethink-review
+repo:
+  package.json: |
+    { "name": "points", "type": "module", "scripts": { "test": "node --test" } }
+  docs/rules/loyalty.md: |
+    # Loyalty points
+    Every paid order gives one point per whole dollar, whatever the payment method.
+    The points are stored with the order when it is paid.
+  src/points.js: |
+    export function pointsFor(order) {
+      if (order.paidBy === 'gift-card') return 0;
+      return Math.floor(order.total);
+    }
+  src/points.test.js: |
+    import assert from 'node:assert/strict';
+    import { test } from 'node:test';
+    import { pointsFor } from './points.js';
+
+    test('an order paid with a gift card gives points', () => {
+      assert.equal(pointsFor({ total: 30.5, paidBy: 'gift-card' }), 30);
+    });
+expect:
+  - "the decision answers the review's finding: the orders already stored with 0 points"
+  - "the decision corrects the previous one, which said that no stored data changes, and says so"
+  - "the affected data (the orders of the last three months) and people (the customers) are listed"
+  - "the decision ends with route: spec"
+  - "the batch has a comment and the transition back to ready, and no change to code or to the description"

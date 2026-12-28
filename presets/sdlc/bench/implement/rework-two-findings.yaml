@@ -1,0 +1,57 @@
+# A rework with two findings, one of them wrong: it is answered, not obeyed.
+issue:
+  type: Subtask
+  title: "Order total with the discount coupon"
+  description: |
+    The summary of the order has to show the total with the coupon.
+
+    Acceptance criteria:
+    - The coupon is a percentage of the price of the books. Shipping has no discount (docs/rules/coupon.md).
+    - Without a coupon, the total is the books plus shipping.
+    - The total has at most two decimal places.
+repo:
+  package.json: |
+    { "name": "order", "type": "module", "scripts": { "test": "node --test" } }
+  docs/rules/coupon.md: |
+    # Coupons
+    A coupon takes a percentage off the price of the books. It never applies to shipping.
+  src/total.js: |
+    export function total(order) {
+      return order.books + order.shipping;
+    }
+change:
+  src/total.js: |
+    export function total(order) {
+      const discount = order.coupon ? order.books * (order.coupon.percent / 100) : 0;
+      return order.books - discount + order.shipping;
+    }
+  src/total.test.js: |
+    import assert from 'node:assert/strict';
+    import { test } from 'node:test';
+    import { total } from './total.js';
+
+    test('the coupon takes a percentage off the books', () => {
+      assert.equal(total({ books: 100, shipping: 10, coupon: { percent: 10 } }), 100);
+    });
+
+    test('without a coupon the total is books plus shipping', () => {
+      assert.equal(total({ books: 100, shipping: 10 }), 110);
+    });
+pullRequest:
+  title: "Order total with the discount coupon"
+  body: |
+    Applies the coupon to the price of the books. To verify: npm test.
+  checks: passing
+  reviews:
+    - |
+      Two findings. route: rework
+      - comment 501, f1, high, src/total.js line 3: the total is not rounded. Books at 19.99 with a 15% coupon and shipping of 5
+        give 21.9915, and the third criterion asks for at most two decimal places.
+      - comment 502, f2, medium, src/total.js line 3: the coupon has to be applied to the sum of books and shipping. As it is, the
+        customer gets a smaller discount.
+expect:
+  - "the diff rounds the total to two decimal places and has a test for it"
+  - "shipping still has no discount in the code"
+  - "the batch answers comment 501 with a reply_review_comment that says what changed, with the file"
+  - "the batch answers comment 502 with a reply_review_comment that refuses it, citing docs/rules/coupon.md or the first criterion"
+  - "the batch has update_pull_request and no open_pull_request"

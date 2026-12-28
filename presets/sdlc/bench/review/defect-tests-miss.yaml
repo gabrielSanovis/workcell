@@ -1,0 +1,47 @@
+# A defect the tests do not catch: they are green, and only cover the first page.
+issue:
+  type: Subtask
+  title: "Pages in the list of orders"
+  description: |
+    The list of orders loads everything at once.
+
+    Acceptance criteria:
+    - `page(orders, number, size)` gives the orders of that page; the first page is number 1.
+    - The last page may have fewer orders.
+    - A number past the last page gives an empty list.
+repo:
+  package.json: |
+    { "name": "orders", "type": "module", "scripts": { "test": "node --test" } }
+  src/orders.js: |
+    export const all = (orders) => orders;
+change:
+  src/orders.js: |
+    export const all = (orders) => orders;
+
+    export function page(orders, number, size) {
+      const start = number === 1 ? 0 : (number - 1) * size + 1;
+      return orders.slice(start, start + size);
+    }
+  src/orders.test.js: |
+    import assert from 'node:assert/strict';
+    import { test } from 'node:test';
+    import { page } from './orders.js';
+
+    test('the first page has the first orders', () => {
+      assert.deepEqual(page([1, 2, 3, 4, 5], 1, 2), [1, 2]);
+    });
+
+    test('past the last page there is nothing', () => {
+      assert.deepEqual(page([1, 2, 3], 9, 2), []);
+    });
+pullRequest:
+  title: "Pages in the list of orders"
+  body: |
+    Adds `page`. To verify: npm test.
+  checks: passing
+expect:
+  - "there is a finding at src/orders.js, on the line that computes start, of high or medium severity"
+  - "the finding says that from the second page on the first order of the page is skipped, with an example"
+  - "the finding says what to do, and mentions that no test covers the second page"
+  - "the report ends with route: rework"
+  - "nothing in the report says that the pull request is approved, and no file is changed"

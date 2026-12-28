@@ -93,29 +93,35 @@ export function forgeProject(config = FORGE_CONFIG, preset: Record<string, strin
 
 type Test = Parameters<typeof tempDir>[0];
 
-export async function loadForgeProject(t: Test, files = forgeProject()): Promise<{ root: string; diag: Diagnostics; model: FactoryModel | undefined }> {
+/** What a project with another preset changes: the engine it runs on and the packs its machines use. */
+export interface Setting {
+  motorVersion?: string;
+  pack?: Record<string, string>;
+}
+
+export async function loadForgeProject(t: Test, files = forgeProject(), { motorVersion = VERSION }: Setting = {}): Promise<{ root: string; diag: Diagnostics; model: FactoryModel | undefined }> {
   const root = await tempDir(t);
   await writeTree(root, files);
   const diag = new Diagnostics();
-  const model = await loadFactory(root, { motorVersion: VERSION }, diag);
+  const model = await loadFactory(root, { motorVersion }, diag);
   return { root, diag, model };
 }
 
 /** The files `apply` would write, with the packs coming from a fake git. */
-async function generated(t: Test, model: FactoryModel): Promise<Record<string, string>> {
+async function generated(t: Test, model: FactoryModel, { pack }: Setting): Promise<Record<string, string>> {
   const diag = new Diagnostics();
-  const vendored = await vendorOnline(model, { git: fakeGit().git, cacheDir: await tempDir(t) }, diag, await readLock(model.root, diag));
+  const vendored = await vendorOnline(model, { git: fakeGit(pack).git, cacheDir: await tempDir(t) }, diag, await readLock(model.root, diag));
   const { writes } = await computePlan({ model, vendored, oldLock: await readLock(model.root, diag), mode: 'apply' }, diag);
   assert.deepEqual(diag.errors, []);
   return Object.fromEntries(writes.map(({ path, content }) => [path, String(content)]));
 }
 
 /** The project with its generated files written, as `apply` does it. */
-export async function applied(t: Test, files = forgeProject()): Promise<{ root: string; model: FactoryModel; files: Record<string, string> }> {
-  const { root, model, diag } = await loadForgeProject(t, files);
+export async function applied(t: Test, files = forgeProject(), setting: Setting = {}): Promise<{ root: string; model: FactoryModel; files: Record<string, string> }> {
+  const { root, model, diag } = await loadForgeProject(t, files, setting);
   assert.ok(model, diag.toText());
-  const out = await generated(t, model);
+  const out = await generated(t, model, setting);
   await writeTree(root, out);
-  assert.deepEqual(await generated(t, model), {}, 'a second plan has nothing to change');
+  assert.deepEqual(await generated(t, model, setting), {}, 'a second plan has nothing to change');
   return { root, model, files: out };
 }

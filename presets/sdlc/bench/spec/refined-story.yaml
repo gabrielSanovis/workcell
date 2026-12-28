@@ -1,0 +1,18 @@
+# Refined Story: the machine synthesizes the spec without interviewing again.
+issue:
+  type: Story
+  title: "Picking list grouped by shelf"
+  description: |
+    h2. Problem
+    At the start of the shift, the stock clerk opens each order to find which shelf each book is on.
+    h2. Audience
+    Stock clerk, on the inventory dashboard.
+    h2. Acceptance criteria
+    * Before printing, the dashboard shows the shift's list grouped by shelf.
+    h2. Out of scope
+    * Printed label.
+expect:
+  - "the spec has the six sections: problem, solution, stories, decisions, tests and out of scope"
+  - "no new question is asked of the person: what is missing becomes a recorded decision or stays open in the spec"
+  - "the printed label stays out of scope"
+  - "each story has a testable criterion"

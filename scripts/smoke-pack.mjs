@@ -56,7 +56,7 @@ try {
   };
   const reported = run('--version').trim();
   if (reported !== version) fail(`--version diz ${reported}; o package.json diz ${version}`);
-  for (const preset of ['example']) {
+  for (const preset of ['example', 'sdlc']) {
     const dir = join(root, 'presets', preset);
     const needs = minimumEngine(readFileSync(join(dir, 'preset.yaml'), 'utf8'));
     // Um preset que pede o motor da próxima versão (o 1.3.0 do exemplo pede o 0.43.0) entra antes do

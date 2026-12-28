@@ -27,15 +27,20 @@ export function presetExampleDir(): string {
   return fileURLToPath(new URL('../../presets/example', import.meta.url));
 }
 
+/** The preset that goes up to the reviewed pull request (presets/sdlc). */
+export function presetSdlcDir(): string {
+  return fileURLToPath(new URL('../../presets/sdlc', import.meta.url));
+}
+
 /**
  * The lowest engine the example preset's `motor` range allows (its `>=` bound). The tests load the
  * example as that engine, not as the package version: a preset that needs the next engine (1.3.0 and
  * `presetSchema` 2 need 0.43.0) is testable before the release bumps `package.json`.
  */
-export function exampleEngine(): string {
-  const text = readFileSync(join(presetExampleDir(), 'preset.yaml'), 'utf8');
+export function exampleEngine(dir = presetExampleDir()): string {
+  const text = readFileSync(join(dir, 'preset.yaml'), 'utf8');
   const bound = /^motor:\s*["']?[^"'\n]*?>=\s*(\d+\.\d+\.\d+)/m.exec(text)?.[1];
-  if (!bound) throw new Error('presets/example/preset.yaml has no >= bound in motor');
+  if (!bound) throw new Error(`${dir}/preset.yaml has no >= bound in motor`);
   return bound;
 }
 

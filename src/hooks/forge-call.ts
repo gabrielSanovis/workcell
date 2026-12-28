@@ -2,7 +2,7 @@ import type { ItemCode, ManifestForgeTarget } from '../board/code.js';
 import { readBoardLocale } from '../board/config.js';
 import { citesWrite, isConfirmed, type Item, type TargetWrite } from '../board/items.js';
 import { setLocale } from '../i18n/locale.js';
-import { BRANCH_STATUS } from '../repository/names.js';
+import { GIT_READS } from '../repository/names.js';
 import { mcpToolName } from '../tracker/adapter.js';
 import { checkArgs } from './arg-rules.js';
 import { BoardApproval, type BoardAnswer, boardItems, type BoardWrite } from './board-approval.js';
@@ -90,7 +90,7 @@ export class ForgeCall {
 
   private isRead(): boolean {
     const { tool } = this.ctx;
-    if (tool === mcpToolName(this.target.gitServer, BRANCH_STATUS)) return true;
+    if (GIT_READS.some((read) => tool === mcpToolName(this.target.gitServer, read))) return true;
     const prefix = mcpToolName(this.target.mcpServer, '');
     return tool.startsWith(prefix) && new RegExp(this.target.readToolPattern, 'i').test(tool.slice(prefix.length));
   }

@@ -11,5 +11,7 @@ export const GIT_WRITES: Readonly<Record<EngineOperation, WriteTool>> = {
   commit: { tool: 'commit', class: 'local', args: { issue: 'stationItem', station: 'activeStation', message: 'free', paths: 'free' } },
   push_branch: { tool: 'push_branch', class: 'local', args: { issue: 'stationItem', commit: 'itemCommit' } },
 };
-/** The only read of the server: it passes in every station. */
+/** The reads of the server: they pass in every station, and the inspectors have them. */
 export const BRANCH_STATUS = 'branch_status';
+export const BRANCH_DIFF = 'branch_diff';
+export const GIT_READS: readonly string[] = [BRANCH_STATUS, BRANCH_DIFF];

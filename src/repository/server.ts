@@ -9,6 +9,7 @@ import { VERSION } from '../version.js';
 import { branchStatus, startBranch } from './branch.js';
 import { commit } from './commit.js';
 import { type RepoContext, repoContext } from './context.js';
+import { branchDiff } from './diff.js';
 import { RepoError } from './error.js';
 import { REPO_SERVER } from './names.js';
 import { pushBranch } from './push.js';
@@ -50,6 +51,21 @@ export function createRepoServer({ root, env = process.env }: RepoServerDeps): M
     'branch_status',
     { title: tRepo('repo.tool.branchStatus.title'), description: tRepo('repo.tool.branchStatus.description'), inputSchema: { issue }, annotations: { readOnlyHint: true } },
     (args) => answer(args.issue, branchStatus),
+  );
+  server.registerTool(
+    'branch_diff',
+    {
+      title: tRepo('repo.tool.branchDiff.title'),
+      description: tRepo('repo.tool.branchDiff.description'),
+      inputSchema: {
+        issue,
+        commit: z.string().describe(tRepo('repo.tool.branchDiff.commit')),
+        path: z.string().min(1).optional().describe(tRepo('repo.tool.branchDiff.path')),
+        from: z.number().int().min(0).optional().describe(tRepo('repo.tool.branchDiff.from')),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    ({ issue: key, ...input }) => answer(key, (ctx) => branchDiff(ctx, input)),
   );
   server.registerTool(
     'start_branch',

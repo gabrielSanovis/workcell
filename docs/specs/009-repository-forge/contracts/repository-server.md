@@ -9,6 +9,7 @@
 | Tool | Class | Arguments | Answer |
 |---|---|---|---|
 | `branch_status` | read (fetches the base and the item's branch) | `issue` | `{ branch, base, baseCommit, checkedOut, tip, ahead, remote, clean }`: `baseCommit` is the base's commit on the remote now ([The base](#the-base)); `tip` and `remote` are null when the branch is not there |
+| `branch_diff` | read (fetches the same) | `issue`, `commit`, `path?`, `from?` | `{ branch, baseCommit, commit, files, diff, next }` ([below](#branch_diff)) |
 | `start_branch` | `local` | `issue` | `{ branch, base, baseCommit, resumed }` |
 | `commit` | `local` | `issue`, `station`, `message`, `paths` | `{ branch, commit, subject, added, suspects }` |
 | `push_branch` | `local` | `issue`, `commit` | `{ branch, commit, previous }` |
@@ -20,6 +21,17 @@ full hash the board has in the item's `code.commits`), `station` is `activeStati
 to adapters. `station` is an argument because the server does not know the session, and the trailers need it; the
 server also refuses a station whose machine does not have `commit`. An argument outside this table is refused by the hook
 (`hooks.arg.unexpected`), so there is nowhere to write a branch, a remote or a flag.
+
+### `branch_diff`
+
+The diff of `baseCommit...commit`, for the inspector of `implement`: it has no shell, and the pull request, whose
+diff the forge gives, only exists after the inspection. Added in part 8.
+
+- `commit` is a full hash in the history of the item's branch, here or on the remote (`repo.notInBranch`).
+- `files` has every file of the change, with its state, also when `path` asks for one: what was left out shows.
+- An answer has at most 40,000 characters, cut at the end of a line. `next` says where to go on (`from`), and is null
+  in the last piece.
+- The options of git are the ones the board uses to place the findings of a review.
 
 ### `start_branch`
 
@@ -207,6 +219,6 @@ Messages in the factory's language, as an MCP error; each has a key, tested by k
 ## Generated around it
 
 - `.mcp.json`: `factory-repo`, like `factory-board`; `enabledMcpjsonServers` gains it.
-- `permissions.allow`: `branch_status`, `merge_check`. The `local` ones are decided by the hook.
+- `permissions.allow`: `branch_status`, `branch_diff`, `merge_check`. The `local` ones are decided by the hook.
 - `permissions.deny`: a shell command that names `repo.mjs`, as `board.mjs` has today for its commands.
 - `plan --check` and the lockfile treat the bundle like the other two.

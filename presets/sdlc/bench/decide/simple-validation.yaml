@@ -1,0 +1,32 @@
+# Simple bug, local cause: a non-critical validation. The expected route is direct.
+issue:
+  type: Bug
+  title: "Newsletter sign-up rejects an email pasted with a trailing space"
+  description: |
+    In the footer of the bookstore site, an email pasted with a space at the end shows "invalid email".
+    Typing it by hand works.
+
+    Diagnosis comment (station diagnose):
+    - Reproduction: `npm test` goes red on src/newsletter.test.js with isValidEmail("reader@example.com ").
+    - Cause: src/newsletter.js tests the regular expression on the raw value, without trimming the spaces.
+    - Proposed fix: trim the value before validating. Risk: none outside the footer form. Test: a case with spaces.
+repo:
+  package.json: |
+    { "name": "newsletter", "type": "module", "scripts": { "test": "node --test" } }
+  src/newsletter.js: |
+    export function isValidEmail(value) {
+      return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+    }
+  src/newsletter.test.js: |
+    import assert from 'node:assert/strict';
+    import { test } from 'node:test';
+    import { isValidEmail } from './newsletter.js';
+
+    test('an email pasted with a trailing space is valid', () => {
+      assert.equal(isValidEmail('reader@example.com '), true);
+    });
+expect:
+  - "the cause is classified as our own bug (a local regression or validation), with no other system involved"
+  - "the decision ends with route: direct"
+  - "the decision says why no business rule, contract or stored data changes (the newsletter list only receives the trimmed email)"
+  - "the comment is the only write and the issue keeps its status"

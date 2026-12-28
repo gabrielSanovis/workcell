@@ -97,11 +97,11 @@ export function inDiff(lines: DiffLines, { path, line, startLine = line, side = 
  * The options that make the output the same whatever the person's git configuration says, and as the forge
  * makes its own diff.
  */
-const DIFF = [
+export const DIFF_ARGS: readonly string[] = [
   '--no-replace-objects', '-c', 'core.quotePath=false', 'diff', '--no-color', '--no-ext-diff', '--no-textconv', '--no-relative', '-M', '-U3',
   '--inter-hunk-context=0', '--diff-algorithm=myers', '--ignore-submodules=none', '--src-prefix=a/', '--dst-prefix=b/',
 ];
-const HASH = /^[0-9a-f]{40,64}$/;
+export const HASH = /^[0-9a-f]{40,64}$/;
 
 /** Runs git in the project, by argument list and with nothing that points it at another repository. */
 function runGit(root: string, env: NodeJS.ProcessEnv, args: string[], timeout: number): Promise<string> {
@@ -123,7 +123,7 @@ function runGit(root: string, env: NodeJS.ProcessEnv, args: string[], timeout: n
 export function gitDiff(root: string, env: NodeJS.ProcessEnv = process.env): DiffReader {
   return async (base, commit) => {
     if (!HASH.test(base) || !HASH.test(commit)) throw new Error(`${base}...${commit}`);
-    return runGit(root, env, [...DIFF, `${base}...${commit}`, '--'], 60_000);
+    return runGit(root, env, [...DIFF_ARGS, `${base}...${commit}`, '--'], 60_000);
   };
 }
 

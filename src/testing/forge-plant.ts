@@ -252,6 +252,9 @@ export function githubAnswer(forge: FakeForge, tool: string, args: Args): string
   return typeof value === 'string' ? value : JSON.stringify(value);
 }
 
+/** What the server of the Acme Forge answers to a call, as text. */
+export const acmeAnswer = (forge: FakeForge, tool: string, args: Args): string => JSON.stringify(ACME[tool]!(forge, args));
+
 const ACME: Record<string, Tool> = {
   new_change: (f, a) => ({ id: f.open({ title: text(a.name), body: text(a.text), branch: text(a.from), draft: a.is_draft === true }).number }),
   set_change_text: (f, a) => {
@@ -259,7 +262,7 @@ const ACME: Record<string, Tool> = {
     return { id: f.pull.number };
   },
   post_review: (f, a) => {
-    const comments = (a.notes as Args[]).map((n): Comment => ({ id: f.id(), author: f.me, path: text(n.file), line: number(n.last), body: text(n.text) }));
+    const comments = ((a.notes ?? []) as Args[]).map((n): Comment => ({ id: f.id(), author: f.me, path: text(n.file), line: number(n.last), body: text(n.text) }));
     f.reviews.push({ id: f.id(), author: f.me, state: 'COMMENTED', body: text(a.summary), commit: text(a.commit), comments });
     return { ok: true };
   },
@@ -268,6 +271,11 @@ const ACME: Record<string, Tool> = {
     state: f.pull.state === 'open' ? 'opened' : f.pull.state, is_draft: f.pull.draft, source: { branch: f.pull.branch, sha: f.head() }, target: { branch: 'main' },
   }),
   get_change_builds: (f) => ({ count: f.checks.length, builds: f.checks.map((c) => ({ name: c.name, sha: f.head(), status: c.ok === undefined ? 'running' : c.ok ? 'ok' : 'failed' })) }),
+  answer_note: (f, a) => ({ id: f.reply(Number(a.note), text(a.text)).id }),
+  get_change_notes: (f) => {
+    const notes = f.seen().flatMap((r) => r.comments);
+    return { count: notes.length, notes: notes.map((c) => ({ id: c.id, link: `https://forge.acme.example/n/${c.id}`, file: c.path, line: c.line, by: c.author, text: c.body })) };
+  },
   get_change_reviews: (f) => f.seen().map((r) => ({ id: `r${r.id}`, link: `https://forge.acme.example/r/${r.id}`, user: { name: r.author }, commit: r.commit, text: r.body })),
 };
 

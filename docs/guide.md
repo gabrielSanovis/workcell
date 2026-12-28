@@ -77,7 +77,9 @@ The project's `CLAUDE.md` lists the installed stations. For example, an SDLC pre
 | `decide` | Diagnosed bug | which side is right per the business rule, options with cost, and the route: `direct` to implementation or `spec` first |
 
 The included [example preset](../presets/example/README.md) ships a starter line focused on the
-pre-coding stages (`refine`, `map`, `spec`, `tickets`, `diagnose`, `decide`).
+pre-coding stages (`refine`, `map`, `spec`, `tickets`, `diagnose`, `decide`). The
+[SDLC preset](../presets/sdlc/README.md) goes on to `implement` and `review`
+([Pull requests and reviews](#pull-requests-and-reviews)).
 
 ### What the factory guarantees
 
@@ -556,6 +558,74 @@ products:
   plugin, for example) is not seen by that warning:** disable it in this project. Both are
   text-pattern defenses (see [Accepted risk](#accepted-risk)): a command built another way, or a
   browser, still reaches the issues.
+
+### Pull requests and reviews
+
+With a second target, the **forge**, the factory also works on the repository: it implements a ticket on a
+branch of its own, opens a draft pull request and publishes a review. The tracker stays the same, Jira or GitHub
+Issues. The [SDLC preset](../presets/sdlc/README.md) has the stations for it, `implement` and `review`; copy it to
+`factory/preset` as you would the example one.
+
+```yaml
+preset:
+  uses: ./factory/preset          # a copy of presets/sdlc
+targets:
+  jira: { mcpServer: mcp-atlassian, mcpUrl: "https://mcp.example.com/jira-mcp/mcp", keyEnv: TRACKER_MCP_KEY, project: SHOP }
+  code:
+    type: github-forge
+    mcpServer: github-code
+    mcpUrl: "https://api.githubcopilot.com/mcp/x/pull_requests?features=pull_requests_granular,mcp_apps_disable_form_deferral"
+    keyEnv: FORGE_MCP_TOKEN
+    repository: acme/shop
+    base: main
+products:
+  # refined, mapped, specified and ready live in the tracker, as before
+  change: { lives: { code: { pullRequest: draft } } }
+  review-report: { lives: { code: { pullRequest: review }, jira: { status: "In review" } } }
+```
+
+- **Run `workcell apply` and then `workcell doctor`.** The doctor checks that git starts and that `origin` is
+  `repository`. It cannot see the rules of the forge: those are the next two points.
+- **The token** in `keyEnv` is a fine-grained one, of this repository only, with *Pull requests: read and
+  write*, *Contents: read* and *Commit statuses: read*. Without *Contents: write*, GitHub itself refuses a merge with it. The
+  branch goes up with your own git credentials, not with the token.
+- **Protect the base branch:** changes only by pull request, at least one approval, the checks of the CI required,
+  and no exception for the owner of the token. The factory never merges; the protection holds for whoever goes
+  around the factory.
+- **In a private repository, the board may show the checks as `pending` even when they are green.** GitHub does
+  not offer the *Checks* permission to fine-grained tokens, and a GitHub Actions run is a check. Look at the checks in
+  the pull request. In a public repository anyone can read them.
+
+**Start a station with the key of its item,** and each one in a session of its own:
+
+```text
+/factory-implement SHOP-12
+/factory-review SHOP-12
+```
+
+`implement` pushes its commits to `factory/shop-12` without asking, so that the CI runs before you are asked, except when
+a commit changes the files of the CI. The pull request, its text, each answer and the review ask you, as any write
+does. A review asks once, with every finding on the screen. It only comments: it never approves. When it ends with
+`route: rework`, `/factory SHOP-12` goes back to `implement`; when the change touches a business rule, a Bug goes back to `decide`.
+
+**What the session cannot do.** In a station that has the repository, `git commit`, `git push`, `gh pr merge` and the like are
+refused in the shell, and so is the edit of the factory's own files. Reading (`git diff`, `gh pr view`) works. Outside a
+station, a `git push` asks. The guard reads the command, so a program that writes by itself, such as a script of the project,
+is not seen; what holds there is the token and the protection of the base branch.
+
+**The keys and the shell.** The hook takes the variables with the keys out of each command the agent runs. In PowerShell, outside auto
+mode, Claude Code then asks about **every** command. If that gets in the way, `hideKeys: false` in the forge target turns it
+off, and any program the agent runs can read the keys. A PowerShell command that starts with `param()` or `using` does not work with
+`hideKeys` on: put it in a script file.
+
+**When something stops halfway:**
+
+- **A review that stopped leaves a draft** on GitHub that only the owner of the token sees. Until it goes on
+  (`/factory-review` again) or you discard it on the page, GitHub refuses other comments of that account.
+- **A draft review of yours** on the same pull request holds the factory's back: send it or discard it first.
+- **`implement` that gave the issue back** (`route: rethink-change`) does not end the session's station. Open another session
+  for `decide`.
+- **A commit you made by hand on the item's branch** is pushed by hand too. The next `implement` takes it up.
 
 ### Generate, validate, and check
 

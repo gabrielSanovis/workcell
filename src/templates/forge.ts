@@ -3,7 +3,7 @@ import { issueTypeName, type StationSetup, statusName } from '../config/factory-
 import type { FactoryModel } from '../factory.js';
 import { type Locale, type MessageKey, t } from '../i18n/index.js';
 import { type EngineOperation, type ForgeWrite, isEngineOperation, isForgeWrite, isTrackerWrite } from '../preset/model.js';
-import { BRANCH_STATUS, GIT_WRITES, REPO_SERVER } from '../repository/names.js';
+import { BRANCH_DIFF, BRANCH_STATUS, GIT_READS, GIT_WRITES, REPO_SERVER } from '../repository/names.js';
 import { mcpToolName } from '../tracker/registry.js';
 
 /** What a station that works with the forge has in its skill and in its inspector (spec 009); nothing for the others. */
@@ -47,7 +47,7 @@ export function repositorySection(model: FactoryModel, setup: StationSetup): str
   const reads = adapter.readTools.map((tool) => code(mcpToolName(target.mcpServer, tool))).join(', ');
   const git = setup.machine.can.filter(isEngineOperation).map((op) => t('generated.git.call', { tool: gitTool(op), call: gitCall(op, setup.station.id), help: t(GIT_HELP[op], {}, locale) }, locale));
   const calls = git.length > 0 ? t('generated.git.calls', { calls: git.join('\n') }, locale) : '';
-  return t('generated.repository', { repository: target.repository, base: target.base, branch: target.branch, forge: adapter.displayName, reads, branchStatus: gitTool(BRANCH_STATUS), calls }, locale);
+  return t('generated.repository', { repository: target.repository, base: target.base, branch: target.branch, forge: adapter.displayName, reads, branchStatus: gitTool(BRANCH_STATUS), branchDiff: gitTool(BRANCH_DIFF), calls }, locale);
 }
 
 /** The batch the skill shows: the write that delivers in the forge when the machine has one, or the ones of an issue. */
@@ -68,7 +68,7 @@ export function destinations(model: FactoryModel, { machine }: StationSetup): st
 /** The reads of an inspector that has a change to check: the branch, and the pull request. */
 export function inspectorReads(model: FactoryModel, setup: StationSetup): string[] {
   const forge = stationForge(model, setup);
-  return forge ? [mcpToolName(REPO_SERVER, BRANCH_STATUS), ...forge.adapter.readTools.map((tool) => mcpToolName(forge.target.mcpServer, tool))] : [];
+  return forge ? [...GIT_READS.map((read) => mcpToolName(REPO_SERVER, read)), ...forge.adapter.readTools.map((tool) => mcpToolName(forge.target.mcpServer, tool))] : [];
 }
 
 /** The rule about the code and the merge: a machine that has `merge` sends it in the batch, and by no other way. */

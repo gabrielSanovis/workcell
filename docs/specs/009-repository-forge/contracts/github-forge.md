@@ -249,8 +249,11 @@ createdKey:
 - **`reaction` in `add_reply_to_pull_request_comment`** is not in `args`, so it is refused.
 - **The tracker's `add_issue_comment` also reaches a pull request**, since GitHub numbers both together. It
   stays guarded as a tracker write: approved text, stamp and approval.
-- **The token:** fine-grained, one repository, *Pull requests: read and write*, *Checks* and *Contents:
-  read*. Without *Contents: write* the merge tool fails at GitHub whatever the hook says, and the
+- **The token:** fine-grained, one repository, *Pull requests: read and write*, *Contents: read* and *Commit
+  statuses: read*. GitHub's published lists (seen on 2026-12-28) have *Checks* for its Apps and not for
+  fine-grained tokens, so in a private repository the read of the check runs is expected to fail, and the board keeps
+  the checks as `pending`: it never reads as green what it could not read. That blocks the merge of part 9 there, which has
+  to decide on a GitHub App or another way. Without *Contents: write* the merge tool fails at GitHub whatever the hook says, and the
   branch still goes up, because the push uses git's credentials. This is what the guide recommends; a
   plant with the station `merge` needs *Contents: write* too.
 - **Branch protection of `base`** (guide): changes only by pull request, at least one approval (which leaves
