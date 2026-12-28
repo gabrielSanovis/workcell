@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { comesAfter } from '../board/review-turn.js';
+import { openBefore } from '../board/review-turn.js';
 import type { Item, ItemWrite } from '../board/items.js';
 import { getHooksProvider } from '../provider/hooks-registry.js';
 import { checkArgs, isContentRule, jsonRule } from './arg-rules.js';
@@ -375,15 +375,19 @@ class PreToolUse {
    * Looks at every item: the call's key may be the parent's (subtask) or a link's.
    */
   private findBoardWrite(toolInput: Loose, write: Loose, targetName: string): BoardWrite | null {
+    return this.boardWrites(toolInput, write, targetName).next().value ?? null;
+  }
+
+  /** Every write of the board that is this call: a batch recorded again leaves the same one of the earlier batch open. */
+  private *boardWrites(toolInput: Loose, write: Loose, targetName: string): Generator<BoardWrite, undefined> {
     const items = boardItems(this.manifest, this.io.env);
     for (const item of items) {
-      const writes = list(item.writes);
-      for (let i = 0; i < writes.length; i++) {
-        const found = this.matchBoardWrite(toolInput, write, targetName, { item, items, w: writes[i], index: i });
-        if (found) return found;
+      for (const [index, w] of list(item.writes).entries()) {
+        const found = this.matchBoardWrite(toolInput, write, targetName, { item, items, w, index });
+        if (found) yield found;
       }
     }
-    return null;
+    return undefined;
   }
 
   /** A write still open on the board, for this tool. */
@@ -443,10 +447,14 @@ class PreToolUse {
     this.output({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: byBoard ? 'allow' : 'ask', permissionDecisionReason: reason, updatedInput: toolInput } });
   }
 
-  /** In a plant with a forge, a write of the tracker waits for the ones of its batch that go before it to the forge. */
-  private denyIfEarly(write: Loose): void {
-    const first = forgeOf(this.manifest) && write ? comesAfter(boardItems(this.manifest, this.io.env) as Item[], write as ItemWrite) : undefined;
-    if (first) this.deny(this.msg('hooks.forge.comesAfter', { n: Number(first.batchIndex) + 1, op: first.op }));
+  /** In a plant with a forge, a write of the tracker waits until the ones of its batch before it in the forge went through, ready to be called or not. */
+  private denyIfEarly(toolInput: Loose, write: Loose, targetName: string): void {
+    if (forgeOf(this.manifest) === null) return;
+    const items = boardItems(this.manifest, this.io.env) as Item[];
+    for (const found of this.boardWrites(toolInput, write, targetName)) {
+      const first = openBefore(items, found.write as ItemWrite);
+      if (first) this.deny(this.msg('hooks.forge.comesAfter', { n: Number(first.batchIndex) + 1, op: first.op }));
+    }
   }
 
   /** A call to the forge, or to the engine's git server: decided apart, by the board (spec 009). */
@@ -558,10 +566,10 @@ class PreToolUse {
     if (refusal !== '') {
       const fromBoard = this.findBoardWrite(toolInput, write, name);
       if (fromBoard === null) this.deny(refusal);
-      this.denyIfEarly(fromBoard.write);
+      this.denyIfEarly(toolInput, write, name);
       await this.approveBoardWrite(fromBoard, toolInput, write, target);
     }
-    if (forgeOf(this.manifest)) this.denyIfEarly(this.findBoardWrite(toolInput, write, name)?.write);
+    this.denyIfEarly(toolInput, write, name);
     this.stationWrite(state, toolInput, write, target, person);
   }
 

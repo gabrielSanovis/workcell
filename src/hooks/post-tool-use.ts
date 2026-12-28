@@ -26,6 +26,7 @@ import {
   writeJsonFile,
 } from './common.js';
 import { endsStation, hasKey } from './forge-guard.js';
+import { stepReturned } from './review-answers.js';
 
 /**
  * The inspector hook (PostToolUse of Agent and of the board's verdict tool, and the inspector's
@@ -161,10 +162,13 @@ class PostToolUse {
 
   /**
    * A call to the forge or to the engine's git server: the board takes what it knows (the reads, the branch, the
-   * steps of a review) and leaves the rest. The write that delivers what the station produces ends it.
+   * steps of a review) and leaves the rest. A step that ran is the person's answer to its
+   * question. The write that delivers what the station produces ends it.
    */
   private async forgeResult(): Promise<void> {
     const r = await this.recorded();
+    const { reviews } = statePaths(this.project, this.payload.session_id);
+    if (r.action === 'pushed' || r.action === 'pending') stepReturned(reviews, r.action === 'pushed' ? r.review : undefined);
     if (r.action !== 'pushed') return;
     const item = readJsonFile(join(boardPath(this.manifest, this.io.env), 'items', `${s(r.item)}.json`));
     this.confirmPending((state) => {

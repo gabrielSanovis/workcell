@@ -441,12 +441,15 @@ function failed(call: Call, item: Item, index: number, reason: string, step: Ste
   return step ? withCode(next, (code) => ({ ...code, openReview: { ...code.openReview!, at: call.at, unsure: { key: step.key, text: sentText(call) } } })) : next;
 }
 
+const stepId = ({ id }: TargetWrite, step: StepCall | undefined): { write: string; step: string } | undefined => (id !== undefined && step ? { write: id, step: step.key } : undefined);
+
 async function recordWrite(call: Call): Promise<ResultOutcome> {
   const { store, forge } = call;
   const items = (await store.listItems<Item>()).filter((i) => i.code).sort((a, b) => (a.id < b.id ? -1 : 1));
   const item = items.find((i) => findWrite(call, i));
   if (!item) return ignored(tBoard('board.result.noMatch', { tool: call.tool }));
   let reason = call.failed ? errorOf(call) : undefined;
+  let review: { write: string; step: string } | undefined;
   const saved = await change(call, item.id, (current) => {
     const found = findWrite(call, current);
     if (!found) return current;
@@ -454,11 +457,12 @@ async function recordWrite(call: Call): Promise<ResultOutcome> {
     // The result of `open` was not recorded. The comment went to a pending review that may be the person's.
     if (step?.step === 'comment' && !isOpen(call, current, index)) reason ??= tBoard('board.result.notOpened');
     if (reason !== undefined) return failed(call, current, index, reason, step);
+    review = stepId(current.writes[index]!.targets[forge.name]!, step);
     return step && step.step !== 'submit' ? stepped(call, current, index, step) : pushed(call, current, index);
   });
   const key = saved.keys[forge.name];
   if (key !== undefined && key !== item.keys[forge.name]) await store.addKeys({ [`${forge.name}:${key}`]: saved.id });
-  return reason !== undefined ? { action: 'pending', item: saved.id, target: forge.name, reason } : { action: 'pushed', item: saved.id, target: forge.name, ...(key === undefined ? {} : { key }) };
+  return reason !== undefined ? { action: 'pending', item: saved.id, target: forge.name, reason } : { action: 'pushed', item: saved.id, target: forge.name, ...(key === undefined ? {} : { key }), ...(review ? { review } : {}) };
 }
 
 /** The result of a tool of the git server or of the forge; `undefined` when the tool is of neither. */

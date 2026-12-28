@@ -156,7 +156,7 @@ export function isEnforced(manifest: Loose, localConfig: Record<string, string>,
 export interface StatePaths {
   state: string;
   cost: string;
-  /** The reviews by steps the person was asked about in this session, by the identity of the write (spec 009). */
+  /** What the person answered in this session about the reviews by steps (spec 009, `review-answers.ts`). */
   reviews: string;
 }
 

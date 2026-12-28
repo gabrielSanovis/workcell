@@ -7,8 +7,9 @@ import { mcpToolName } from '../tracker/adapter.js';
 import { checkArgs } from './arg-rules.js';
 import { BoardApproval, type BoardAnswer, boardItems, type BoardWrite } from './board-approval.js';
 import { changeSize, ciFilesOfPush } from './change.js';
-import { type HookIO, list, type Loose, message, readJsonFile, s, type StatePaths, writeJsonFile } from './common.js';
+import { type HookIO, type Loose, message, s, type StatePaths } from './common.js';
 import { chooseMatch, forgeMatches, type ForgeMatch, gitContext, hasKey, isPush, isUnderWay } from './forge-guard.js';
+import { questionAsked, questionDropped, wasAccepted } from './review-answers.js';
 import { addForgeStamp } from './stamp.js';
 
 /** The decision on a call to the forge, or to the engine's git server (spec 009, contracts/guards.md#tools). */
@@ -196,9 +197,12 @@ export class ForgeCall {
     const by = s(found.target.approval?.by);
     const who = byBoard ? `aval de ${by} (board)` : `aval de ${this.ctx.person} (conversa)${cited ? ` · aval do board de ${by}` : ''}`;
     const params = { factory: this.ctx.manifest.factory, item: match.item.id };
-    if (byBoard) return this.stamped('allow', match, write, who, (stamp) => this.msg('hooks.board.allow', { ...params, by, stamp }));
+    if (byBoard) {
+      questionDropped(this.ctx.paths.reviews);
+      return this.stamped('allow', match, write, who, (stamp) => this.msg('hooks.board.allow', { ...params, by, stamp }));
+    }
     const details = await this.details(match);
-    if (match.step) this.remember(match);
+    this.remember(match);
     return this.stamped('ask', match, write, who, (stamp) => this.msg('hooks.forge.ask', { ...params, op: match.write.op, repository: this.target.repository, notes, details, stamp }));
   }
 
@@ -212,13 +216,9 @@ export class ForgeCall {
 
   // ---- the steps of a review ----
 
-  private asked(): string[] {
-    return list(readJsonFile(this.ctx.paths.reviews)).map(s);
-  }
-
-  /** The person is asked about the whole review now; if they accept, `open` goes through and the board says so. */
-  private remember({ target: { id } }: ForgeMatch): void {
-    if (id !== undefined) writeJsonFile(this.ctx.paths.reviews, [...new Set([...this.asked(), id])]);
+  /** The person is asked about the whole review now. Only the step running says they accepted (`post-tool-use.ts`). */
+  private remember({ target: { id }, step }: ForgeMatch): void {
+    if (step && id !== undefined) questionAsked(this.ctx.paths.reviews, { write: id, step: step.key });
   }
 
   /** The board's approval was spent at `open`, and the person's message still backs it. */
@@ -230,10 +230,11 @@ export class ForgeCall {
   /** One approval for the whole review: `open` went through with it, and this is the next step (contracts/review.md#publishing). */
   private wasApproved(match: ForgeMatch, write: Loose): boolean {
     if (!isUnderWay(match) || s(write.class) === 'irreversible') return false;
-    return this.asked().includes(match.target.id ?? '') || this.spentApproval(match);
+    return wasAccepted(this.ctx.paths.reviews, match.target.id) || this.spentApproval(match);
   }
 
   private next(match: ForgeMatch, write: Loose): Outcome {
+    questionDropped(this.ctx.paths.reviews);
     const who = this.spentApproval(match) ? `aval de ${s(match.target.approval?.by)} (board)` : `aval de ${this.ctx.person} (conversa)`;
     return this.stamped('allow', match, write, who, (stamp) => this.msg('hooks.forge.step', { factory: this.ctx.manifest.factory, item: match.item.id, step: match.step!.key, stamp }));
   }

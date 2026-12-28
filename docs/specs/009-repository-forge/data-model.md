@@ -89,8 +89,12 @@ lists.
 | `transitioned` | boolean | already there; a call that delivers a product that lives **only** in the forge sets it too, so that `Stop` ends the station |
 | `forked` | boolean | set by the session start when the provider says the session is a fork ([contracts/merge.md](contracts/merge.md#another-session)) |
 
-Next to it, `<session>.reviews.json`: the `id` of each review by steps the person was asked about in this session
-([contracts/guards.md](contracts/guards.md#tools)).
+Next to it, `<session>.reviews.json`, about the reviews by steps ([contracts/guards.md](contracts/guards.md#tools)):
+
+| Field | Type | Notes |
+|---|---|---|
+| `asked` | `{ write, step }`, optional | the last question of the hook, by the write's `id` and the key of the step; it goes away when the step returns, or when one goes out without a question |
+| `accepted` | list of `id` | the writes of which a step ran after its question; the later steps of those do not ask |
 
 ### Place
 

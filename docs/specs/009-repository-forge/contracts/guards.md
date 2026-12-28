@@ -28,9 +28,11 @@ For the external and irreversible ones, in the station as from the board:
 4. for a write with a commit, the branch on the remote is at it (`code.remote.sha`);
 5. for a step of a review, the write is approved and the step is the next one
    ([review.md](review.md#publishing)). The person is asked **once**, at `open`, and sees the summary and every
-   finding there. The later steps go on without asking when this session asked about the same write
-   (`<session>.reviews.json`, by the write's `id`), or when the board approval that `open` spent is still
-   backed by the person's message. Another session asks again. An operation the plant made `irreversible`
+   finding there. The later steps go on without asking when the person accepted a step of the same write in this
+   session, or when the board approval that `open` spent is still backed by the person's message. The hook sees
+   its question and not the answer, so what counts is a step that **ran** after its question: `PostToolUse`
+   records it then (`<session>.reviews.json`, by the write's `id`). A step that was refused, that failed, or that
+   the board approval released records nothing, and the next one asks. Another session asks again. An operation the plant made `irreversible`
    asks at each step;
 6. then the class decides: `ask` with the stamp, or `allow` with an unused board approval for an
    `external` one.
@@ -39,8 +41,10 @@ What goes out is the call **the board stored**, plus the stamp, and not the one 
 which write it is. So a difference in line breaks does no harm. In the body of a pull request the stamp goes
 inside the station's block.
 
-A tracker write that comes after others of its batch in the forge waits for them (`hooks.forge.comesAfter`), so the
-issue does not say "In review" before the review is there.
+A tracker write that comes after others of its batch in the forge is refused while one of them is open (`to-push` or
+`pending`), even one ready to be called (`hooks.forge.comesAfter`), so the issue does not say "In review" before the
+review is there. When the same call is open in more than one batch, all of them count. The board is less strict when it lists the calls: they come in order, and only one that cannot
+be called yet holds the later ones.
 
 What the person sees in the `ask` of a pull request: the repository, the branch, the short commit, how many
 commits and files it has, and the checks the board has for it. Of a merge: also each condition and what it

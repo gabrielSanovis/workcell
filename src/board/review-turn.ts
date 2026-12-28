@@ -81,16 +81,24 @@ function readAfter(code: ItemCode, key: string, step: StepCall['step'], open: Op
 
 const isOpen = (tw: TargetWrite): boolean => tw.status === 'to-push' || tw.status === 'pending';
 
+/** The first write of the forge that goes before this one of the tracker in its batch, and holds it. Only a write of a forge has `attrs`. */
+function heldBy(items: Pick<Item, 'writes'>[], write: ItemWrite, holds: (tw: TargetWrite) => boolean): ItemWrite | undefined {
+  if (write.batch === undefined || write.attrs) return undefined;
+  return items.flatMap((i) => i.writes).find((w) => w.batch === write.batch && w.attrs && w.batchIndex! < write.batchIndex! && Object.values(w.targets).some(holds));
+}
+
 /**
  * The write of the forge a later one of the same batch, in the tracker, comes after: it says what the first one did,
- * so it waits while that one has no call to make now, has steps to go, or failed. Only a write of a
- * forge has `attrs`.
+ * so it waits while that one has no call to make now, has steps to go, or failed. One with
+ * its call ready does not hold it: the board lists the calls in order, and the hook uses `openBefore`.
  */
 export function comesAfter(items: Pick<Item, 'writes'>[], write: ItemWrite): ItemWrite | undefined {
-  if (write.batch === undefined || write.attrs) return undefined;
   const isReady = (tw: TargetWrite): boolean => tw.status === 'to-push' && tw.call !== undefined && !tw.hold;
-  return items.flatMap((i) => i.writes).find((w) => w.batch === write.batch && w.attrs && w.batchIndex! < write.batchIndex! && Object.values(w.targets).some((tw) => isOpen(tw) && !isReady(tw)));
+  return heldBy(items, write, (tw) => isOpen(tw) && !isReady(tw));
 }
+
+/** The same at the moment of the call, for the hook: the first one has to have gone through, ready or not. */
+export const openBefore = (items: Pick<Item, 'writes'>[], write: ItemWrite): ItemWrite | undefined => heldBy(items, write, isOpen);
 
 export const afterText = ({ batchIndex, op }: ItemWrite): string => tBoard('board.review.comesAfter', { n: batchIndex! + 1, op });
 
