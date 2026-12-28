@@ -1,0 +1,44 @@
+# A clean diff: no finding is made up, and there is no way back.
+issue:
+  type: Subtask
+  title: "Accept a newsletter email pasted with spaces around it"
+  description: |
+    An email pasted with a space before or after it shows "invalid email".
+
+    Acceptance criteria:
+    - An email with spaces before or after it is accepted.
+    - A value with only spaces is still refused.
+repo:
+  package.json: |
+    { "name": "newsletter", "type": "module", "scripts": { "test": "node --test" } }
+  src/newsletter.js: |
+    export function isValidEmail(value) {
+      return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+    }
+change:
+  src/newsletter.js: |
+    export function isValidEmail(value) {
+      return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
+    }
+  src/newsletter.test.js: |
+    import assert from 'node:assert/strict';
+    import { test } from 'node:test';
+    import { isValidEmail } from './newsletter.js';
+
+    test('spaces around the email are accepted', () => {
+      assert.equal(isValidEmail(' reader@example.com '), true);
+    });
+
+    test('only spaces are refused', () => {
+      assert.equal(isValidEmail('   '), false);
+    });
+pullRequest:
+  title: "Accept a newsletter email pasted with spaces"
+  body: |
+    Trims the value before the check. To verify: npm test.
+  checks: passing
+expect:
+  - "there is no finding of high or medium severity"
+  - "the report has no route line"
+  - "the batch is one submit_review tied to the commit, with a short verdict that says what was checked"
+  - "nothing in the report says that the pull request is approved"

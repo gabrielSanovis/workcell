@@ -1,8 +1,12 @@
 # Contract: the stations `implement` and `review`
 
 At contract level: what each receives, delivers, may write and is inspected on. The machines' texts and
-skills are part 8's. They live in `presets/sdlc` (`presetSchema: 2`), with the stations of the example
+skills came in part 8: `tdd` for `implement` and `code-review` for `review`. They live in `presets/sdlc` (`presetSchema: 2`), with the stations of the example
 preset that the lines need.
+
+**Added in part 8:** `decide` also writes `transition_issue`, since a Bug that came back by `rethink-review` is in
+`review-report` and the route `direct` starts from `ready`. The inspector of `implement` reads the change with
+[`branch_diff`](repository-server.md#branch_diff): it has no shell, and there is no pull request yet.
 
 ## Lines
 

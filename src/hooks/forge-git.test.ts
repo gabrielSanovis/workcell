@@ -28,7 +28,7 @@ test('git: only a station bound to the item, whose machine can, and with its own
   assert.equal((await p.item()).code!.remote!.sha, commit);
   await p.say(`/factory-review ${KEY}`);
   denied(await p.ask(gitTool('start_branch'), start), /cannot use/);
-  assert.equal((await p.ask(gitTool('branch_status'), start)).decision, '', 'the read passes');
+  for (const read of ['branch_status', 'branch_diff']) assert.equal((await p.ask(gitTool(read), start)).decision, '', 'a read passes');
 });
 
 test('git: a station halted by rejections does nothing', async (t) => {

@@ -96,6 +96,33 @@ export const ACME_FORGE_EXAMPLES: Record<string, unknown> = {
   reviews: { input, response: [{ id: 'r1', link: 'https://forge.acme.example/r/1', user: { name: 'ana' }, commit: SHA, text: 'Read.' }] },
 };
 
+/** The same forge with answers in the thread of a comment, which the preset `sdlc` uses. */
+export const ACME_FORGE_ANSWERS = ACME_FORGE.replace(
+  'reads:\n',
+  `  reply_review_comment:
+    tool: answer_note
+    class: external
+    textField: text
+    args: { project_owner: repoOwner, project_name: repoName, change: pullNumber, note: reviewComment, text: content }
+    call: { project_owner: "{repository.owner}", project_name: "{repository.name}", change: "{pullRequest}", note: "{to}", text: "{field:comment}" }
+reads:
+`,
+).replace(
+  'createdKey:\n',
+  `  threads:
+    tool: get_change_notes
+    sameRepository: true
+    list: [notes]
+    total: [count]
+    fields: { comment: [[id]], url: [[link]], path: [[file]], line: [[line]], author: [[by]], body: [[text]] }
+createdKey:
+`,
+);
+export const ACME_FORGE_ANSWERS_EXAMPLES: Record<string, unknown> = {
+  ...ACME_FORGE_EXAMPLES,
+  threads: { input, response: { count: 1, notes: [{ id: 47, link: 'https://forge.acme.example/n/47', file: 'src/login.ts', line: 42, by: 'ana', text: 'Look here.' }] } },
+};
+
 const DOC = `{generatedMd}
 # Acme Forge
 

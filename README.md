@@ -84,6 +84,9 @@ routes, batches, and the local board stay independent from any single vendor:
   official GitHub MCP server), alongside the built-in local board. Your preset can bring the adapter
   of another tracker that has an MCP server
   ([how](docs/guide.md#an-adapter-for-another-tracker)).
+- **Forge:** GitHub pull requests (optional). The [SDLC preset](presets/sdlc/) implements a ticket on a
+  branch, opens a draft pull request and reviews it ([how](docs/guide.md#pull-requests-and-reviews)). The
+  merge stays with a person.
 
 ## Getting started
 

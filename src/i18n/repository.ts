@@ -10,6 +10,12 @@ export const en = {
   'repo.tool.branchStatus.title': "State of the item's branch",
   'repo.tool.branchStatus.description':
     "Says how the item's branch is, here and on the remote, and the commit the base has on the remote now. It changes nothing in the branch or the files.",
+  'repo.tool.branchDiff.title': "The change of the item's branch",
+  'repo.tool.branchDiff.description':
+    'Gives the diff of a commit of the item against the base, with the list of every file it changes in `files`. It works before the pull request exists. A long diff comes in pieces: while `next` is not null, call again with `from` equal to it. It changes nothing.',
+  'repo.tool.branchDiff.commit': 'The full hash of the commit to read: the one in the batch, or the head of the pull request',
+  'repo.tool.branchDiff.path': 'Only this file or folder, relative to the root of the repository; without it, the whole change',
+  'repo.tool.branchDiff.from': 'Where the piece starts: the `next` of the previous answer',
   'repo.tool.startBranch.title': "Check out the item's branch",
   'repo.tool.startBranch.description':
     "Checks out the item's branch: creates it from the base of the remote, or resumes the one that exists. The factory works out the name. It needs a clean working tree and never discards a change.",
@@ -58,6 +64,12 @@ export const ptBR: Record<RepoMessageKey, string> = {
   'repo.tool.branchStatus.title': 'Situação da branch do item',
   'repo.tool.branchStatus.description':
     'Diz como está a branch do item, aqui e no remoto, e o commit que a base tem no remoto agora. Não muda nada na branch nem nos arquivos.',
+  'repo.tool.branchDiff.title': 'A mudança da branch do item',
+  'repo.tool.branchDiff.description':
+    'Dá o diff de um commit do item contra a base, com a lista de todos os arquivos que ele muda em `files`. Funciona antes de o pull request existir. Um diff longo vem em pedaços: enquanto `next` não for null, chame de novo com `from` igual a ele. Não muda nada.',
+  'repo.tool.branchDiff.commit': 'O hash completo do commit a ler: o do lote ou a ponta do pull request',
+  'repo.tool.branchDiff.path': 'Só este arquivo ou pasta, relativo à raiz do repositório; sem ele, a mudança inteira',
+  'repo.tool.branchDiff.from': 'Onde o pedaço começa: o `next` da resposta anterior',
   'repo.tool.startBranch.title': 'Entrar na branch do item',
   'repo.tool.startBranch.description':
     'Entra na branch do item: cria a partir da base do remoto ou retoma a que já existe. O nome é calculado pela fábrica. Precisa da pasta de trabalho limpa e nunca descarta uma mudança.',

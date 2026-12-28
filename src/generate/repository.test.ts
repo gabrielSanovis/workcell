@@ -11,7 +11,7 @@ import { boardDir, BoardStore } from '../board/store.js';
 import { setLocale } from '../i18n/index.js';
 import { getProvider } from '../provider/registry.js';
 import { repoContext } from '../repository/context.js';
-import { GIT_WRITES, REPO_SERVER } from '../repository/names.js';
+import { GIT_READS, GIT_WRITES, REPO_SERVER } from '../repository/names.js';
 import { parseLote } from '../lote/envelope.js';
 import { createRepoServer } from '../repository/server.js';
 import { PROJECT_CONFIG_GITHUB_V4, PROJECT_CONFIG_V4, projectFixture, tempDir } from '../testing/fixtures.js';
@@ -82,7 +82,7 @@ test('the rules of the git operations are the arguments of their tools', async (
     const found = tools.find((other) => other.name === tool)!;
     assert.deepEqual(Object.keys(args).sort(), Object.keys(found.inputSchema.properties!).sort(), tool);
   }
-  assert.deepEqual(tools.map((tool) => tool.name).sort(), ['branch_status', ...Object.keys(GIT_WRITES)].sort());
+  assert.deepEqual(tools.map((tool) => tool.name).sort(), [...GIT_READS, ...Object.keys(GIT_WRITES)].sort());
 });
 
 test('.mcp.json has factory-repo and the server of the forge, with the name of the variable', async (t) => {
@@ -107,7 +107,7 @@ test('settings.json: the matcher, the reads that pass, and the text rules of the
   assert.ok(settings.enabledMcpjsonServers.includes('factory-repo'));
   const forgeTools = allow.filter((rule) => /github-code|factory-repo/.test(rule));
   assert.deepEqual(forgeTools.filter((rule) => /commit|push|start_branch|create|update|merge|write/.test(rule)), []);
-  assert.ok(forgeTools.includes('mcp__factory-repo__branch_status') && forgeTools.includes('mcp__github-code__pull_request_read'), forgeTools.join());
+  assert.ok(forgeTools.includes('mcp__factory-repo__branch_status') && forgeTools.includes('mcp__factory-repo__branch_diff') && forgeTools.includes('mcp__github-code__pull_request_read'), forgeTools.join());
   assert.deepEqual(ask.filter((rule) => rule.startsWith('mcp__github-code__')), ['mcp__github-code__merge_pull_request']);
   for (const shell of ['Bash', 'PowerShell']) {
     for (const rule of ['git push', 'git push *', 'gh * merge', 'gh * merge *']) assert.ok(ask.includes(`${shell}(${rule})`), rule);
@@ -175,8 +175,8 @@ test('the skill of a station has the calls it can make, and what lives in the pu
   assert.match(implement, /docs\/agents\/forge\.md/);
 
   const review = skill('review');
-  // The examples are batches the board takes.
-  for (const text of [implement, review]) assert.equal(parseLote(/```html\n([^]*?)```/.exec(text)![1]!, { forge: true }).writes.length, 1);
+  // The examples are batches the board takes, once the marker gives place to a hash.
+  for (const text of [implement, review]) assert.equal(parseLote(/```html\n([^]*?)```/.exec(text)![1]!.replace('[full hash]', 'a'.repeat(40)), { forge: true }).writes.length, 1);
   assert.match(review, /<finding id="f1"/);
   assert.match(review, /`submit_review` delivers it\. The transition to `review-report` is the\n {2}last write/);
   assert.match(review, /No merge, push or code change/);
@@ -190,7 +190,7 @@ test('the skill of a station has the calls it can make, and what lives in the pu
 
   assert.match(files['.claude/skills/factory/SKILL.md']!, /`change` \(in the pull request, as `draft`\)/);
   const inspector = (id: string): string => /^tools: (.*)$/m.exec(Object.entries(files).find(([path]) => path.startsWith('.claude/agents/') && path.endsWith(`${id}.md`))![1])![1]!;
-  assert.match(inspector('implement'), /mcp__factory-repo__branch_status.*mcp__github-code__pull_request_read/);
+  assert.match(inspector('implement'), /mcp__factory-repo__branch_status, mcp__factory-repo__branch_diff.*mcp__github-code__pull_request_read/);
   assert.doesNotMatch(inspector('implement'), /Bash|factory-repo__commit/);
   assert.doesNotMatch(inspector('tickets'), /factory-repo|github-code/);
   const doc = files['docs/agents/forge.md']!;

@@ -79,6 +79,7 @@ test('the bundle starts as an MCP server, and has no other command', async (t) =
   const tools = JSON.parse(served.stdout.trim().split('\n').at(-1)!).result.tools as { name: string; inputSchema: { properties: object } }[];
   assert.deepEqual(Object.fromEntries(tools.map((tool) => [tool.name, Object.keys(tool.inputSchema.properties)])), {
     branch_status: ['issue'],
+    branch_diff: ['issue', 'commit', 'path', 'from'],
     start_branch: ['issue'],
     commit: ['issue', 'station', 'message', 'paths'],
     push_branch: ['issue', 'commit'],

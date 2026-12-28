@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { setLocale } from '../i18n/locale.js';
 import { tRepo } from '../i18n/repository.js';
+import { type BranchDiff, PIECE } from './diff.js';
 import { plantGit, searchCurrentFolder } from '../testing/planted-git.js';
 import { BRANCH, KEY, repositoryProject, scenario, refused, commitArgs, push, oneCommit, type Made } from '../testing/repository.js';
 
@@ -116,4 +117,32 @@ test('a plant with no complete forge target has nothing to serve', async (t) => 
     const p = await repositoryProject(t, { target });
     await refused(p, 'repo.notConfigured', 'branch_status');
   }
+});
+
+scenario('branch_diff gives the change of a commit before any push, whole, by file and in pieces', async (p) => {
+  const commit = await oneCommit(p);
+  const whole = await p.ok<BranchDiff>('branch_diff', { commit });
+  assert.deepEqual({ ...whole, diff: '' }, { branch: BRANCH, baseCommit: p.first, commit, files: ['M\tsrc/a.ts'], diff: '', next: null });
+  assert.match(whole.diff, /^diff --git a\/src\/a\.ts b\/src\/a\.ts\n/);
+
+  const line = `${'x'.repeat(99)}\n`;
+  await p.write({ 'docs/long.md': line.repeat(1000), 'src/c.ts': 'c\n' });
+  const { commit: next } = await p.ok<Made>('commit', commitArgs(['docs/long.md', 'src/c.ts']));
+  const one = await p.ok<BranchDiff>('branch_diff', { commit: next, path: 'src/c.ts' });
+  assert.deepEqual([one.files.length, one.next, /long\.md/.test(one.diff)], [3, null, false], 'the list has every file, the diff only the one asked for');
+  let [text, from, pieces] = ['', 0 as number | null, 0];
+  while (from !== null) {
+    const piece: BranchDiff = await p.ok<BranchDiff>('branch_diff', { commit: next, from });
+    assert.ok(piece.diff.length <= PIECE && piece.diff.endsWith('\n'));
+    [text, from, pieces] = [text + piece.diff, piece.next, pieces + 1];
+  }
+  assert.ok(pieces > 2);
+  assert.equal(text.trimEnd(), p.git(['diff', `${p.first}...${next}`]));
+  assert.equal(p.git(['rev-parse', 'HEAD']), next, 'nothing moved');
+});
+
+scenario('branch_diff refuses what is not a commit of the item', async (p) => {
+  await oneCommit(p);
+  const other = await p.elsewhere('main', { 'src/b.ts': 'other\n' });
+  for (const commit of [other, 'HEAD', '--output=src/a.ts', 'a'.repeat(40)]) await refused(p, 'repo.notInBranch', 'branch_diff', { commit });
 });

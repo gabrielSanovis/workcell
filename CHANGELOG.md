@@ -75,8 +75,8 @@ estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração m
   the calls in the skills. `doctor` checks git and the address of `origin`. **No plant can use it yet:** outside
   the engine's tests `validate` refuses a target of a forge, with the reason. A factory without a forge generates the
   same files, except for the engine's bundles and the hooks' messages in the manifest.
-- **A plant can have a forge** (#168, spec 009): `validate` no longer refuses it, and the hooks guard it. No preset of
-  the engine uses one yet. In such a plant:
+- **A plant can have a forge** (#168, spec 009): `validate` no longer refuses it, and the hooks guard it. In such
+  a plant:
   - a station that uses the repository starts with the key of its item (`/factory-implement SHOP-12`), and only
     works on that item;
   - a push of a commit the factory made goes without asking, except when it changes what the CI runs;
@@ -91,6 +91,13 @@ estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração m
 
   A factory without a forge generates the same files, except for the engine's bundles and the hooks' messages in the
   manifest.
+- **A preset that goes up to the reviewed pull request,** `presets/sdlc` (#170, spec 009): the lines of the example
+  preset plus `implement` and `review`. A ticket, or a Bug that `decide` sent by `route: direct`, becomes a draft pull
+  request and then a review; `route: rework` takes it back to `implement`, and a change that touches a business rule takes a Bug
+  back to `decide`. It needs engine 0.44.0 and a plant with a forge. The guide has a new section, "Pull requests and reviews",
+  with the plant, the permissions of the token and what to do when something stops halfway. `presets/example` does not change.
+- `factory-repo` has one more read, `branch_diff` (#170): the diff of a commit of the item against the base, in pieces when
+  it is long. The inspectors use it, since they have no shell and the pull request may not exist yet.
 
 ## 0.43.1
 

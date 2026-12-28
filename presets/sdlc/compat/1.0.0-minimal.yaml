@@ -1,0 +1,37 @@
+# The smallest valid configuration for preset 1.0.0: a tracker for the issues and a forge for the pull
+# requests. Every later MINOR or PATCH version must accept it unchanged (FR-002g).
+schemaVersion: 4
+name: sdlc-minimal
+preset:
+  uses: "@acme/preset-sdlc@1.0.0"
+targets:
+  jira:
+    mcpServer: mcp-atlassian
+    project: EXAMPLE
+    approval: ask
+  code:
+    type: github-forge
+    mcpServer: github-code
+    repository: acme/shop
+    base: main
+origins:
+  jira: { target: jira, trigger: manual }
+products:
+  refined:
+    lives:
+      jira: { status: "Refined" }
+  mapped:
+    lives:
+      jira: { status: "Mapped" }
+  specified:
+    lives:
+      jira: { status: "Specified" }
+  ready:
+    lives:
+      jira: { status: "Ready for dev" }
+  change:
+    lives:
+      code: { pullRequest: draft }
+  review-report:
+    lives:
+      code: { pullRequest: review }

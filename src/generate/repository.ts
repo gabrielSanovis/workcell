@@ -6,7 +6,7 @@ import type { FactoryModel } from '../factory.js';
 import { t } from '../i18n/index.js';
 import { ENGINE_OPERATIONS } from '../preset/model.js';
 import { getProvider } from '../provider/registry.js';
-import { BRANCH_STATUS, GIT_WRITES, REPO_BUNDLE, REPO_SERVER } from '../repository/names.js';
+import { GIT_READS, GIT_WRITES, REPO_BUNDLE, REPO_SERVER } from '../repository/names.js';
 import type { ForgeAdapter } from '../tracker/declarative/forge-adapter.js';
 import { mcpToolName } from '../tracker/registry.js';
 import type { TextFile } from './skills.js';
@@ -125,7 +125,7 @@ export function repositorySettings(model: FactoryModel, { target, adapter }: Pla
   const asked = ['git push', 'git push *', ...(program ? [`${program} * merge`, `${program} * merge *`] : [])];
   return [
     item(['enabledMcpjsonServers'], REPO_SERVER),
-    ...[mcpToolName(REPO_SERVER, BRANCH_STATUS), ...allowed].map((rule) => item(['permissions', 'allow'], rule)),
+    ...[...GIT_READS.map((read) => mcpToolName(REPO_SERVER, read)), ...allowed].map((rule) => item(['permissions', 'allow'], rule)),
     ...provider.shellTextRules(asked).map((rule) => item(['permissions', 'ask'], rule)),
     ...[...provider.shellTextRules([`*${REPO_BUNDLE.split('/').at(-1)!}*serve*`]), ...variables.deny].map((rule) => item(['permissions', 'deny'], rule)),
   ];

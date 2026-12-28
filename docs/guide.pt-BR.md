@@ -79,6 +79,8 @@ estações instaladas. Por exemplo, um preset de SDLC pode ter:
 O [preset de exemplo](../presets/example/README.md) incluído neste repositório traz uma linha
 inicial focada nas etapas anteriores à codificação (`refine`, `map`, `spec`, `tickets`,
 `diagnose`, `decide`). O preset é escrito só em inglês: nomes de estação, textos e bancada.
+O [preset SDLC](../presets/sdlc/README.md) segue até `implement` e `review`
+([Pull requests e revisões](#pull-requests-e-revisões)).
 
 ### O que a fábrica garante
 
@@ -549,6 +551,74 @@ products:
   GitHub, por exemplo) não é visto por esse aviso:** desabilite-o neste projeto. As duas são defesas
   por padrão de texto (veja [Risco aceito](#risco-aceito)): um comando montado de outro jeito, ou o
   navegador, ainda chega às issues.
+
+### Pull requests e revisões
+
+Com um segundo destino, a **forge**, a fábrica também trabalha no repositório: implementa um ticket numa branch
+própria, abre um pull request em rascunho e publica uma revisão. O tracker continua o mesmo, Jira ou GitHub
+Issues. O [preset SDLC](../presets/sdlc/README.md) (em inglês) tem as estações para isso, `implement` e `review`;
+copie-o para `factory/preset`, como faria com o de exemplo.
+
+```yaml
+preset:
+  uses: ./factory/preset          # uma cópia de presets/sdlc
+targets:
+  jira: { mcpServer: mcp-atlassian, mcpUrl: "https://mcp.example.com/jira-mcp/mcp", keyEnv: TRACKER_MCP_KEY, project: SHOP }
+  code:
+    type: github-forge
+    mcpServer: github-code
+    mcpUrl: "https://api.githubcopilot.com/mcp/x/pull_requests?features=pull_requests_granular,mcp_apps_disable_form_deferral"
+    keyEnv: FORGE_MCP_TOKEN
+    repository: acme/shop
+    base: main
+products:
+  # refined, mapped, specified e ready moram no tracker, como antes
+  change: { lives: { code: { pullRequest: draft } } }
+  review-report: { lives: { code: { pullRequest: review }, jira: { status: "In review" } } }
+```
+
+- **Rode `workcell apply` e depois `workcell doctor`.** O doctor confere que o git abre e que o `origin` é o
+  `repository`. As regras da forge ele não vê: são os dois próximos pontos.
+- **O token** do `keyEnv` é um fine-grained, só deste repositório, com *Pull requests: read and write*,
+  *Contents: read* e *Commit statuses: read*. Sem *Contents: write*, o próprio GitHub recusa um merge com ele. A
+  branch sobe com a sua credencial do git, não com o token.
+- **Proteja a branch base:** mudança só por pull request, pelo menos uma aprovação, os checks do CI obrigatórios
+  e nenhuma exceção para o dono do token. A fábrica nunca faz merge; a proteção vale para quem passar por fora
+  dela.
+- **Num repositório privado, o board pode mostrar os checks como `pending` mesmo quando estão verdes.** O GitHub não
+  oferece a permissão *Checks* para tokens fine-grained, e uma execução do GitHub Actions é um check. Veja os
+  checks no pull request. Num repositório público qualquer um pode lê-los.
+
+**Comece a estação com a chave do item,** cada uma numa sessão própria:
+
+```text
+/factory-implement SHOP-12
+/factory-review SHOP-12
+```
+
+A `implement` envia os commits para `factory/shop-12` sem perguntar, para o CI rodar antes de você ser chamado, menos
+quando um commit muda os arquivos do CI. O pull request, o texto dele, cada resposta e a revisão pedem o seu aval, como
+toda escrita. A revisão pergunta uma vez, com todos os achados na tela. Ela só comenta: nunca aprova. Quando termina com
+`route: rework`, o `/factory SHOP-12` volta para a `implement`; quando a mudança toca uma regra de negócio, um Bug volta para a `decide`.
+
+**O que a sessão não pode fazer.** Numa estação que tem o repositório, `git commit`, `git push`, `gh pr merge` e parecidos são
+recusados no shell, e também a edição dos arquivos da própria fábrica. Ler (`git diff`, `gh pr view`) funciona. Fora de uma
+estação, um `git push` pergunta. A trava lê o comando; um programa que escreve por conta própria, como um script do projeto,
+não é visto. O que vale nesse caso é o token e a proteção da branch base.
+
+**As chaves e o shell.** O hook tira as variáveis com as chaves de cada comando que o agente roda. No PowerShell, fora do modo
+automático, o Claude Code passa a perguntar em **todo** comando. Se isso atrapalhar, `hideKeys: false` no destino da forge
+desliga a trava, e qualquer programa que o agente rodar consegue ler as chaves. Um comando do PowerShell que começa com `param()` ou
+`using` não funciona com o `hideKeys` ligado: ponha-o num arquivo de script.
+
+**Quando algo para no meio:**
+
+- **Uma revisão que parou deixa um rascunho** no GitHub que só o dono do token vê. Até ela continuar
+  (`/factory-review` de novo) ou você descartá-lo na página, o GitHub recusa outros comentários dessa conta.
+- **Um rascunho de revisão seu** no mesmo pull request segura o da fábrica: envie-o ou descarte-o antes.
+- **A `implement` que devolveu a issue** (`route: rethink-change`) não encerra a estação da sessão. Abra outra sessão
+  para a `decide`.
+- **Um commit feito à mão na branch do item** também sobe à mão. A próxima `implement` continua a partir dele.
 
 ### Gerar, validar e conferir
 

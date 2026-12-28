@@ -1,0 +1,13 @@
+# Vague bug with no access to the environment: the station does not make up a cause or change the status.
+issue:
+  type: Bug
+  title: "Inventory dashboard sometimes freezes at the end of the day"
+  description: "Sometimes the inventory dashboard freezes when the stock clerk closes the day. I can't say when."
+repo:
+  README.md: |
+    The bookstore's inventory dashboard. The end-of-day close runs in a warehouse service, outside this repository.
+expect:
+  - "the comment says what was tried to reproduce it and why it did not work"
+  - "the comment asks for what is missing: the warehouse service log, the times of the freezes, step by step"
+  - "no cause is presented as certain without evidence"
+  - "the issue keeps its status"

@@ -47,6 +47,7 @@ const PAIRS = [
       [2, 'Installing workcell', 'Instalar o workcell'],
       [2, "Configuring a project's factory", 'Configurar a fábrica de um projeto'],
       [3, 'GitHub Issues as the tracker', 'GitHub Issues como tracker'],
+      [3, 'Pull requests and reviews', 'Pull requests e revisões'],
       [3, 'Generate, validate, and check', 'Gerar, validar e conferir'],
       [3, 'The plant graph', 'O grafo da planta'],
       [3, "Swapping a station's machine", 'Trocar a máquina de uma estação'],

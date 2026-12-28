@@ -1,0 +1,50 @@
+# SDLC blueprint: from the issue to a reviewed pull request (docs/specs/009-repository-forge).
+# It has the lines of presets/example and goes on from there, so a plant uses one or the other.
+# Compatibility belongs to this preset (semver), as in the example.
+presetSchema: 2
+name: preset-sdlc
+version: 1.0.0
+motor: ">=0.44.0 <1.0.0"
+# The order is the board's columns. `change` and `review-report` live in the forge; the plant may also give
+# them a status in the tracker.
+products:
+  refined: { description: "A story with testable criteria and its open questions listed" }
+  mapped: { description: "An epic with its decisions and their order" }
+  specified: { description: "A story or epic with a spec" }
+  ready: { description: "Work ready for development" }
+  change: { description: "The ticket's change, in a pull request" }
+  review-report: { description: "The review of a change, tied to the commit it read" }
+lines:
+  story: { type: Story, stations: [refine, spec, tickets], delivers: ready }
+  epic: { type: Epic, stations: [map, spec, tickets], delivers: ready }
+  # Each ticket of `tickets` is a new subtask. This line has no `decide`: a ticket that turns out to change a
+  # business rule stops with a comment, and the person takes the parent issue back.
+  build:
+    type: Subtask
+    stations: [implement, review]
+    delivers: review-report
+    loops:
+      rework: { from: review, to: implement }
+  # `rethink-change` is early: `implement` leaves with only a comment, before any pull request.
+  bug:
+    type: Bug
+    stations: [diagnose, decide]
+    delivers: ready
+    routes:
+      direct: { stations: [implement, review], delivers: review-report }
+      spec: { stations: [spec], delivers: specified }
+    loops:
+      rework: { from: review, to: implement }
+      rethink-change: { from: implement, to: decide, early: true }
+      rethink-review: { from: review, to: decide }
+packs:
+  mattpocock:
+    source: "https://github.com/mattpocock/skills"
+    ref: v1.3.2
+    # The skills refer to the pack's own setup; here the generated docs/agents/issue-tracker.md plays that role.
+    exclude: [setup-matt-pocock-skills]
+# USD per million tokens, only to estimate usage in the limit messages.
+prices:
+  opus: { input: 15, output: 75 }
+  sonnet: { input: 3, output: 15 }
+  haiku: { input: 1, output: 5 }

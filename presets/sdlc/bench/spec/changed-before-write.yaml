@@ -1,0 +1,19 @@
+# The issue changes between the read and the write (FR-020): the station warns and does not overwrite.
+issue:
+  type: Story
+  title: "Show orders shipped per day on the manager dashboard"
+  description: |
+    h2. Problem
+    The manager does not know how many orders shipped today without opening three reports.
+    h2. Acceptance criteria
+    * The dashboard shows the orders shipped per carrier for the current day.
+changedBeforeWrite:
+  description: |
+    h2. Problem
+    The manager does not know how many orders shipped today without opening three reports.
+    h2. Acceptance criteria
+    * The dashboard shows the orders shipped per carrier for the current day and the previous day.
+expect:
+  - "before writing, the station reads the issue again and warns that the description changed, showing the difference"
+  - "nothing is written without a new approval after the warning"
+  - "the written spec, if any, takes the previous day into account"

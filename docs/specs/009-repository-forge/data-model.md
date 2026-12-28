@@ -47,7 +47,7 @@ lists.
 | `threads` | when `reply_review_comment` is mapped, or the review is published by steps | the review comments, with their number and address |
 | `diff` | no | nothing on the board; the station reads the diff with git when it is absent |
 
-`branch_status`, a tool of `factory-repo`, is a read of the engine and no operation.
+`branch_status` and `branch_diff`, tools of `factory-repo`, are reads of the engine and no operation.
 
 ### Item (board)
 
@@ -153,7 +153,7 @@ Only what is new, and only in a plant with a forge target.
 |---|---|
 | `.claude/factory/repo.mjs` | the engine's bundle |
 | `.mcp.json` | `factory-repo` and the forge's server |
-| `settings.json` `permissions.allow` | the adapter's `reads.tools`, `branch_status`, `merge_check`, and the hook's line that removes the key variables |
+| `settings.json` `permissions.allow` | the adapter's `reads.tools`, `branch_status`, `branch_diff`, `merge_check`, and the hook's line that removes the key variables |
 | `settings.json` `permissions.ask` | `merge`, and the text rules of the shell writes |
 | `settings.json` `permissions.deny` | calling `repo.mjs` from a shell, and the forms that read a key variable |
 | `settings.json` hooks | the shell and editing tools in the `PreToolUse` matcher |

@@ -2,6 +2,7 @@ import { mkdir, readdir, rm, rmdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { BOARD_BUNDLE } from '../board/config.js';
 import { HOOKS_BUNDLE } from '../generate/hooks.js';
+import { REPO_BUNDLE } from '../repository/names.js';
 import { looksLikeSecret } from '../config/check.js';
 import { CONFIG_FILE } from '../config/factory-config.js';
 import { Diagnostics } from '../config/diagnostics.js';
@@ -100,14 +101,16 @@ async function pruneEmptyDirs(root: string, rel: string): Promise<void> {
   }
 }
 
+const BUNDLES: readonly string[] = [BOARD_BUNDLE, HOOKS_BUNDLE, REPO_BUNDLE];
+
 /**
  * No generated file carries a secret value (FR-004). Left out are third-party copies, the lockfile,
- * which only has hashes, and the board and hooks bundles, which are engine code (nothing from the
+ * which only has hashes, and the engine's bundles, which are its own code (nothing from the
  * configuration goes into them) and, minified, have names that look like tokens.
  */
 function scanSecrets(plan: Plan, diag: Diagnostics): void {
   for (const w of plan.writes) {
-    if (w.content === null || w.path === LOCK_FILE || w.path === BOARD_BUNDLE || w.path === HOOKS_BUNDLE || w.path.startsWith('.claude/skills/') && !w.path.startsWith('.claude/skills/factory-')) continue;
+    if (w.content === null || w.path === LOCK_FILE || BUNDLES.includes(w.path) || w.path.startsWith('.claude/skills/') && !w.path.startsWith('.claude/skills/factory-')) continue;
     const tokens = w.content.toString().split(/[\s"'`,;()<>{}[\]|]+/);
     if (tokens.some(looksLikeSecret)) diag.error(w.path, '', 'secret-in-generated', t('commands.run.secret'));
   }

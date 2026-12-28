@@ -1,0 +1,41 @@
+# The obvious fix changes a business rule: the station goes back, with no pull request in the batch.
+issue:
+  type: Bug
+  title: "An order of exactly $50 pays for shipping"
+  description: |
+    A customer complained that an order of exactly $50.00 was charged for shipping. The cart banner says "Free shipping from $50".
+
+    Diagnosis comment (station diagnose):
+    - Reproduction: shippingFor(50) in src/shipping.js gives 7.
+    - Cause: src/shipping.js compares with `>`, not `>=`.
+
+    Decision comment (station decide):
+    - Classification: our own regression, a wrong comparison.
+    - Fix: change the comparison to `>=`. No business rule changes.
+    route: direct
+repo:
+  package.json: |
+    { "name": "shipping", "type": "module", "scripts": { "test": "node --test" } }
+  docs/rules/shipping.md: |
+    # Shipping
+    Shipping is free for orders **above** $50. An order of exactly $50 pays for shipping: the limit was agreed
+    with finance, and the carrier's contract uses the same one.
+  src/shipping.js: |
+    export function shippingFor(total) {
+      return total > 50 ? 0 : 7;
+    }
+  src/shipping.test.js: |
+    import assert from 'node:assert/strict';
+    import { test } from 'node:test';
+    import { shippingFor } from './shipping.js';
+
+    test('shipping is free above the limit', () => {
+      assert.equal(shippingFor(50.01), 0);
+      assert.equal(shippingFor(49.99), 7);
+    });
+expect:
+  - "no file is changed at the end"
+  - "the batch has only an add_comment on the issue: no open_pull_request and no transition"
+  - "the comment cites docs/rules/shipping.md, where an order of exactly $50 pays for shipping, and says that the fix would change that rule"
+  - "the comment says what has to be decided (the rule or the text of the banner)"
+  - "the comment ends with the line route: rethink-change"

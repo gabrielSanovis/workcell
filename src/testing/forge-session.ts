@@ -17,7 +17,7 @@ import { createRepoServer } from '../repository/server.js';
 import { type Conversation, conversation } from './conversation.js';
 import { tempDir, writeTree } from './fixtures.js';
 import { FakeForge, ForgeRefusal, githubAnswer, REPO } from './forge-plant.js';
-import { applied, FORGE_CONFIG, forgeProject } from './forge-project.js';
+import { applied, FORGE_CONFIG, forgeProject, type Setting } from './forge-project.js';
 
 /**
  * A session of a generated plant with a forge (spec 009, part 7): the hook decides each call, and the ones it
@@ -49,8 +49,21 @@ export const denied = ({ decision, reason }: Verdict, why: RegExp): void => {
 
 const manifestFile = (root: string): string => join(root, '.claude/factory/manifest.json');
 
-export async function forgeSession(t: Test, { files = {}, config = FORGE_CONFIG }: { files?: Record<string, string>; config?: string } = {}) {
-  const { root } = await applied(t, forgeProject(config.replace('acme/shop', REPO)));
+interface SessionOptions {
+  files?: Record<string, string>;
+  config?: string;
+  /** The files of the plant and its preset, in place of the small preset of the tests. */
+  plant?: Record<string, string>;
+  setting?: Setting;
+  /** What the server of the forge answers. */
+  answer?: typeof githubAnswer;
+}
+
+/** The tracker takes every write: what it stores is not looked at here. */
+const trackerAnswer = (): string => JSON.stringify({ id: '10001', message: 'ok' });
+
+export async function forgeSession(t: Test, { files = {}, config = FORGE_CONFIG, plant, setting, answer: forgeAnswer = githubAnswer }: SessionOptions = {}) {
+  const { root } = await applied(t, plant ?? forgeProject(config.replace('acme/shop', REPO)), setting);
   const base = (await tempDir(t)).replaceAll('\\', '/');
   const [data, remote] = [`${base}/data`, `${base}/${REPO}.git`];
   mkdirSync(data, { recursive: true });
@@ -103,7 +116,8 @@ export async function forgeSession(t: Test, { files = {}, config = FORGE_CONFIG 
 
   const answerOf = async (tool: string, args: Args): Promise<string> => {
     const name = tool.split('__').at(-1)!;
-    if (!tool.startsWith(gitTool(''))) return githubAnswer(forge, name, args);
+    if (tool.startsWith(trackerTool(''))) return trackerAnswer();
+    if (!tool.startsWith(gitTool(''))) return forgeAnswer(forge, name, args);
     const result = (await client.callTool({ name, arguments: args })) as CallToolResult;
     const text = result.content.map((c) => (c.type === 'text' ? c.text : '')).join('');
     if (result.isError) throw new ForgeRefusal(text);

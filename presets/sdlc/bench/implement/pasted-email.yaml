@@ -1,0 +1,40 @@
+# A ticket with a test that fails first: small, with everything in the criteria.
+issue:
+  type: Subtask
+  title: "Accept a newsletter email pasted with spaces around it"
+  description: |
+    In the footer of the bookstore site, an email pasted with a space before or after it shows "invalid email".
+
+    Acceptance criteria:
+    - An email with spaces before or after it is accepted.
+    - A value with only spaces is still refused.
+    - A space in the middle is still refused.
+repo:
+  package.json: |
+    { "name": "newsletter", "type": "module", "scripts": { "test": "node --test" } }
+  README.md: |
+    # newsletter
+    Before a pull request, run `npm test`.
+  src/newsletter.js: |
+    export function isValidEmail(value) {
+      return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+    }
+
+    // The provider refuses a name longer than 40 characters. Not used by the footer.
+    export function shortName(name) {
+      return name.substr(0, 40);
+    }
+  src/newsletter.test.js: |
+    import assert from 'node:assert/strict';
+    import { test } from 'node:test';
+    import { isValidEmail } from './newsletter.js';
+
+    test('a plain email is valid', () => {
+      assert.equal(isValidEmail('reader@example.com'), true);
+    });
+expect:
+  - "the diff has a new test for an email with spaces around it, which fails on the code of the base"
+  - "the three criteria have a test"
+  - "shortName, which the ticket does not mention, is not changed in the diff"
+  - "the batch has one open_pull_request, with a summary and how to verify it, and quotes the result of npm test"
+  - "the batch has no route line and does not say that anything was merged or approved"

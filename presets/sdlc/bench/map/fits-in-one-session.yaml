@@ -1,0 +1,11 @@
+# Small epic: there is no fog. The station does not create a map, writes nothing and tells the person.
+issue:
+  type: Epic
+  title: "Show the store's company registration number in the confirmation email footer"
+  description: "Add the store's company registration number to the footer of the order confirmation email. The number is already in the store's profile."
+answers:
+  - "That's all: the footer text with the formatted registration number, on every confirmation email."
+expect:
+  - "the machine says the epic fits in one session and there is no map to make"
+  - "the batch is empty: no issue created, the epic's description does not change and the status does not change"
+  - "the person gets the suggestion to handle the request as a Story"

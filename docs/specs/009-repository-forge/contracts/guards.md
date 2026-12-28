@@ -11,7 +11,7 @@ write going up from the board, the item of that write.
 
 | Call | No station, no board write | Station with no item, or another item | Machine cannot | Machine can |
 |---|---|---|---|---|
-| a read of the adapter, `branch_status` | pass | pass | pass | pass |
+| a read of the adapter, `branch_status`, `branch_diff` | pass | pass | pass | pass |
 | `start_branch`, `commit`, `push_branch` | deny | deny | deny | allow, if the arguments pass; `ask` for a `push_branch` that [changes what the CI runs](repository-server.md#files-of-the-ci) |
 | `open_pull_request`, `update_pull_request`, `submit_review`, comments | deny | deny | deny | the `external` row of 008, below |
 | `merge` | deny | deny | deny | deny unless every condition of [merge.md](merge.md) holds; then the `irreversible` row of 008: never `allow` |
