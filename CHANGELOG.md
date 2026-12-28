@@ -84,7 +84,9 @@ estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração m
     asks once, with every finding on the screen;
   - in a station, a shell command that writes with git or to the forge is refused, and so is the edit of a file that holds
     the factory's guards. Outside, a `git push` or a write to the forge asks;
-  - the variables with the keys are removed from the environment of each command;
+  - the variables with the keys are removed from the environment of each command. In PowerShell, outside auto mode, this
+    makes Claude Code ask about every command; `hideKeys: false` in the forge target turns it off, and leaves the keys
+    visible to any program the agent runs;
   - the factory does not merge.
 
   A factory without a forge generates the same files, except for the engine's bundles and the hooks' messages in the

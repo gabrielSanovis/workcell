@@ -184,7 +184,7 @@ class PreToolUse {
     const verdict = shellVerdict(this.manifest, target, station, command);
     const reason = verdict && this.msg(verdict.key, verdict.params);
     if (verdict?.decision === 'deny') this.deny(reason!);
-    const text = withoutKeys(this.tool, command.text, target.keyVariables);
+    const text = withoutKeys(this.tool, command.text, target.hideKeys === false ? [] : target.keyVariables);
     if (text === undefined && !verdict) return;
     this.output({
       hookSpecificOutput: {

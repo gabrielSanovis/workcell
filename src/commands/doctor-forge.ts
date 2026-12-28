@@ -1,3 +1,4 @@
+import { keyWarning } from '../config/forge.js';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ManifestForgeTarget } from '../board/code.js';
@@ -28,7 +29,7 @@ export async function checkForge(dir: string, env: NodeJS.ProcessEnv, diag: Diag
   const found = forgeOf(dir);
   if (!found) return [];
   const [name, target] = found;
-  if (target.keyEnv) diag.warn(MANIFEST, `targets.${name}`, 'key-visible-to-shell', t('config.forge.keyVisible', { env: target.keyEnv }));
+  if (target.keyEnv) diag.warn(MANIFEST, `targets.${name}`, 'key-visible-to-shell', keyWarning(target.keyEnv, target.hideKeys !== false));
   const git = createGit(dir, env, target.keyVariables);
   const { code, stderr } = await git.try(['--version']);
   if (code !== 0) diag.error('git', '', 'git-missing', t('commands.doctor.gitMissing', { detail: git.clean(stderr.trim()) || t('commands.doctor.noOutput') }));

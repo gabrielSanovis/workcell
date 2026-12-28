@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { FORGE_CONFIG } from '../testing/forge-project.js';
 import { type ForgeSession, forgeSession, KEY, type Verdict } from '../testing/forge-session.js';
 
 /** The shell, the guard files and the key variables, in a plant with a forge (docs/specs/009-repository-forge/contracts/guards.md). */
@@ -64,6 +65,13 @@ test('the key variables leave every command, with no opinion on it, and once', a
   assert.equal(asked.decision, 'ask');
   assert.match(String(asked.input?.command), /^unset [^\n]+\ngit push$/);
   assert.match(String((await p.ask('PowerShell', { command: 'npm test' })).input?.command), /^Remove-Item Env:[^\n]+\nnpm test$/);
+});
+
+test('with hideKeys off, a command goes as it was written, and the guard still reads it', async (t) => {
+  const p = await forgeSession(t, { config: FORGE_CONFIG.replace('    base: main\n', '    base: main\n    hideKeys: false\n') });
+  assert.deepEqual(await bash(p, 'npm test'), { decision: '', reason: '', err: '' });
+  const asked = await bash(p, 'git push');
+  assert.deepEqual([asked.decision, asked.input], ['ask', undefined]);
 });
 
 test('a station does not edit the guards; the person, outside one, does', async (t) => {

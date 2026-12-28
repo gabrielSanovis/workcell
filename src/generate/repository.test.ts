@@ -141,6 +141,17 @@ test("the key variables: the hook's line passes as it is, and the forms that rea
   assert.equal(covers(deny, 'Bash', 'npm test'), false);
 });
 
+test('hideKeys: false leaves the variables in the commands, and goes on refusing the forms that read one', async (t) => {
+  const { files } = await applied(t, forgeProject(FORGE_CONFIG.replace('    base: main\n', '    base: main\n    hideKeys: false\n')));
+  const on = await applied(t);
+  assert.equal(forgeOf(files).hideKeys, false);
+  assert.equal(forgeOf(on.files).hideKeys, undefined);
+  assert.deepEqual(forgeOf(files).keyVariables, forgeOf(on.files).keyVariables, 'git still goes without them');
+  const { allow, deny } = settingsOf(files).permissions;
+  assert.deepEqual(allow.filter((rule) => /unset|Remove-Item/.test(rule)), []);
+  assert.deepEqual(deny, settingsOf(on.files).permissions.deny);
+});
+
 test('a plant whose targets have no key has no rule about one', async (t) => {
   const { files } = await applied(t, forgeProject(FORGE_CONFIG.replace(/^ {4}keyEnv: .*\n/gm, '')));
   assert.deepEqual(forgeOf(files).keyVariables, []);

@@ -185,6 +185,8 @@ export interface ManifestForgeTarget {
   keyEnv?: string;
   /** The names of the key variables of every target: `factory-repo` keeps them from git, and looks for their values. */
   keyVariables: string[];
+  /** `false`: the hook leaves the variables in the shell commands (the plant's `hideKeys`). git never gets them. */
+  hideKeys?: false;
   /** The template of an item's branch, with `{key}`. */
   branch: string;
   remotes: string[];

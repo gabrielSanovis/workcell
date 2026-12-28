@@ -88,6 +88,7 @@ export function forgeManifest(model: FactoryModel, { target, adapter }: PlantFor
     branch: target.branch,
     ...(target.keyEnv ? { keyEnv: target.keyEnv } : {}),
     keyVariables: keyVariables(model.config),
+    ...(target.hideKeys ? {} : { hideKeys: false as const }),
     remotes: spec.remotes,
     ...(target.impact ? { impact: target.impact } : {}),
     pipelines: [...pipelines],
@@ -115,14 +116,16 @@ const item = (path: string[], value: string): ManagedJsonItem => ({ key: `${path
  * What the shell cannot do in this plant, as text rules under the hook: a push and a merge ask, and nobody
  * starts `factory-repo` by hand nor reads a key. They are patterns over the command's text, not a boundary.
  */
-export function repositorySettings(model: FactoryModel, { adapter }: PlantForge): ManagedJsonItem[] {
+export function repositorySettings(model: FactoryModel, { target, adapter }: PlantForge): ManagedJsonItem[] {
   const provider = getProvider();
   const variables = provider.variableRules(keyVariables(model.config));
+  // Without `hideKeys` the hook adds no line, so there is none to allow.
+  const allowed = target.hideKeys ? variables.allow : [];
   const program = adapter.spec.shell?.program;
   const asked = ['git push', 'git push *', ...(program ? [`${program} * merge`, `${program} * merge *`] : [])];
   return [
     item(['enabledMcpjsonServers'], REPO_SERVER),
-    ...[mcpToolName(REPO_SERVER, BRANCH_STATUS), ...variables.allow].map((rule) => item(['permissions', 'allow'], rule)),
+    ...[mcpToolName(REPO_SERVER, BRANCH_STATUS), ...allowed].map((rule) => item(['permissions', 'allow'], rule)),
     ...provider.shellTextRules(asked).map((rule) => item(['permissions', 'ask'], rule)),
     ...[...provider.shellTextRules([`*${REPO_BUNDLE.split('/').at(-1)!}*serve*`]), ...variables.deny].map((rule) => item(['permissions', 'deny'], rule)),
   ];

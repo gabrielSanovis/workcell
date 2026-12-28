@@ -145,7 +145,7 @@ the person is asked. The rules of #125 still refuse `bash -c "echo 'gh issue'"`,
 
 ### The key variables
 
-Decided by the owner ([R6](../research.md#r6-credentials-out-of-the-agent)). When the plant has a forge and a target with `keyEnv`, the hook
+Decided by the owner ([R6](../research.md#r6-credentials-out-of-the-agent)). When the plant has a forge, a target with `keyEnv` and `hideKeys` on (the default), the hook
 returns the command with one line before it, for every variable of `keyEnv`, the tracker's included:
 
 | Tool | Line |
@@ -170,11 +170,28 @@ such as `Bash(npm test *)` would stop being enough, and every command would ask.
 through for being read-only may ask when it comes after another, "do not ask again" may save one more rule,
 and in auto mode the provider may ask the agent to repeat a call the hook changed.
 
-**Still to confirm in a real session**, before the guide promises anything (the tests of part 7 run the hook and not the
-provider): that the variable is gone in Bash
-and PowerShell and the MCP server still connects; that a command allowed before does not start to ask; that no
-deny rule matches the hook's line; and the auto mode. If commands start to ask, this layer becomes an option
-of the plant, and the owner decides again with the numbers; the other two stay.
+**Confirmed in a real session** on 2026-12-28 (Claude Code in the desktop app, Windows, false keys, a local HTTP MCP
+server that answers only with them), in manual and in auto mode:
+
+| | Bash | PowerShell |
+|---|---|---|
+| The variables are gone from the command | yes | yes |
+| The MCP servers connect with them | yes | yes |
+| A deny rule matches the hook's line | no | no |
+| Auto mode asks, or tells the agent to repeat a call | no | no |
+| Manual mode asks about a command that was allowed, or that only reads | no | **yes** |
+
+The provider asked about every `Remove-Item` on `Env:` that was tried, with an allow rule for it too. So did `Clear-Item`,
+`Set-Item` and `[Environment]::SetEnvironmentVariable`. Without the line, the same commands did not ask.
+
+**So the owner decided that it is an option of the plant:** `targets.<forge>.hideKeys`, `true` by default. With `false`
+the hook adds no line in any shell, since a key visible in one of them is visible to the agent. The rules in
+`permissions.deny` stay, `factory-repo` still hides the variables from git, and `key-visible-to-shell` says what
+is left open. A script called before the command did not ask either. It was not chosen: it is one more generated
+file, and a machine may block scripts.
+
+Not tried: the variable also in the Windows registry. The rules that refuse the forms that read it there compare text, and
+are tested as such.
 
 What this does not see: [R5](../research.md#r5-what-the-code-refuses-and-what-it-cannot).
 

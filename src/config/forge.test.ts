@@ -41,6 +41,14 @@ test('a plant with a forge is read: the target, the defaults and where each prod
   assert.deepEqual([tracker.name, origin.target, tracker.states], ['jira', 'jira', { ready: 'Ready for dev', 'review-report': 'In review' }]);
 });
 
+test('hideKeys: on by default; off, the warning of the key says what it leaves open', async (t) => {
+  assert.equal((await loadForgeProject(t)).model!.config.forge!.hideKeys, true);
+  const { diag, model } = await loadForgeProject(t, changed('    base: main\n', '    base: main\n    hideKeys: false\n'));
+  assert.deepEqual([diag.errors, model!.config.forge!.hideKeys], [[], false]);
+  assert.match(diag.toText(), /hideKeys: false tells the factory to leave it there/);
+  assert.equal((await report(t, changed('    base: main\n', '    base: main\n    hideKeys: "no"\n'))).errors.length, 1);
+});
+
 test("a forge of the preset is recognized by the block's keys and checked against its adapter", async (t) => {
   const block = 'type: github-forge\n    mcpServer: github-code\n    mcpUrl: https://api.githubcopilot.com/mcp/x/pull_requests?features=pull_requests_granular,mcp_apps_disable_form_deferral';
   const config = FORGE_CONFIG.replace(block, 'type: acme-forge\n    mcpServer: acme');
