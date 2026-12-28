@@ -24,12 +24,14 @@ export function parseMachine(
   r.onlyKeys(head, '', MACHINE_KEYS);
   const station = r.string(head.station, 'station');
   const version = readVersion(r, head.version, 'version');
-  const tooling = readTooling(r, head.tooling);
+  // Without a skill, the text of the machine is all the agent has.
+  const isText = head.tooling === undefined && parsed.body.trim() !== '';
+  const tooling = isText ? undefined : readTooling(r, head.tooling);
   const engine = head.engine === undefined ? undefined : readEngine(r, head.engine, 'engine');
   if (head.operator !== 'claude-code') diag.error(file, 'operator', 'invalid-operator', t('config.machine.operatorInvalid'));
   const can = readWrites(r, head.can, 'can');
-  if (diag.errors.length !== before || !allDefined(station, version, tooling, can)) return undefined;
-  return { name, station: station!, version: version!, tooling: tooling!, engine, operator: 'claude-code', can: can!, body: parsed.body, origin, file };
+  if (diag.errors.length !== before || !allDefined(station, version, can)) return undefined;
+  return { name, station: station!, version: version!, ...(tooling ? { tooling } : {}), engine, operator: 'claude-code', can: can!, body: parsed.body, origin, file };
 }
 
 /** A máquina ocupa a estação certa e só pede escritas que a estação permite (FR-005, FR-011). */

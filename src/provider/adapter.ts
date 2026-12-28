@@ -124,6 +124,8 @@ export interface ProviderAdapter {
    * what it cannot confirm comes back with the reason.
    */
   personMessage(query: PersonMessageQuery): PersonMessageAnswer;
+  /** Whether the session that starts, by the input of its hook, is a copy of another conversation. */
+  isCopy(input: unknown): boolean;
   /** Se o provedor deixaria de rodar a ferramenta com esse resultado do hook. */
   refused(result: HookResult): boolean;
   /** How to ask the installed provider for its version: the program and the arguments. */

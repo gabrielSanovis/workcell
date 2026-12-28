@@ -94,6 +94,8 @@ export function statusLineCommand(): string {
 
 /** Sessão nova, retomada ou limpa; a compactação não repete a conferência (nem o git fetch). */
 export const SESSION_START_MATCHER = 'startup|resume|clear';
+/** In a plant with a forge, a copy of a conversation is marked: its reviews do not count for a merge (spec 009). */
+export const SESSION_START_FORGE_MATCHER = `${SESSION_START_MATCHER}|fork`;
 
 /**
  * Registro no settings.json: SessionStart (fábrica atualizada, chave, lockfile), PreToolUse
@@ -111,7 +113,7 @@ export function hookSettings(mcpServer: string, inspectorPrefix: string, forgeSe
     hook('PostToolUse', { matcher: `Agent|Task|${targets}|${RECORD_BATCH}|${VERDICT}`, hooks: [exec('post-tool-use')] }),
     hook('PostToolUseFailure', { matcher: targets, hooks: [exec('post-tool-use')] }),
     hook('SubagentStop', { matcher: inspectorAgentMatcher(inspectorPrefix), hooks: [exec('post-tool-use')] }),
-    hook('SessionStart', { matcher: SESSION_START_MATCHER, hooks: [exec('session-start')] }),
+    hook('SessionStart', { matcher: forgeServers.length > 0 ? SESSION_START_FORGE_MATCHER : SESSION_START_MATCHER, hooks: [exec('session-start')] }),
     hook('UserPromptSubmit', { hooks: [exec('pre-tool-use')] }),
     hook('Stop', { hooks: [exec('stop')] }),
     { key: 'statusLine', path: ['statusLine'], kind: 'setIfAbsent', value: { type: 'command', command: statusLineCommand() } },

@@ -114,6 +114,7 @@ Who fills it: `PostToolUse` gives the call and its answer to the board, as today
 | a step of `submit_review` | `openReview`; with `submit`, the write is `pushed` and the review enters `reviews`, with its `route` if it has one |
 | answers and comments | the write is `pushed`; an answer also sets `repliedAt` |
 | `merge` | `pullRequest.state: merged`; the write is `pushed` |
+| the first read of the pull request as merged | the item enters the product that lives in `merged` ([R17](../research.md#r17-what-moves-the-item)) |
 | the read roles | `pullRequest`, `checks`, `threads`; a read review never enters `reviews`, which is only what the factory published |
 | `branch_status` | `base`, `baseCommit` and `remote`; it creates `code` for a branch started on another computer |
 

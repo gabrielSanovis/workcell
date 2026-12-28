@@ -35,7 +35,7 @@ test('the English example preset (presets/example) passes validation', async () 
     assert.equal(s.inspection.maxReturns, 2);
   }
   assert.deepEqual(
-    preset.machines.map((m) => [m.station, 'skill' in m.tooling ? m.tooling.skill : '']).sort(),
+    preset.machines.map((m) => [m.station, m.tooling && 'skill' in m.tooling ? m.tooling.skill : '']).sort(),
     [['decide', 'grill-me'], ['diagnose', 'diagnosing-bugs'], ['map', 'wayfinder'], ['refine', 'grill-me'], ['spec', 'to-spec'], ['tickets', 'to-tickets']],
   );
 });

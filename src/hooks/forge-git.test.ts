@@ -16,7 +16,7 @@ test('git: only a station bound to the item, whose machine can, and with its own
   denied(await p.ask(gitTool('start_branch'), { issue: 'SHOP-13' }), /works on SHOP-12, and this call is on SHOP-13/);
   denied(await p.ask(gitTool('start_branch'), {}), /leaves out issue/);
   denied(await p.ask(gitTool('start_branch'), { ...start, base: 'other' }), /base is not expected/);
-  denied(await p.ask(gitTool('merge_check'), start), /neither a known read/);
+  denied(await p.ask(gitTool('merge_now'), start), /neither a known read/);
   denied(await p.ask(gitTool('commit'), { ...start, station: 'review', message: 'm', paths: ['a'] }), /not the active station/);
   denied(await p.ask(gitTool('push_branch'), { ...start, commit: 'a'.repeat(40) }), /not the full hash of a commit the factory made/);
   const commit = await p.committed();
@@ -28,7 +28,7 @@ test('git: only a station bound to the item, whose machine can, and with its own
   assert.equal((await p.item()).code!.remote!.sha, commit);
   await p.say(`/factory-review ${KEY}`);
   denied(await p.ask(gitTool('start_branch'), start), /cannot use/);
-  for (const read of ['branch_status', 'branch_diff']) assert.equal((await p.ask(gitTool(read), start)).decision, '', 'a read passes');
+  for (const read of ['branch_status', 'branch_diff', 'merge_check']) assert.equal((await p.ask(gitTool(read), start)).decision, '', 'a read passes');
 });
 
 test('git: a station halted by rejections does nothing', async (t) => {

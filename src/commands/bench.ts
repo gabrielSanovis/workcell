@@ -105,7 +105,7 @@ async function benchSetup(model: FactoryModel, id: string, diag: Diagnostics): P
     return undefined;
   }
   const skill = toolingSkill(setup.machine);
-  if (!(await stat(join(model.root, SKILLS_DIR, skill, 'SKILL.md')).catch(() => undefined))) {
+  if (skill !== undefined && !(await stat(join(model.root, SKILLS_DIR, skill, 'SKILL.md')).catch(() => undefined))) {
     diag.error(
       setup.machine.file,
       'tooling',
@@ -305,13 +305,18 @@ function codeText(c: BenchCase): string {
   return `${pullRequestText(c.pullRequest)}${code}${data}`;
 }
 
+/** The skill the machine follows, when it has one. */
+function skillText(skill: string | undefined): string {
+  if (skill === undefined) return 'siga o que está em "Sobre a máquina".';
+  return `leia .claude/skills/${skill}/SKILL.md e siga as instruções dela; se ela pedir outra skill, leia .claude/skills/<nome>/SKILL.md do mesmo jeito.`;
+}
+
 export function machinePrompt(model: FactoryModel, setup: StationSetup, c: BenchCase): string {
   const { station, machine } = setup;
-  const skill = toolingSkill(machine);
   const params = Object.entries(setup.params).map(([k, v]) => `${k} = ${String(v)}`).join('; ');
   return `Você está na bancada da estação ${station.id} da fábrica ${model.config.name}. Não há tracker nem pessoa do outro lado: a issue abaixo é uma foto e nada é gravado.
 
-Trabalhe com a máquina ${machine.name}@${machine.version}: leia .claude/skills/${skill}/SKILL.md e siga as instruções dela; se ela pedir outra skill, leia .claude/skills/<nome>/SKILL.md do mesmo jeito.${projectSkills(setup)} As regras do tracker estão em docs/agents/issue-tracker.md.${params ? ` Parâmetros: ${params}.` : ''}
+Trabalhe com a máquina ${machine.name}@${machine.version}: ${skillText(toolingSkill(machine))}${projectSkills(setup)} As regras do tracker estão em docs/agents/issue-tracker.md.${params ? ` Parâmetros: ${params}.` : ''}
 ${machine.body.trim() ? `\nSobre a máquina: ${machine.body.trim()}\n` : ''}
 Contrato da estação:
 ${fillParams(station.body, setup.params).trim()}

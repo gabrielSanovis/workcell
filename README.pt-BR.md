@@ -82,8 +82,8 @@ os roteiros, os lotes e o board local não dependam de um único fornecedor:
   MCP oficial do GitHub), além do board local embutido. O seu preset pode trazer o adaptador de outro
   tracker que tenha um servidor MCP ([como](docs/guide.pt-BR.md#um-adaptador-para-outro-tracker)).
 - **Forge:** pull requests do GitHub (opcional). O [preset SDLC](presets/sdlc/) implementa um ticket numa
-  branch, abre um pull request em rascunho e o revisa ([como](docs/guide.pt-BR.md#pull-requests-e-revisões)). O
-  merge continua com uma pessoa.
+  branch, abre um pull request em rascunho, revisa e prepara o merge, que uma pessoa confirma a cada vez
+  ([como](docs/guide.pt-BR.md#pull-requests-e-revisões)).
 
 ## Começar
 

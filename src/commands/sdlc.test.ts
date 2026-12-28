@@ -19,5 +19,11 @@ for (const kind of [GITHUB_KIND, ACME_KIND]) {
     for (const command of [['validate'], ['apply'], ['plan', '--check']]) assert.equal(await run([...command, '--dir', root], deps, root), EXIT.ok, said);
     const review = await readFile(join(root, '.claude/skills/factory-review/SKILL.md'), 'utf8');
     assert.match(review, /branch_diff/);
+    // A machine with no skill: its text is all there is to follow.
+    const merge = await readFile(join(root, '.claude/skills/factory-merge/SKILL.md'), 'utf8');
+    assert.match(merge, /Work as the text about the machine says\.[^]*Checks and reports, and has no opinion/);
+    assert.match(merge, /<write op="merge" issue="SHOP-123" commit="\[full hash\]" \/>/);
+    assert.match(merge, /`merged` is the merged pull request: `merge` delivers it/);
+    assert.doesNotMatch(merge, /undefined|skills\/\/SKILL|branch, commit/);
   });
 }

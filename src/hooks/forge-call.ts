@@ -2,6 +2,9 @@ import type { ItemCode, ManifestForgeTarget } from '../board/code.js';
 import { readBoardLocale } from '../board/config.js';
 import { citesWrite, isConfirmed, type Item, type TargetWrite } from '../board/items.js';
 import { setLocale } from '../i18n/locale.js';
+import { openRepository } from '../repository/context.js';
+import { guardMatcher } from '../repository/guard-files.js';
+import { conditionLines, mergeReport } from '../repository/merge-conditions.js';
 import { GIT_READS } from '../repository/names.js';
 import { mcpToolName } from '../tracker/adapter.js';
 import { checkArgs } from './arg-rules.js';
@@ -54,6 +57,8 @@ export class ForgeCall {
   private readonly target: ManifestForgeTarget;
   private readonly name: string;
   private readonly approval: BoardApproval;
+  /** What a merge found in each condition, for the question. */
+  private conditions = '';
 
   constructor(private readonly ctx: ForgeCallContext) {
     this.target = ctx.forge.target;
@@ -80,8 +85,6 @@ export class ForgeCall {
     const { tool } = this.ctx;
     const write = this.target.writeTools[tool];
     if (!write) return this.isRead() ? undefined : this.deny('hooks.write.unknownTool', { tool, target: this.target.displayName });
-    // Until its conditions exist (contracts/merge.md), no merge goes through the factory.
-    if (tool === this.target.ops.merge) return this.deny('hooks.forge.merge');
     const isGit = tool.startsWith(mcpToolName(this.target.gitServer, ''));
     const cls: string = write.class ?? 'external';
     if (!(isGit ? ['local'] : ['external', 'irreversible']).includes(cls)) return this.deny('hooks.write.unknownClass', { tool, class: cls });
@@ -158,17 +161,41 @@ export class ForgeCall {
     return state === null ? matches : matches.filter(({ item }) => hasKey(manifest, item, s(state.item)));
   }
 
-  private async publish(write: Loose): Promise<Outcome> {
+  /** What refuses any write to the forge, before looking for it on the board. */
+  private publishRefusal(): Outcome | undefined {
     const { state, person } = this.ctx;
     if (person === '') return this.deny('hooks.write.noPerson');
-    if (state !== null && s(state.item) === '') return this.noItem();
-    const refused = state === null ? '' : this.ctx.toolRefusal();
-    if (refused !== '') return this.refuse(refused);
+    if (state === null) return undefined;
+    if (s(state.item) === '') return this.noItem();
+    const why = this.ctx.toolRefusal();
+    return why === '' ? undefined : this.refuse(why);
+  }
+
+  private async publish(write: Loose): Promise<Outcome> {
+    const refused = this.publishRefusal();
+    if (refused) return refused;
     const all = this.matches();
     const { match, refusal } = chooseMatch(this.own(all));
     if (refusal) return this.deny(refusal.key, refusal.params);
     if (!match) return this.notFound(all);
+    const unmet = this.isMerge() ? await this.unmet(match) : undefined;
+    if (unmet) return unmet;
     return this.wasApproved(match, write) ? this.next(match, write) : this.confirm(match, write);
+  }
+
+  private isMerge(): boolean {
+    return this.ctx.tool === this.target.ops.merge;
+  }
+
+  /** The conditions of a merge (contracts/merge.md), checked at the moment of the call: nobody approves around one that does not hold. */
+  private async unmet({ item, write }: ForgeMatch): Promise<Outcome | undefined> {
+    const { project, io, manifest } = this.ctx;
+    const commit = s(write.attrs?.commit);
+    const { git, prefix } = await openRepository(project, io.env, this.target.keyVariables);
+    const report = await mergeReport({ git, prefix, target: this.target, stations: manifest.stations, isGuardFile: guardMatcher(prefix), branch: s(item.code?.branch), code: item.code, commit });
+    if (!report.ready) return this.deny('hooks.forge.merge', { commit: commit.slice(0, 12), conditions: conditionLines(report.conditions.filter(({ holds }) => !holds)) });
+    this.conditions = conditionLines(report.conditions);
+    return undefined;
   }
 
   private notFound(all: ForgeMatch[]): Outcome {
@@ -186,7 +213,7 @@ export class ForgeCall {
         return now ? boardWriteOf(now, this.name) : null;
       },
       covers: (hashes, now) => coversWrite(hashes, now.target as TargetWrite),
-      confirms: s(write.class) === 'irreversible' || s(write.approval) === 'ask',
+      confirms: this.isMerge() || s(write.class) === 'irreversible' || s(write.approval) === 'ask',
     });
     const { notice } = this.approval;
     return { ...(await this.answered(match, write, answer)), ...(notice ? { notice } : {}) };
@@ -249,6 +276,7 @@ export class ForgeCall {
     const lines = pr && write.op !== 'open_pull_request' ? [this.msg('hooks.forge.pullRequest', { number: pr.number, url: pr.url })] : [];
     const commit = write.attrs?.commit;
     if (commit !== undefined) lines.push(await this.changeText(code, commit));
+    if (this.conditions !== '') lines.push(this.msg('hooks.forge.conditions', { conditions: this.conditions }));
     return ['', ...lines, ...this.reviewTexts(match)].join('\n');
   }
 

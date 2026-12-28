@@ -73,7 +73,8 @@ lists.
 | `repliedAt` | instant | an answer to a comment was sent, or failed; the first step of a review needs reads after it |
 | `threads[]` | `{ comment, path, line, author, resolved, url }` | read |
 
-`pullRequest.state` is `open`, `closed` or `merged`.
+`pullRequest.state` is `open`, `closed` or `merged`. `reviews[].origin` is `station`, `fork`, `subagent` or
+`other-batch` ([contracts/merge.md](contracts/merge.md#another-session)); without it, nobody knows how the review was made.
 
 ### Loop (preset)
 
@@ -87,7 +88,9 @@ lists.
 |---|---|---|
 | `item` | tracker key, optional | set with `station`, never by a later call ([R7](research.md#r7-the-station-is-bound-to-one-item)) |
 | `transitioned` | boolean | already there; a call that delivers a product that lives **only** in the forge sets it too, so that `Stop` ends the station |
-| `forked` | boolean | set by the session start when the provider says the session is a fork ([contracts/merge.md](contracts/merge.md#another-session)) |
+
+Next to it, `<session>.forked.json` exists when the session start said the session is a copy of a conversation
+([contracts/merge.md](contracts/merge.md#another-session)). It is not in the state, which exists only with a station active.
 
 Next to it, `<session>.reviews.json`, about the reviews by steps ([contracts/guards.md](contracts/guards.md#tools)):
 
@@ -101,7 +104,7 @@ Next to it, `<session>.reviews.json`, about the reviews by steps ([contracts/gua
 | Target kind | Word | Values |
 |---|---|---|
 | `tracker` | `status`, `label` (the adapter's) | the plant's text, and `byType` |
-| `forge` | `pullRequest` | `draft`, `ready`, `review`; reserved: `description`, `comment`, `merged` |
+| `forge` | `pullRequest` | `draft`, `ready`, `review`, `merged`; reserved: `description`, `comment` |
 
 A forge place has no `byType`.
 

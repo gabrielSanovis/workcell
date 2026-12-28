@@ -487,6 +487,7 @@ batch is recorded:
 |---|---|
 | `pullRequest: draft`, `ready` | `open_pull_request` went through, or `update_pull_request` on a rework |
 | `pullRequest: review` | `submit_review` went through |
+| `pullRequest: merged` | `merge` went through, or the board first reads the pull request as merged, whoever merged it |
 
 If the product also lives in the tracker, `transition_issue` moves the issue's status there, and not the
 item on the board.

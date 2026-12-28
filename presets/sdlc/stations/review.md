@@ -23,7 +23,7 @@ wrote the change reads what they meant to write.
 
 **Produces** one review on the pull request, tied to the commit it read: a short verdict and one comment per
 finding, at its line. The review only comments. It never approves nor asks for changes in the forge: a person
-decides the merge.
+decides the merge. A review made in the session that made the change does not count for a merge by the factory.
 
 **How it works**:
 
@@ -45,7 +45,8 @@ findings: none is made up to fill it.
 **How the report ends**: with a `high` or `medium` finding, the last line is `route: rework`. In a Bug, when a
 finding shows that the fix changes a business rule, a contract or stored data, it is `route: rethink-review`,
 which goes back to `decide`; a subtask keeps `route: rework`, and the finding says that the parent issue has to be
-taken up again. With only `low` findings, or none, there is no `route` line, and the line of the item ends here.
+taken up again. With only `low` findings, or none, there is no `route` line, and the item
+goes on to `merge`.
 
 **Inspection**: the inspector reads the diff and the pull request, and checks each finding before the review
 is published.

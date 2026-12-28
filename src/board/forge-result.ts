@@ -5,7 +5,7 @@ import { ENGINE_OPERATIONS } from '../tracker/declarative/spec.js';
 import { mcpToolName } from '../tracker/adapter.js';
 import { isRecord } from '../tracker/read.js';
 import { normalizeText } from '../lote/normalize.js';
-import { type ByStation, type ItemCode, type ItemPullRequest, type ItemReview, type ItemThread, type OpenReview, type StepCall, stepDone } from './code.js';
+import { type ByStation, type ItemCode, type ItemPullRequest, type ItemReview, type ItemThread, type OpenReview, type ReviewOrigin, type StepCall, stepDone } from './code.js';
 import { addCommit, applyChecks, applyPullRequest, applyReviews, applyThreads, openedPullRequest, type PageAsked, setRemote, startCode } from './code-state.js';
 import { compareArg, type Match, stampTest } from './compare.js';
 import type { ContainsCommit } from './diff.js';
@@ -218,13 +218,20 @@ function itemOfBranch({ manifest, forge }: Call, items: Item[], branch: string):
   return items.find((i) => i.code?.branch === branch) ?? items.find((i) => !i.code && trackers.some((name) => i.keys[name] !== undefined && branchName(forge.target.branch, i.keys[name]) === branch));
 }
 
+/** A merge the board sees for the first time, whoever made it, moves the item to the product that is a merged pull request. */
+function mergedState({ forge }: Call, before: ItemCode | undefined, after: ItemCode): Pick<Item, 'state'> {
+  const isNew = after.pullRequest?.state === 'merged' && (before?.pullRequest?.state !== 'merged' || before.pullRequest.number !== after.pullRequest.number);
+  const product = isNew ? Object.entries(forge.target.places ?? {}).find(([, place]) => place === 'merged')?.[0] : undefined;
+  return product === undefined ? {} : { state: product };
+}
+
 async function recordPullRequest(call: Call, read: PullRequestRead): Promise<ResultOutcome> {
   const { store, forge, at } = call;
   const item = itemOfBranch(call, await store.listItems<Item>(), read.headBranch);
   if (!item) return ignored(tBoard('board.result.noItemOfBranch', { branch: read.headBranch }));
   const saved = await change(call, item.id, (current) => {
     const code = applyPullRequest(current.code ?? startCode(undefined, forge.name, { branch: read.headBranch, base: read.base, baseCommit: '' }), read, checkRoles(forge), at);
-    return { ...current, code, keys: { ...current.keys, [forge.name]: keyOf(forge, code.pullRequest!) } };
+    return { ...current, ...mergedState(call, current.code, code), code, keys: { ...current.keys, [forge.name]: keyOf(forge, code.pullRequest!) } };
   });
   await store.addKeys({ [`${forge.name}:${saved.keys[forge.name]!}`]: saved.id });
   return { action: 'read', item: saved.id };
@@ -327,6 +334,7 @@ function opened(call: Call, write: ItemWrite, code: ItemCode): ItemPullRequest |
     ...created,
     state: 'open',
     draft: placeOf(call.manifest, write.station) === 'draft',
+    base: call.forge.target.base,
     headSha: code.remote?.sha ?? write.attrs?.commit ?? '',
     title: String(write.targets[call.forge.name]!.fields.summary ?? ''),
     body: sent(call, 'block'),
@@ -340,6 +348,14 @@ function rebase(item: Item, name: string, before: string, after: string): Item {
   return mapOpen(item, name, (tw, write) => (write.op !== 'update_pull_request' && tw.basedOn?.body === from ? { ...tw, basedOn: { ...tw.basedOn, body: to } } : tw));
 }
 
+/** Without what the hook says of the session, nobody knows whose review it is. */
+function originOf({ payload: { factory } }: Call, station: string): { origin?: ReviewOrigin } {
+  if (!factory) return {};
+  if (factory.forked) return { origin: 'fork' };
+  if (factory.subagent) return { origin: 'subagent' };
+  return { origin: factory.batch === station ? 'station' : 'other-batch' };
+}
+
 function published(call: Call, write: ItemWrite, tw: TargetWrite, code: ItemCode): ItemReview {
   const open = openReviewOf(code, tw);
   const comments = open && placedComments(code, open, write).found;
@@ -348,6 +364,7 @@ function published(call: Call, write: ItemWrite, tw: TargetWrite, code: ItemCode
     ...byStation(call, write),
     ...(open?.id === undefined ? {} : { id: open.id }),
     ...(last === undefined ? {} : { route: last }),
+    ...originOf(call, write.station),
     findings: (write.findings ?? []).map(({ id, severity, path, line }) => {
       const comment = comments?.get(id);
       return { id, severity, ...(path === undefined ? {} : { path }), ...(line === undefined ? {} : { line }), ...(comment ? { comment: comment.comment, url: comment.url } : {}) };
@@ -393,7 +410,7 @@ function done(call: Call, item: Item, write: ItemWrite, tw: TargetWrite): Item {
   }
 }
 
-const MOVES: Record<string, readonly string[]> = { open_pull_request: ['draft', 'ready'], update_pull_request: ['draft', 'ready'], submit_review: ['review'] };
+const MOVES: Record<string, readonly string[]> = { open_pull_request: ['draft', 'ready'], update_pull_request: ['draft', 'ready'], submit_review: ['review'], merge: ['merged'] };
 
 /** The column changes when the product is in the forge, and only for a product that lives there (R17). */
 function moveState({ manifest }: Call, item: Item, write: ItemWrite): Item {

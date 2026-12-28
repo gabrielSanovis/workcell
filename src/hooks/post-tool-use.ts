@@ -166,7 +166,7 @@ class PostToolUse {
    * question. The write that delivers what the station produces ends it.
    */
   private async forgeResult(): Promise<void> {
-    const r = await this.recorded();
+    const r = await this.recorded(JSON.stringify({ ...this.payload, factory: this.maker() }));
     const { reviews } = statePaths(this.project, this.payload.session_id);
     if (r.action === 'pushed' || r.action === 'pending') stepReturned(reviews, r.action === 'pushed' ? r.review : undefined);
     if (r.action !== 'pushed') return;
@@ -176,8 +176,15 @@ class PostToolUse {
     });
   }
 
-  private async recorded(): Promise<Loose> {
-    const r = await invokeBoard(this.project, 'result', this.io.stdin, this.io.env);
+  /** Who made the call: what decides whether a review counts for a merge (spec 009, contracts/merge.md#another-session). */
+  private maker(): Loose {
+    const paths = statePaths(this.project, this.payload.session_id);
+    const state = readJsonFile(paths.state);
+    return { forked: existsSync(paths.forked), subagent: agentId(this.payload.agent_id) !== '', batch: state?.inspection?.recorded ? s(state.station) : '' };
+  }
+
+  private async recorded(input = this.io.stdin): Promise<Loose> {
+    const r = await invokeBoard(this.project, 'result', input, this.io.env);
     if (!r.ok) this.log(this.msg('hooks.log.boardNotRecorded', { tool: this.payload.tool_name, error: r.error }));
     return r;
   }

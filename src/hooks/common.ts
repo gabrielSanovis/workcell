@@ -158,12 +158,14 @@ export interface StatePaths {
   cost: string;
   /** What the person answered in this session about the reviews by steps (spec 009, `review-answers.ts`). */
   reviews: string;
+  /** There when the session is a copy of another conversation (spec 009, contracts/merge.md#another-session). */
+  forked: string;
 }
 
 export function statePaths(project: string, sessionId: unknown): StatePaths {
   const session = s(sessionId).replace(/[^A-Za-z0-9_-]/g, '_') || 'no-session';
   const dir = join(project, '.claude/factory/state');
-  return { state: join(dir, `${session}.json`), cost: join(dir, `${session}.cost.json`), reviews: join(dir, `${session}.reviews.json`) };
+  return { state: join(dir, `${session}.json`), cost: join(dir, `${session}.cost.json`), reviews: join(dir, `${session}.reviews.json`), forked: join(dir, `${session}.forked.json`) };
 }
 
 export function sessionCost(costPath: string): number {

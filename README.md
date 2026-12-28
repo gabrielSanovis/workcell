@@ -85,8 +85,8 @@ routes, batches, and the local board stay independent from any single vendor:
   of another tracker that has an MCP server
   ([how](docs/guide.md#an-adapter-for-another-tracker)).
 - **Forge:** GitHub pull requests (optional). The [SDLC preset](presets/sdlc/) implements a ticket on a
-  branch, opens a draft pull request and reviews it ([how](docs/guide.md#pull-requests-and-reviews)). The
-  merge stays with a person.
+  branch, opens a draft pull request, reviews it and prepares the merge, which a person confirms each time
+  ([how](docs/guide.md#pull-requests-and-reviews)).
 
 ## Getting started
 

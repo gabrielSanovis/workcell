@@ -157,6 +157,7 @@ function existingStep(model: FactoryModel, setup: StationSetup): string[] {
     can.has('link_issues') && t('generated.existing.links', {}, locale),
     can.has('open_pull_request') && t('generated.existing.pullRequest', {}, locale),
     can.has('submit_review') && t('generated.existing.reviews', {}, locale),
+    can.has('merge') && t('generated.existing.merge', {}, locale),
     can.has('add_comment') && t('generated.existing.comments', {}, locale),
   ].filter((c): c is string => typeof c === 'string');
   if (checks.length === 0) return [];
@@ -216,14 +217,15 @@ function steps(model: FactoryModel, setup: StationSetup): string[] {
   const recordBatch = `\`${mcpToolName(BOARD_SERVER, 'record_batch')}\``;
   const getIssue = tool(adapter.getIssueTool);
   const { maxReturns } = station.inspection;
+  const skill = toolingSkill(machine);
   const body = machine.body.trim();
   const about = body ? t('generated.step.machineAbout', { body: body.replace(/\n/g, '\n   ') }, locale) : '';
   return [
     t('generated.step.read', { getIssue, getItem: mcpToolName(BOARD_SERVER, 'get_item'), tracker }, locale),
     t(
-      'generated.step.machine',
+      skill === undefined ? 'generated.step.machineText' : 'generated.step.machine',
       {
-        skillFile: skillFile(toolingSkill(machine)),
+        skillFile: skillFile(skill ?? ''),
         otherSkillFile: skillFile(t('generated.step.otherSkill', {}, locale)),
         projectSkills: projectSkillsText(setup, locale),
         params: paramsText(setup, locale),

@@ -1,7 +1,7 @@
 # SDLC preset
 
-From the issue to a reviewed pull request. It has the lines, stations and machines of the
-[example preset](../example/README.md) and adds `implement` and `review`, which work on the repository of
+From the issue to a merged pull request. It has the lines, stations and machines of the
+[example preset](../example/README.md) and adds `implement`, `review` and `merge`, which work on the repository of
 the project and on its forge. Data only; copy it into your project (`preset.uses: ./factory/preset`)
 or publish your own version. A plant uses this preset or the example, not both.
 
@@ -15,8 +15,8 @@ and what the factory refuses are in the guide, under
 |---|---|---|---|
 | story | Story | refine → spec → tickets | ready |
 | epic | Epic | map → spec → tickets | ready |
-| build | Subtask | implement → review | review-report |
-| bug | Bug | diagnose → decide, then by route: `direct` → implement → review, or `spec` → spec | `direct`: review-report; `spec`: specified |
+| build | Subtask | implement → review → merge | merged |
+| bug | Bug | diagnose → decide, then by route: `direct` → implement → review → merge, or `spec` → spec | `direct`: merged; `spec`: specified |
 
 The ways back, each one picked by the `route` line that ends a comment or a report the person approved:
 
@@ -33,12 +33,18 @@ the parent issue up again.
 |---|---|---|---|
 | implement | implement | tdd | opus high |
 | review | review | code-review | opus high |
+| merge | merge | none: only the text of the machine | sonnet medium |
 
 The other stations are the example's. Only `decide` differs: it also receives an issue that came back, and moves it to
-`ready` again. The line ends at the review: a person merges the pull request in the forge.
+`ready` again.
+
+`merge` prepares the merge, and the engine decides whether it may happen: the pull request is open and not a draft, another
+session reviewed that commit, its checks pass, and every changed path has low impact in the plant. A person confirms each one. When
+a condition does not hold, a person merges in the forge, and the item goes on the same way. The conditions are in the guide, under
+[When the factory may merge](../../docs/guide.md#when-the-factory-may-merge).
 
 `review` should run in a session of its own, so that the reviewer does not carry the context of who wrote the
-change. The generated skill warns when it does not.
+change. The factory warns when it does not, and that review does not count for a merge.
 
 ## Compatibility
 

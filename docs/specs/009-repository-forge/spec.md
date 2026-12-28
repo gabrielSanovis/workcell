@@ -352,14 +352,14 @@ rebases.
 | 6 | The board: forge writes in the batch, findings and their steps, each write to the targets of its kind, `item.code` with the sessions, blocks of the body, results | `src/lote/envelope.ts`, `src/board/` (except the types of part 1) | 1 |
 | 7 | The hook: the item of the station, forge decisions, one approval for the steps of a review, the question of a push that changes the CI, the key variables out of each command (confirmed in a real session, also with the variable in the Windows registry), the shell guard and the guard files wired; `session-start` with two servers. Lifts the gate below | `src/hooks/` | 3, 5, 6 |
 | 8 | `presets/sdlc` with `implement` and `review`, their bench, the end-to-end test and the guide in both languages | `presets/sdlc/` (new), `src/testing/`, `docs/guide.md`, `docs/guide.pt-BR.md`, `scripts/smoke-pack.mjs` | 4, 7 |
-| 9 | The conditions of the merge, `merge_check`, and the station `merge` in `presets/sdlc` | `src/hooks/merge-conditions.ts` (new), `src/repository/`, `presets/sdlc/` | 8 |
+| 9 | The conditions of the merge, `merge_check`, and the station `merge` in `presets/sdlc` | `src/repository/merge-conditions.ts` (new), `src/hooks/`, `presets/sdlc/` | 8 |
 
 - **In parallel:** 1, 3 and 4 (part 3 waits for #125 to merge, whose list it reuses). Part 2 can be written at the same time, against the JSON of
   [contracts/board.md](contracts/board.md), and merges after 1. Then 5 and 6; then 7; then 8; then 9.
 - **Gate:** until part 7, `validate` kept refusing a plant with a forge target
   (`single-external-target`), so `main` never had a release that writes to a forge without the guards. Part 7
   lifted it, and the option of the loader that only the tests used is gone.
-- Until part 9, no station writes `merge`, so the hook refuses every call.
+- Until part 9, the hook refused every merge.
 - Parts 1 and 5 also amend spec 008 (the operations of the kind) and spec 007 (where a product must
   live), as [R14](research.md#r14-what-this-changes-in-specs-007-and-008) says.
 

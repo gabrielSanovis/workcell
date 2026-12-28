@@ -80,8 +80,8 @@ export function openedPullRequest(code: ItemCode, pullRequest: ItemPullRequest):
 export function applyPullRequest(code: ItemCode, read: PullRequestRead, roles: readonly ('checks' | 'statuses')[], at: string): ItemCode {
   if (!replaces(code.pullRequest, read)) return code;
   const kept = code.pullRequest && code.pullRequest.number !== read.number ? withoutReads(code) : code;
-  const { number, url, state, draft, headSha, title, body, updated } = read;
-  const pullRequest: ItemPullRequest = { number, url, state, draft, headSha, title, body, ...(updated === undefined ? {} : { updated }), readAt: at };
+  const { number, url, state, draft, base, headSha, title, body, updated } = read;
+  const pullRequest: ItemPullRequest = { number, url, state, draft, base, headSha, title, body, ...(updated === undefined ? {} : { updated }), readAt: at };
   return withChecks({ ...setRemote(kept, headSha, at), pullRequest }, confirmChecks(kept.checksRead, headSha), roles);
 }
 

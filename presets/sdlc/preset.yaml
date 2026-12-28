@@ -1,11 +1,11 @@
-# SDLC blueprint: from the issue to a reviewed pull request (docs/specs/009-repository-forge).
+# SDLC blueprint: from the issue to a merged pull request (docs/specs/009-repository-forge).
 # It has the lines of presets/example and goes on from there, so a plant uses one or the other.
 # Compatibility belongs to this preset (semver), as in the example.
 presetSchema: 2
 name: preset-sdlc
 version: 1.0.0
 motor: ">=0.44.0 <1.0.0"
-# The order is the board's columns. `change` and `review-report` live in the forge; the plant may also give
+# The order is the board's columns. `change`, `review-report` and `merged` live in the forge; the plant may also give
 # them a status in the tracker.
 products:
   refined: { description: "A story with testable criteria and its open questions listed" }
@@ -14,6 +14,7 @@ products:
   ready: { description: "Work ready for development" }
   change: { description: "The ticket's change, in a pull request" }
   review-report: { description: "The review of a change, tied to the commit it read" }
+  merged: { description: "The change in the base branch" }
 lines:
   story: { type: Story, stations: [refine, spec, tickets], delivers: ready }
   epic: { type: Epic, stations: [map, spec, tickets], delivers: ready }
@@ -21,8 +22,8 @@ lines:
   # business rule stops with a comment, and the person takes the parent issue back.
   build:
     type: Subtask
-    stations: [implement, review]
-    delivers: review-report
+    stations: [implement, review, merge]
+    delivers: merged
     loops:
       rework: { from: review, to: implement }
   # `rethink-change` is early: `implement` leaves with only a comment, before any pull request.
@@ -31,7 +32,7 @@ lines:
     stations: [diagnose, decide]
     delivers: ready
     routes:
-      direct: { stations: [implement, review], delivers: review-report }
+      direct: { stations: [implement, review, merge], delivers: merged }
       spec: { stations: [spec], delivers: specified }
     loops:
       rework: { from: review, to: implement }

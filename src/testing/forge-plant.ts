@@ -174,6 +174,12 @@ export class FakeForge {
     return this.pull;
   }
 
+  merge(commit = this.head()): void {
+    if (commit !== this.head()) throw new ForgeRefusal('Head branch was modified');
+    if (this.pull.draft) throw new ForgeRefusal('Pull request is still a draft');
+    this.pull.state = 'merged';
+  }
+
   /** The reviews the owner of the token sees. */
   seen(): Review[] {
     return this.reviews.filter((r) => r.state !== 'PENDING' || r.author === this.me);
@@ -239,8 +245,7 @@ const GITHUB: Record<string, Tool> = {
   // An answer is published at once, and is a comment of the token's owner like any other.
   add_reply_to_pull_request_comment: (f, a) => ({ id: f.reply(Number(a.commentId), text(a.body)).id, in_reply_to: a.commentId }),
   merge_pull_request: (f, a) => {
-    if (a.expectedHeadSha !== f.head()) throw new ForgeRefusal('Head branch was modified');
-    f.pull.state = 'merged';
+    f.merge(text(a.expectedHeadSha));
     return { merged: true };
   },
   pull_request_read: (f, a) => GITHUB_READS[text(a.method)]!(f, a),
@@ -260,6 +265,10 @@ const ACME: Record<string, Tool> = {
   set_change_text: (f, a) => {
     f.pull.body = text(a.text);
     return { id: f.pull.number };
+  },
+  merge_change: (f, a) => {
+    f.merge(text(a.commit));
+    return { ok: true };
   },
   post_review: (f, a) => {
     const comments = ((a.notes ?? []) as Args[]).map((n): Comment => ({ id: f.id(), author: f.me, path: text(n.file), line: number(n.last), body: text(n.text) }));

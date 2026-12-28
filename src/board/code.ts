@@ -20,6 +20,8 @@ export interface ItemPullRequest {
   url: string;
   state: 'open' | 'closed' | 'merged';
   draft: boolean;
+  /** Where it goes; absent in one read by an engine before the merge conditions. */
+  base?: string;
   headSha: string;
   title: string;
   body: string;
@@ -46,12 +48,20 @@ export interface ItemFinding {
   url?: string;
 }
 
+/**
+ * How a review was published: by the station that wrote its batch, in the same session; from a copy of a
+ * conversation; by a subagent; or with a batch of another session. Only the first one counts for a merge.
+ */
+export type ReviewOrigin = 'station' | 'fork' | 'subagent' | 'other-batch';
+
 /** A review the factory published; one only read in the forge never enters here. */
 export interface ItemReview extends ByStation {
   /** Its number in the forge, when the board read it. */
   id?: string;
   route?: string;
   url?: string;
+  /** Absent when it is not known. */
+  origin?: ReviewOrigin;
   findings: ItemFinding[];
 }
 
@@ -168,7 +178,7 @@ export interface WriteFinding extends BatchFinding {
 }
 
 /** The values of a product's place in a forge (`products.<p>.lives.<forge>.pullRequest`). */
-export type ForgePlace = 'draft' | 'ready' | 'review';
+export type ForgePlace = 'draft' | 'ready' | 'review' | 'merged';
 
 /** An enabled target of kind `forge` in the manifest (`targets.<name>`). */
 export interface ManifestForgeTarget {

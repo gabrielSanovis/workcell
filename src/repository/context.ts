@@ -19,12 +19,20 @@ export interface RepoContext {
   key: string;
   branch: string;
   isGuardFile: (path: string) => boolean;
+  /** The project's folder in the repository, ending in `/`, or ''. */
+  prefix: string;
+}
+
+/** git in the root of the repository, which the project may be a folder of: git gives its paths from there. */
+export async function openRepository(root: string, env: NodeJS.ProcessEnv, keyVariables: readonly string[]): Promise<{ git: Git; prefix: string }> {
+  const [top = root, prefix = ''] = (await createGit(root, env, keyVariables).run(['rev-parse', '--show-toplevel', '--show-prefix'])).split(/\r?\n/);
+  return { git: createGit(top, env, keyVariables), prefix };
 }
 
 const TEXTS = ['gitServer', 'repository', 'base', 'branch'] as const;
 const LISTS = ['remotes', 'keyVariables'] as const;
 
-function isForgeTarget(value: unknown): value is ManifestForgeTarget {
+export function isForgeTarget(value: unknown): value is ManifestForgeTarget {
   const target = value as Partial<ManifestForgeTarget> | null;
   if (target?.kind !== 'forge') return false;
   const isText = (v: unknown): boolean => typeof v === 'string' && v !== '';
@@ -63,8 +71,6 @@ export async function repoContext(root: string, env: NodeJS.ProcessEnv, issue: s
   const trackers = targets.filter(([, t]) => (t as { kind?: string }).kind !== 'forge').map(([name]) => name);
   const store = await BoardStore.open(boardDir(config.factory, env), config.factory, { format: config.manifest.board.format });
   const { item, key } = await findItem(store, trackers, issue);
-  // The project may be a folder of the repository: git works, and gives its paths, from the root.
-  const [top = root, prefix = ''] = (await createGit(root, env, target.keyVariables).run(['rev-parse', '--show-toplevel', '--show-prefix'])).split(/\r?\n/);
-  const git = createGit(top, env, target.keyVariables);
-  return { git, target, stations: config.manifest.stations, item, key, branch: await itemBranch(store, git, target, item, key), isGuardFile: guardMatcher(prefix) };
+  const { git, prefix } = await openRepository(root, env, target.keyVariables);
+  return { git, target, stations: config.manifest.stations, item, key, branch: await itemBranch(store, git, target, item, key), isGuardFile: guardMatcher(prefix), prefix };
 }

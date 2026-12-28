@@ -143,6 +143,13 @@ export function chooseMatch(matches: ForgeMatch[]): { match?: ForgeMatch; refusa
 /** A step of a review after `open` went through: the person already approved the write with everything in it. */
 export const isUnderWay = ({ item, target, step }: ForgeMatch): boolean => step !== undefined && step.step !== 'open' && item.code !== undefined && openReviewOf(item.code, target) !== undefined;
 
+/** Whether the session that starts a review also made the change: the review is still useful, but does not count for a merge. */
+export function reviewsOwn(manifest: Loose, items: Loose[], state: { station: string; item: string }, session: string): boolean {
+  const place = forgeOf(manifest)?.target.places?.[s(manifest?.stations?.[state.station]?.produces)];
+  const code: ItemCode | undefined = place === 'review' ? items.find((item) => hasKey(manifest, item, state.item))?.code : undefined;
+  return code !== undefined && [...code.commits, ...code.deliveries].some((by) => by.session === session);
+}
+
 // ---- after the call ----
 
 /**
@@ -159,5 +166,6 @@ export function endsStation(manifest: Loose, tool: string, station: string): boo
 /** The tools that finish the delivery of a product, by where it lives. */
 function deliveries({ ops }: ManifestForgeTarget, place: string | undefined): (string | undefined)[] {
   if (place === undefined) return [];
+  if (place === 'merged') return [ops.merge];
   return place === 'review' ? [ops['submit_review.submit'] ?? ops.submit_review] : [ops.open_pull_request, ops.update_pull_request];
 }

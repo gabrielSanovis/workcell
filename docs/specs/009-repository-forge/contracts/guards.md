@@ -64,7 +64,9 @@ found.
 | `hooks.forge.brokenBlock` | the body has the block's marker without its pair, or twice |
 | `hooks.forge.ciPush` | the question of a push that changes the CI's files: the commit, and each file |
 | `hooks.forge.ciUnknown` | the hook could not compare the push with the remote, so it is refused |
-| `hooks.forge.merge` | any merge, until part 9 |
+| `hooks.forge.merge` | a merge with a condition that does not hold: the commit, and each one with what it found |
+| `hooks.forge.conditions` | the question of a merge: the six conditions, with what each one found |
+| `hooks.forge.ownReview` | a station whose product is a review starts in a session that made the change, or in a copy of a conversation |
 | `hooks.forge.comesAfter` | a write of the batch that goes before this one is still open |
 | `hooks.shell.write` | a git or forge write in the shell, in a station; names the tool to use |
 | `hooks.shell.unreadable` | in a station, a command the guard cannot read |

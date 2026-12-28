@@ -1,9 +1,10 @@
+import type { ForgePlace } from '../board/code.js';
 import { type PlantForge, plantForge } from '../generate/repository.js';
 import { issueTypeName, type StationSetup, statusName } from '../config/factory-config.js';
 import type { FactoryModel } from '../factory.js';
 import { type Locale, type MessageKey, t } from '../i18n/index.js';
 import { type EngineOperation, type ForgeWrite, isEngineOperation, isForgeWrite, isTrackerWrite } from '../preset/model.js';
-import { BRANCH_DIFF, BRANCH_STATUS, GIT_READS, GIT_WRITES, REPO_SERVER } from '../repository/names.js';
+import { BRANCH_DIFF, BRANCH_STATUS, GIT_READS, GIT_WRITES, MERGE_CHECK, REPO_SERVER } from '../repository/names.js';
 import { mcpToolName } from '../tracker/registry.js';
 
 /** What a station that works with the forge has in its skill and in its inspector (spec 009); nothing for the others. */
@@ -47,12 +48,14 @@ export function repositorySection(model: FactoryModel, setup: StationSetup): str
   const reads = adapter.readTools.map((tool) => code(mcpToolName(target.mcpServer, tool))).join(', ');
   const git = setup.machine.can.filter(isEngineOperation).map((op) => t('generated.git.call', { tool: gitTool(op), call: gitCall(op, setup.station.id), help: t(GIT_HELP[op], {}, locale) }, locale));
   const calls = git.length > 0 ? t('generated.git.calls', { calls: git.join('\n') }, locale) : '';
-  return t('generated.repository', { repository: target.repository, base: target.base, branch: target.branch, forge: adapter.displayName, reads, branchStatus: gitTool(BRANCH_STATUS), branchDiff: gitTool(BRANCH_DIFF), calls }, locale);
+  const check = setup.machine.can.includes('merge') ? t('generated.git.mergeCheck', { mergeCheck: gitTool(MERGE_CHECK) }, locale) : '';
+  return t('generated.repository', { repository: target.repository, base: target.base, branch: target.branch, forge: adapter.displayName, reads, branchStatus: gitTool(BRANCH_STATUS), branchDiff: gitTool(BRANCH_DIFF), calls: check + calls }, locale);
 }
 
 /** The batch the skill shows: the write that delivers in the forge when the machine has one, or the ones of an issue. */
 export function exampleKey({ machine }: StationSetup): MessageKey {
   if (machine.can.includes('submit_review')) return 'generated.example.review';
+  if (machine.can.includes('merge')) return 'generated.example.merge';
   return machine.can.includes('open_pull_request') ? 'generated.example.pullRequest' : 'generated.example.issue';
 }
 
@@ -78,6 +81,8 @@ export function codeRule(setup: StationSetup, locale: Locale): string {
   return t('generated.rule.code', { merge: t(merges ? 'generated.rule.code.merge' : 'generated.rule.code.noMerge', {}, locale) }, locale);
 }
 
+const DELIVERY: Record<ForgePlace, MessageKey> = { draft: 'generated.delivery.pullRequest', ready: 'generated.delivery.pullRequest', review: 'generated.delivery.review', merged: 'generated.delivery.merge' };
+
 /**
  * How the product the station delivers gets to the pull request; nothing when it lives only in the tracker.
  * The board refuses the transition of a type that has no status for it, so the text says in which `types` there is one.
@@ -90,7 +95,7 @@ export function deliveryText({ config }: FactoryModel, { station: { produces } }
   const names = (list: string[]): string => list.map((type) => issueTypeName(config, type)).join(', ');
   const tracked = types.filter(hasStatus);
   const untracked = types.filter((type) => !hasStatus(type));
-  const how = t(place === 'review' ? 'generated.delivery.review' : 'generated.delivery.pullRequest', { produces, place }, locale);
+  const how = t(DELIVERY[place], { produces, place }, locale);
   if (tracked.length > 0 && untracked.length > 0) return how + t('generated.delivery.someStatus', { produces, tracked: names(tracked), untracked: names(untracked) }, locale);
   return how + t(untracked.length === 0 ? 'generated.delivery.andStatus' : 'generated.delivery.noStatus', { produces }, locale);
 }

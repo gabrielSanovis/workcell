@@ -76,7 +76,7 @@ async function resolveOrReport(config: FactoryConfig, root: string, deps: LoadDe
 
 async function checkLocalTooling(root: string, machines: Machine[], diag: Diagnostics): Promise<void> {
   for (const m of machines) {
-    if (!('local' in m.tooling)) continue;
+    if (!m.tooling || !('local' in m.tooling)) continue;
     const skill = await stat(join(root, m.tooling.local, 'SKILL.md')).catch(() => undefined);
     if (!skill?.isFile()) diag.error(m.file, 'tooling.local', 'missing-skill', t('config.localSkillMissing', { path: m.tooling.local }));
   }
@@ -122,7 +122,8 @@ function isEngineSkill(path: string, machines: Machine[]): boolean {
   return /^factory(-.*)?$/.test(name) || machines.some((m) => toolingSkill(m) === name);
 }
 
-/** Nome da skill que a máquina usa: a do pacote ou o nome da pasta local. */
-export function toolingSkill(machine: Machine): string {
-  return 'pack' in machine.tooling ? machine.tooling.skill : machine.tooling.local.replace(/\/+$/, '').split('/').pop()!;
+/** Nome da skill que a máquina usa: a do pacote ou o nome da pasta local; `undefined` na que só tem o próprio texto. */
+export function toolingSkill({ tooling }: Machine): string | undefined {
+  if (!tooling) return undefined;
+  return 'pack' in tooling ? tooling.skill : tooling.local.replace(/\/+$/, '').split('/').pop()!;
 }

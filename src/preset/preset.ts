@@ -288,7 +288,7 @@ function checkStation(s: Station, preset: Preset, byId: Map<string, Station>, ma
 }
 
 export function checkTooling(m: Machine, preset: Pick<Preset, 'packs'>, diag: Diagnostics): void {
-  if ('pack' in m.tooling && !preset.packs[m.tooling.pack]) {
+  if (m.tooling && 'pack' in m.tooling && !preset.packs[m.tooling.pack]) {
     diag.error(m.file, 'tooling.pack', 'unknown-pack', t('preset.packUnknown', { pack: m.tooling.pack }));
   }
 }

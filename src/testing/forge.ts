@@ -105,6 +105,11 @@ export const ACME_FORGE_ANSWERS = ACME_FORGE.replace(
     textField: text
     args: { project_owner: repoOwner, project_name: repoName, change: pullNumber, note: reviewComment, text: content }
     call: { project_owner: "{repository.owner}", project_name: "{repository.name}", change: "{pullRequest}", note: "{to}", text: "{field:comment}" }
+  merge:
+    tool: merge_change
+    class: irreversible
+    args: { project_owner: repoOwner, project_name: repoName, change: pullNumber, commit: commit }
+    call: { project_owner: "{repository.owner}", project_name: "{repository.name}", change: "{pullRequest}", commit: "{commit}" }
 reads:
 `,
 ).replace(
