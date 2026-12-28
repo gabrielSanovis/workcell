@@ -28,7 +28,8 @@ export interface HookPayload {
 export type ResultOutcome =
   | { action: 'ignored'; why: string }
   | { action: 'read'; item: string }
-  | { action: 'pushed'; item: string; target: string; key?: string }
+  /** `review`: the step of a review that went through, with the `id` of its write. */
+  | { action: 'pushed'; item: string; target: string; key?: string; review?: { write: string; step: string } }
   | { action: 'pending'; item: string; target: string; reason: string };
 
 /** O texto da resposta de uma ferramenta MCP: texto puro, blocos `{ type, text }` ou `{ content }`. */

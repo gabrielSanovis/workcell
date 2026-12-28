@@ -47,8 +47,6 @@ export interface BoardServerDeps {
   html?: string;
   /** O idioma das mensagens; sem ele, o do projeto (`readBoardLocale`). */
   locale?: Locale;
-  /** Takes a plant with a forge: only the tests pass it (`BoardConfigOptions`). */
-  forge?: boolean;
 }
 
 interface Context {
@@ -59,7 +57,7 @@ interface Context {
 }
 
 async function context(deps: BoardServerDeps): Promise<Context> {
-  const config = await readBoardConfig(deps.root, { forge: deps.forge ?? false });
+  const config = await readBoardConfig(deps.root);
   const store = await BoardStore.open(boardDir(config.factory, deps.env ?? process.env), config.factory, { format: config.manifest.board.format });
   const stampFormats = Object.fromEntries(Object.entries(config.manifest.targets).map(([name, t]) => [name, t.stampFormat]));
   const tools = forgeTarget(config.manifest)?.target.writeTools ?? {};

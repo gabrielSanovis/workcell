@@ -356,9 +356,9 @@ rebases.
 
 - **In parallel:** 1, 3 and 4 (part 3 waits for #125 to merge, whose list it reuses). Part 2 can be written at the same time, against the JSON of
   [contracts/board.md](contracts/board.md), and merges after 1. Then 5 and 6; then 7; then 8; then 9.
-- **Gate:** until part 7, `validate` keeps refusing a plant with a forge target
-  (`single-external-target`, as today); the tests of parts 5 and 6 turn it off with an option of the
-  loader that no command exposes. So `main` never has a release that writes to a forge without the guards.
+- **Gate:** until part 7, `validate` kept refusing a plant with a forge target
+  (`single-external-target`), so `main` never had a release that writes to a forge without the guards. Part 7
+  lifted it, and the option of the loader that only the tests used is gone.
 - Until part 9, no station writes `merge`, so the hook refuses every call.
 - Parts 1 and 5 also amend spec 008 (the operations of the kind) and spec 007 (where a product must
   live), as [R14](research.md#r14-what-this-changes-in-specs-007-and-008) says.

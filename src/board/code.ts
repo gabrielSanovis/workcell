@@ -185,6 +185,8 @@ export interface ManifestForgeTarget {
   keyEnv?: string;
   /** The names of the key variables of every target: `factory-repo` keeps them from git, and looks for their values. */
   keyVariables: string[];
+  /** `false`: the hook leaves the variables in the shell commands (the plant's `hideKeys`). git never gets them. */
+  hideKeys?: false;
   /** The template of an item's branch, with `{key}`. */
   branch: string;
   remotes: string[];
@@ -192,6 +194,8 @@ export interface ManifestForgeTarget {
   pipelines: string[];
   ci: string[];
   shell?: { program: string; reads: string[] };
+  /** The commands that write to the tracker by another path (its adapter's `shellDenied`): the hook reads the shell only in a plant with a forge. */
+  shellDenied?: string[];
   otherServerPattern?: string;
   readToolPattern: string;
   /** Operation → tool (full name); a review by steps has one per step (`submit_review.open`). */

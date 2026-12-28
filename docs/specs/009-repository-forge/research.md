@@ -209,6 +209,8 @@ exported in the person's shell is also in the agent's shell (`echo $FORGE_MCP_TO
 1. **The hook takes the variable out of each command.** In a plant with a forge, the shell hook already reads
    every command. It answers with the same command after a line that removes the variable
    ([contracts/guards.md](contracts/guards.md#the-key-variables)). What the command starts does not inherit it.
+   It is an option of the plant, on by default (`hideKeys`): in PowerShell the provider asks about each command that has
+   the line, outside auto mode.
 2. **Rules in `permissions.deny`** for the usual ways to write the variable, the owner's idea. They compare
    text and do not see `env` or a script that reads the environment, so they are the second layer.
 3. **A token that can do little,** below.

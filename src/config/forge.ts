@@ -24,6 +24,8 @@ export interface ForgeTarget extends Wiring {
   /** The template of an item's branch, with one `{key}`. */
   branch: string;
   impact?: ImpactLevels;
+  /** Whether the hook takes the key variables out of each shell command; `false` leaves them visible. */
+  hideKeys: boolean;
   /** Preset product → how it lives in the pull request (`products.<p>.lives.<forge>`). */
   places: Record<string, ForgePlace>;
 }
@@ -36,17 +38,9 @@ export interface ForgeTargets {
 
 export type PlantTargets = Targets & ForgeTargets;
 
-export interface ForgeGate {
-  /**
-   * Accepts a plant with a forge. Only tests pass it: until the hook has the guards of a forge, no command
-   * does, and `validate` refuses the plant (spec 009, "Gate").
-   */
-  forge?: boolean;
-}
-
 const DEFAULT_BRANCH = 'factory/{key}';
 const FORGE_ONLY = ['base', 'branch', 'impact'];
-const FORGE_KEYS = ['type', 'mcpServer', 'mcpUrl', 'keyEnv', 'keyHeader', 'approval', 'enabled', 'repository', ...FORGE_ONLY];
+const FORGE_KEYS = ['type', 'mcpServer', 'mcpUrl', 'keyEnv', 'keyHeader', 'approval', 'enabled', 'repository', 'hideKeys', ...FORGE_ONLY];
 /** GitHub `owner/name`: the owner has letters, digits and hyphens; the name also dots and underscores. */
 export const REPOSITORY = /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\/[A-Za-z0-9._-]+$/;
 
@@ -84,6 +78,15 @@ function readBranch(r: Reader, value: unknown, field: string, base: string | und
   return undefined;
 }
 
+/** The text of `key-visible-to-shell`: what the factory does about the key depends on `hideKeys`. */
+export const keyWarning = (env: string, hideKeys: boolean): string => t(hideKeys ? 'config.forge.keyVisible' : 'config.forge.keyShown', { env });
+
+function readHideKeys(r: Reader, value: unknown, path: string, keyEnv: string | undefined): boolean {
+  const hideKeys = r.boolean(value, `${path}.hideKeys`, false) ?? true;
+  if (keyEnv) r.diag.warn(r.file, `${path}.keyEnv`, 'key-visible-to-shell', keyWarning(keyEnv, hideKeys));
+  return hideKeys;
+}
+
 function readForge(r: Reader, name: string, value: Record<string, unknown>): ForgeTarget | undefined {
   const path = `targets.${name}`;
   readTargetName(r, name, path);
@@ -94,10 +97,10 @@ function readForge(r: Reader, name: string, value: Record<string, unknown>): For
   const base = readBase(r, value.base, `${path}.base`);
   const branch = readBranch(r, value.branch, `${path}.branch`, base);
   const impact = readImpact(r, value.impact, `${path}.impact`);
-  if (wiring?.keyEnv) r.diag.warn(r.file, `${path}.keyEnv`, 'key-visible-to-shell', t('config.forge.keyVisible', { env: wiring.keyEnv }));
+  const hideKeys = readHideKeys(r, value.hideKeys, path, wiring?.keyEnv);
   if (!wiring || !repository || !base || !branch) return undefined;
   // A `type` that is no text does not get here: the block would not have been taken for a forge.
-  return { name, type: String(value.type ?? name), enabled, ...wiring, repository, base, branch, ...(impact ? { impact } : {}), places: {} };
+  return { name, type: String(value.type ?? name), enabled, ...wiring, repository, base, branch, hideKeys, ...(impact ? { impact } : {}), places: {} };
 }
 
 /** No two targets share a server, nor take the name of one of the factory's own. */
@@ -111,15 +114,11 @@ function checkServers(r: Reader, trackers: Record<string, ExternalTarget>, forge
 }
 
 /** The `targets` of a plant on `schemaVersion` 4: the forges apart, the rest as before (spec 007 R3). */
-export function readPlantTargets(r: Reader, value: unknown, gate: ForgeGate): PlantTargets | undefined {
+export function readPlantTargets(r: Reader, value: unknown): PlantTargets | undefined {
   const isForge = ([name, block]: [string, unknown]): boolean => name !== LOCAL && isForgeBlock(name, block);
   const blocks = isRecord(value) ? Object.entries(value) : [];
   const found = blocks.filter(isForge) as [string, Record<string, unknown>][];
   if (found.length === 0) return readTargetsV4(r, value);
-  if (!gate.forge) {
-    for (const [name] of found) r.diag.error(r.file, `targets.${name}`, 'single-external-target', t('config.forge.notYet'));
-    return undefined;
-  }
   const targets = readTargetsV4(r, Object.fromEntries(blocks.filter((entry) => !isForge(entry))));
   const read = found.map(([name, block]) => readForge(r, name, block));
   if (!targets || !read.every((f) => f !== undefined)) return undefined;

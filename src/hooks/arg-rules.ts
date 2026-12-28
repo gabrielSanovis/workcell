@@ -1,5 +1,5 @@
 import { BrokenBlock, withBlock } from '../lote/blocks.js';
-import type { ForgeArgRule } from '../tracker/adapter.js';
+import type { EngineArgRule, ForgeArgRule } from '../tracker/adapter.js';
 import { has, isRecord, list, type Loose, normalized, s } from './common.js';
 
 /**
@@ -32,6 +32,10 @@ export interface ForgeArgContext {
   findings?: FindingPlace[];
   /** The comments the board read on the item's pull request. */
   reviewComments?: readonly string[];
+  /** The key of the item the station is bound to, the station, and the commits the factory made for the item. */
+  item?: string;
+  station?: string;
+  commits?: readonly string[];
 }
 
 /** What the rules compare a call with. */
@@ -101,7 +105,7 @@ function sameBlock(block: ForgeArgContext['block'], value: unknown): boolean {
 type ForgeCheck = (forge: ForgeArgContext, value: unknown) => boolean;
 
 /** The rules of a forge: each one is true only for the value the item and the write have. The text says what it is not. */
-const FORGE_RULES: Record<ForgeArgRule, [ForgeCheck, string]> = {
+const FORGE_RULES: Record<ForgeArgRule | EngineArgRule, [ForgeCheck, string]> = {
   itemBranch: [(forge, value) => forge.branch !== '' && value === forge.branch, 'hooks.arg.notItemBranch'],
   baseBranch: [(forge, value) => forge.base !== '' && value === forge.base, 'hooks.arg.notBaseBranch'],
   pullNumber: [(forge, value) => forge.pullNumber !== undefined && s(value) === String(forge.pullNumber), 'hooks.arg.notPullRequest'],
@@ -110,9 +114,12 @@ const FORGE_RULES: Record<ForgeArgRule, [ForgeCheck, string]> = {
   diffPath: [(forge, value) => forge.finding?.path !== undefined && value === forge.finding.path, 'hooks.arg.notDiffPath'],
   diffLine: [(forge, value) => [forge.finding?.line, forge.finding?.startLine].some((line) => line !== undefined && s(value) === String(line)), 'hooks.arg.notDiffLine'],
   reviewComment: [(forge, value) => (forge.reviewComments ?? []).includes(s(value)), 'hooks.arg.notReviewComment'],
+  stationItem: [(forge, value) => Boolean(forge.item) && value === forge.item, 'hooks.arg.notStationItem'],
+  activeStation: [(forge, value) => Boolean(forge.station) && value === forge.station, 'hooks.arg.notActiveStation'],
+  itemCommit: [(forge, value) => (forge.commits ?? []).some((sha) => sha === value), 'hooks.arg.notItemCommit'],
 };
 
-const isForgeRule = (rule: unknown): rule is ForgeArgRule => typeof rule === 'string' && Object.hasOwn(FORGE_RULES, rule);
+const isForgeRule = (rule: unknown): rule is ForgeArgRule | EngineArgRule => typeof rule === 'string' && Object.hasOwn(FORGE_RULES, rule);
 
 /** One item per finding of the write, in order, each with the rules of the list. */
 function checkListArg(ctx: ArgContext, value: unknown, rules: Loose, name: string): string {
@@ -125,7 +132,7 @@ function checkListArg(ctx: ArgContext, value: unknown, rules: Loose, name: strin
   return '';
 }
 
-function checkForgeRule(ctx: ArgContext, value: unknown, rule: ForgeArgRule, name: string): string {
+function checkForgeRule(ctx: ArgContext, value: unknown, rule: ForgeArgRule | EngineArgRule, name: string): string {
   const [holds, message] = FORGE_RULES[rule];
   return ctx.forge && holds(ctx.forge, value) ? '' : ctx.msg(message, { name });
 }

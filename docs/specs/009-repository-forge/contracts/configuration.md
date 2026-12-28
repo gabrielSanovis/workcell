@@ -18,6 +18,7 @@ targets:
     mcpServer: github-code
     mcpUrl: "https://api.githubcopilot.com/mcp/x/pull_requests?features=pull_requests_granular,mcp_apps_disable_form_deferral"
     keyEnv: FORGE_MCP_TOKEN          # optional; warning key-visible-to-shell
+    hideKeys: true                   # optional; this is the default
     repository: acme/shop
     base: main                       # required: there is no default for the branch to protect
     branch: "factory/{key}"          # optional; this is the default
@@ -60,6 +61,9 @@ With GitHub Issues as the tracker, the plant has two blocks and two servers: `gi
 - **`impact`:** [merge.md](merge.md#impact). A path in no level is `high`.
 - **`keyEnv`:** a name of the factory's own, such as `WORKCELL_GITHUB_TOKEN`. The provider sends some well-known
   names empty in the header (`NPM_TOKEN`), and other tools of the shell use the others (`GITHUB_TOKEN`).
+- **`hideKeys`:** whether the hook takes the key variables of every target out of each shell command. In PowerShell, outside auto
+  mode, it makes the provider ask about each command ([guards.md](guards.md#the-key-variables)); `false` avoids it and leaves
+  the keys visible to any program the agent runs.
 - **`products.<p>.lives.<forge>`:** `{ pullRequest: draft | ready | review }`, without `byType`.
 - **Not in this version** (`unknown-field`): `targets.<forge>.remote`, `forks`, `mergeMethod`.
 

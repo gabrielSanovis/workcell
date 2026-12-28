@@ -86,7 +86,15 @@ lists.
 | Field | Type | Notes |
 |---|---|---|
 | `item` | tracker key, optional | set with `station`, never by a later call ([R7](research.md#r7-the-station-is-bound-to-one-item)) |
+| `transitioned` | boolean | already there; a call that delivers a product that lives **only** in the forge sets it too, so that `Stop` ends the station |
 | `forked` | boolean | set by the session start when the provider says the session is a fork ([contracts/merge.md](contracts/merge.md#another-session)) |
+
+Next to it, `<session>.reviews.json`, about the reviews by steps ([contracts/guards.md](contracts/guards.md#tools)):
+
+| Field | Type | Notes |
+|---|---|---|
+| `asked` | `{ write, step }`, optional | the last question of the hook, by the write's `id` and the key of the step; it goes away when the step returns, or when one goes out without a question |
+| `accepted` | list of `id` | the writes of which a step ran after its question; the later steps of those do not ask |
 
 ### Place
 
@@ -149,7 +157,7 @@ Only what is new, and only in a plant with a forge target.
 | `settings.json` `permissions.ask` | `merge`, and the text rules of the shell writes |
 | `settings.json` `permissions.deny` | calling `repo.mjs` from a shell, and the forms that read a key variable |
 | `settings.json` hooks | the shell and editing tools in the `PreToolUse` matcher |
-| `manifest.json` `targets.<forge>` | `kind`, `impact`, `repository`, `base`, `branch`, `remotes`, `gitServer`, `keyVariables` (names only), `writeTools` (both servers), read roles |
+| `manifest.json` `targets.<forge>` | `kind`, `impact`, `repository`, `base`, `branch`, `remotes`, `gitServer`, `keyVariables` (names only), `hideKeys` (only when `false`), `writeTools` (both servers), read roles |
 | station skills | the operations of `can`, with the exact call shape |
 | `docs/agents/forge.md` | `doc.<locale>.md` of the adapter |
 | board `record_batch` | each write's kind, to pick its target; `item.code` |

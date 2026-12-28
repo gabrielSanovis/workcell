@@ -199,12 +199,12 @@ test('preset-check checks a forge of the preset: what it frees, its CI files and
   assert.deepEqual(codes(await check(shadow)), ['|adapter-shadows-builtin']);
 });
 
-test('a plant with a forge target is still refused, built-in or of the preset, alone or next to the tracker', async (t) => {
+test('a forge, built-in or of the preset, goes next to the tracker and never in its place', async (t) => {
   const preset = { ...acmePreset(), ...bothAcme() };
-  const forge = (type: string) => `  code:\n    type: ${type}\n    mcpServer: code-mcp\n    mcpUrl: https://example.invalid/code\n    project: DEMO\n    keyEnv: CODE_MCP_KEY\n    approval: ask\n`;
+  const forge = (type: string) => `  code:\n    type: ${type}\n    mcpServer: code-mcp\n    mcpUrl: https://example.invalid/code\n    repository: acme/shop\n    base: main\n    keyEnv: CODE_MCP_KEY\n    approval: ask\n`;
   for (const type of ['github-forge', 'acme-forge']) {
     const beside = await at(t, acmeProject(ACME_CONFIG.replace('origins:\n', `${forge(type)}origins:\n`), preset));
-    assert.ok((await runValidate(beside.opts(), beside.deps)).diag.errors.some((e) => e.code === 'single-external-target'), type);
+    assert.equal((await runValidate(beside.opts(), beside.deps)).diag.errors.some((e) => e.code === 'single-external-target'), false, type);
     const alone = await at(t, acmeProject(ACME_CONFIG.replace('  acme:\n    mcpServer', `  acme:\n    type: ${type}\n    mcpServer`), preset));
     // The type of a forge the engine ships says what the block is; one of the preset is only known once it is loaded.
     const code = type === 'github-forge' ? 'single-external-target' : 'unknown-tracker';

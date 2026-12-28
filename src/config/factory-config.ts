@@ -12,7 +12,7 @@ import { LATEST_SCHEMA, PRODUCTS_SCHEMA, SCHEMA_VERSIONS, type SchemaVersion } f
 import { type Origin, originOf, readOrigins, readProducts } from './products.js';
 import { checkForgeAdapters, checkOperations, checkPlaceWrites, checkTargetAdapters } from './target-adapters.js';
 import { adaptersOf } from '../preset/adapters.js';
-import { type ForgeGate, type ForgeTarget, type PlantTargets as ReadTargets, readPlantTargets } from './forge.js';
+import { type ForgeTarget, type PlantTargets as ReadTargets, readPlantTargets } from './forge.js';
 import { type ExternalTarget, type LocalTarget, readTrackersV1, readTrackersV2 } from './trackers.js';
 
 export const CONFIG_FILE = 'factory/factory.yaml';
@@ -97,7 +97,7 @@ function movedKeys(r: Reader, root: Record<string, unknown>, schemaVersion: Sche
   return ['tracker', 'access', 'trackers'];
 }
 
-export function parseFactoryConfig(text: string, diag: Diagnostics, gate: ForgeGate = {}): FactoryConfig | undefined {
+export function parseFactoryConfig(text: string, diag: Diagnostics): FactoryConfig | undefined {
   const raw = readRoot(text, diag);
   if (!raw) return undefined;
   const r = new Reader(diag, CONFIG_FILE);
@@ -110,7 +110,7 @@ export function parseFactoryConfig(text: string, diag: Diagnostics, gate: ForgeG
   const locale = readLocale(r, root.locale);
   const parts = {
     preset: readPresetRef(r, root.preset),
-    targets: readTargets(r, root, schemaVersion, gate),
+    targets: readTargets(r, root, schemaVersion),
     stations: readStations(r, root.stations),
     defaults: readDefaults(r, root.defaults),
     limits: readLimits(r, root.limits),
@@ -128,14 +128,14 @@ function complete(parts: { [K in keyof Parts]: Parts[K] | undefined }): parts is
 }
 
 /** The targets, the origin and the products, read into one model from any version (spec 007 R8). */
-function readTargets(r: Reader, root: Record<string, unknown>, schemaVersion: SchemaVersion, gate: ForgeGate): PlantTargets | undefined {
-  if (schemaVersion === PRODUCTS_SCHEMA) return readTargetsWithProducts(r, root, gate);
+function readTargets(r: Reader, root: Record<string, unknown>, schemaVersion: SchemaVersion): PlantTargets | undefined {
+  if (schemaVersion === PRODUCTS_SCHEMA) return readTargetsWithProducts(r, root);
   const targets = schemaVersion === 1 ? readTrackersV1(r, root.tracker, readAccessV1(r, root.access)) : readTrackersV2(r, root.trackers);
   return targets && { ...targets, origin: originOf(targets.tracker) };
 }
 
-function readTargetsWithProducts(r: Reader, root: Record<string, unknown>, gate: ForgeGate): PlantTargets | undefined {
-  const targets = readPlantTargets(r, root.targets, gate);
+function readTargetsWithProducts(r: Reader, root: Record<string, unknown>): PlantTargets | undefined {
+  const targets = readPlantTargets(r, root.targets);
   if (!targets) return undefined;
   const origin = readOrigins(r, root.origins, targets);
   const products = readProducts(r, root.products, targets);

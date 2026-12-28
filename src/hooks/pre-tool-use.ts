@@ -1,10 +1,14 @@
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { citesWrite, isConfirmed } from '../board/items.js';
+import { openBefore } from '../board/review-turn.js';
+import type { Item, ItemWrite } from '../board/items.js';
+import { getHooksProvider } from '../provider/hooks-registry.js';
 import { checkArgs, isContentRule, jsonRule } from './arg-rules.js';
+import { BoardApproval, boardItems, type BoardWrite } from './board-approval.js';
 import {
+  agentId,
+  agentName,
   batchOf,
-  boardPath,
   boardTool,
   findTarget,
   formatUsd,
@@ -32,11 +36,14 @@ import {
   statePaths,
   type StatePaths,
   VERDICT_CODES,
-  agentId,
-  agentName,
   writeJsonFile,
 } from './common.js';
-import { confirmRequests, droppedNotice, messageRefusal, settleRequests } from './requests.js';
+import { ForgeCall } from './forge-call.js';
+import { forgeOf, itemKey } from './forge-guard.js';
+import { isGuarded } from './guarded-paths.js';
+import { settleRequests } from './requests.js';
+import { shellVerdict, withoutKeys } from './shell.js';
+import { addStamp, toCallObject } from './stamp.js';
 
 /**
  * The factory's PreToolUse (and UserPromptSubmit) hook: station start, limits, machine permissions,
@@ -49,18 +56,6 @@ import { confirmRequests, droppedNotice, messageRefusal, settleRequests } from '
  * (a-subir, pendente), of factories before schemaVersion 3 (issue #53).
  */
 const OPEN_STATUSES = ['to-push', 'pending', 'a-subir', 'pendente'];
-
-/** The status of a write synced by hand, in both formats too. */
-const SYNCED_STATUSES = ['synced-manually', 'sincronizado-a-mao'];
-
-interface BoardWrite {
-  item: Loose;
-  write: Loose;
-  index: number;
-  target: Loose;
-  name: string;
-  unpinned: string[];
-}
 
 interface MarkContext {
   write: Loose;
@@ -82,17 +77,6 @@ function parseInner(value: unknown): Loose {
 const keyNumber = (key: string): string => /-(\d+)$/.exec(key)?.[1] ?? key;
 /** The classes of a write tool (spec 008, R2): `writeTools[tool].class`, `external` when absent. */
 const WRITE_CLASSES = ['local', 'external', 'irreversible'];
-
-function toCallObject(value: unknown): Loose {
-  if (typeof value === 'string' && /^\s*\{/.test(value)) {
-    try {
-      return JSON.parse(value);
-    } catch {
-      return null;
-    }
-  }
-  return value;
-}
 
 class PreToolUse {
   private payload: Loose = null;
@@ -137,9 +121,21 @@ class PreToolUse {
       if (e instanceof HookExit) throw e;
       const why = (e as Error).message;
       this.io.err(`${this.msg('hooks.log', { hook: 'pre-tool-use', message: why })}\n`);
-      // Without the input, the tool is unknown: refuse, because it may be a write.
-      if (this.payload === null || s(this.payload.tool_name).startsWith('mcp__')) this.deny(this.msg('hooks.write.hookError', { error: why }));
+      this.failed(this.msg('hooks.write.hookError', { error: why }));
     }
+  }
+
+  /**
+   * Without the input, the tool is unknown: refuse, because it may be a write. A command or an edit gets here
+   * only in a plant with a forge: refused in a station, and outside the person decides on the command.
+   */
+  private failed(why: string): void {
+    const tool = s(this.payload?.tool_name);
+    if (this.payload === null || tool.startsWith('mcp__')) this.deny(why);
+    const { shellTools, editTools } = getHooksProvider();
+    if (![...shellTools, ...editTools].includes(tool)) return;
+    if (existsSync(statePaths(projectDir(this.io, this.payload), this.payload.session_id).state)) this.deny(why);
+    if (shellTools.includes(tool)) this.decision('ask', why);
   }
 
   private async main(): Promise<void> {
@@ -156,11 +152,52 @@ class PreToolUse {
     if (this.payload.hook_event_name === 'UserPromptSubmit') return this.userPrompt();
     this.tool = s(this.payload.tool_name);
     const state = readJsonFile(this.paths.state);
+    if (await this.computerTool(state)) return;
     if (this.tool === 'Skill') return this.skill(state);
     if (state !== null) this.checkLimits(state);
     if (this.tool === this.recordBatch) this.approveBoardBatch(state);
     if (this.tool === this.verdictTool) this.approveVerdict(state);
     await this.targetWrite(state);
+  }
+
+  /**
+   * A command of the shell, or an edit of a file (spec 009, contracts/guards.md): only in a plant with a forge,
+   * and the limits of the station do not apply, since neither writes to a target. Returns whether the tool is one of them.
+   */
+  private async computerTool(state: Loose): Promise<boolean> {
+    const { shellTools, editTools } = getHooksProvider();
+    const isShell = shellTools.includes(this.tool);
+    if (!isShell && !editTools.includes(this.tool)) return false;
+    const target = forgeOf(this.manifest)?.target;
+    if (target === undefined) return true;
+    if (isShell) this.shell(s(state?.station), target);
+    else if (state !== null) await this.edit(state);
+    return true;
+  }
+
+  /** The guard reads the command as the agent wrote it; the line that takes the keys out comes after, with no opinion of its own. */
+  private shell(station: string, target: NonNullable<ReturnType<typeof forgeOf>>['target']): void {
+    const provider = getHooksProvider();
+    const input = this.payload.tool_input;
+    const command = provider.shellCommand(this.tool, input);
+    if (command === undefined) return;
+    const verdict = shellVerdict(this.manifest, target, station, command);
+    const reason = verdict && this.msg(verdict.key, verdict.params);
+    if (verdict?.decision === 'deny') this.deny(reason!);
+    const text = withoutKeys(this.tool, command.text, target.hideKeys === false ? [] : target.keyVariables);
+    if (text === undefined && !verdict) return;
+    this.output({
+      hookSpecificOutput: {
+        hookEventName: 'PreToolUse',
+        ...(verdict ? { permissionDecision: 'ask', permissionDecisionReason: reason } : {}),
+        ...(text === undefined ? {} : { updatedInput: provider.withShellCommand(input, text) }),
+      },
+    });
+  }
+
+  private async edit(state: Loose): Promise<void> {
+    const file = getHooksProvider().editedFile(this.tool, this.payload.tool_input);
+    if (file !== undefined && (await isGuarded(this.project, this.manifest, this.io.env, file))) this.deny(this.msg('hooks.guardFile', { file, station: state.station }));
   }
 
   /**
@@ -170,18 +207,20 @@ class PreToolUse {
    */
   private async userPrompt(): Promise<void> {
     const prompt = s(this.payload.prompt);
-    const m = /^\s*\/factory-([a-z0-9-]+)/i.exec(prompt);
-    if (m) this.startStation(m[1]!);
+    const m = /^\s*\/factory-([a-z0-9-]+)([^]*)$/i.exec(prompt);
+    if (m) this.startStation(m[1]!, m[2]!);
     const dropped = await settleRequests(this.io, this.project, this.manifest, this.payload, { hook: 'pre-tool-use', sending: s(this.payload.prompt_id) });
     const context = [dropped && `${dropped}\n${this.msg('hooks.board.tellDropped')}`, await this.boardCommands(prompt)].filter((text) => text !== '');
     if (context.length === 0) return;
     this.io.out(JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: context.join('\n\n') }, ...(dropped && { systemMessage: dropped }) }));
   }
 
-  private startStation(id: string): void {
+  /** `text`: what came with the station's name; in a plant with a forge, it says the item the station is bound to (spec 009, R7). */
+  private startStation(id: string, text: string): void {
     const station = this.manifest.stations?.[id];
     if (!station) return;
-    writeJsonFile(this.paths.state, { station: id, machine: s(station.machine), startedAt: nowSeconds(), costAtStart: sessionCost(this.paths.cost), transitioned: false });
+    const item = itemKey(this.manifest, text);
+    writeJsonFile(this.paths.state, { station: id, ...(item === '' ? {} : { item }), machine: s(station.machine), startedAt: nowSeconds(), costAtStart: sessionCost(this.paths.cost), transitioned: false });
   }
 
   /**
@@ -195,7 +234,7 @@ class PreToolUse {
     const m = /^(?:[^:]+:)?factory-([a-z0-9-]+)$/i.exec(s(this.payload.tool_input?.skill));
     if (!m) return;
     const id = m[1]!;
-    if (state === null) return this.startStation(id);
+    if (state === null) return this.startStation(id, s(this.payload.tool_input?.args));
     const active = s(state.station);
     if (state.halted) this.deny(this.msg('hooks.skill.halted', { station: active }));
     this.checkLimits(state);
@@ -262,6 +301,11 @@ class PreToolUse {
     return this.msg('hooks.write.toolNotAllowed', { machine: station?.machine, station: id, tool: this.tool, allowed });
   }
 
+  /** The station's batch passed inspection and is on the board; otherwise what is missing. */
+  private batchRefusal(state: Loose, station: Loose): string {
+    return this.verdictRefusal(state, station) || (state.inspection?.recorded ? '' : this.msg('hooks.write.recordFirst', { recordBatch: this.recordBatch }));
+  }
+
   /**
    * The write belongs to the active station: the machine may use the tool, the batch passed
    * inspection, it is already on the board, and the content is the approved one (FR-013). Returns the
@@ -271,9 +315,8 @@ class PreToolUse {
     if (state === null) return this.msg('hooks.write.noStation');
     const id = s(state.station);
     const station = this.manifest.stations?.[id];
-    const why = this.toolRefusal(id, station) || this.verdictRefusal(state, station);
+    const why = this.toolRefusal(id, station) || this.batchRefusal(state, station);
     if (why !== '') return why;
-    if (!state.inspection?.recorded) return this.msg('hooks.write.recordFirst', { recordBatch: this.recordBatch });
     this.approved = s(state.inspection?.rendered?.[targetName]);
     const mismatch = this.checkArgs(toolInput, write.args);
     if (mismatch !== '') return this.msg('hooks.write.mismatch', { inspector: station.inspector, why: mismatch, recordBatch: this.recordBatch });
@@ -326,32 +369,25 @@ class PreToolUse {
     return s(a) === (rule === 'issueNumber' ? keyNumber(want) : want);
   }
 
-  private boardItems(): Loose[] {
-    const dir = join(boardPath(this.manifest, this.io.env), 'items');
-    let names: string[];
-    try {
-      names = readdirSync(dir).filter((f) => f.endsWith('.json'));
-    } catch {
-      return [];
-    }
-    return names.map((f) => readJsonFile(join(dir, f))).filter((item) => item !== null);
-  }
-
   /**
    * A write to push or pending on the board, for this target, with the same content and arguments as
    * this call (contracts/hooks.md). This is how what stayed on the board is pushed outside a station.
    * Looks at every item: the call's key may be the parent's (subtask) or a link's.
    */
   private findBoardWrite(toolInput: Loose, write: Loose, targetName: string): BoardWrite | null {
-    const items = this.boardItems();
+    return this.boardWrites(toolInput, write, targetName).next().value ?? null;
+  }
+
+  /** Every write of the board that is this call: a batch recorded again leaves the same one of the earlier batch open. */
+  private *boardWrites(toolInput: Loose, write: Loose, targetName: string): Generator<BoardWrite, undefined> {
+    const items = boardItems(this.manifest, this.io.env);
     for (const item of items) {
-      const writes = list(item.writes);
-      for (let i = 0; i < writes.length; i++) {
-        const found = this.matchBoardWrite(toolInput, write, targetName, { item, items, w: writes[i], index: i });
-        if (found) return found;
+      for (const [index, w] of list(item.writes).entries()) {
+        const found = this.matchBoardWrite(toolInput, write, targetName, { item, items, w, index });
+        if (found) yield found;
       }
     }
-    return null;
+    return undefined;
   }
 
   /** A write still open on the board, for this tool. */
@@ -384,140 +420,64 @@ class PreToolUse {
     return texts;
   }
 
-  /**
-   * The board approval holds if unused, confirmed by a message of the person, and it covers this call's
-   * text; otherwise the person confirms.
-   */
-  private boardApproval(found: BoardWrite, toolInput: Loose, write: Loose): boolean {
-    const approval = found.target.approval;
-    if (!approval || approval.used || !isConfirmed(approval)) return false;
-    const hashes = list(approval.hashes).map(s);
-    return this.contentTexts(toolInput, write.args).every((text) => hashes.includes(sha256Hex(text)));
-  }
-
-  /**
-   * Spends the board approval before allowing the call: it allows a single call, even if recording the
-   * result fails later. If it cannot be spent (board busy, approval already used), the person confirms.
-   */
-  private async reserve(found: BoardWrite): Promise<boolean> {
-    const json = JSON.stringify({ item: s(found.item.id), target: found.name, write: found.index, hashes: list(found.target.approval?.hashes) });
-    const r = await invokeBoard(this.project, 'reserve', json, this.io.env);
-    return Boolean(r.ok && r.reserved);
-  }
-
-  /**
-   * Turns this session's requests for the item into approvals, now that the conversation should have the
-   * person's message. Returns the write as the board has it after that, and why a request for its target
-   * did not count; a dropped request for another target goes to `notice`, because it is not about this
-   * write. `seen`: the messages this call has just found in the conversation.
-   */
-  private async confirmFound(found: BoardWrite, toolInput: Loose, write: Loose): Promise<{ found: BoardWrite; why: string; seen: string[] }> {
-    if (list(found.item.requests).length === 0) return { found, why: '', seen: [] };
-    const { outcomes, error } = await confirmRequests(this.io, this.project, this.manifest, this.payload, { item: s(found.item.id) });
-    this.notice = droppedNotice(this.manifest, outcomes.filter((o) => o.request.target !== found.name));
-    const reasons = outcomes.flatMap((o) => (o.result === 'confirmed' || o.request.target !== found.name ? [] : [o.reason]));
-    const why = [...new Set(error === undefined ? reasons : [error])].join('; ');
-    const seen = outcomes.flatMap((o) => (o.result === 'confirmed' && o.request.target === found.name ? [o.request.message] : []));
-    return { found: this.findBoardWrite(toolInput, write, found.name) ?? found, why, seen };
-  }
-
-  /**
-   * Why the approval is not backed by the conversation of the session it names; '' when it is. A hook
-   * called by hand can confirm against an invented conversations folder, so this hook looks in its own.
-   */
-  private approvalRefusal(found: BoardWrite, seen: string[]): string {
-    const approval = found.target.approval;
-    const of = { session: s(approval.session), message: s(approval.message), line: s(approval.line) };
-    if (of.session === s(this.payload.session_id) && seen.includes(of.message)) return '';
-    return messageRefusal(this.io, this.manifest, this.payload, of);
-  }
-
-  /** Why what the person sent does not count as an approval of this write, and how to go on; '' when there is nothing to say. */
-  private approvalNote(found: BoardWrite, refused: string, why: string): string {
-    if (refused !== '') return ` ${this.msg('hooks.board.notConfirmed', { why: refused })}`;
-    const approval = found.target.approval;
-    const unused = Boolean(approval) && !approval.used;
-    if (unused && isConfirmed(approval)) return '';
-    if (why !== '') return ` ${this.msg('hooks.board.notConfirmed', { why })}`;
-    return unused ? ` ${this.msg('hooks.board.noMessageRecord')}` : '';
-  }
-
-  /**
-   * The line that says the write was synced by hand was confirmed just now: the write is closed, and letting
-   * the call through would do it twice in the target. The next call finds no open write and is refused too.
-   */
-  private denyIfSynced(found: BoardWrite): void {
-    if (list(found.item.requests).length === 0) return;
-    const now = readJsonFile(join(boardPath(this.manifest, this.io.env), 'items', `${s(found.item.id)}.json`));
-    const target = now?.writes?.[found.index]?.targets?.[found.name];
-    if (SYNCED_STATUSES.includes(s(target?.status))) this.deny(this.msg('hooks.board.syncedNow', { item: found.item.id, target: found.name, key: target.key }));
-  }
-
-  /**
-   * Why a line that says this write was synced by hand did not count (still to confirm, or dropped just now),
-   * from whatever session; '' without such a line. The write may be in the target already, so no approval
-   * lets it through: the person decides. A line about an earlier write does not count. `before`: the write as it was before the requests were confirmed.
-   */
-  private syncDoubt(found: BoardWrite, before: BoardWrite, why: string): string {
-    const { requests } = found.item.id === before.item.id ? before.item : found.item;
-    const lines = list(requests).filter((r) => s(r?.kind) === 'synced' && s(r.target) === found.name && citesWrite(s(r.line), found.target));
-    if (lines.length === 0) return '';
-    const mine = lines.some((r) => s(r.session) === s(this.payload.session_id));
-    return ` ${this.msg('hooks.board.syncNotConfirmed', { why: (mine && why) || this.msg('hooks.board.syncWaiting') })}`;
-  }
-
   private machineLabel(stationId: string): string {
     const st = this.manifest.stations?.[stationId];
     return st ? ` · máquina ${s(st.machine)}@${s(st.version)} · ${s(st.model)} ${s(st.effort)}` : '';
   }
 
-  /**
-   * Whether the board approval lets the call through without asking. An irreversible operation (or one
-   * whose approval is `ask`) is confirmed by the person at the moment of the call: the board approval is
-   * named (`cited`), not reserved, so a refusal leaves it unused (spec 008, R5). `refused`: why the
-   * conversation does not back the approval, which is then neither spent nor named.
-   */
-  private async boardDecision(found: BoardWrite, toolInput: Loose, write: Loose, seen: string[]): Promise<{ byBoard: boolean; cited: boolean; refused: string }> {
-    const covered = this.boardApproval(found, toolInput, write);
-    const refused = covered ? this.approvalRefusal(found, seen) : '';
-    const approved = covered && refused === '';
-    const confirm = s(write.class) === 'irreversible' || s(write.approval) === 'ask';
-    // The approval is named only when it covers the whole call: an argument the hook cannot check is not in it.
-    if (confirm) return { byBoard: false, cited: approved && found.unpinned.length === 0, refused };
-    return { byBoard: approved && found.unpinned.length === 0 && (await this.reserve(found)), cited: false, refused };
-  }
-
-  /** What the person should know before confirming a write from the board. */
-  private boardNotes(found: BoardWrite, { cited, refused, doubt }: { cited: boolean; refused: string; doubt: string }, why: string): string {
-    let notes = cited ? ` ${this.msg('hooks.board.confirmApproval', { by: found.target.approval.by })}` : doubt || this.approvalNote(found, refused, why);
-    if (found.item.changedAtSource) notes += ` ${this.msg('hooks.board.changedAtSource')}`;
-    if (found.unpinned.length > 0) notes += ` ${this.msg('hooks.board.unpinned', { args: found.unpinned.join(', ') })}`;
-    return notes;
-  }
-
-  /**
-   * Pushes from the board a write that already passed inspection (FR-027 to FR-029): with a valid board
-   * approval, without asking; without it, the person confirms in the conversation. What the hook cannot
-   * check in the call (the transition id, the key of an item that has not come back yet) also asks for
-   * confirmation.
-   */
+  /** Pushes from the board a write that already passed inspection (FR-027 to FR-029). */
   private async approveBoardWrite(onBoard: BoardWrite, toolInput: Loose, write: Loose, target: Loose): Promise<never> {
     const person = s(this.localConfig.person);
     if (person === '') this.deny(this.msg('hooks.write.noPerson'));
-    const { found, why, seen } = await this.confirmFound(onBoard, toolInput, write);
-    this.denyIfSynced(found);
-    const doubt = this.syncDoubt(found, onBoard, why);
+    const approval = new BoardApproval(this.io, this.project, this.manifest, this.payload);
+    const { found, refusal, byBoard, cited, notes } = await approval.decide(onBoard, {
+      again: () => this.findBoardWrite(toolInput, write, onBoard.name),
+      covers: (hashes) => this.contentTexts(toolInput, write.args).every((text) => hashes.includes(sha256Hex(text))),
+      confirms: s(write.class) === 'irreversible' || s(write.approval) === 'ask',
+    });
+    this.notice = approval.notice;
+    if (refusal !== '') this.deny(refusal);
     const stationId = s(found.write.station);
-    const { byBoard, cited, refused } = doubt === '' ? await this.boardDecision(found, toolInput, write, seen) : { byBoard: false, cited: false, refused: '' };
     const who = byBoard ? `aval de ${s(found.target.approval.by)} (board)` : `aval de ${person} (conversa)${cited ? ` · aval do board de ${s(found.target.approval.by)}` : ''}`;
     const stamp = `fábrica ${s(this.manifest.factory)} · estação ${stationId}${this.machineLabel(stationId)} · ${who}`;
-    if (!this.addStamp(toolInput, write, s(target.stampFormat).replaceAll('{stamp}', stamp))) this.deny(this.msg('hooks.write.noStampField', { field: write.textField }));
+    if (!addStamp(toolInput, write, s(target.stampFormat).replaceAll('{stamp}', stamp))) this.deny(this.msg('hooks.write.noStampField', { field: write.textField }));
     const item = s(found.item.id);
     const factory = this.manifest.factory;
-    const reason = byBoard
-      ? this.msg('hooks.board.allow', { factory, item, by: found.target.approval.by, stamp })
-      : this.msg('hooks.board.ask', { factory, item, notes: this.boardNotes(found, { cited, refused, doubt }, why), stamp });
+    const reason = byBoard ? this.msg('hooks.board.allow', { factory, item, by: found.target.approval.by, stamp }) : this.msg('hooks.board.ask', { factory, item, notes, stamp });
     this.output({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: byBoard ? 'allow' : 'ask', permissionDecisionReason: reason, updatedInput: toolInput } });
+  }
+
+  /** In a plant with a forge, a write of the tracker waits until the ones of its batch before it in the forge went through, ready to be called or not. */
+  private denyIfEarly(toolInput: Loose, write: Loose, targetName: string): void {
+    if (forgeOf(this.manifest) === null) return;
+    const items = boardItems(this.manifest, this.io.env) as Item[];
+    for (const found of this.boardWrites(toolInput, write, targetName)) {
+      const first = openBefore(items, found.write as ItemWrite);
+      if (first) this.deny(this.msg('hooks.forge.comesAfter', { n: Number(first.batchIndex) + 1, op: first.op }));
+    }
+  }
+
+  /** A call to the forge, or to the engine's git server: decided apart, by the board (spec 009). */
+  private async forgeCall(state: Loose, forge: NonNullable<ReturnType<typeof forgeOf>>): Promise<void> {
+    const station = state === null ? null : this.manifest.stations?.[s(state.station)];
+    const outcome = await new ForgeCall({
+      io: this.io,
+      project: this.project,
+      manifest: this.manifest,
+      payload: this.payload,
+      tool: this.tool,
+      state,
+      paths: this.paths,
+      person: s(this.localConfig.person),
+      forge,
+      toolRefusal: () => this.toolRefusal(s(state?.station), station),
+      batchRefusal: () => this.batchRefusal(state, station),
+      machineLabel: (id) => this.machineLabel(id),
+    }).decide();
+    if (outcome === undefined) return;
+    const { decision, reason, input, notice = '' } = outcome;
+    this.notice = notice;
+    this.output({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: decision, permissionDecisionReason: reason, ...(input === undefined ? {} : { updatedInput: input }) } });
   }
 
   /**
@@ -583,55 +543,34 @@ class PreToolUse {
     if (code === 'REJECTED' && reasons.length === 0) this.deny(this.msg('hooks.verdictTool.noReasons'));
   }
 
-  /** Appends the stamp to the tool's text field; returns `false` when there is nowhere to put it. */
-  private addStamp(toolInput: Loose, write: Loose, stamp: string): boolean {
-    if (!isRecord(toolInput)) return false;
-    // A tool with no text at all (GitHub labels or dependencies) goes without a stamp: the adapter
-    // declares no textField, and the batch's comment carries the stamp.
-    if (write.textField === undefined) return true;
-    const field = s(write.textField);
-    if (field === '') return false;
-    if (write.jsonContainer) return this.addStampInJson(toolInput, field, stamp);
-    const current = s(toolInput[field]);
-    toolInput[field] = current === '' ? stamp.trimStart() : current + stamp;
-    return true;
-  }
-
-  private addStampInJson(toolInput: Loose, field: string, stamp: string): boolean {
-    const dot = field.indexOf('.');
-    if (dot < 0) return false;
-    const container = field.slice(0, dot);
-    const leaf = field.slice(dot + 1);
-    const raw = toolInput[container];
-    const isText = typeof raw === 'string';
-    const fields = isText ? toCallObject(raw) : raw;
-    if (!isRecord(fields) || s(fields[leaf]) === '') return false;
-    fields[leaf] = s(fields[leaf]) + stamp;
-    if (isText) toolInput[container] = JSON.stringify(fields);
-    return true;
-  }
-
   /** A tool of an external target: a known read passes; a write, through the station or the board. */
   private async targetWrite(state: Loose): Promise<void> {
     const found = findTarget(this.manifest, this.tool);
     if (found === null) return;
+    if (found.target.kind === 'forge') return this.forgeCall(state, found as NonNullable<ReturnType<typeof forgeOf>>);
     const write = found.target.writeTools?.[this.tool];
     if (!write) return this.targetRead(found.target);
+    return this.trackerWrite(state, found, write);
+  }
+
+  private async trackerWrite(state: Loose, { name, target }: { name: string; target: Loose }, write: Loose): Promise<void> {
     const cls = this.writeClass(write);
-    this.targetProject = s(found.target.project);
-    this.targetRepository = s(found.target.repository);
+    this.targetProject = s(target.project);
+    this.targetRepository = s(target.repository);
     const toolInput = this.payload.tool_input;
     if (cls === 'local') this.localWrite(state, toolInput, write);
     const person = s(this.localConfig.person);
     if (person === '' && state !== null) this.deny(this.msg('hooks.write.noPerson'));
     // The write belongs to the active station, or a write already approved by inspection goes up from the board.
-    const refusal = this.stationRefusal(state, toolInput, write, found.name);
+    const refusal = this.stationRefusal(state, toolInput, write, name);
     if (refusal !== '') {
-      const fromBoard = this.findBoardWrite(toolInput, write, found.name);
+      const fromBoard = this.findBoardWrite(toolInput, write, name);
       if (fromBoard === null) this.deny(refusal);
-      await this.approveBoardWrite(fromBoard, toolInput, write, found.target);
+      this.denyIfEarly(toolInput, write, name);
+      await this.approveBoardWrite(fromBoard, toolInput, write, target);
     }
-    this.stationWrite(state, toolInput, write, found.target, person);
+    this.denyIfEarly(toolInput, write, name);
+    this.stationWrite(state, toolInput, write, target, person);
   }
 
   /**
@@ -672,7 +611,7 @@ class PreToolUse {
     const id = s(state.station);
     const station = this.manifest.stations[id];
     const stamp = `fábrica ${s(this.manifest.factory)} · estação ${id} · máquina ${s(station.machine)}@${s(station.version)} · ${s(station.model)} ${s(station.effort)} · aval de ${person} (conversa)`;
-    if (!this.addStamp(toolInput, write, s(target.stampFormat).replaceAll('{stamp}', stamp))) this.deny(this.msg('hooks.write.noStampField', { field: write.textField }));
+    if (!addStamp(toolInput, write, s(target.stampFormat).replaceAll('{stamp}', stamp))) this.deny(this.msg('hooks.write.noStampField', { field: write.textField }));
     if (this.tool === s(target.transitionTool)) {
       // Only pending: the transition may be refused in the confirmation box. PostToolUse confirms it.
       state.transitionPending = true;

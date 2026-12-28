@@ -2,7 +2,6 @@ import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Diagnostics } from './config/diagnostics.js';
 import { CONFIG_FILE, checkAgainstPreset, parseFactoryConfig, type FactoryConfig, type StationSetup } from './config/factory-config.js';
-import type { ForgeGate } from './config/forge.js';
 import type { Machine, Preset } from './preset/model.js';
 import { adaptersOf, forgeOf } from './preset/adapters.js';
 import { readMachines } from './preset/preset.js';
@@ -29,7 +28,7 @@ export interface FactoryModel {
   forgeAdapter?: ForgeAdapter;
 }
 
-export interface LoadDeps extends ForgeGate {
+export interface LoadDeps {
   motorVersion: string;
   remote?: RemoteFetcher;
   /** Outra máquina numa estação, só nesta leitura (workcell bench --machine). */
@@ -43,7 +42,7 @@ export async function loadFactory(root: string, deps: LoadDeps, diag: Diagnostic
     diag.error(CONFIG_FILE, '', 'missing-config', t('config.factoryMissing'));
     return undefined;
   }
-  const config = parseFactoryConfig(text, diag, deps);
+  const config = parseFactoryConfig(text, diag);
   if (!config) return undefined;
   if (deps.machineFor) useMachine(config, deps.machineFor);
   const presetRef = await resolveOrReport(config, root, deps, diag);

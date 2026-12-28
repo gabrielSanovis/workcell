@@ -246,6 +246,12 @@ const GITHUB: Record<string, Tool> = {
   pull_request_read: (f, a) => GITHUB_READS[text(a.method)]!(f, a),
 };
 
+/** What GitHub's server answers to a call, as text. */
+export function githubAnswer(forge: FakeForge, tool: string, args: Args): string {
+  const value = GITHUB[tool]!(forge, args);
+  return typeof value === 'string' ? value : JSON.stringify(value);
+}
+
 const ACME: Record<string, Tool> = {
   new_change: (f, a) => ({ id: f.open({ title: text(a.name), body: text(a.text), branch: text(a.from), draft: a.is_draft === true }).number }),
   set_change_text: (f, a) => {

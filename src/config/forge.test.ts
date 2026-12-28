@@ -23,8 +23,8 @@ const withPreset = (file: string, from: string, to: string): Files => {
   return forgeProject(FORGE_CONFIG, { [file]: text.replaceAll(from, to) });
 };
 
-async function report(t: T, files: Files, forge = true): Promise<{ errors: string[]; warnings: string[]; text: string }> {
-  const { diag } = await loadForgeProject(t, files, forge);
+async function report(t: T, files: Files): Promise<{ errors: string[]; warnings: string[]; text: string }> {
+  const { diag } = await loadForgeProject(t, files);
   const line = (d: { code: string; file: string; field: string }): string => `${d.code} ${d.field || d.file}`;
   return { errors: diag.errors.map(line), warnings: diag.warnings.map(line), text: diag.toText() };
 }
@@ -41,13 +41,12 @@ test('a plant with a forge is read: the target, the defaults and where each prod
   assert.deepEqual([tracker.name, origin.target, tracker.states], ['jira', 'jira', { ready: 'Ready for dev', 'review-report': 'In review' }]);
 });
 
-test('outside the tests a plant with a forge is refused, disabled or not, of the engine or of the preset', async (t) => {
-  const acme = forgeProject(FORGE_CONFIG.replace('type: github-forge', 'type: acme-forge'), acmeForgeFiles());
-  for (const files of [forgeProject(), changed('    base: main\n', '    base: main\n    enabled: false\n'), acme]) {
-    const { errors, text } = await report(t, files, false);
-    assert.deepEqual(errors, ['single-external-target targets.code']);
-    assert.match(text, /no forge target yet/);
-  }
+test('hideKeys: on by default; off, the warning of the key says what it leaves open', async (t) => {
+  assert.equal((await loadForgeProject(t)).model!.config.forge!.hideKeys, true);
+  const { diag, model } = await loadForgeProject(t, changed('    base: main\n', '    base: main\n    hideKeys: false\n'));
+  assert.deepEqual([diag.errors, model!.config.forge!.hideKeys], [[], false]);
+  assert.match(diag.toText(), /hideKeys: false tells the factory to leave it there/);
+  assert.equal((await report(t, changed('    base: main\n', '    base: main\n    hideKeys: "no"\n'))).errors.length, 1);
 });
 
 test("a forge of the preset is recognized by the block's keys and checked against its adapter", async (t) => {
