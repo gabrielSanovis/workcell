@@ -17,6 +17,12 @@ const source = (pattern: string): string =>
     .map((part) => part.split('*').map(escape).join('[^/]*'))
     .join('.*');
 
+/** Whether a git path is one of the patterns (`ci`, `pipelines`, `impact`): the case counts, as in git. */
+export function pathMatcher(patterns: readonly string[]): (path: string) => boolean {
+  const found = new RegExp(`^(?:${patterns.map(source).join('|')})$`, 's');
+  return (path) => patterns.length > 0 && found.test(path);
+}
+
 /** A git path that is itself one of the folders of a pattern is a link or a submodule in its place. */
 function folders(pattern: string): string[] {
   const parts = pattern.split('/').slice(0, -1);

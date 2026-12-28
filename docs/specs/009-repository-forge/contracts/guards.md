@@ -27,9 +27,20 @@ For the external and irreversible ones, in the station as from the board:
    ([board.md](board.md#recording));
 4. for a write with a commit, the branch on the remote is at it (`code.remote.sha`);
 5. for a step of a review, the write is approved and the step is the next one
-   ([review.md](review.md#publishing));
+   ([review.md](review.md#publishing)). The person is asked **once**, at `open`, and sees the summary and every
+   finding there. The later steps go on without asking when this session asked about the same write
+   (`<session>.reviews.json`, by the write's `id`), or when the board approval that `open` spent is still
+   backed by the person's message. Another session asks again. An operation the plant made `irreversible`
+   asks at each step;
 6. then the class decides: `ask` with the stamp, or `allow` with an unused board approval for an
    `external` one.
+
+What goes out is the call **the board stored**, plus the stamp, and not the one the agent sent: that one only says
+which write it is. So a difference in line breaks does no harm. In the body of a pull request the stamp goes
+inside the station's block.
+
+A tracker write that comes after others of its batch in the forge waits for them (`hooks.forge.comesAfter`), so the
+issue does not say "In review" before the review is there.
 
 What the person sees in the `ask` of a pull request: the repository, the branch, the short commit, how many
 commits and files it has, and the checks the board has for it. Of a merge: also each condition and what it
@@ -48,9 +59,13 @@ found.
 | `hooks.forge.reviewStep` | a step of a review out of order, or of a write nobody approved |
 | `hooks.forge.brokenBlock` | the body has the block's marker without its pair, or twice |
 | `hooks.forge.ciPush` | the question of a push that changes the CI's files: the commit, and each file |
+| `hooks.forge.ciUnknown` | the hook could not compare the push with the remote, so it is refused |
+| `hooks.forge.merge` | any merge, until part 9 |
+| `hooks.forge.comesAfter` | a write of the batch that goes before this one is still open |
 | `hooks.shell.write` | a git or forge write in the shell, in a station; names the tool to use |
 | `hooks.shell.unreadable` | in a station, a command the guard cannot read |
 | `hooks.shell.ask` | a push or a write to the forge, outside a station |
+| `hooks.shell.denied` | a command of the tracker's `shellDenied`, in or out of a station |
 | `hooks.guardFile` | an edit of a guard file, in a station |
 
 ## Shell
@@ -151,7 +166,8 @@ such as `Bash(npm test *)` would stop being enough, and every command would ask.
 through for being read-only may ask when it comes after another, "do not ask again" may save one more rule,
 and in auto mode the provider may ask the agent to repeat a call the hook changed.
 
-**To confirm in a real session, in part 7**, before the guide promises anything: that the variable is gone in Bash
+**Still to confirm in a real session**, before the guide promises anything (the tests of part 7 run the hook and not the
+provider): that the variable is gone in Bash
 and PowerShell and the MCP server still connects; that a command allowed before does not start to ask; that no
 deny rule matches the hook's line; and the auto mode. If commands start to ask, this layer becomes an option
 of the plant, and the owner decides again with the numbers; the other two stay.
@@ -181,7 +197,8 @@ the commit and the push refuse the result, and `plan --check` shows a generated 
 ## Failure
 
 - An error in the hook denies a tool of the forge's server and of `factory-repo` (today's rule).
-- An error reading a shell command denies it in a station and asks outside.
+- An error reading a shell command denies it in a station and asks outside. An error on an edit denies it in a
+  station, and leaves it to the provider outside.
 - Without Node, the hook does not start: the provider refuses the tool, the shell included
   ([R5](../research.md#r5-what-the-code-refuses-and-what-it-cannot)).
 

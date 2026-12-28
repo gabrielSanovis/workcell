@@ -103,10 +103,10 @@ export const readManifest = (project: string): Loose => readJsonFile(join(projec
 /** This computer's board (outside the repository, FR-001), in the same folder board.mjs opens. */
 export const boardPath = (manifest: Loose, env: NodeJS.ProcessEnv): string => boardDir(s(manifest?.board?.dir), env);
 
-/** The external target of an MCP tool, by the `mcp__<server>__` prefix (manifest v2). */
+/** The external target of an MCP tool, by the `mcp__<server>__` prefix (manifest v2); the engine's git server is of the forge. */
 export function findTarget(manifest: Loose, tool: string): { name: string; target: Loose } | null {
   for (const [name, target] of Object.entries<Loose>(manifest?.targets ?? {})) {
-    if (tool.startsWith(`mcp__${s(target?.mcpServer)}__`)) return { name, target };
+    if ([target?.mcpServer, target?.gitServer].some((server) => has(server) && tool.startsWith(`mcp__${s(server)}__`))) return { name, target };
   }
   return null;
 }
@@ -156,12 +156,14 @@ export function isEnforced(manifest: Loose, localConfig: Record<string, string>,
 export interface StatePaths {
   state: string;
   cost: string;
+  /** The reviews by steps the person was asked about in this session, by the identity of the write (spec 009). */
+  reviews: string;
 }
 
 export function statePaths(project: string, sessionId: unknown): StatePaths {
   const session = s(sessionId).replace(/[^A-Za-z0-9_-]/g, '_') || 'no-session';
   const dir = join(project, '.claude/factory/state');
-  return { state: join(dir, `${session}.json`), cost: join(dir, `${session}.cost.json`) };
+  return { state: join(dir, `${session}.json`), cost: join(dir, `${session}.cost.json`), reviews: join(dir, `${session}.reviews.json`) };
 }
 
 export function sessionCost(costPath: string): number {

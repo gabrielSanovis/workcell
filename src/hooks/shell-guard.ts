@@ -27,10 +27,26 @@ export interface ForgeShell {
   reads: readonly string[];
 }
 
+/** What the guard looks for besides git. */
+export interface Watched {
+  forge?: ForgeShell;
+  /** Commands of the tracker refused wherever they run, by program and subcommand (`gh issue`). */
+  denied?: readonly string[];
+}
+
+export interface CommandReading {
+  answer: ShellAnswer;
+  /** The first of the denied commands it runs. */
+  denied?: string;
+}
+
 interface Context {
   dialect: ShellDialect;
   forge: ForgeShell | undefined;
+  denied: readonly string[];
   depth: number;
+  /** The same object for the whole command, and for the ones inside it. */
+  found: { denied?: string };
 }
 
 /** From the mildest to the worst: the worst piece decides the command. */
@@ -38,7 +54,14 @@ const ORDER: readonly ShellAnswer[] = ['read', 'local', 'unknown', 'remote'];
 const worst = (...answers: ShellAnswer[]): ShellAnswer => answers.reduce((a, b) => (ORDER.indexOf(b) > ORDER.indexOf(a) ? b : a), 'read');
 
 export function shellAnswer(text: string, dialect: ShellDialect, forge?: ForgeShell): ShellAnswer {
-  return readText(text, { dialect, forge, depth: 0 });
+  return readCommand(text, dialect, forge ? { forge } : {}).answer;
+}
+
+/** The answer, and whether the command runs one of the denied ones, by the same reading. */
+export function readCommand(text: string, dialect: ShellDialect, { forge, denied = [] }: Watched): CommandReading {
+  const found: Context['found'] = {};
+  const answer = readText(text, { dialect, forge, denied, depth: 0, found });
+  return { answer, ...found };
 }
 
 const escapeRegex = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -124,8 +147,36 @@ const isGit = (name: string): boolean => name === 'git' || name.startsWith('git-
  */
 function programName(word: Word, ctx: Context): string {
   const [name, written] = [baseName(word.value), baseName(word.raw)];
-  const special = (n: string): boolean => isGit(n) || n === ctx.forge?.program.toLowerCase() || runnerKind(n) !== undefined;
+  const special = (n: string): boolean => isGit(n) || n === ctx.forge?.program.toLowerCase() || deniedBy(n, ctx).length > 0 || runnerKind(n) !== undefined;
   return !special(name) && special(written) ? written : name;
+}
+
+/** The denied commands of a program, without its name. */
+const deniedBy = (program: string, ctx: Context): string[][] =>
+  ctx.denied.map((command) => command.toLowerCase().split(' ')).filter(([name]) => name === program).map(([, ...rest]) => rest);
+
+const isOption = (word: Word | undefined): boolean => word !== undefined && word.value.startsWith('-');
+
+/** The places where the subcommand may be: after the options, and after what may be the value of one (`--repo a/b issue`). */
+function subcommandPlaces(args: Word[]): number[] {
+  const places: number[] = [];
+  for (let i = 0; i < args.length; i++) {
+    if (isOption(args[i])) continue;
+    places.push(i);
+    if (!isOption(args[i - 1])) break;
+  }
+  return places;
+}
+
+/** An option before the subcommand does not hide it. */
+function noteDenied(name: string, args: Word[], ctx: Context): void {
+  const runs = (rest: string[], place: number): boolean => {
+    const operands = args.slice(place).filter((a) => !isOption(a));
+    return rest.every((part, i) => operands[i]?.value.toLowerCase() === part);
+  };
+  const places = subcommandPlaces(args);
+  const hit = deniedBy(name, ctx).find((rest) => places.some((place) => runs(rest, place)));
+  if (hit) ctx.found.denied ??= [name, ...hit].join(' ');
 }
 
 function pieceAnswer(piece: Piece, ctx: Context): ShellAnswer {
@@ -149,6 +200,7 @@ function programAnswer(program: Word, args: Word[], piece: Piece, ctx: Context):
   // In PowerShell a variable is a value: it only names a program after `&` or `.`.
   if (ctx.dialect === 'powershell' && program.raw.startsWith('$') && !piece.called) return otherAnswer(name, args, piece, ctx);
   if (isComputed(program, name)) return 'unknown';
+  noteDenied(name, args, ctx);
   if (isGit(name)) return gitAnswer(name === 'git' ? args : [{ ...program, value: name.slice('git-'.length) }, ...args]);
   if (ctx.forge && name === ctx.forge.program.toLowerCase()) return forgeAnswer(args, ctx.forge);
   return runnerAnswer(name, args, piece, ctx) ?? otherAnswer(name, args, piece, ctx);

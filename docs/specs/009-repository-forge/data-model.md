@@ -86,7 +86,11 @@ lists.
 | Field | Type | Notes |
 |---|---|---|
 | `item` | tracker key, optional | set with `station`, never by a later call ([R7](research.md#r7-the-station-is-bound-to-one-item)) |
+| `transitioned` | boolean | already there; a call that delivers a product that lives **only** in the forge sets it too, so that `Stop` ends the station |
 | `forked` | boolean | set by the session start when the provider says the session is a fork ([contracts/merge.md](contracts/merge.md#another-session)) |
+
+Next to it, `<session>.reviews.json`: the `id` of each review by steps the person was asked about in this session
+([contracts/guards.md](contracts/guards.md#tools)).
 
 ### Place
 

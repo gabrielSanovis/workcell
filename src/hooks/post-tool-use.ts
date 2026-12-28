@@ -1,9 +1,11 @@
 import { existsSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { BATCH_RECORDED } from '../board/batch.js';
 import {
   agentId,
   agentName,
   batchOf,
+  boardPath,
   boardTool,
   findTarget,
   givenVerdict,
@@ -23,6 +25,7 @@ import {
   VERDICT_CODES,
   writeJsonFile,
 } from './common.js';
+import { endsStation, hasKey } from './forge-guard.js';
 
 /**
  * The inspector hook (PostToolUse of Agent and of the board's verdict tool, and the inspector's
@@ -122,7 +125,7 @@ class PostToolUse {
     this.tool = s(this.payload.tool_name);
     if (this.tool === boardTool(this.manifest, 'record_batch')) return this.recordedBatch();
     const target = findTarget(this.manifest, this.tool);
-    if (target !== null) return this.targetResult(target.target);
+    if (target !== null) return target.target.kind === 'forge' ? this.forgeResult() : this.targetResult(target.target);
     if (this.payload.hook_event_name === 'PostToolUseFailure') return;
     this.paths = statePaths(this.project, this.payload.session_id);
     if (!existsSync(this.paths.state)) return;
@@ -156,6 +159,25 @@ class PostToolUse {
     });
   }
 
+  /**
+   * A call to the forge or to the engine's git server: the board takes what it knows (the reads, the branch, the
+   * steps of a review) and leaves the rest. The write that delivers what the station produces ends it.
+   */
+  private async forgeResult(): Promise<void> {
+    const r = await this.recorded();
+    if (r.action !== 'pushed') return;
+    const item = readJsonFile(join(boardPath(this.manifest, this.io.env), 'items', `${s(r.item)}.json`));
+    this.confirmPending((state) => {
+      if (endsStation(this.manifest, this.tool, s(state.station)) && hasKey(this.manifest, item, s(state.item))) state.transitioned = true;
+    });
+  }
+
+  private async recorded(): Promise<Loose> {
+    const r = await invokeBoard(this.project, 'result', this.io.stdin, this.io.env);
+    if (!r.ok) this.log(this.msg('hooks.log.boardNotRecorded', { tool: this.payload.tool_name, error: r.error }));
+    return r;
+  }
+
   /** An issue read or a write to an external target (successful or failed): the board records it. */
   private async targetResult(target: Loose): Promise<void> {
     if (this.tool === s(target.transitionTool)) {
@@ -166,8 +188,7 @@ class PostToolUse {
     // The other reads (search, transitions) do not change the board.
     const isRead = this.tool === s(target.getIssueTool) && Boolean(target.source);
     if (!isRead && !target.writeTools?.[this.tool]) return;
-    const r = await invokeBoard(this.project, 'result', this.io.stdin, this.io.env);
-    if (!r.ok) this.log(this.msg('hooks.log.boardNotRecorded', { tool: this.payload.tool_name, error: r.error }));
+    await this.recorded();
   }
 
   private async inspection(): Promise<void> {

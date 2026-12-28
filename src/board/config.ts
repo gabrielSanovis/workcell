@@ -114,20 +114,12 @@ async function readAdapters(root: string, targets: BoardConfig['targets']): Prom
   return out;
 }
 
-export interface BoardConfigOptions {
-  /**
-   * Takes a manifest with a forge (spec 009). No command and no hook passes it: until the guards of a forge
-   * exist (part 7), the board of such a plant does not open, as `validate` refuses it.
-   */
-  forge?: boolean;
-}
-
-export async function readBoardConfig(root: string, { forge = false }: BoardConfigOptions = {}): Promise<BoardConfig> {
+export async function readBoardConfig(root: string): Promise<BoardConfig> {
   const text = await readFile(join(root, MANIFEST_FILE), 'utf8').catch(() => undefined);
   if (text === undefined) throw new BoardConfigError(tBoard('board.config.noManifest', { file: MANIFEST_FILE }));
   const config = parseBoardConfig(text);
   // Always set here: the file has no `adapters`, and one written into it by hand must not count.
-  const found = forge ? forgeTarget(config.manifest) : undefined;
+  const found = forgeTarget(config.manifest);
   config.manifest.adapters = await readAdapters(root, config.targets.filter((target) => target.name !== found?.name));
   delete config.manifest.forges;
   if (found) config.manifest.forges = { [found.target.type]: await readForgeAdapter(root, found.target.type) };

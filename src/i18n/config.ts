@@ -66,7 +66,6 @@ export const en = {
   'config.trackers.notSource':
     'in this version, the factory needs exactly one enabled external target, which is also the issue source; {name} is not a source (source: false)',
   // forge
-  'config.forge.notYet': 'this version has no forge target yet: the factory still lacks the guards of the writes to a repository (docs/specs/009-repository-forge). Remove the block',
   'config.forge.many': 'the factory has at most one enabled forge; {names} are enabled',
   'config.forge.factoryServer': 'the factory itself',
   'config.forge.keyVisible': 'any command the agent runs in a shell inherits {env}. The factory removes it from the commands it sees and refuses the forms that read it, but nothing stops a program from reading the environment on purpose: use a token with only the permissions the guide lists, or a server with a sign-in of its own',
@@ -170,7 +169,6 @@ export const ptBR: Record<keyof typeof en, string> = {
     'nesta versão, a fábrica precisa de exatamente um destino externo habilitado, que também é a origem das issues; estão habilitados {names}',
   'config.trackers.notSource':
     'nesta versão, a fábrica precisa de exatamente um destino externo habilitado, que também é a origem das issues; {name} não é origem (source: false)',
-  'config.forge.notYet': 'esta versão ainda não tem destino de forge: faltam à fábrica as proteções das escritas em um repositório (docs/specs/009-repository-forge). Tire o bloco',
   'config.forge.many': 'a fábrica tem no máximo um forge habilitado; estão habilitados {names}',
   'config.forge.factoryServer': 'a própria fábrica',
   'config.forge.keyVisible': 'todo comando que o agente roda em um shell herda {env}. A fábrica a remove dos comandos que vê e recusa as formas de lê-la, mas nada impede um programa de ler o ambiente de propósito: use um token só com as permissões que o guia lista, ou um servidor com login próprio',

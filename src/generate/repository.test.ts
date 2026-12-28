@@ -50,7 +50,7 @@ test('the manifest has the forge, and the board reads it', async (t) => {
   // Every operation has its tool among the ones the hook checks.
   assert.deepEqual([...new Set(Object.values(forge.ops))].sort(), Object.keys(forge.writeTools).sort());
 
-  const { manifest } = await readBoardConfig(root, { forge: true });
+  const { manifest } = await readBoardConfig(root);
   assert.deepEqual(Object.keys(manifest.forges!), ['github-forge']);
   const { implement, review, tickets } = manifest.stations;
   assert.deepEqual([tickets!.loops, implement!.loops, review!.loops], [undefined, [{ name: 'rethink', early: true }], [{ name: 'rework' }]]);
@@ -64,7 +64,7 @@ test('factory-repo reads the generated manifest', async (t) => {
   const data = await tempDir(t);
   const env = { ...process.env, LOCALAPPDATA: data, XDG_DATA_HOME: data };
   execFileSync('git', ['init', '--quiet', root]);
-  const { factory, manifest } = await readBoardConfig(root, { forge: true });
+  const { factory, manifest } = await readBoardConfig(root);
   const store = await BoardStore.open(boardDir(factory, env), factory, { format: manifest.board.format });
   await store.updateItem<Item>('jira-SHOP-12', () => ({ id: 'jira-SHOP-12', keys: { jira: 'SHOP-12' }, writes: [] }));
   await store.addKeys({ 'jira:SHOP-12': 'jira-SHOP-12' });
@@ -233,7 +233,7 @@ test('in the language of the factory', async (t) => {
 
 test("a forge of the preset: the board reads the copy, the lockfile has the adapter's hash", async (t) => {
   const { root, files, model } = await applied(t, acmeProject());
-  const { manifest } = await readBoardConfig(root, { forge: true });
+  const { manifest } = await readBoardConfig(root);
   const copy = manifest.forges!['acme-forge']!;
   assert.deepEqual({ ...copy.spec, doc: undefined }, { ...model.forgeAdapter!.spec, doc: undefined });
   assert.equal(copy.readToolPattern, forgeOf(files).readToolPattern);

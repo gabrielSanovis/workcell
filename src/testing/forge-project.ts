@@ -9,8 +9,7 @@ import { fakeGit, projectFixture, tempDir, writeTree } from './fixtures.js';
 
 /**
  * A project whose plant has a forge (docs/specs/009-repository-forge): Jira for the issues, GitHub for the
- * pull requests, and a line that implements and reviews. No command accepts it before the guards of the
- * hook exist, so the tests load it with the gate open.
+ * pull requests, and a line that implements and reviews. The tests make its plan here, without the network.
  */
 
 export const FORGE_BLOCK = `  code:
@@ -94,15 +93,15 @@ export function forgeProject(config = FORGE_CONFIG, preset: Record<string, strin
 
 type Test = Parameters<typeof tempDir>[0];
 
-export async function loadForgeProject(t: Test, files = forgeProject(), forge = true): Promise<{ root: string; diag: Diagnostics; model: FactoryModel | undefined }> {
+export async function loadForgeProject(t: Test, files = forgeProject()): Promise<{ root: string; diag: Diagnostics; model: FactoryModel | undefined }> {
   const root = await tempDir(t);
   await writeTree(root, files);
   const diag = new Diagnostics();
-  const model = await loadFactory(root, { motorVersion: VERSION, forge }, diag);
+  const model = await loadFactory(root, { motorVersion: VERSION }, diag);
   return { root, diag, model };
 }
 
-/** The files `apply` would write; no command takes such a plant yet, so the plan is made here. */
+/** The files `apply` would write, with the packs coming from a fake git. */
 async function generated(t: Test, model: FactoryModel): Promise<Record<string, string>> {
   const diag = new Diagnostics();
   const vendored = await vendorOnline(model, { git: fakeGit().git, cacheDir: await tempDir(t) }, diag, await readLock(model.root, diag));
@@ -111,7 +110,7 @@ async function generated(t: Test, model: FactoryModel): Promise<Record<string, s
   return Object.fromEntries(writes.map(({ path, content }) => [path, String(content)]));
 }
 
-/** The project with its generated files written, as `apply` will do it. */
+/** The project with its generated files written, as `apply` does it. */
 export async function applied(t: Test, files = forgeProject()): Promise<{ root: string; model: FactoryModel; files: Record<string, string> }> {
   const { root, model, diag } = await loadForgeProject(t, files);
   assert.ok(model, diag.toText());

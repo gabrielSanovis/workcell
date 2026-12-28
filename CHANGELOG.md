@@ -75,6 +75,20 @@ estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração m
   the calls in the skills. `doctor` checks git and the address of `origin`. **No plant can use it yet:** outside
   the engine's tests `validate` refuses a target of a forge, with the reason. A factory without a forge generates the
   same files, except for the engine's bundles and the hooks' messages in the manifest.
+- **A plant can have a forge** (#168, spec 009): `validate` no longer refuses it, and the hooks guard it. No preset of
+  the engine uses one yet. In such a plant:
+  - a station that uses the repository starts with the key of its item (`/factory-implement SHOP-12`), and only
+    works on that item;
+  - a push of a commit the factory made goes without asking, except when it changes what the CI runs;
+  - a pull request or a review goes out only as the board has it, for the commit that is on the remote. A review
+    asks once, with every finding on the screen;
+  - in a station, a shell command that writes with git or to the forge is refused, and so is the edit of a file that holds
+    the factory's guards. Outside, a `git push` or a write to the forge asks;
+  - the variables with the keys are removed from the environment of each command;
+  - the factory does not merge.
+
+  A factory without a forge generates the same files, except for the engine's bundles and the hooks' messages in the
+  manifest.
 
 ## 0.43.1
 

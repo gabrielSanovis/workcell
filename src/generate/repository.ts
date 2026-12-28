@@ -58,6 +58,11 @@ export function generateRepository(model: FactoryModel): TextFile[] {
   ];
 }
 
+/** What the hook looks for in a shell command: the forge's program, and the commands that write to the tracker. */
+function shellRules({ spec }: PlantForge['adapter'], denied: readonly string[] = []): Pick<ManifestForgeTarget, 'shell' | 'shellDenied'> {
+  return { ...(spec.shell ? { shell: spec.shell } : {}), ...(denied.length > 0 ? { shellDenied: [...denied] } : {}) };
+}
+
 /** The forge in the manifest: what the board, the hooks and `factory-repo` know of it. */
 export function forgeManifest(model: FactoryModel, { target, adapter }: PlantForge): ManifestForgeTarget {
   const { pipelines, ci, spec, otherServerPattern } = adapter;
@@ -87,7 +92,7 @@ export function forgeManifest(model: FactoryModel, { target, adapter }: PlantFor
     ...(target.impact ? { impact: target.impact } : {}),
     pipelines: [...pipelines],
     ci: [...ci],
-    ...(spec.shell ? { shell: spec.shell } : {}),
+    ...shellRules(adapter, model.adapter.shellDenied),
     ...(otherServerPattern ? { otherServerPattern } : {}),
     readToolPattern: adapter.readToolPattern,
     ops,

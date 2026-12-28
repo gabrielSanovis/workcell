@@ -36,14 +36,6 @@ export interface ForgeTargets {
 
 export type PlantTargets = Targets & ForgeTargets;
 
-export interface ForgeGate {
-  /**
-   * Accepts a plant with a forge. Only tests pass it: until the hook has the guards of a forge, no command
-   * does, and `validate` refuses the plant (spec 009, "Gate").
-   */
-  forge?: boolean;
-}
-
 const DEFAULT_BRANCH = 'factory/{key}';
 const FORGE_ONLY = ['base', 'branch', 'impact'];
 const FORGE_KEYS = ['type', 'mcpServer', 'mcpUrl', 'keyEnv', 'keyHeader', 'approval', 'enabled', 'repository', ...FORGE_ONLY];
@@ -111,15 +103,11 @@ function checkServers(r: Reader, trackers: Record<string, ExternalTarget>, forge
 }
 
 /** The `targets` of a plant on `schemaVersion` 4: the forges apart, the rest as before (spec 007 R3). */
-export function readPlantTargets(r: Reader, value: unknown, gate: ForgeGate): PlantTargets | undefined {
+export function readPlantTargets(r: Reader, value: unknown): PlantTargets | undefined {
   const isForge = ([name, block]: [string, unknown]): boolean => name !== LOCAL && isForgeBlock(name, block);
   const blocks = isRecord(value) ? Object.entries(value) : [];
   const found = blocks.filter(isForge) as [string, Record<string, unknown>][];
   if (found.length === 0) return readTargetsV4(r, value);
-  if (!gate.forge) {
-    for (const [name] of found) r.diag.error(r.file, `targets.${name}`, 'single-external-target', t('config.forge.notYet'));
-    return undefined;
-  }
   const targets = readTargetsV4(r, Object.fromEntries(blocks.filter((entry) => !isForge(entry))));
   const read = found.map(([name, block]) => readForge(r, name, block));
   if (!targets || !read.every((f) => f !== undefined)) return undefined;

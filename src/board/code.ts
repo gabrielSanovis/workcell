@@ -192,6 +192,8 @@ export interface ManifestForgeTarget {
   pipelines: string[];
   ci: string[];
   shell?: { program: string; reads: string[] };
+  /** The commands that write to the tracker by another path (its adapter's `shellDenied`): the hook reads the shell only in a plant with a forge. */
+  shellDenied?: string[];
   otherServerPattern?: string;
   readToolPattern: string;
   /** Operation → tool (full name); a review by steps has one per step (`submit_review.open`). */

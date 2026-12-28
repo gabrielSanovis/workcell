@@ -109,6 +109,12 @@ export interface ProviderAdapter {
   readonly shellTools: readonly string[];
   /** The tools that change a file. */
   readonly editTools: readonly string[];
+  /** The command of a call to a shell tool, and the shell that reads it; `undefined` without one. */
+  shellCommand(tool: string, input: unknown): { text: string; dialect: 'posix' | 'powershell' } | undefined;
+  /** The input of that call with another command, and the rest as it was. */
+  withShellCommand(input: unknown, text: string): Record<string, unknown>;
+  /** The file a call to an editing tool changes; `undefined` without one. */
+  editedFile(tool: string, input: unknown): string | undefined;
   /** The line that, before a command of the shell tool `tool`, takes the variables out of what it inherits. */
   withoutVariablesLine(tool: string, names: readonly string[]): string;
   /** The permission rules that let that line pass alone and refuse the commands that read one of the variables. */

@@ -102,20 +102,25 @@ person to discard it in the forge.
 **What is left:** a comment the person adds between the read of 4 and `submit`, some seconds. A token of the
 factory's own account (#78) ends the whole problem.
 
-Points 2 and 4 depend on how GitHub answers (the error of a second pending review, and whether the threads
-read shows the pending ones to their owner). They come from the server's code and the documentation, not
-from a real call. Part 1 did not try them: it needs a pending review in the account of the token's owner. They
-must be tried on a test repository before part 6, with the answers recorded as fixtures. If 4 does not
-hold, the check is dropped, the summary goes without links, and this section says so.
+Points 2 and 4 depend on how GitHub answers. **Tried on 2026-12-26**, on a pull request of this repository that was
+closed without a merge, with the account of the token's owner. The calls went to GitHub's own API, with the
+queries of the MCP server, and not through the server:
 
-**Still not tried when part 6 was written:** it needs the account of the token's owner. The board does not
-depend on either answer:
+- **A second pending review is refused**: `User can only have one pending review per pull request`
+  (`UNPROCESSABLE`). A single comment sent through the REST API while there is a draft is refused too (422,
+  `user_id can only have one pending review per pull request`).
+- **The list of reviews shows the pending one to its owner**, with `state: PENDING` and no `submitted_at`.
+- **The threads read shows the pending comments to their owner**, the one the person added to the same review in the
+  middle included. It is the comment the check of 4 looks for. Nothing in the answer says it is pending: the
+  board knows by who wrote it, and by it not being in the write.
+- The REST list of comments does not show them. The adapter does not use it.
+- After the draft is discarded, no review and no thread is left.
 
-- it does not read the error of `open`: any failure makes the write wait for new reads, and the reads say if
-  there is a draft;
-- when the threads read does not show the pending comments, no comment is found, so the summary goes with
-  `path:line` and no link, and a comment the person added in the middle is not seen. That last case is the
-  one that has to be tried before a plant can use a forge (part 7).
+What the trial did not do: submit a review. And the board still does not depend on the text of the error: any
+failure of `open` makes the write wait for new reads, and the reads say if there is a draft.
+
+**A draft of the factory blocks other tools of the same account.** If a review stops in the middle, GitHub refuses any
+other comment of the owner that is not part of it, until the review goes on or the person discards it.
 
 ## Answers
 
