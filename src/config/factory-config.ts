@@ -394,7 +394,7 @@ function machineCatalog(preset: Preset, projectMachines: Machine[], diag: Diagno
       continue;
     }
     if (!stations.has(m.station)) diag.error(m.file, 'station', 'unknown-station', t('config.machineStationUnknown', { station: m.station }));
-    if ('pack' in m.tooling && !preset.packs[m.tooling.pack]) {
+    if (m.tooling && 'pack' in m.tooling && !preset.packs[m.tooling.pack]) {
       diag.error(m.file, 'tooling.pack', 'unknown-pack', t('config.machinePackUnknown', { pack: m.tooling.pack }));
     }
     catalog.set(m.name, m);

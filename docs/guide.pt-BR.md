@@ -28,7 +28,7 @@ antes da codificação como ponto de partida.
 | Estação | etapa com contrato fixo: o que aceita, o que entrega e a inspeção de saída |
 | Máquina | o que ocupa a estação hoje: skill, modelo e esforço, operador e permissões |
 | Inspeção | o subagente que confere a saída da estação antes de gravar |
-| À prova de erro | regras que nenhuma máquina desliga (aval humano, carimbo, agente sem merge) |
+| À prova de erro | regras que nenhuma máquina desliga (aval humano, carimbo, nenhum merge sem uma pessoa) |
 | Carimbo | fábrica, estação, máquina, modelo e quem deu o aval, em cada escrita |
 | Bancada | issues de exemplo usadas para testar uma máquina antes de instalar |
 | Planta | o `factory/factory.yaml` do projeto |
@@ -555,8 +555,8 @@ products:
 ### Pull requests e revisões
 
 Com um segundo destino, a **forge**, a fábrica também trabalha no repositório: implementa um ticket numa branch
-própria, abre um pull request em rascunho e publica uma revisão. O tracker continua o mesmo, Jira ou GitHub
-Issues. O [preset SDLC](../presets/sdlc/README.md) (em inglês) tem as estações para isso, `implement` e `review`;
+própria, abre um pull request em rascunho, publica uma revisão e prepara o merge. O tracker continua o mesmo, Jira ou GitHub
+Issues. O [preset SDLC](../presets/sdlc/README.md) (em inglês) tem as estações para isso, `implement`, `review` e `merge`;
 copie-o para `factory/preset`, como faria com o de exemplo.
 
 ```yaml
@@ -571,29 +571,33 @@ targets:
     keyEnv: FORGE_MCP_TOKEN
     repository: acme/shop
     base: main
+    impact:                       # o que a fábrica pode mesclar; um caminho sem nível é high
+      low: ["docs/**", "README*.md"]
 products:
   # refined, mapped, specified e ready moram no tracker, como antes
   change: { lives: { code: { pullRequest: draft } } }
   review-report: { lives: { code: { pullRequest: review }, jira: { status: "In review" } } }
+  merged: { lives: { code: { pullRequest: merged } } }
 ```
 
 - **Rode `workcell apply` e depois `workcell doctor`.** O doctor confere que o git abre e que o `origin` é o
   `repository`. As regras da forge ele não vê: são os dois próximos pontos.
 - **O token** do `keyEnv` é um fine-grained, só deste repositório, com *Pull requests: read and write*,
-  *Contents: read* e *Commit statuses: read*. Sem *Contents: write*, o próprio GitHub recusa um merge com ele. A
-  branch sobe com a sua credencial do git, não com o token.
+  *Contents: read* e *Commit statuses: read*. Sem *Contents: write*, o próprio GitHub recusa um merge com ele: dê essa
+  permissão só se a fábrica for [fazer merge](#quando-a-fábrica-pode-fazer-merge). A branch sobe com a sua credencial do git, não com o token.
 - **Proteja a branch base:** mudança só por pull request, pelo menos uma aprovação, os checks do CI obrigatórios
-  e nenhuma exceção para o dono do token. A fábrica nunca faz merge; a proteção vale para quem passar por fora
-  dela.
+  e nenhuma exceção para o dono do token. A proteção vale para quem passar por fora da fábrica. Com uma aprovação
+  obrigatória, o GitHub também recusa o merge da fábrica até uma pessoa aprovar: a fábrica nunca aprova.
 - **Num repositório privado, o board pode mostrar os checks como `pending` mesmo quando estão verdes.** O GitHub não
   oferece a permissão *Checks* para tokens fine-grained, e uma execução do GitHub Actions é um check. Veja os
-  checks no pull request. Num repositório público qualquer um pode lê-los.
+  checks no pull request e faça o merge por lá: a fábrica não mescla o que ela não consegue ver passando. Num repositório público qualquer um pode lê-los.
 
 **Comece a estação com a chave do item,** cada uma numa sessão própria:
 
 ```text
 /factory-implement SHOP-12
 /factory-review SHOP-12
+/factory-merge SHOP-12
 ```
 
 A `implement` envia os commits para `factory/shop-12` sem perguntar, para o CI rodar antes de você ser chamado, menos
@@ -619,6 +623,36 @@ desliga a trava, e qualquer programa que o agente rodar consegue ler as chaves. 
 - **A `implement` que devolveu a issue** (`route: rethink-change`) não encerra a estação da sessão. Abra outra sessão
   para a `decide`.
 - **Um commit feito à mão na branch do item** também sobe à mão. A próxima `implement` continua a partir dele.
+
+### Quando a fábrica pode fazer merge
+
+A estação `merge` prepara o merge de um pull request revisado, e **você confirma cada um**, na hora: um aval dado
+antes não vale, e nada na planta desliga a pergunta. Antes de perguntar, a fábrica confere seis condições sobre o commit
+na ponta do pull request. Uma que não vale recusa o merge, com o que foi encontrado, e nenhum aval contorna isso. Você
+ainda pode fazer o merge no GitHub, e a próxima leitura do pull request leva o item para `merged` do mesmo jeito, se ele foi
+para a `base`.
+
+| Condição | O que costuma resolver |
+|---|---|
+| o pull request está aberto, não é rascunho, vai para a `base` e foi lido depois da revisão e da gravação do lote do merge | marque o rascunho como pronto no GitHub: a fábrica não marca. Uma planta com `change` em `pullRequest: ready` já o abre pronto |
+| a fábrica revisou este commit, e a última revisão não tem `route` de volta nem achado acima de `low` | corrija o que ela achou na `/factory-implement`, e `/factory-review` de novo depois de cada push |
+| a revisão veio de uma sessão que não fez a mudança | uma sessão nova para cada estação |
+| há checks neste commit, eles passam e foram lidos depois da gravação do lote do merge | espere por eles e leia de novo os checks e o pull request |
+| todo caminho alterado tem impacto baixo | nada: uma pessoa faz o merge |
+| o commit e a base estão no seu clone, e há uma mudança entre eles | a `/factory-implement` os traz |
+
+- **A sessão da revisão.** A `/factory-review` avisa quando a sessão dela fez a mudança: a revisão é útil, mas não conta.
+  Também não contam a de uma cópia de conversa (`/branch`, `--fork-session`), a publicada por um subagente e a publicada
+  numa sessão que não a escreveu. Um commit feito à mão não tem sessão conhecida, então esse merge é seu.
+- **O impacto** é declarado por caminho, em `low`, `medium` e `high`, e só `low` pode receber merge. Um caminho sem nível é `high`;
+  sem `impact`, a fábrica nunca faz merge. Os arquivos da fábrica e os que o GitHub obedece (`.github/**`) são sempre `high`. Valem os
+  níveis que estão na branch base: um pull request não consegue baixar os dele.
+- **Num repositório privado** o token em geral não consegue ler os checks do CI, e então o merge é sempre seu, no GitHub.
+- **Depois do seu merge no GitHub,** a `/factory-merge` muda o status da issue no tracker, com só essa escrita para confirmar. Só faz
+  diferença se a sua planta dá um status a `merged`: `merged: { lives: { jira: { status: Done }, code: { pullRequest: merged } } }`.
+
+O registro prova que duas sessões participaram, não que a revisão foi boa: ele é um arquivo no seu computador. Por isso
+uma pessoa confirma, e a proteção da branch base continua ligada.
 
 ### Gerar, validar e conferir
 
@@ -772,6 +806,8 @@ can: [create_subtask, link_issues, add_comment, transition_issue]
 ---
 Quebra a spec em fatias verticais com a skill to-tickets, no haiku.
 ```
+
+O `tooling` pode ficar de fora: nesse caso a máquina segue só o próprio texto.
 
 Mude `stations.tickets.machine`, rode `apply` e só os arquivos daquela estação mudam. Antes de
 abrir o PR, compare na bancada (o `claude -p` roda sem servidor MCP; nada vai para o tracker):

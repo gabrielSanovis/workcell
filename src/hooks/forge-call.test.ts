@@ -81,12 +81,13 @@ test('a write of another item, a closed pull request and one that changed are re
   denied(await p.ask(tool, args), /Pull request #57 is closed/);
 });
 
-test('never a merge, nor another tool of the server of the forge; the reads pass', async (t) => {
+test('no merge that is not of the board, nor another tool of the server of the forge; the reads pass', async (t) => {
   const p = await forgeSession(t);
   await p.delivered();
-  for (const prompt of ['hello', `/factory-implement ${KEY}`]) {
+  for (const [prompt, why] of [['hello', /No open write/], [`/factory-implement ${KEY}`, /cannot use/]] as const) {
+    p.newSession(prompt.slice(1, 5));
     await p.say(prompt);
-    denied(await p.ask(forgeTool('merge_pull_request'), { pullNumber: 57 }), /does not merge yet/);
+    denied(await p.ask(forgeTool('merge_pull_request'), { pullNumber: 57 }), why);
     denied(await p.ask(forgeTool('update_pull_request_state'), {}), /neither a known read/);
     assert.equal((await p.ask(forgeTool('pull_request_read'), { method: 'get_reviews', page: 2 })).decision, '');
   }

@@ -13,7 +13,7 @@
 | `start_branch` | `local` | `issue` | `{ branch, base, baseCommit, resumed }` |
 | `commit` | `local` | `issue`, `station`, `message`, `paths` | `{ branch, commit, subject, added, suspects }` |
 | `push_branch` | `local` | `issue`, `commit` | `{ branch, commit, previous }` |
-| `merge_check` (part 9) | read | `issue`, `commit` | each condition of [merge.md](merge.md), whether it holds, and the paths by level |
+| `merge_check` | read (fetches the same) | `issue`, `commit` | `{ commit, baseCommit, ready, conditions, paths }`: each condition of [merge.md](merge.md) with `holds` and `found`, and the paths by level; `baseCommit` and `paths` are null when not known |
 
 Argument rules in the manifest: `issue` is `stationItem` (the item of the station), `commit` is `itemCommit` (a
 full hash the board has in the item's `code.commits`), `station` is `activeStation` (the station of the session),

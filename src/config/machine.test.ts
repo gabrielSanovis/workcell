@@ -49,6 +49,18 @@ test('lê uma máquina válida', () => {
   assert.deepEqual(d.errors, []);
 });
 
+test('without tooling, a machine is only its text; without a text too, it is refused', () => {
+  const parse = (text: string) => {
+    const d = new Diagnostics();
+    return { machine: parseMachine('merge', text, 'm.md', 'preset', d), errors: d.errors.map((e) => e.field) };
+  };
+  const bare = OK.replace(/^tooling.*\n/m, '');
+  const { machine, errors } = parse(bare);
+  assert.deepEqual([errors, machine!.tooling, 'tooling' in machine!], [[], undefined, false]);
+  assert.deepEqual(parse(bare.replace(/---\n[^-]*$/, '---\n')).errors, ['tooling']);
+  assert.equal(parse(OK.replace(/^tooling.*$/m, 'tooling: {}')).machine, undefined, 'one that is there has to be whole');
+});
+
 test('tooling local e engine opcional', () => {
   const d = new Diagnostics();
   const m = parseMachine(

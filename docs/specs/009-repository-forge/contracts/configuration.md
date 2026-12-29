@@ -64,7 +64,7 @@ With GitHub Issues as the tracker, the plant has two blocks and two servers: `gi
 - **`hideKeys`:** whether the hook takes the key variables of every target out of each shell command. In PowerShell, outside auto
   mode, it makes the provider ask about each command ([guards.md](guards.md#the-key-variables)); `false` avoids it and leaves
   the keys visible to any program the agent runs.
-- **`products.<p>.lives.<forge>`:** `{ pullRequest: draft | ready | review }`, without `byType`.
+- **`products.<p>.lives.<forge>`:** `{ pullRequest: draft | ready | review | merged }`, without `byType`.
 - **Not in this version** (`unknown-field`): `targets.<forge>.remote`, `forks`, `mergeMethod`.
 
 ## Codes

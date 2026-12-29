@@ -4,8 +4,10 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { MIN_NODE_MAJOR } from '../board/hook-commands.js';
 import { gitProgram } from '../util/git-program.js';
+import { getHooksProvider } from '../provider/hooks-registry.js';
 import { sha256Text } from '../util/hash.js';
-import { boardPath, type HookIO, isEnforced, isRecord, list, type Loose, message, projectDir, readJsonFile, readLocalConfig, readManifest, readPayload, s } from './common.js';
+import { boardPath, type HookIO, isEnforced, isRecord, list, type Loose, message, projectDir, readJsonFile, readLocalConfig, readManifest, readPayload, s, statePaths, writeJsonFile } from './common.js';
+import { forgeOf } from './forge-guard.js';
 
 /**
  * The factory's SessionStart hook: checks whether the computer has main's factory, whether the MCP
@@ -266,12 +268,19 @@ class SessionStart {
     }
   }
 
+  /** Before anything that takes time: a review of this session does not count for a merge. It stays marked when it is resumed. */
+  private markCopy(payload: Loose): void {
+    if (this.doctor || forgeOf(this.manifest) === null || !getHooksProvider().isCopy(payload)) return;
+    writeJsonFile(statePaths(this.project, payload.session_id).forked, { forked: true });
+  }
+
   run(): void {
     const payload = readPayload(this.io);
     this.project = projectDir(this.io, payload);
     this.manifest = readManifest(this.project);
     if (this.manifest === null) return;
     this.localConfig = readLocalConfig(join(this.project, 'factory/local.yaml'));
+    this.markCopy(payload);
     this.checkUpToDate();
     this.checkLockfile();
     this.checkEnvironment();

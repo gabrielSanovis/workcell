@@ -106,7 +106,8 @@ test('settings.json: the matcher, the reads that pass, and the text rules of the
   const { allow, ask, deny } = settings.permissions;
   assert.ok(settings.enabledMcpjsonServers.includes('factory-repo'));
   const forgeTools = allow.filter((rule) => /github-code|factory-repo/.test(rule));
-  assert.deepEqual(forgeTools.filter((rule) => /commit|push|start_branch|create|update|merge|write/.test(rule)), []);
+  assert.deepEqual(forgeTools.filter((rule) => /commit|push|start_branch|create|update|merge|write/.test(rule)), ['mcp__factory-repo__merge_check'], 'it only reads');
+  assert.equal(settings.hooks.SessionStart![0]!.matcher, 'startup|resume|clear|fork');
   assert.ok(forgeTools.includes('mcp__factory-repo__branch_status') && forgeTools.includes('mcp__factory-repo__branch_diff') && forgeTools.includes('mcp__github-code__pull_request_read'), forgeTools.join());
   assert.deepEqual(ask.filter((rule) => rule.startsWith('mcp__github-code__')), ['mcp__github-code__merge_pull_request']);
   for (const shell of ['Bash', 'PowerShell']) {
@@ -205,6 +206,7 @@ test('a machine with merge: the skill sends it in the batch, and does not forbid
   const rule = async (id: string, config?: string): Promise<string> => {
     const text = (await applied(t, withMerge(id, config))).files[`.claude/skills/factory-${id}/SKILL.md`]!;
     assert.match(text, /- `merge`: `issue=/);
+    assert.match(text, /mcp__factory-repo__merge_check/);
     assert.doesNotMatch(text, /[Nn]o merge|Nada de merge|nem de merge/);
     return text;
   };

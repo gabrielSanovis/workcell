@@ -82,7 +82,7 @@ test('the bundle starts as an MCP server, and has no other command', async (t) =
     branch_diff: ['issue', 'commit', 'path', 'from'],
     start_branch: ['issue'],
     commit: ['issue', 'station', 'message', 'paths'],
-    push_branch: ['issue', 'commit'],
+    merge_check: ['issue', 'commit'], push_branch: ['issue', 'commit'],
   });
   const other = spawnSync(process.execPath, [bundle, 'push'], { env, encoding: 'utf8' });
   assert.equal(other.status, 2);

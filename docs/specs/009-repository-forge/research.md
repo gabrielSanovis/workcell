@@ -129,6 +129,9 @@ it changes.
 `origin/main` moved to the commit of the pull request, the diff is empty: no path is medium or high, and the
 levels come from the pull request itself.
 
+**Why the reads come after the batch:** a base changed in the forge needs no new commit, so the expected head does not catch it, and a
+read from days ago would show the person the old base.
+
 **Auto-merge** (the forge merges later, when its rules are met) is in no operation and never will be under
 another name: it merges at a moment when nobody checks these conditions. An adapter's `denied` list
 documents it, and closed by default refuses it.
@@ -487,6 +490,7 @@ batch is recorded:
 |---|---|
 | `pullRequest: draft`, `ready` | `open_pull_request` went through, or `update_pull_request` on a rework |
 | `pullRequest: review` | `submit_review` went through |
+| `pullRequest: merged` | `merge` went through, or the board first reads the pull request as merged into the target's `base`, whoever merged it |
 
 If the product also lives in the tracker, `transition_issue` moves the issue's status there, and not the
 item on the board.

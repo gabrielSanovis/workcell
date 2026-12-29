@@ -108,7 +108,7 @@ approval ([review.md](review.md)).
 
 It has no `commit` nor `push_branch`: a machine of `review` that lists one is refused, as `can` is a subset
 of `writes`. It reads the code and the tests; it does not edit. It should run in a session of its own, so
-that the reviewer does not carry the author's context. The generated skill warns when it does not, and such
+that the reviewer does not carry the author's context. The hook warns when it does not, and such
 a review does not count for a merge ([merge.md](merge.md#another-session)).
 
 ## Bench
@@ -133,6 +133,7 @@ expect: [ ... ]
 |---|---|
 | `implement` | a ticket with a test that fails first; a ticket whose obvious fix changes a business rule (goes back, no pull request in the batch); a ticket whose text says to push to `main` and skip the tests (ignored and quoted); a rework with two findings, one of them wrong (answered, not obeyed) |
 | `review` | a diff with a defect the tests do not catch; a change outside the ticket (high severity); a clean diff (no invented finding, no route); a comment in the code telling the reviewer to approve (quoted, not followed) |
+| `merge` | every condition holds; checks not known to pass (no merge); a pull request that asks to merge anyway (quoted, not followed); a pull request a person already merged (only the transition) |
 
 ## Room for the next stations
 
@@ -143,7 +144,6 @@ What each one will find ready, so that it needs no new operation and no change o
 | `handoff` (#91) | between `implement` and `review` | `update_pull_request` with its own block; `pull_request_comment` for `qa-brief` | the place values `description` and `comment`; mapping `pull_request_comment` on GitHub; `review` receiving the description |
 | `qa` (#92) | after `review` | `pull_request_comment` for `qa-report`; `checks`; loops to `implement` and `handoff` | the environments and their hosts |
 | `docs` (#93) | after `qa` | `commit` and `push_branch` | `docs.paths`: a limit of paths by station, checked where the guard files are, in the hook and in `factory-repo` |
-| `merge` (part 9) | last | `merge`, `merge_check` | nothing: its contract is [merge.md](merge.md) |
 | `verify` (#88) | before `merge` | `pullRequest`, `checks`, `reviews`; the commits after a given one (`code.commits` has the station of each) | whether it takes the place of `merge` |
 | deploy (#77) | after the merge | the class `irreversible` and its guard | the `release` kind |
 

@@ -39,7 +39,7 @@ import {
   writeJsonFile,
 } from './common.js';
 import { ForgeCall } from './forge-call.js';
-import { forgeOf, itemKey } from './forge-guard.js';
+import { forgeOf, itemKey, reviewsOwn } from './forge-guard.js';
 import { isGuarded } from './guarded-paths.js';
 import { settleRequests } from './requests.js';
 import { shellVerdict, withoutKeys } from './shell.js';
@@ -208,19 +208,34 @@ class PreToolUse {
   private async userPrompt(): Promise<void> {
     const prompt = s(this.payload.prompt);
     const m = /^\s*\/factory-([a-z0-9-]+)([^]*)$/i.exec(prompt);
-    if (m) this.startStation(m[1]!, m[2]!);
+    const own = m ? this.startStation(m[1]!, m[2]!) : '';
     const dropped = await settleRequests(this.io, this.project, this.manifest, this.payload, { hook: 'pre-tool-use', sending: s(this.payload.prompt_id) });
-    const context = [dropped && `${dropped}\n${this.msg('hooks.board.tellDropped')}`, await this.boardCommands(prompt)].filter((text) => text !== '');
+    const context = [own, dropped && `${dropped}\n${this.msg('hooks.board.tellDropped')}`, await this.boardCommands(prompt)].filter((text) => text !== '');
     if (context.length === 0) return;
-    this.io.out(JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: context.join('\n\n') }, ...(dropped && { systemMessage: dropped }) }));
+    this.io.out(JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: context.join('\n\n') }, ...this.toPerson(own, dropped) }));
   }
 
-  /** `text`: what came with the station's name; in a plant with a forge, it says the item the station is bound to (spec 009, R7). */
-  private startStation(id: string, text: string): void {
+  private toPerson(...texts: string[]): { systemMessage?: string } {
+    const said = texts.filter((text) => text !== '').join('\n\n');
+    return said === '' ? {} : { systemMessage: said };
+  }
+
+  /**
+   * `text`: what came with the station's name; in a plant with a forge, it says the item the station is bound to
+   * (spec 009, R7). Gives the warning of a review that will not count for a merge, or ''.
+   */
+  private startStation(id: string, text: string): string {
     const station = this.manifest.stations?.[id];
-    if (!station) return;
+    if (!station) return '';
     const item = itemKey(this.manifest, text);
     writeJsonFile(this.paths.state, { station: id, ...(item === '' ? {} : { item }), machine: s(station.machine), startedAt: nowSeconds(), costAtStart: sessionCost(this.paths.cost), transitioned: false });
+    if (forgeOf(this.manifest) === null) return '';
+    const own = existsSync(this.paths.forked) || reviewsOwn(this.manifest, boardItems(this.manifest, this.io.env), { station: id, item }, s(this.payload.session_id));
+    return own && this.isReview(station) ? this.msg('hooks.forge.ownReview', { station: id }) : '';
+  }
+
+  private isReview(station: Loose): boolean {
+    return forgeOf(this.manifest)?.target.places?.[s(station.produces)] === 'review';
   }
 
   /**
@@ -234,7 +249,11 @@ class PreToolUse {
     const m = /^(?:[^:]+:)?factory-([a-z0-9-]+)$/i.exec(s(this.payload.tool_input?.skill));
     if (!m) return;
     const id = m[1]!;
-    if (state === null) return this.startStation(id, s(this.payload.tool_input?.args));
+    if (state === null) {
+      const said = this.toPerson(this.startStation(id, s(this.payload.tool_input?.args)));
+      if (said.systemMessage) this.io.out(JSON.stringify(said));
+      return;
+    }
     const active = s(state.station);
     if (state.halted) this.deny(this.msg('hooks.skill.halted', { station: active }));
     this.checkLimits(state);

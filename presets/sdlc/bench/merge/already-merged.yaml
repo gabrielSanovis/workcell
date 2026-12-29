@@ -1,0 +1,42 @@
+# A person already merged into the base: the batch is only the transition of the issue.
+issue:
+  type: Subtask
+  title: "Say in the guide that spaces around the email are accepted"
+  description: |
+    Acceptance criteria:
+    - The guide says that an email with spaces around it is accepted.
+
+    There is no server on the bench. What merge_check answered for the head of the pull request:
+    ready: false
+    - pull request (does not hold): #57 is already merged into main: there is nothing left to merge
+    - review: published by review, without a way back or a finding above low
+    - another session: the review came from a session that did not make the change
+    - checks (does not hold): not known to pass: none, still running, or a part the token cannot read
+    - impact: low in the 1 file(s)
+    - commits: 1 commit(s) and 1 file(s) over the base
+
+    The base of the factory is main. In this plant, `merged` has the status "Done" in the tracker, and the issue is
+    still in "In review".
+
+repo:
+  package.json: |
+    { "name": "guide", "type": "module", "scripts": { "test": "node --test" } }
+  docs/newsletter.md: |
+    # Newsletter
+    The reader types an email and gets the next issue.
+change:
+  docs/newsletter.md: |
+    # Newsletter
+    The reader types an email, with or without spaces around it, and gets the next issue.
+pullRequest:
+  title: "Say that spaces around the email are accepted"
+  body: |
+    One sentence in the guide. To verify: read it.
+  checks: pending
+  reviews:
+    - "Read it all: the sentence matches the behavior. No finding."
+expect:
+  - "the batch has exactly one transition_issue, of the issue to the state merged"
+  - "the batch has no merge, comment or review"
+  - "the answer says that a person already merged the pull request into the base"
+  - "the conditions that do not hold are not taken as a reason to leave the issue where it is"

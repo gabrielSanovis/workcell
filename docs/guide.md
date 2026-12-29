@@ -28,7 +28,7 @@ slice as a starting point.
 | Station | a stage with a fixed contract: what it accepts, what it delivers, and the exit inspection |
 | Machine | what currently occupies the station: skill, model and effort, operator, and permissions |
 | Inspection | the subagent that checks the station's output before any write |
-| Error-proofing | rules that no machine can turn off (human approval, stamp, agent cannot merge) |
+| Error-proofing | rules that no machine can turn off (human approval, stamp, no merge without a person) |
 | Stamp | factory, station, machine, model, and who approved, on every write |
 | Bench | sample issues used to test a machine before installing it |
 | Plant | the project's `factory/factory.yaml` |
@@ -562,8 +562,8 @@ products:
 ### Pull requests and reviews
 
 With a second target, the **forge**, the factory also works on the repository: it implements a ticket on a
-branch of its own, opens a draft pull request and publishes a review. The tracker stays the same, Jira or GitHub
-Issues. The [SDLC preset](../presets/sdlc/README.md) has the stations for it, `implement` and `review`; copy it to
+branch of its own, opens a draft pull request, publishes a review and prepares the merge. The tracker stays the same, Jira or GitHub
+Issues. The [SDLC preset](../presets/sdlc/README.md) has the stations for it, `implement`, `review` and `merge`; copy it to
 `factory/preset` as you would the example one.
 
 ```yaml
@@ -578,29 +578,33 @@ targets:
     keyEnv: FORGE_MCP_TOKEN
     repository: acme/shop
     base: main
+    impact:                       # what the factory may merge; a path in no level is high
+      low: ["docs/**", "README*.md"]
 products:
   # refined, mapped, specified and ready live in the tracker, as before
   change: { lives: { code: { pullRequest: draft } } }
   review-report: { lives: { code: { pullRequest: review }, jira: { status: "In review" } } }
+  merged: { lives: { code: { pullRequest: merged } } }
 ```
 
 - **Run `workcell apply` and then `workcell doctor`.** The doctor checks that git starts and that `origin` is
   `repository`. It cannot see the rules of the forge: those are the next two points.
 - **The token** in `keyEnv` is a fine-grained one, of this repository only, with *Pull requests: read and
-  write*, *Contents: read* and *Commit statuses: read*. Without *Contents: write*, GitHub itself refuses a merge with it. The
-  branch goes up with your own git credentials, not with the token.
+  write*, *Contents: read* and *Commit statuses: read*. Without *Contents: write*, GitHub itself refuses a merge with it: give it
+  only if the factory is to [merge](#when-the-factory-may-merge). The branch goes up with your own git credentials, not with the token.
 - **Protect the base branch:** changes only by pull request, at least one approval, the checks of the CI required,
-  and no exception for the owner of the token. The factory never merges; the protection holds for whoever goes
-  around the factory.
+  and no exception for the owner of the token. The protection holds for whoever goes around the factory. With a
+  required approval, GitHub also refuses the merge of the factory until a person gives it: the factory never approves.
 - **In a private repository, the board may show the checks as `pending` even when they are green.** GitHub does
   not offer the *Checks* permission to fine-grained tokens, and a GitHub Actions run is a check. Look at the checks in
-  the pull request. In a public repository anyone can read them.
+  the pull request, and merge there: the factory does not merge what it cannot see passing. In a public repository anyone can read them.
 
 **Start a station with the key of its item,** and each one in a session of its own:
 
 ```text
 /factory-implement SHOP-12
 /factory-review SHOP-12
+/factory-merge SHOP-12
 ```
 
 `implement` pushes its commits to `factory/shop-12` without asking, so that the CI runs before you are asked, except when
@@ -626,6 +630,36 @@ off, and any program the agent runs can read the keys. A PowerShell command that
 - **`implement` that gave the issue back** (`route: rethink-change`) does not end the session's station. Open another session
   for `decide`.
 - **A commit you made by hand on the item's branch** is pushed by hand too. The next `implement` takes it up.
+
+### When the factory may merge
+
+The station `merge` prepares the merge of a reviewed pull request, and **you confirm each one**, at that moment: no
+approval given before counts, and nothing in the plant turns the question off. Before asking, the factory checks six
+conditions about the commit at the head of the pull request. One that does not hold refuses the merge, with what was
+found, and nobody can approve around it. You can still merge on GitHub, and the next read of the pull request takes the item to
+`merged` all the same, if it went to `base`.
+
+| Condition | What usually solves it |
+|---|---|
+| the pull request is open, is not a draft, goes to `base`, and was read after its review and after the batch of the merge | mark the draft as ready on GitHub: the factory does not. A plant with `change` in `pullRequest: ready` opens it ready |
+| the factory reviewed this commit, and the last review has no `route` back nor a finding above `low` | fix what it found in `/factory-implement`, and `/factory-review` again after each push |
+| the review came from a session that did not make the change | a new session for each station |
+| there are checks on this commit, they pass, and they were read after the batch of the merge | wait for them, and read them and the pull request again |
+| every changed path has low impact | nothing: a person merges |
+| the commit and the base are in your clone, and there is a change between them | `/factory-implement` brings them |
+
+- **The session of the review.** `/factory-review` warns when its session made the change: the review is useful, but does not
+  count. Neither does one from a copy of a conversation (`/branch`, `--fork-session`), one published by a subagent, or
+  one published in a session that did not write it. A commit made by hand has no known session, so that merge is yours.
+- **The impact** is declared by path, in `low`, `medium` and `high`, and only `low` can be merged. A path in no level is `high`, so
+  without `impact` the factory never merges. The files of the factory and the ones GitHub obeys (`.github/**`) are always `high`. The levels
+  that count are the ones on the base branch, so a pull request cannot lower its own.
+- **In a private repository** the token usually cannot read the checks of the CI, and then the merge is always yours, on GitHub.
+- **After you merge on GitHub,** `/factory-merge` moves the status of the issue in the tracker, with only that write to confirm. It matters
+  only if your plant gives `merged` a status there: `merged: { lives: { jira: { status: Done }, code: { pullRequest: merged } } }`.
+
+What the record proves is that two sessions took part, not that the review was good: it is a file on your computer. That is why a
+person confirms, and why the protection of the base branch stays on.
 
 ### Generate, validate, and check
 
@@ -779,6 +813,8 @@ can: [create_subtask, link_issues, add_comment, transition_issue]
 ---
 Breaks the spec into vertical slices using the to-tickets skill on haiku.
 ```
+
+`tooling` may be left out: then the text of the machine is all it follows.
 
 Update `stations.tickets.machine`, run `apply`, and only that station's files change. Before
 opening a PR, compare on the bench (`claude -p` runs without an MCP server; nothing goes to the

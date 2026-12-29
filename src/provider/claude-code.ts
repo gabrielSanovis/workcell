@@ -9,7 +9,7 @@ import { FIND_RUNNER, POWERSHELL_RUNNERS, UNIX_RUNNERS, WINDOWS_RUNNERS } from '
 import type { HookProbe, McpServerConfig, ProviderAdapter } from './adapter.js';
 import { GUARD_FILES } from './claude-code-guard-files.js';
 import { EDIT_TOOLS, editedFile, SHELL_TOOLS, shellCommand, shellTextRules, variableRules, withoutVariablesLine, withShellCommand } from './claude-code-shell.js';
-import { personMessage, userHome } from './claude-code-transcript.js';
+import { isCopy, personMessage, userHome } from './claude-code-transcript.js';
 
 /** The hooks' `onFailure: block` (https://code.claude.com/docs/en/hooks) exists from 2.1.295 on. */
 const FAIL_CLOSED_SINCE: Version = parseVersion('2.1.295')!;
@@ -275,6 +275,7 @@ export const claudeCode: ProviderAdapter = {
   },
 
   personMessage,
+  isCopy,
 
   versionCommand: { command: 'claude', args: ['--version'] },
   versionGap(output) {

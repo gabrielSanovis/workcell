@@ -128,12 +128,15 @@ test('bancada com outra máquina (--machine): o modelo e a skill dela', async (t
   const { root, io, deps } = await project(t, runner, {
     'factory/machines/perguntas-haiku.md': machine('perguntas', 'haiku'),
     'factory/machines/solta.md': machine('solta', 'haiku'),
+    'factory/machines/texto.md': machine('x', 'haiku').replace(/^tooling.*\n/m, ''),
   });
   assert.equal(await run(['bench', 'refinar', '--machine', 'perguntas-haiku', '--runs', '1', '--dir', root], deps), EXIT.ok, io.err);
   assert.equal(calls[0]!.args[calls[0]!.args.indexOf('--model') + 1], 'haiku');
   assert.match(calls[0]!.input!, /máquina perguntas-haiku@1\.0\.0: leia \.claude\/skills\/perguntas\/SKILL\.md/);
   assert.equal(await run(['bench', 'refinar', '--machine', 'solta', '--dir', root], deps), EXIT.failed);
   assert.match(io.err, /a skill solta da máquina solta não está em \.claude\/skills: ponha a máquina na configuração e rode workcell apply/);
+  assert.equal(await run(['bench', 'refinar', '--machine', 'texto', '--runs', '1', '--dir', root], deps), EXIT.ok, io.err);
+  assert.match(calls.at(-2)!.input!, /máquina texto@1\.0\.0: siga o que está em "Sobre a máquina"\./);
 });
 
 test('bancada: falha do claude, juiz sem JSON, estação desconhecida ou sem casos', async (t) => {

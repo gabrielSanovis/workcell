@@ -110,6 +110,8 @@ interface Pull {
   branch: string;
   draft: boolean;
   state: 'open' | 'closed' | 'merged';
+  /** Where it goes, when a person changed it in the forge. */
+  base?: string;
 }
 type Args = Record<string, unknown>;
 
@@ -174,6 +176,12 @@ export class FakeForge {
     return this.pull;
   }
 
+  merge(commit = this.head()): void {
+    if (commit !== this.head()) throw new ForgeRefusal('Head branch was modified');
+    if (this.pull.draft) throw new ForgeRefusal('Pull request is still a draft');
+    this.pull.state = 'merged';
+  }
+
   /** The reviews the owner of the token sees. */
   seen(): Review[] {
     return this.reviews.filter((r) => r.state !== 'PENDING' || r.author === this.me);
@@ -198,7 +206,7 @@ const GITHUB_READS: Record<string, (forge: FakeForge, args: Args) => unknown> = 
   get: (f) => ({
     number: f.pull.number, title: f.pull.title, body: f.pull.body, draft: f.pull.draft,
     state: f.pull.state === 'open' ? 'open' : 'closed', merged: f.pull.state === 'merged', html_url: pullUrl(f.pull.number),
-    head: { ref: f.pull.branch, sha: f.head(), repo: { full_name: REPO } }, base: { ref: 'main' }, updated_at: 'then',
+    head: { ref: f.pull.branch, sha: f.head(), repo: { full_name: REPO } }, base: { ref: f.pull.base ?? 'main' }, updated_at: 'then',
   }),
   get_check_runs: (f) => ({ total_count: f.checks.length, check_runs: f.checks.map((c) => ({ name: c.name, status: c.ok === undefined ? 'queued' : 'completed', ...(c.ok === undefined ? {} : { conclusion: c.ok ? 'success' : 'failure' }) })) }),
   get_status: (f) => ({ sha: f.head(), total_count: 0, statuses: [] }),
@@ -239,8 +247,7 @@ const GITHUB: Record<string, Tool> = {
   // An answer is published at once, and is a comment of the token's owner like any other.
   add_reply_to_pull_request_comment: (f, a) => ({ id: f.reply(Number(a.commentId), text(a.body)).id, in_reply_to: a.commentId }),
   merge_pull_request: (f, a) => {
-    if (a.expectedHeadSha !== f.head()) throw new ForgeRefusal('Head branch was modified');
-    f.pull.state = 'merged';
+    f.merge(text(a.expectedHeadSha));
     return { merged: true };
   },
   pull_request_read: (f, a) => GITHUB_READS[text(a.method)]!(f, a),
@@ -261,6 +268,10 @@ const ACME: Record<string, Tool> = {
     f.pull.body = text(a.text);
     return { id: f.pull.number };
   },
+  merge_change: (f, a) => {
+    f.merge(text(a.commit));
+    return { ok: true };
+  },
   post_review: (f, a) => {
     const comments = ((a.notes ?? []) as Args[]).map((n): Comment => ({ id: f.id(), author: f.me, path: text(n.file), line: number(n.last), body: text(n.text) }));
     f.reviews.push({ id: f.id(), author: f.me, state: 'COMMENTED', body: text(a.summary), commit: text(a.commit), comments });
@@ -268,7 +279,7 @@ const ACME: Record<string, Tool> = {
   },
   get_change: (f) => ({
     id: f.pull.number, web_url: `https://forge.acme.example/c/${f.pull.number}`, title: f.pull.title, body: f.pull.body,
-    state: f.pull.state === 'open' ? 'opened' : f.pull.state, is_draft: f.pull.draft, source: { branch: f.pull.branch, sha: f.head() }, target: { branch: 'main' },
+    state: f.pull.state === 'open' ? 'opened' : f.pull.state, is_draft: f.pull.draft, source: { branch: f.pull.branch, sha: f.head() }, target: { branch: f.pull.base ?? 'main' },
   }),
   get_change_builds: (f) => ({ count: f.checks.length, builds: f.checks.map((c) => ({ name: c.name, sha: f.head(), status: c.ok === undefined ? 'running' : c.ok ? 'ok' : 'failed' })) }),
   answer_note: (f, a) => ({ id: f.reply(Number(a.note), text(a.text)).id }),

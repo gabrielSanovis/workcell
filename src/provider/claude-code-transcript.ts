@@ -242,3 +242,6 @@ export function personMessage(query: PersonMessageQuery): PersonMessageAnswer {
   const { transcript } = query;
   return transcript === undefined ? inAnyProject(query) : inFile({ ...query, transcript });
 }
+
+/** `source` of `SessionStart`: `fork` is `--fork-session`, `/fork` and `/branch`. It does not say of which session. */
+export const isCopy = (input: unknown): boolean => typeof input === 'object' && input !== null && (input as { source?: unknown }).source === 'fork';

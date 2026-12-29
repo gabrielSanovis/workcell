@@ -38,7 +38,8 @@ export interface Machine {
   name: string;
   station: string;
   version: string;
-  tooling: Tooling;
+  /** Absent in a machine that is only its own text. */
+  tooling?: Tooling;
   engine?: Engine;
   operator: 'claude-code';
   can: Operation[];

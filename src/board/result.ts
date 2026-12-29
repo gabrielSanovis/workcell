@@ -23,6 +23,8 @@ export interface HookPayload {
   error?: unknown;
   /** The session the call was made in, as the provider gives it to the hook. */
   session_id?: string;
+  /** What the factory's hook knows of the session: a copy of another one, a call of a subagent, and the id of the batch it recorded, or ''. */
+  factory?: { forked: boolean; subagent: boolean; batch: string };
 }
 
 export type ResultOutcome =

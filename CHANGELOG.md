@@ -87,17 +87,30 @@ estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração m
   - the variables with the keys are removed from the environment of each command. In PowerShell, outside auto mode, this
     makes Claude Code ask about every command; `hideKeys: false` in the forge target turns it off, and leaves the keys
     visible to any program the agent runs;
-  - the factory does not merge.
+  - a merge goes out only under the conditions described below.
 
   A factory without a forge generates the same files, except for the engine's bundles and the hooks' messages in the
   manifest.
-- **A preset that goes up to the reviewed pull request,** `presets/sdlc` (#170, spec 009): the lines of the example
-  preset plus `implement` and `review`. A ticket, or a Bug that `decide` sent by `route: direct`, becomes a draft pull
+- **A preset that goes up to the pull request,** `presets/sdlc` (#170, spec 009): the lines of the example
+  preset plus `implement`, `review` and `merge`. A ticket, or a Bug that `decide` sent by `route: direct`, becomes a draft pull
   request and then a review; `route: rework` takes it back to `implement`, and a change that touches a business rule takes a Bug
   back to `decide`. It needs engine 0.44.0 and a plant with a forge. The guide has a new section, "Pull requests and reviews",
   with the plant, the permissions of the token and what to do when something stops halfway. `presets/example` does not change.
 - `factory-repo` has one more read, `branch_diff` (#170): the diff of a commit of the item against the base, in pieces when
   it is long. The inspectors use it, since they have no shell and the pull request may not exist yet.
+- **The factory can merge a pull request, and a person confirms each one** (#172, spec 009). The hook refuses it, naming what is
+  missing, unless the pull request is open and not a draft, the factory reviewed that commit in a session that did not make the
+  change and found nothing above `low`, its checks pass, every changed path has low `impact`, and git has the change. The pull request and the checks
+  are read again once the merge is on the board, so the question shows the base of now. No approval goes around a condition; a
+  person can still merge in the forge. The new read `merge_check` of `factory-repo` shows the same conditions, and the station
+  `merge` of `presets/sdlc` uses both. Where the token cannot read the checks, as may happen in a private repository, the merge
+  stays with a person, in the forge.
+- `pullRequest: merged` is now a place for a product (#172). The item enters it when the factory merges, or when the board first reads
+  a pull request a person merged into the base. In a plant that gives `merged` a status in the tracker, `/factory-merge` after
+  that moves only the issue.
+- `/factory-review` warns when its session made the change, or is a copy of a conversation: that review does not count for a
+  merge (#172).
+- For preset authors (#172): `tooling` is optional in a machine that has a text of its own.
 
 ## 0.43.1
 

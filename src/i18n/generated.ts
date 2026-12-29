@@ -18,6 +18,7 @@ export const en = {
   'generated.delivery.pullRequest': `- \`{produces}\` is in the pull request: \`open_pull_request\` delivers it, in the state \`{place}\`, or
   \`update_pull_request\` when the item already has one open.`,
   'generated.delivery.review': '- `{produces}` is a review of the pull request: `submit_review` delivers it.',
+  'generated.delivery.merge': '- `{produces}` is the merged pull request: `merge` delivers it.',
   'generated.delivery.andStatus': ` The transition to \`{produces}\` is the
   last write.`,
   'generated.delivery.someStatus': ` In {tracked}, the transition to \`{produces}\` is the
@@ -33,6 +34,11 @@ export const en = {
   'generated.git.commit': 'commits only the files in `paths`',
   'generated.git.push_branch': 'sends the branch of the item, up to that commit',
   'generated.git.call': '  - {tool} with `{call}`: {help}',
+  'generated.git.mergeCheck': `
+- What the factory needs to merge: {mergeCheck} with the key and the commit. While a condition does not hold, the
+  merge is refused, and no approval changes it.
+- After the batch is on the board, and right before the call of the \`merge\`, read the checks and then the pull
+  request again: a read made before the batch does not count.`,
   'generated.git.calls': `
 - Changes to the repository, each one a call and never a write of the batch:
 {calls}`,
@@ -59,6 +65,7 @@ export const en = {
   'generated.rule.code.merge': '; the merge goes out only as a write of the approved batch',
   'generated.existing.pullRequest': 'pull request: when the item already has one open, the batch has `update_pull_request`, not `open_pull_request`;',
   'generated.existing.reviews': 'review: one of this station on the same commit is not sent again;',
+  'generated.existing.merge': 'merge: when the pull request is already merged into the base, there is no `merge`, and the batch has only the transition, if there is one;',
   'generated.step.repository': `Commit and send the branch with the calls of the section "Repository", before the inspection: the batch names
    the commit, and the inspector reads it.`,
   'generated.status.byType': 'in {type}, "{status}"',
@@ -105,6 +112,7 @@ export const en = {
   <field name="summary">Trim the pasted email</field>
   <field name="description"><p>Removes the spaces before validating.</p></field>
 </write>`,
+  'generated.example.merge': '<write op="merge" issue="{project}-123" commit="[full hash]" />',
   'generated.example.review': `<write op="submit_review" issue="{project}-123" commit="[full hash]">
   <field name="comment"><p>The empty value passes.</p></field>
   <finding id="f1" severity="high" path="src/login.ts" line="42">
@@ -143,6 +151,7 @@ order they will be recorded, and the content of each field.
    \`{getItem}\`; the type is the one of the item's origin. It does not exist in
    {tracker} yet: use the key \`local-<n>\` in the batch, and its writes stay on the board to
    be pushed later, as a new issue, with the person's approval.`,
+  'generated.step.machineText': 'Work as the text about the machine says.{projectSkills}{params}{about}',
   'generated.step.machine': `Work with the machine: read \`{skillFile}\` and follow its instructions; if it
    asks for another skill, read \`{otherSkillFile}\` the same way.{projectSkills}{params}{about}`,
   'generated.step.projectSkills': `
@@ -459,6 +468,7 @@ export const ptBR: Record<keyof typeof en, string> = {
   'generated.delivery.pullRequest': `- \`{produces}\` está no pull request: \`open_pull_request\` o entrega, no estado \`{place}\`, ou
   \`update_pull_request\` quando o item já tem um aberto.`,
   'generated.delivery.review': '- `{produces}` é uma revisão do pull request: `submit_review` o entrega.',
+  'generated.delivery.merge': '- `{produces}` é o pull request com o merge feito: `merge` o entrega.',
   'generated.delivery.andStatus': ` A transição para \`{produces}\` é a
   última escrita.`,
   'generated.delivery.someStatus': ` Em {tracked}, a transição para \`{produces}\` é a
@@ -474,6 +484,11 @@ export const ptBR: Record<keyof typeof en, string> = {
   'generated.git.commit': 'commita só os arquivos de `paths`',
   'generated.git.push_branch': 'envia a branch do item, até esse commit',
   'generated.git.call': '  - {tool} com `{call}`: {help}',
+  'generated.git.mergeCheck': `
+- O que a fábrica exige para o merge: {mergeCheck} com a chave e o commit. Enquanto uma condição não valer, o
+  merge é recusado, e nenhum aval muda isso.
+- Com o lote já no board, e logo antes da chamada do \`merge\`, leia de novo os checks e depois o pull
+  request: uma leitura feita antes do lote não conta.`,
   'generated.git.calls': `
 - Mudanças no repositório, cada uma uma chamada e nunca uma escrita do lote:
 {calls}`,
@@ -500,6 +515,7 @@ export const ptBR: Record<keyof typeof en, string> = {
   'generated.rule.code.merge': '; o merge só sai como escrita do lote aprovado',
   'generated.existing.pullRequest': 'pull request: quando o item já tem um aberto, o lote leva `update_pull_request`, não `open_pull_request`;',
   'generated.existing.reviews': 'revisão: uma desta estação no mesmo commit não é enviada de novo;',
+  'generated.existing.merge': 'merge: quando o merge do pull request para a base já foi feito, não há `merge`, e o lote tem só a transição, se houver;',
   'generated.step.repository': `Commite e envie a branch com as chamadas da seção "Repositório", antes da inspeção: o lote diz o
    commit, e o inspetor o lê.`,
   'generated.status.byType': 'em {type}, "{status}"',
@@ -546,6 +562,7 @@ export const ptBR: Record<keyof typeof en, string> = {
   <field name="summary">Limpar o e-mail colado</field>
   <field name="description"><p>Remove os espaços antes de validar.</p></field>
 </write>`,
+  'generated.example.merge': '<write op="merge" issue="{project}-123" commit="[hash completo]" />',
   'generated.example.review': `<write op="submit_review" issue="{project}-123" commit="[hash completo]">
   <field name="comment"><p>O valor vazio passa.</p></field>
   <finding id="f1" severity="high" path="src/login.ts" line="42">
@@ -584,6 +601,7 @@ em que serão gravadas, e o conteúdo de cada campo.
    \`{getItem}\`; o tipo é o da origem do item. Ele ainda não existe no
    {tracker}: use a chave \`local-<n>\` no lote, e as escritas dele ficam no board para
    subir depois, como issue nova, com o aval da pessoa.`,
+  'generated.step.machineText': 'Trabalhe como diz o texto sobre a máquina.{projectSkills}{params}{about}',
   'generated.step.machine': `Trabalhe com a máquina: leia \`{skillFile}\` e siga as instruções dela; se ela
    pedir outra skill, leia \`{otherSkillFile}\` do mesmo jeito.{projectSkills}{params}{about}`,
   'generated.step.projectSkills': `

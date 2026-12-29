@@ -133,6 +133,8 @@ test('a review or a merge of a commit that is not the head is refused', async (t
   for (const [station, lote] of [['review', reviewLote(second)], ['finish', `<write op="merge" issue="DEMO-1" commit="${second}"></write>`]] as const) {
     await assert.rejects(p.batch(station, lote), /stale-pull-request: the commit [0-9a-f]+ is not the head/);
   }
+  p.forge.pull.draft = false;
+  await p.call(...p.pullRead());
   const { calls } = await p.batch('finish', `<write op="merge" issue="DEMO-1" commit="${first}"></write>`);
   await p.send(calls[0]!, 'finish');
   assert.equal((await p.code()).pullRequest!.state, 'merged');

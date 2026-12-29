@@ -7,18 +7,43 @@ person can still merge in the forge. If all hold, [a person confirms](#a-person-
 
 ## Conditions
 
-All are about one commit, the head of the pull request, which is also the `commit` of the call.
+All are about one commit, the head of the pull request, which is also the `commit` of the call. The code is in
+`src/repository/merge-conditions.ts`: the hook and `merge_check` run the same one.
 
-| # | Condition | Read from | Message |
+| # | Condition | Read from | Name in the report |
 |---|---|---|---|
-| 1 | the pull request is open, is not a draft, and its base is the target's `base` | the board, read after the review | `merge.notMergeable` |
-| 2 | the factory published a review of this commit, and its report does not end with a route back | `code.reviews` | `merge.noReview` |
-| 3 | that review came from another session than the implementation | see [Another session](#another-session) | `merge.sameSession` |
-| 4 | the checks of this commit pass, and there is at least one | `code.checks` | `merge.checks` |
-| 5 | every changed path has low impact | see [Impact](#impact) | `merge.impact`, with the paths |
-| 6 | the commit and the base's commit on the remote are here, and the diff between them is not empty | git, see [Impact](#impact) | `merge.unknownCommit` |
+| 1 | the pull request is open, is not a draft, and its base is the target's `base` | the board, [read after](#when-the-reads-are-made) the review and the batch of the merge | `pullRequest` |
+| 2 | the factory published a review of this commit, and its report neither ends with a route back nor has a finding above `low` | `code.reviews` | `review` |
+| 3 | that review came from another session than the implementation | see [Another session](#another-session) | `session` |
+| 4 | the checks of this commit pass, and there is at least one | `code.checks`, [read after](#when-the-reads-are-made) the batch of the merge | `checks` |
+| 5 | every changed path has low impact | see [Impact](#impact) | `impact`, with the paths |
+| 6 | the commit and the base's commit on the remote are here, and the diff between them is not empty | git, see [Impact](#impact) | `commits` |
 
-Anything not known fails: a read that was not made, a commit without a session, a path without a level.
+Anything not known fails: a read that was not made, a commit without a session, a path without a level. When
+git cannot tell the change, 3 and 5 fail with 6. With two factory reviews of the same commit, the last one counts.
+
+**A serious finding refuses the merge by itself.** The review's inspection asks for a route back with a `high` or
+`medium` finding, but an inspector is a model: a report without the line would pass as clean. The severities are on the
+board, so the code looks at them too.
+
+### When the reads are made
+
+The base of a pull request can change in the forge with no new commit, and the merge would go to the new one while the question
+still shows the old one. So the board has to have read the pull request, and every part of the checks, **after
+the batch of the merge was recorded**. The hook compares with the instant of the write it is about to let go.
+
+| Moment | Who | The reads have to come after |
+|---|---|---|
+| before the batch | the station and its inspector, with `merge_check` | the review, for the pull request |
+| the batch is on the board | `merge_check`, when the merge of that commit waits there | the batch too |
+| the call | the hook | the batch too |
+
+The order of the station is then: read, `merge_check`, inspection, batch, read again (the checks, then the pull request), and
+the call. What changes in the forge between that last read and the click is not seen, except a push, which the expected head catches.
+
+**Checks the token cannot read** are not known to pass. GitHub offers no permission for them to fine-grained tokens, so in a
+private repository the factory refuses, says why, and **the person merges in the forge** (decided by the owner). Another way
+to read them is #173.
 
 The call always carries the commit as the expected head, so a push after the check makes the forge refuse
 the merge.
@@ -30,7 +55,12 @@ it. The hook stores it on the board with what the session did:
 
 - `code.commits[].session`: the session that made each commit;
 - `code.deliveries[].session`: the one that opened or updated the pull request;
-- `code.reviews[].session`: the one that published the review.
+- `code.reviews[].session`: the one that published the review, and `origin`, how: `station` when the same session
+  recorded the batch of that review, `other-batch` when it sent the one of another session, `fork` or `subagent`. Only `station` counts.
+
+**The batch is compared by its id** (the hash of the station, the issue and the text), which the hook keeps in the session
+that recorded it, and not by the name of the station. The board keeps one review of the item at a time, so another session, the author's included,
+may have recorded its own in the place of the one this session wrote.
 
 The condition: the review's session is in none of the other two lists, for all the commits between the
 base and the head. A commit that is not in `code.commits` (a person pushed it by hand) has no known
@@ -79,7 +109,8 @@ path.
 
 **The levels come from the base branch:** the engine reads the generated `manifest.json` as committed in the
 same base commit (`git show <base>:.claude/factory/manifest.json`). A change to the levels in this pull request, or in a
-file not committed, does not count for this pull request.
+file not committed, does not count for this pull request. Without that file there, or with levels in another shape, every path is
+`high`. The `pipelines` and `ci` of both the base and the manifest here count.
 
 **What it does not see:** a low path that matters more than its folder says, such as a document the build
 reads. The levels are the owner's judgment, by folder.
@@ -105,16 +136,25 @@ so they are strong as a filter before a person and would be weak alone.
 
 ## The station
 
-Part 9: `merge`, the last of the line, receives `review-report` and delivers `merged`, a
+`merge`, the last of the line, receives `review-report` and delivers `merged`, a
 product that lives in `pullRequest: merged`. Its batch is one write:
 
 ```html
 <write op="merge" issue="SHOP-12" commit="4f1c0a9d2b7e8c6a5d3f1e0b9c8a7d6e5f4a3b2c"/>
 ```
 
+The machine has no skill of a pack: its text is all it needs, so `tooling` became optional in a machine with a text.
+
 Its machine reads the pull request, the checks and the statuses, calls `merge_check` of `factory-repo`, and
 records the batch only if every condition holds; otherwise it says which one failed and leaves the merge to
-a person. When `verify` (#88) arrives, it comes before this station, or takes its place.
+a person.
+
+**When a person already merged,** the read of the pull request moves the item on the board, but not the issue in the
+tracker. In a plant that gives `merged` a status there, the station then records only the transition, and its inspection
+accepts that batch if the pull request is merged into the target's `base`; the conditions above are of a merge that did not happen yet. In a private
+repository, where a person always merges, this is how the issue gets its status. Without a status there is no batch.
+
+When `verify` (#88) arrives, it comes before this station, or takes its place.
 
 **In the forge:** the base protected, with pull requests and the CI's checks required. If the protection also
 requires an approval, a person has to give it, because the factory never approves

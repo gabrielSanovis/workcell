@@ -1,17 +1,11 @@
 import type { ItemCode, ManifestForgeTarget } from '../board/code.js';
 import { resolveAddress } from '../repository/address.js';
-import { createGit, type Git, nulList } from '../repository/git.js';
+import { changedPaths, mergeBase } from '../repository/changes.js';
+import { createGit } from '../repository/git.js';
 import { pathMatcher } from '../repository/guard-files.js';
 import { fetchHeads } from '../repository/remote.js';
 
 /** What git says of a change before it goes out (spec 009, contracts/guards.md). */
-
-/** The paths between two commits, whatever the configuration of the person says: a file moved or deleted counts. */
-async function changedPaths(git: Git, from: string, to: string): Promise<string[]> {
-  return nulList(await git.run(['diff-tree', '-r', '--no-renames', '--ignore-submodules=none', '--no-ext-diff', '--name-only', '-z', from, to]));
-}
-
-const mergeBase = async (git: Git, a: string, b: string): Promise<string> => (await git.run(['merge-base', a, b])).trim();
 
 /**
  * The files of the CI a push of `commit` changes, against what the branch has on the remote now, or against

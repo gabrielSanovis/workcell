@@ -1,7 +1,7 @@
 import type { ProviderAdapter } from './adapter.js';
 import { GUARD_FILES } from './claude-code-guard-files.js';
 import { EDIT_TOOLS, editedFile, SHELL_TOOLS, shellCommand, withoutVariablesLine, withShellCommand } from './claude-code-shell.js';
-import { personMessage } from './claude-code-transcript.js';
+import { isCopy, personMessage } from './claude-code-transcript.js';
 
 /**
  * The part of the provider the hooks and `factory-repo` use while they run. The whole adapter (`registry.ts`) brings the
@@ -9,9 +9,9 @@ import { personMessage } from './claude-code-transcript.js';
  */
 export type HooksProvider = Pick<
   ProviderAdapter,
-  'personMessage' | 'guardFiles' | 'shellTools' | 'editTools' | 'shellCommand' | 'withShellCommand' | 'editedFile' | 'withoutVariablesLine'
+  'personMessage' | 'isCopy' | 'guardFiles' | 'shellTools' | 'editTools' | 'shellCommand' | 'withShellCommand' | 'editedFile' | 'withoutVariablesLine'
 >;
 
 export function getHooksProvider(): HooksProvider {
-  return { personMessage, guardFiles: GUARD_FILES, shellTools: SHELL_TOOLS, editTools: EDIT_TOOLS, shellCommand, withShellCommand, editedFile, withoutVariablesLine };
+  return { personMessage, isCopy, guardFiles: GUARD_FILES, shellTools: SHELL_TOOLS, editTools: EDIT_TOOLS, shellCommand, withShellCommand, editedFile, withoutVariablesLine };
 }

@@ -22,7 +22,7 @@ export interface Vendored {
 function rootsByPack(model: FactoryModel): Map<string, { skill: string; machine: Machine }[]> {
   const byPack = new Map<string, { skill: string; machine: Machine }[]>();
   for (const { machine } of model.setups) {
-    if (!('pack' in machine.tooling)) continue;
+    if (!machine.tooling || !('pack' in machine.tooling)) continue;
     const list = byPack.get(machine.tooling.pack) ?? [];
     list.push({ skill: machine.tooling.skill, machine });
     byPack.set(machine.tooling.pack, list);
@@ -31,7 +31,7 @@ function rootsByPack(model: FactoryModel): Map<string, { skill: string; machine:
 }
 
 export function rootSkills(model: FactoryModel): string[] {
-  return [...new Set(model.setups.map((s) => toolingSkill(s.machine)))].sort();
+  return [...new Set(model.setups.flatMap((s) => toolingSkill(s.machine) ?? []))].sort();
 }
 
 /**
@@ -89,7 +89,7 @@ function filesThatDiffer(now: Record<string, string>, locked: Record<string, str
 async function localSkills(model: FactoryModel): Promise<OwnedFile[]> {
   const out: OwnedFile[] = [];
   for (const { machine } of model.setups) {
-    if (!('local' in machine.tooling)) continue;
+    if (!machine.tooling || !('local' in machine.tooling)) continue;
     const dir = join(model.root, machine.tooling.local);
     for (const rel of await listFiles(dir)) {
       const content = await readFile(join(dir, rel));

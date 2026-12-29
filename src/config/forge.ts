@@ -130,11 +130,11 @@ export function readPlantTargets(r: Reader, value: unknown): PlantTargets | unde
 }
 
 const PLACE = 'pullRequest';
-const PLACES: readonly ForgePlace[] = ['draft', 'ready', 'review'];
+const PLACES: readonly ForgePlace[] = ['draft', 'ready', 'review', 'merged'];
 /** Places the spec keeps for an issue that is not done: refused now, saying which one brings them. */
-const RESERVED_PLACES: Readonly<Record<string, string>> = { description: '#91', comment: '#91, #92', merged: '#76' };
+const RESERVED_PLACES: Readonly<Record<string, string>> = { description: '#91', comment: '#91, #92' };
 
-/** `products.<p>.lives.<forge>`: `{ pullRequest: draft | ready | review }`, the same for every issue type. */
+/** `products.<p>.lives.<forge>`: `{ pullRequest: draft | ready | review | merged }`, the same for every issue type. */
 export function readForgePlace(r: Reader, product: string, field: string, value: unknown, forge: ForgeTarget): void {
   const place = r.record(value, field);
   if (!place) return;

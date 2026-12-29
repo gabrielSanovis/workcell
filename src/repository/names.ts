@@ -14,4 +14,5 @@ export const GIT_WRITES: Readonly<Record<EngineOperation, WriteTool>> = {
 /** The reads of the server: they pass in every station, and the inspectors have them. */
 export const BRANCH_STATUS = 'branch_status';
 export const BRANCH_DIFF = 'branch_diff';
-export const GIT_READS: readonly string[] = [BRANCH_STATUS, BRANCH_DIFF];
+export const MERGE_CHECK = 'merge_check';
+export const GIT_READS: readonly string[] = [BRANCH_STATUS, BRANCH_DIFF, MERGE_CHECK];
