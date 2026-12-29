@@ -192,7 +192,7 @@ export class ForgeCall {
     const { project, io, manifest } = this.ctx;
     const commit = s(write.attrs?.commit);
     const { git, prefix } = await openRepository(project, io.env, this.target.keyVariables);
-    const report = await mergeReport({ git, prefix, target: this.target, stations: manifest.stations, isGuardFile: guardMatcher(prefix), branch: s(item.code?.branch), code: item.code, commit });
+    const report = await mergeReport({ git, prefix, target: this.target, stations: manifest.stations, isGuardFile: guardMatcher(prefix), branch: s(item.code?.branch), code: item.code, commit, recordedAt: write.at });
     if (!report.ready) return this.deny('hooks.forge.merge', { commit: commit.slice(0, 12), conditions: conditionLines(report.conditions.filter(({ holds }) => !holds)) });
     this.conditions = conditionLines(report.conditions);
     return undefined;

@@ -230,7 +230,8 @@ number in place of the pull request number runs the same station tests with no e
   ([contracts/guards.md](contracts/guards.md#guard-files)), and `commit` MUST refuse them.
 - **FR-013**: `merge` MUST be `irreversible` in every adapter, with the reviewed commit as the
   expected head. The hook MUST refuse it unless every condition of [contracts/merge.md](contracts/merge.md)
-  holds: reviewed by another session at that commit, checks passing on it, and only paths of low impact. When they hold, a person MUST still
+  holds: reviewed by another session at that commit, with no way back and no finding above `low`, checks passing on it, and only
+  paths of low impact, with the pull request and the checks read after the batch of the merge was recorded. When they hold, a person MUST still
   confirm it: the hook answers `ask`, never `allow`.
 - **FR-029**: The impact of a change MUST be computed by the engine from the paths of the diff and the
   levels committed in the base branch. The base MUST be the commit the remote has at that moment, never a

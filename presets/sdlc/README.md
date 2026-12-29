@@ -39,8 +39,9 @@ The other stations are the example's. Only `decide` differs: it also receives an
 `ready` again.
 
 `merge` prepares the merge, and the engine decides whether it may happen: the pull request is open and not a draft, another
-session reviewed that commit, its checks pass, and every changed path has low impact in the plant. A person confirms each one. When
-a condition does not hold, a person merges in the forge, and the item goes on the same way. The conditions are in the guide, under
+session reviewed that commit and found nothing above `low`, its checks pass, and every changed path has low impact in the
+plant. A person confirms each one. When a condition does not hold, a person merges in the forge, and the item goes on the same way; when the plant gives
+`merged` a status in the tracker, `/factory-merge` after it moves the issue. The conditions are in the guide, under
 [When the factory may merge](../../docs/guide.md#when-the-factory-may-merge).
 
 `review` should run in a session of its own, so that the reviewer does not carry the context of who wrote the

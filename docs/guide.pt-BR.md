@@ -629,14 +629,15 @@ desliga a trava, e qualquer programa que o agente rodar consegue ler as chaves. 
 A estação `merge` prepara o merge de um pull request revisado, e **você confirma cada um**, na hora: um aval dado
 antes não vale, e nada na planta desliga a pergunta. Antes de perguntar, a fábrica confere seis condições sobre o commit
 na ponta do pull request. Uma que não vale recusa o merge, com o que foi encontrado, e nenhum aval contorna isso. Você
-ainda pode fazer o merge no GitHub, e a próxima leitura do pull request leva o item para `merged` do mesmo jeito.
+ainda pode fazer o merge no GitHub, e a próxima leitura do pull request leva o item para `merged` do mesmo jeito, se ele foi
+para a `base`.
 
 | Condição | O que costuma resolver |
 |---|---|
-| o pull request está aberto, não é rascunho, vai para a `base` e foi lido depois da revisão | marque o rascunho como pronto no GitHub: a fábrica não marca. Uma planta com `change` em `pullRequest: ready` já o abre pronto |
-| a fábrica revisou este commit, e a última revisão não tem `route` de volta | `/factory-review` de novo depois de cada push |
+| o pull request está aberto, não é rascunho, vai para a `base` e foi lido depois da revisão e da gravação do lote do merge | marque o rascunho como pronto no GitHub: a fábrica não marca. Uma planta com `change` em `pullRequest: ready` já o abre pronto |
+| a fábrica revisou este commit, e a última revisão não tem `route` de volta nem achado acima de `low` | corrija o que ela achou na `/factory-implement`, e `/factory-review` de novo depois de cada push |
 | a revisão veio de uma sessão que não fez a mudança | uma sessão nova para cada estação |
-| há checks neste commit, e eles passam | espere por eles e leia o pull request de novo |
+| há checks neste commit, eles passam e foram lidos depois da gravação do lote do merge | espere por eles e leia de novo os checks e o pull request |
 | todo caminho alterado tem impacto baixo | nada: uma pessoa faz o merge |
 | o commit e a base estão no seu clone, e há uma mudança entre eles | a `/factory-implement` os traz |
 
@@ -647,6 +648,8 @@ ainda pode fazer o merge no GitHub, e a próxima leitura do pull request leva o 
   sem `impact`, a fábrica nunca faz merge. Os arquivos da fábrica e os que o GitHub obedece (`.github/**`) são sempre `high`. Valem os
   níveis que estão na branch base: um pull request não consegue baixar os dele.
 - **Num repositório privado** o token em geral não consegue ler os checks do CI, e então o merge é sempre seu, no GitHub.
+- **Depois do seu merge no GitHub,** a `/factory-merge` muda o status da issue no tracker, com só essa escrita para confirmar. Só faz
+  diferença se a sua planta dá um status a `merged`: `merged: { lives: { jira: { status: Done }, code: { pullRequest: merged } } }`.
 
 O registro prova que duas sessões participaram, não que a revisão foi boa: ele é um arquivo no seu computador. Por isso
 uma pessoa confirma, e a proteção da branch base continua ligada.

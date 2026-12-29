@@ -11,7 +11,7 @@ import { commit } from './commit.js';
 import { type RepoContext, repoContext } from './context.js';
 import { branchDiff } from './diff.js';
 import { RepoError } from './error.js';
-import { mergeReport } from './merge-conditions.js';
+import { mergeRecordedAt, mergeReport } from './merge-conditions.js';
 import { MERGE_CHECK, REPO_SERVER } from './names.js';
 import { pushBranch } from './push.js';
 
@@ -76,7 +76,7 @@ export function createRepoServer({ root, env = process.env }: RepoServerDeps): M
       inputSchema: { issue, commit: z.string().describe(tRepo('repo.tool.mergeCheck.commit')) },
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
-    ({ issue: key, commit: sha }) => answer(key, (ctx) => mergeReport({ ...ctx, code: ctx.item.code, commit: sha })),
+    ({ issue: key, commit: sha }) => answer(key, (ctx) => mergeReport({ ...ctx, code: ctx.item.code, commit: sha, recordedAt: mergeRecordedAt(ctx.item.writes, sha) })),
   );
   server.registerTool(
     'start_branch',

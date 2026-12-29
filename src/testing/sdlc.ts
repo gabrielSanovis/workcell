@@ -50,7 +50,8 @@ export const ACME_KIND: ForgeKind = {
 
 const lives = (status: string): string => `{ lives: { jira: { status: "${status}" } } }`;
 
-const plantOf = ({ target }: ForgeKind): string => `schemaVersion: 4
+/** `mergedStatus`: the status the plant gives to `merged` in the tracker; without it, the issue keeps the one it has. */
+const plantOf = ({ target }: ForgeKind, mergedStatus?: string): string => `schemaVersion: 4
 name: shop
 preset:
   uses: ./factory/preset
@@ -77,7 +78,7 @@ products:
   ready: ${lives('Ready for dev')}
   change: { lives: { code: { pullRequest: draft } } }
   review-report: { lives: { code: { pullRequest: review } } }
-  merged: { lives: { code: { pullRequest: merged } } }
+  merged: { lives: { ${mergedStatus === undefined ? '' : `jira: { status: "${mergedStatus}" }, `}code: { pullRequest: merged } } }
 `;
 
 function filesOf(dir: string): Record<string, string> {
@@ -92,17 +93,17 @@ function packOf(preset: Record<string, string>): Record<string, string> {
 }
 
 /** The files of the plant with its preset, the engine it asks for and its pack of skills. */
-export function sdlcPlant(kind: ForgeKind) {
+export function sdlcPlant(kind: ForgeKind, mergedStatus?: string) {
   const preset = filesOf(presetSdlcDir());
   const inPlant = Object.entries({ ...preset, ...kind.preset }).map(([path, text]) => [`factory/preset/${path}`, text]);
   return {
-    plant: { 'factory/factory.yaml': plantOf(kind), ...(Object.fromEntries(inPlant) as Record<string, string>) },
+    plant: { 'factory/factory.yaml': plantOf(kind, mergedStatus), ...(Object.fromEntries(inPlant) as Record<string, string>) },
     setting: { motorVersion: exampleEngine(presetSdlcDir()), pack: packOf(preset) },
   };
 }
 
-export async function sdlcSession(t: Parameters<typeof forgeSession>[0], kind: ForgeKind) {
-  const p = await forgeSession(t, { ...sdlcPlant(kind), answer: kind.answer });
+export async function sdlcSession(t: Parameters<typeof forgeSession>[0], kind: ForgeKind, mergedStatus?: string) {
+  const p = await forgeSession(t, { ...sdlcPlant(kind, mergedStatus), answer: kind.answer });
   return { ...p, readAll: () => readAll(p, kind) };
 }
 
@@ -133,7 +134,8 @@ export function flowOf(kind: ForgeKind) {
   const deliver = async (p: SdlcSession, station: string, lote: string): Promise<number> => {
     const before = (await p.item()).writes.length;
     await p.batch(station, lote);
-    if (station === 'review') await p.readAll();
+    // A review and a merge need reads made after their batch.
+    if (station === 'review' || station === 'merge') await p.readAll();
     const after = (await p.item()).writes.length;
     assert.ok(after > before, 'the batch is on the board');
     let asked = 0;

@@ -36,7 +36,9 @@ export const en = {
   'generated.git.call': '  - {tool} with `{call}`: {help}',
   'generated.git.mergeCheck': `
 - What the factory needs to merge: {mergeCheck} with the key and the commit. While a condition does not hold, the
-  merge is refused, and no approval changes it.`,
+  merge is refused, and no approval changes it.
+- After the batch is on the board, and right before the call of the \`merge\`, read the checks and then the pull
+  request again: a read made before the batch does not count.`,
   'generated.git.calls': `
 - Changes to the repository, each one a call and never a write of the batch:
 {calls}`,
@@ -63,7 +65,7 @@ export const en = {
   'generated.rule.code.merge': '; the merge goes out only as a write of the approved batch',
   'generated.existing.pullRequest': 'pull request: when the item already has one open, the batch has `update_pull_request`, not `open_pull_request`;',
   'generated.existing.reviews': 'review: one of this station on the same commit is not sent again;',
-  'generated.existing.merge': 'merge: when the pull request is already merged, there is no `merge`;',
+  'generated.existing.merge': 'merge: when the pull request is already merged into the base, there is no `merge`, and the batch has only the transition, if there is one;',
   'generated.step.repository': `Commit and send the branch with the calls of the section "Repository", before the inspection: the batch names
    the commit, and the inspector reads it.`,
   'generated.status.byType': 'in {type}, "{status}"',
@@ -484,7 +486,9 @@ export const ptBR: Record<keyof typeof en, string> = {
   'generated.git.call': '  - {tool} com `{call}`: {help}',
   'generated.git.mergeCheck': `
 - O que a fábrica exige para o merge: {mergeCheck} com a chave e o commit. Enquanto uma condição não valer, o
-  merge é recusado, e nenhum aval muda isso.`,
+  merge é recusado, e nenhum aval muda isso.
+- Com o lote já no board, e logo antes da chamada do \`merge\`, leia de novo os checks e depois o pull
+  request: uma leitura feita antes do lote não conta.`,
   'generated.git.calls': `
 - Mudanças no repositório, cada uma uma chamada e nunca uma escrita do lote:
 {calls}`,
@@ -511,7 +515,7 @@ export const ptBR: Record<keyof typeof en, string> = {
   'generated.rule.code.merge': '; o merge só sai como escrita do lote aprovado',
   'generated.existing.pullRequest': 'pull request: quando o item já tem um aberto, o lote leva `update_pull_request`, não `open_pull_request`;',
   'generated.existing.reviews': 'revisão: uma desta estação no mesmo commit não é enviada de novo;',
-  'generated.existing.merge': 'merge: quando o pull request já teve o merge feito, não há `merge`;',
+  'generated.existing.merge': 'merge: quando o merge do pull request para a base já foi feito, não há `merge`, e o lote tem só a transição, se houver;',
   'generated.step.repository': `Commite e envie a branch com as chamadas da seção "Repositório", antes da inspeção: o lote diz o
    commit, e o inspetor o lê.`,
   'generated.status.byType': 'em {type}, "{status}"',

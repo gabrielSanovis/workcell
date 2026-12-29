@@ -198,6 +198,7 @@ export async function forgeSession(t: Test, { files = {}, config = FORGE_CONFIG,
   return {
     root, env, git, forge, store, chat, editManifest, hook, ask, run, call, say, item, batch, read, committed, delivered,
     state: () => JSON.parse(readFileSync(join(root, '.claude/factory/state', `${session}.json`), 'utf8')) as Record<string, unknown>,
+    session: () => session,
     /** The same board and files, in another conversation. */
     newSession: (id: string) => (session = id),
   };

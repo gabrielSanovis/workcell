@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import type { ItemCode, ItemPullRequest } from '../board/code.js';
+import type { ItemCode, ItemFinding, ItemPullRequest, Severity } from '../board/code.js';
 import { setLocale } from '../i18n/locale.js';
-import { type Changed, changing, check, failing, fails, ready, T, withImpact } from '../testing/merge.js';
+import { type Changed, changing, check, failing, fails, ready, recorded, T, withImpact } from '../testing/merge.js';
 import { KEY, oneCommit, scenario } from '../testing/repository.js';
 
 /** `merge_check` (docs/specs/009-repository-forge/contracts/merge.md): what the board says. Each condition fails alone, and all of them hold (SC-009). */
@@ -19,7 +19,7 @@ scenario('every condition holds: the report says what each one found, and the pa
 scenario('the pull request: one that is over, a draft, another base, another head, or read before the review', async (p) => {
   const commit = await oneCommit(p);
   const cases: [Partial<ItemPullRequest>, RegExp][] = [
-    [{ state: 'closed' }, /#57 is closed/], [{ state: 'merged' }, /#57 is merged/], [{ draft: true }, /is a draft/],
+    [{ state: 'closed' }, /#57 is closed/], [{ state: 'merged' }, /#57 is already merged into main/], [{ state: 'merged', base: 'release' }, /#57 was merged into release, and not into main/], [{ draft: true }, /is a draft/],
     [{ base: 'release' }, /goes to release/], [{ base: undefined as never }, /goes to -/],
     [{ headSha: p.first }, /another commit/], [{ readAt: T.review }, /before its review/],
   ];
@@ -43,6 +43,36 @@ scenario('the review: none of this commit, or a way back in the last one', async
   assert.deepEqual(await failing(p, commit), [], 'the last review of the commit counts');
   await ready(p, commit, { code: { reviews: [clean, back!] } });
   await fails(p, commit, 'review', /rework/);
+}, withImpact());
+
+scenario('the review: a finding above low refuses it, even with no way back', async (p) => {
+  const commit = await oneCommit(p);
+  const finding = (id: string, severity: Severity): ItemFinding => ({ id, severity, path: 'src/a.ts', line: 1 });
+  for (const severity of ['high', 'medium'] as const) {
+    await ready(p, commit, { review: { findings: [finding('f1', 'low'), finding('f2', severity)] } });
+    await fails(p, commit, 'review', new RegExp(`above low: f2 \\(${severity}\\)$`));
+  }
+  await ready(p, commit, { review: { findings: [finding('f1', 'low')] } });
+  assert.deepEqual(await failing(p, commit), [], 'a low finding blocks nothing');
+}, withImpact());
+
+scenario('the reads: once the merge is on the board, the pull request and every part of the checks are read after it', async (p) => {
+  const commit = await oneCommit(p);
+  const [before, batch, after] = [T.read, '2026-12-28T13:00:00.000Z', '2026-12-28T14:00:00.000Z'];
+  const role = (at: string) => ({ sha: commit, state: 'passing', failing: [], at, head: commit });
+  const checks = { sha: commit, state: 'passing', failing: [], readAt: after };
+  await ready(p, commit);
+  assert.deepEqual(await failing(p, commit), [], 'before the batch, the reads after the review are enough');
+  await recorded(p, commit, batch);
+  const old = await failing(p, commit);
+  assert.deepEqual(old.map(([name]) => name), ['pullRequest', 'checks']);
+  for (const [, found] of old) assert.match(found, /before the batch of the merge/);
+  await ready(p, commit, { pr: { readAt: after }, code: { checksRead: { checks: role(after), statuses: role(before) }, checks } as never });
+  await recorded(p, commit, batch);
+  await fails(p, commit, 'checks', /before the batch of the merge/);
+  await ready(p, commit, { pr: { readAt: after }, code: { checksRead: { checks: role(after), statuses: role(after) }, checks } as never });
+  await recorded(p, commit, batch);
+  assert.deepEqual(await failing(p, commit), []);
 }, withImpact());
 
 scenario('the session: the author, a copy, a subagent, the batch of another one, or not known', async (p) => {

@@ -637,14 +637,14 @@ The station `merge` prepares the merge of a reviewed pull request, and **you con
 approval given before counts, and nothing in the plant turns the question off. Before asking, the factory checks six
 conditions about the commit at the head of the pull request. One that does not hold refuses the merge, with what was
 found, and nobody can approve around it. You can still merge on GitHub, and the next read of the pull request takes the item to
-`merged` all the same.
+`merged` all the same, if it went to `base`.
 
 | Condition | What usually solves it |
 |---|---|
-| the pull request is open, is not a draft, goes to `base`, and was read after its review | mark the draft as ready on GitHub: the factory does not. A plant with `change` in `pullRequest: ready` opens it ready |
-| the factory reviewed this commit, and the last review has no `route` back | `/factory-review` again after each push |
+| the pull request is open, is not a draft, goes to `base`, and was read after its review and after the batch of the merge | mark the draft as ready on GitHub: the factory does not. A plant with `change` in `pullRequest: ready` opens it ready |
+| the factory reviewed this commit, and the last review has no `route` back nor a finding above `low` | fix what it found in `/factory-implement`, and `/factory-review` again after each push |
 | the review came from a session that did not make the change | a new session for each station |
-| there are checks on this commit, and they pass | wait for them, and read the pull request again |
+| there are checks on this commit, they pass, and they were read after the batch of the merge | wait for them, and read them and the pull request again |
 | every changed path has low impact | nothing: a person merges |
 | the commit and the base are in your clone, and there is a change between them | `/factory-implement` brings them |
 
@@ -655,6 +655,8 @@ found, and nobody can approve around it. You can still merge on GitHub, and the 
   without `impact` the factory never merges. The files of the factory and the ones GitHub obeys (`.github/**`) are always `high`. The levels
   that count are the ones on the base branch, so a pull request cannot lower its own.
 - **In a private repository** the token usually cannot read the checks of the CI, and then the merge is always yours, on GitHub.
+- **After you merge on GitHub,** `/factory-merge` moves the status of the issue in the tracker, with only that write to confirm. It matters
+  only if your plant gives `merged` a status there: `merged: { lives: { jira: { status: Done }, code: { pullRequest: merged } } }`.
 
 What the record proves is that two sessions took part, not that the review was good: it is a file on your computer. That is why a
 person confirms, and why the protection of the base branch stays on.

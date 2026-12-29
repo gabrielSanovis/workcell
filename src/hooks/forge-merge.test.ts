@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
-import { denied, KEY } from '../testing/forge-session.js';
+import { denied, gitTool, KEY } from '../testing/forge-session.js';
 import { flowOf, GITHUB_KIND, sdlcSession, type SdlcSession } from '../testing/sdlc.js';
 
 /** The hook on a merge, and on the review it depends on (docs/specs/009-repository-forge/contracts/merge.md). */
@@ -24,6 +26,7 @@ async function mergeCall(p: SdlcSession, commit: string) {
   await begin(p, 'merge');
   await p.readAll();
   await p.batch('merge', merge(commit));
+  await p.readAll();
   const item = await p.item();
   const { tool, args } = nextCall(item, item.writes.length - 1)!;
   return { tool, args: args as Record<string, unknown> };
@@ -84,16 +87,93 @@ test('a session that did not write the review only sends it: it does not count',
   await starts(p, 'review');
   await p.readAll();
   await p.batch('review', clean(commit));
-  await p.readAll();
   p.newSession('sender');
+  await publish(p);
+  const [review] = (await p.item()).code!.reviews;
+  assert.deepEqual([review!.session, review!.origin], ['sender', 'other-batch']);
+});
+
+/** Publishes the review that is the last write of the board, from the session of now. */
+async function publish(p: SdlcSession): Promise<void> {
+  await p.readAll();
   const at = (await p.item()).writes.length - 1;
   for (let next = nextCall(await p.item(), at); next; next = nextCall(await p.item(), at)) {
     const made = await p.call(next.tool, next.args as Record<string, unknown>);
     assert.notEqual(made.decision, 'deny', made.reason);
     await p.readAll();
   }
+}
+
+test('the author records the review again before the reviewer publishes theirs: it is not of the reviewer', async (t) => {
+  const { p, commit } = await open(t);
+  const author = p.session();
+  p.newSession('reviewer');
+  await starts(p, 'review');
+  await p.readAll();
+  await p.batch('review', clean(commit).replace('No finding.', 'It does not do what the ticket asks.'));
+  p.newSession(author);
+  await starts(p, 'review');
+  await p.readAll();
+  await p.batch('review', clean(commit));
+  p.newSession('reviewer');
+  await publish(p);
   const [review] = (await p.item()).code!.reviews;
-  assert.deepEqual([review!.session, review!.origin], ['sender', 'other-batch']);
+  assert.deepEqual([review!.session, review!.origin], ['reviewer', 'other-batch']);
+  const { tool, args } = await mergeCall(p, commit);
+  denied(await p.ask(tool, args), /outside the session that wrote it/);
+});
+
+test('a base changed in the forge after the batch: the old read is refused, and the new one shows it', async (t) => {
+  const { p, commit } = await open(t);
+  await begin(p, 'review');
+  await p.readAll();
+  await deliver(p, 'review', clean(commit));
+  await begin(p, 'merge');
+  await p.readAll();
+  await p.batch('merge', merge(commit));
+  p.forge.pull.base = 'release';
+  const item = await p.item();
+  const { tool, args } = nextCall(item, item.writes.length - 1)!;
+  const old = await p.ask(tool, args as Record<string, unknown>);
+  denied(old, /- pull request: #57 was last read before the batch of the merge/);
+  denied(old, /- checks: read before the batch of the merge/);
+  await p.readAll();
+  denied(await p.ask(tool, args as Record<string, unknown>), /goes to release, and the factory merges only to main/);
+  p.forge.pull.base = 'main';
+  await p.readAll();
+  assert.equal((await p.ask(tool, args as Record<string, unknown>)).decision, 'ask');
+});
+
+test('a merge into another branch does not take the item to its product', async (t) => {
+  const { p } = await open(t);
+  p.forge.pull.base = 'release';
+  p.forge.merge();
+  for (const time of ['first', 'second']) {
+    await p.readAll();
+    const { state, code } = await p.item();
+    assert.deepEqual([state, code!.pullRequest!.state], ['change', 'merged'], `the ${time} read`);
+  }
+});
+
+test('a person already merged: the station moves only the status of the issue', async (t) => {
+  const p = await sdlcSession(t, GITHUB_KIND, 'Done');
+  p.forge.checks = [{ name: 'test', ok: true }];
+  const commit = await implemented(p);
+  p.forge.pull.draft = false;
+  p.forge.merge();
+  await begin(p, 'merge');
+  await p.readAll();
+  assert.equal((await p.item()).state, 'merged', 'the read moves the item on the board, and not the issue');
+  const { text } = await p.call(gitTool('merge_check'), { issue: KEY, commit });
+  assert.match(text, /#57 is already merged into main/);
+  assert.equal(await deliver(p, 'merge', `<write op="transition_issue" issue="${KEY}" state="merged" />`), 1, 'one question');
+  const last = (await p.item()).writes.at(-1)!;
+  assert.deepEqual([last.op, last.targets.jira!.status, last.targets.jira!.call!.args.issue_key], ['transition_issue', 'pushed', KEY]);
+  assert.equal(p.state().transitioned, true, 'the station ends');
+  // What the station and its inspector are told.
+  const [skill, inspector] = ['skills/factory-merge/SKILL.md', 'agents/factory-inspector-merge.md'].map((file) => readFileSync(join(p.root, '.claude', file), 'utf8').replace(/\s+/g, ' '));
+  assert.match(skill!, /already merged into the base[^.]*only the transition/);
+  assert.match(inspector!, /already merged into the base[^.]*only the transition/);
 });
 
 test('a merge a person made in the forge takes the item to its product when it is read', async (t) => {

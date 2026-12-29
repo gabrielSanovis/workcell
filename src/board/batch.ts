@@ -49,6 +49,9 @@ export interface BatchResult {
 
 export { BatchError };
 
+/** Identidade do lote (estação, issue e texto): a mesma em cada nova tentativa, e a que o hook guarda na sessão que o gravou. */
+export const batchId = ({ station, issue, lote }: Omit<BatchInput, 'at'>): string => createHash('sha256').update(JSON.stringify([station, issue, lote]), 'utf8').digest('hex');
+
 /** What recording a batch needs besides the store and the manifest. */
 export interface BatchDeps {
   /** Reads the change of a commit, to find the place of each finding of a review. */
@@ -267,7 +270,7 @@ export async function recordBatch(store: BoardStore, manifest: Manifest, input: 
   const ctx: Ctx = { store, manifest, source: sourceOf(manifest), items: new Map(), refs: new Map(), loaded: new Map() };
   const main = await itemFor(ctx, input.issue);
   const warnings = main.changedAtSource ? [tBoard('board.batch.changedAtSource', { issue: input.issue })] : [];
-  const batch = createHash('sha256').update(JSON.stringify([input.station, input.issue, input.lote]), 'utf8').digest('hex');
+  const batch = batchId(input);
   if (main.code) main.code = await withOrder(main.code, render.lote.writes.map((w) => w.attrs.commit), deps.contains);
   const forge = await prepareForge(manifest, input, render.lote.writes, main, (index) => wasSent(main, batch, index, manifest), deps.diff);
   const step: Step = { ctx, render, input, batch, forge, saved: [], contains: deps.contains, replaced: new Map(), created: new Set(), stamp: stationStamp(manifest.factory, input.station, station), result: { items: [], calls: [], waiting: [], skipped: [], warnings } };

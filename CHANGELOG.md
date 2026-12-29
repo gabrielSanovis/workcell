@@ -100,12 +100,14 @@ estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração m
   it is long. The inspectors use it, since they have no shell and the pull request may not exist yet.
 - **The factory can merge a pull request, and a person confirms each one** (#172, spec 009). The hook refuses it, naming what is
   missing, unless the pull request is open and not a draft, the factory reviewed that commit in a session that did not make the
-  change, its checks pass, every changed path has low `impact`, and git has the change. No approval goes around a condition; a
+  change and found nothing above `low`, its checks pass, every changed path has low `impact`, and git has the change. The pull request and the checks
+  are read again once the merge is on the board, so the question shows the base of now. No approval goes around a condition; a
   person can still merge in the forge. The new read `merge_check` of `factory-repo` shows the same conditions, and the station
   `merge` of `presets/sdlc` uses both. Where the token cannot read the checks, as may happen in a private repository, the merge
   stays with a person, in the forge.
 - `pullRequest: merged` is now a place for a product (#172). The item enters it when the factory merges, or when the board first reads
-  a pull request a person merged.
+  a pull request a person merged into the base. In a plant that gives `merged` a status in the tracker, `/factory-merge` after
+  that moves only the issue.
 - `/factory-review` warns when its session made the change, or is a copy of a conversation: that review does not count for a
   merge (#172).
 - For preset authors (#172): `tooling` is optional in a machine that has a text of its own.

@@ -87,6 +87,7 @@ lists.
 | Field | Type | Notes |
 |---|---|---|
 | `item` | tracker key, optional | set with `station`, never by a later call ([R7](research.md#r7-the-station-is-bound-to-one-item)) |
+| `inspection.batch` | string | the id of the batch this session recorded, as in `writes[].batch`; says whether a review it publishes is the one it wrote ([contracts/merge.md](contracts/merge.md#another-session)) |
 | `transitioned` | boolean | already there; a call that delivers a product that lives **only** in the forge sets it too, so that `Stop` ends the station |
 
 Next to it, `<session>.forked.json` exists when the session start said the session is a copy of a conversation

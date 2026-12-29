@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import type { ItemCode, ItemPullRequest, ItemReview, ManifestForgeTarget } from '../board/code.js';
+import type { Item, ItemWrite } from '../board/items.js';
 import type { MergeCondition, MergeReport } from '../repository/merge-conditions.js';
 import { commitArgs, KEY, type Made, type Options, type RepositoryProject } from './repository.js';
 
@@ -26,6 +27,12 @@ export async function ready(p: RepositoryProject, commit: string, { pr, review, 
     deliveries: [{ station: 'implement', session: 's', commit, at: T.delivery }] as unknown as ItemCode['deliveries'],
     ...code,
   });
+}
+
+/** The batch of the merge, recorded on the board at this instant and not sent yet. */
+export async function recorded(p: RepositoryProject, commit: string, at: string): Promise<void> {
+  const write = { at, station: 'merge', stamp: '', op: 'merge', html: {}, attrs: { commit }, targets: { code: { status: 'to-push', fields: {}, hashes: {} } } } as ItemWrite;
+  await p.store.updateItem<Item>(`jira-${KEY}`, (item) => ({ ...item!, writes: [...item!.writes, write] }));
 }
 
 export const check = (p: RepositoryProject, commit: string): Promise<MergeReport> => p.ok<MergeReport>('merge_check', { commit });

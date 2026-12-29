@@ -218,10 +218,14 @@ function itemOfBranch({ manifest, forge }: Call, items: Item[], branch: string):
   return items.find((i) => i.code?.branch === branch) ?? items.find((i) => !i.code && trackers.some((name) => i.keys[name] !== undefined && branchName(forge.target.branch, i.keys[name]) === branch));
 }
 
-/** A merge the board sees for the first time, whoever made it, moves the item to the product that is a merged pull request. */
-function mergedState({ forge }: Call, before: ItemCode | undefined, after: ItemCode): Pick<Item, 'state'> {
-  const isNew = after.pullRequest?.state === 'merged' && (before?.pullRequest?.state !== 'merged' || before.pullRequest.number !== after.pullRequest.number);
-  const product = isNew ? Object.entries(forge.target.places ?? {}).find(([, place]) => place === 'merged')?.[0] : undefined;
+/**
+ * A merge the board sees for the first time, whoever made it, moves the item to the product that is a merged pull
+ * request. One into another branch does not: the change is not in the base.
+ */
+function mergedState({ forge: { target } }: Call, before: ItemPullRequest | undefined, after: ItemPullRequest | undefined): Pick<Item, 'state'> {
+  if (after?.state !== 'merged' || after.base !== target.base) return {};
+  const isNew = before?.state !== 'merged' || before.number !== after.number;
+  const product = isNew ? Object.entries(target.places ?? {}).find(([, place]) => place === 'merged')?.[0] : undefined;
   return product === undefined ? {} : { state: product };
 }
 
@@ -231,7 +235,7 @@ async function recordPullRequest(call: Call, read: PullRequestRead): Promise<Res
   if (!item) return ignored(tBoard('board.result.noItemOfBranch', { branch: read.headBranch }));
   const saved = await change(call, item.id, (current) => {
     const code = applyPullRequest(current.code ?? startCode(undefined, forge.name, { branch: read.headBranch, base: read.base, baseCommit: '' }), read, checkRoles(forge), at);
-    return { ...current, ...mergedState(call, current.code, code), code, keys: { ...current.keys, [forge.name]: keyOf(forge, code.pullRequest!) } };
+    return { ...current, ...mergedState(call, current.code?.pullRequest, code.pullRequest), code, keys: { ...current.keys, [forge.name]: keyOf(forge, code.pullRequest!) } };
   });
   await store.addKeys({ [`${forge.name}:${saved.keys[forge.name]!}`]: saved.id });
   return { action: 'read', item: saved.id };
@@ -349,11 +353,11 @@ function rebase(item: Item, name: string, before: string, after: string): Item {
 }
 
 /** Without what the hook says of the session, nobody knows whose review it is. */
-function originOf({ payload: { factory } }: Call, station: string): { origin?: ReviewOrigin } {
+function originOf({ payload: { factory } }: Call, { batch }: ItemWrite): { origin?: ReviewOrigin } {
   if (!factory) return {};
   if (factory.forked) return { origin: 'fork' };
   if (factory.subagent) return { origin: 'subagent' };
-  return { origin: factory.batch === station ? 'station' : 'other-batch' };
+  return { origin: batch !== undefined && factory.batch === batch ? 'station' : 'other-batch' };
 }
 
 function published(call: Call, write: ItemWrite, tw: TargetWrite, code: ItemCode): ItemReview {
@@ -364,7 +368,7 @@ function published(call: Call, write: ItemWrite, tw: TargetWrite, code: ItemCode
     ...byStation(call, write),
     ...(open?.id === undefined ? {} : { id: open.id }),
     ...(last === undefined ? {} : { route: last }),
-    ...originOf(call, write.station),
+    ...originOf(call, write),
     findings: (write.findings ?? []).map(({ id, severity, path, line }) => {
       const comment = comments?.get(id);
       return { id, severity, ...(path === undefined ? {} : { path }), ...(line === undefined ? {} : { line }), ...(comment ? { comment: comment.comment, url: comment.url } : {}) };

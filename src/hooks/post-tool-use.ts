@@ -1,6 +1,6 @@
 import { existsSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { BATCH_RECORDED } from '../board/batch.js';
+import { BATCH_RECORDED, batchId } from '../board/batch.js';
 import {
   agentId,
   agentName,
@@ -152,11 +152,15 @@ class PostToolUse {
     writeJsonFile(paths.state, state);
   }
 
-  /** The board answers with the batch-recorded marker only when it wrote it; refusals and errors mark nothing. */
+  /**
+   * The board answers with the batch-recorded marker only when it wrote it; refusals and errors mark nothing.
+   * The id of the batch stays: another session may record another one for the same item.
+   */
   private recordedBatch(): void {
     if (!responseText(this.payload.tool_response).includes(BATCH_RECORDED)) return;
+    const { station, issue, lote } = this.payload.tool_input ?? {};
     this.confirmPending((state) => {
-      if (state.inspection) state.inspection.recorded = true;
+      if (state.inspection) Object.assign(state.inspection, { recorded: true, batch: batchId({ station: s(station), issue: s(issue), lote: s(lote) }) });
     });
   }
 
@@ -180,7 +184,7 @@ class PostToolUse {
   private maker(): Loose {
     const paths = statePaths(this.project, this.payload.session_id);
     const state = readJsonFile(paths.state);
-    return { forked: existsSync(paths.forked), subagent: agentId(this.payload.agent_id) !== '', batch: state?.inspection?.recorded ? s(state.station) : '' };
+    return { forked: existsSync(paths.forked), subagent: agentId(this.payload.agent_id) !== '', batch: state?.inspection?.recorded ? s(state.inspection.batch) : '' };
   }
 
   private async recorded(input = this.io.stdin): Promise<Loose> {

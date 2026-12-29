@@ -1,6 +1,7 @@
-import type { ItemCode, ItemPullRequest, ItemReview, ManifestForgeTarget, ReviewOrigin } from '../board/code.js';
+import type { ItemChecks, ItemCode, ItemPullRequest, ItemReview, ManifestForgeTarget, ReviewOrigin } from '../board/code.js';
 import { MANIFEST_FILE } from '../board/config.js';
 import { HASH } from '../board/diff.js';
+import type { ItemWrite } from '../board/items.js';
 import type { ManifestStation } from '../board/manifest.js';
 import type { Params } from '../i18n/locale.js';
 import { type RepoMessageKey, tRepo } from '../i18n/repository.js';
@@ -51,12 +52,20 @@ export interface MergeInput {
   branch: string;
   code: ItemCode | undefined;
   commit: string;
+  /** When the batch of this merge was recorded: the reads have to come after it. Absent before there is one. */
+  recordedAt?: string | undefined;
 }
 
 type Answer = Omit<MergeCondition, 'condition'>;
 const yes = (key: RepoMessageKey, params: Params = {}): Answer => ({ holds: true, found: tRepo(key, params) });
 const no = (key: RepoMessageKey, params: Params = {}): Answer => ({ holds: false, found: tRepo(key, params) });
 const short = (sha: string): string => sha.slice(0, 12) || '-';
+
+/** When the merge of this commit that waits on the board was recorded, the last one if there are more. */
+export function mergeRecordedAt(writes: ItemWrite[], commit: string): string | undefined {
+  const isWaiting = ({ op, attrs, targets }: ItemWrite): boolean => op === 'merge' && attrs?.commit === commit && Object.values(targets).some((tw) => tw.status === 'to-push' || tw.status === 'pending');
+  return writes.filter(isWaiting).map((write) => write.at).sort().at(-1);
+}
 
 // ---- what the board has ----
 
@@ -65,19 +74,22 @@ const reviewOf = (code: ItemCode | undefined, commit: string): ItemReview | unde
 
 function mismatch(pr: ItemPullRequest, base: string, commit: string): Answer | undefined {
   const { number } = pr;
-  if (pr.state !== 'open') return no('merge.pullRequest.ended', { number, state: pr.state });
+  if (pr.state === 'merged') return pr.base === base ? no('merge.pullRequest.merged', { number, base }) : no('merge.pullRequest.mergedElsewhere', { number, base: pr.base ?? '-', expected: base });
+  if (pr.state === 'closed') return no('merge.pullRequest.closed', { number });
   if (pr.draft) return no('merge.pullRequest.draft', { number });
   if (pr.base !== base) return no('merge.pullRequest.base', { number, base: pr.base ?? '-', expected: base });
   return pr.headSha === commit ? undefined : no('merge.pullRequest.head', { number, head: short(pr.headSha) });
 }
 
-function pullRequestAnswer({ code, target, commit }: MergeInput): Answer {
+function pullRequestAnswer({ code, target, commit, recordedAt }: MergeInput): Answer {
   const pr = code?.pullRequest;
   if (!pr) return no('merge.pullRequest.none');
   const review = reviewOf(code, commit);
   const wrong = mismatch(pr, target.base, commit);
   if (wrong) return wrong;
   if (review && pr.readAt <= review.at) return no('merge.pullRequest.old', { number: pr.number });
+  // The base may change with no new commit, and the person has to see the one of now.
+  if (recordedAt !== undefined && pr.readAt <= recordedAt) return no('merge.pullRequest.beforeBatch', { number: pr.number });
   return yes('merge.pullRequest.ok', { number: pr.number, base: target.base });
 }
 
@@ -88,12 +100,23 @@ function reviewAnswer({ code, stations, commit }: MergeInput): Answer {
   const loops = stations[station]?.loops;
   // Without the ways back of the station, any route counts as one.
   const isBack = route !== undefined && (loops === undefined || loops.some((loop) => loop.name === route));
-  return isBack ? no('merge.review.back', { route }) : yes('merge.review.ok', { station, at: review.at });
+  if (isBack) return no('merge.review.back', { route });
+  // A report may have left the way back out: what it found still counts.
+  const serious = review.findings.filter(({ severity }) => severity !== 'low').map(({ id, severity }) => `${id} (${severity})`);
+  return serious.length > 0 ? no('merge.review.findings', { findings: serious.join(', ') }) : yes('merge.review.ok', { station, at: review.at });
 }
 
-function checksAnswer({ code, commit }: MergeInput): Answer {
+/** Whether a part of the checks was read before the batch of the merge: the state is of all of them. */
+function isBeforeBatch({ code, recordedAt }: MergeInput, { readAt }: ItemChecks): boolean {
+  const reads = [readAt, ...Object.values(code?.checksRead ?? {}).map(({ at }) => at)];
+  return recordedAt !== undefined && reads.some((at) => at <= recordedAt);
+}
+
+function checksAnswer(input: MergeInput): Answer {
+  const { code, commit } = input;
   const checks = code?.checks;
   if (!checks || (checks.sha !== undefined && checks.sha !== commit)) return no('merge.checks.none');
+  if (isBeforeBatch(input, checks)) return no('merge.checks.beforeBatch');
   if (checks.state === 'failing') return no('merge.checks.failing', { names: checks.failing.join(', ') });
   // Pending is also what the board has when a part of the checks could not be read.
   return checks.state === 'passing' && checks.sha === commit ? yes('merge.checks.ok') : no('merge.checks.pending');

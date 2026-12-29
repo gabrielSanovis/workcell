@@ -110,6 +110,8 @@ interface Pull {
   branch: string;
   draft: boolean;
   state: 'open' | 'closed' | 'merged';
+  /** Where it goes, when a person changed it in the forge. */
+  base?: string;
 }
 type Args = Record<string, unknown>;
 
@@ -204,7 +206,7 @@ const GITHUB_READS: Record<string, (forge: FakeForge, args: Args) => unknown> = 
   get: (f) => ({
     number: f.pull.number, title: f.pull.title, body: f.pull.body, draft: f.pull.draft,
     state: f.pull.state === 'open' ? 'open' : 'closed', merged: f.pull.state === 'merged', html_url: pullUrl(f.pull.number),
-    head: { ref: f.pull.branch, sha: f.head(), repo: { full_name: REPO } }, base: { ref: 'main' }, updated_at: 'then',
+    head: { ref: f.pull.branch, sha: f.head(), repo: { full_name: REPO } }, base: { ref: f.pull.base ?? 'main' }, updated_at: 'then',
   }),
   get_check_runs: (f) => ({ total_count: f.checks.length, check_runs: f.checks.map((c) => ({ name: c.name, status: c.ok === undefined ? 'queued' : 'completed', ...(c.ok === undefined ? {} : { conclusion: c.ok ? 'success' : 'failure' }) })) }),
   get_status: (f) => ({ sha: f.head(), total_count: 0, statuses: [] }),
@@ -277,7 +279,7 @@ const ACME: Record<string, Tool> = {
   },
   get_change: (f) => ({
     id: f.pull.number, web_url: `https://forge.acme.example/c/${f.pull.number}`, title: f.pull.title, body: f.pull.body,
-    state: f.pull.state === 'open' ? 'opened' : f.pull.state, is_draft: f.pull.draft, source: { branch: f.pull.branch, sha: f.head() }, target: { branch: 'main' },
+    state: f.pull.state === 'open' ? 'opened' : f.pull.state, is_draft: f.pull.draft, source: { branch: f.pull.branch, sha: f.head() }, target: { branch: f.pull.base ?? 'main' },
   }),
   get_change_builds: (f) => ({ count: f.checks.length, builds: f.checks.map((c) => ({ name: c.name, sha: f.head(), status: c.ok === undefined ? 'running' : c.ok ? 'ok' : 'failed' })) }),
   answer_note: (f, a) => ({ id: f.reply(Number(a.note), text(a.text)).id }),
