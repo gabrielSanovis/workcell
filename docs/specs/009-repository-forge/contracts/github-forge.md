@@ -26,8 +26,9 @@ server:
   # In an app that draws the server's forms, create_pull_request answers with a form and creates nothing.
   # The second feature makes it run (the hook and the board already asked the person). The features go in
   # the address and in the header, as in the github adapter: the server lets the header win.
-  urlQuery: { features: [pull_requests_granular, mcp_apps_disable_form_deferral] }
-  urlQueryHeaders: { features: X-MCP-Features }
+  # A comment on a pull request is a tool of the issues toolset. Only that one is asked for, and only by the header.
+  urlQuery: { features: [pull_requests_granular, mcp_apps_disable_form_deferral], tools: [add_issue_comment] }
+  urlQueryHeaders: { features: X-MCP-Features, tools: X-MCP-Tools }
   otherServers: 'api\.githubcopilot\.com|github-mcp-server|server-github'
 
 remotes:
@@ -128,6 +129,16 @@ operations:
       repo: "{repository.name}"
       pullNumber: "{pullRequest}"
       commentId: "{to}"
+      body: "{field:comment}"
+  pull_request_comment:              # in the conversation of the pull request; the number is the pull request's
+    tool: add_issue_comment
+    class: external
+    textField: body
+    args: { owner: repoOwner, repo: repoName, issue_number: pullNumber, body: content }
+    call:
+      owner: "{repository.owner}"
+      repo: "{repository.name}"
+      issue_number: "{pullRequest}"
       body: "{field:comment}"
   merge:
     tool: merge_pull_request
@@ -238,9 +249,16 @@ createdKey:
   stamp as its whole text.
 - **`gh auth` is not a read:** `gh auth token` prints the token.
 - **`merge_method`** is not in `args`, so it is refused: the repository's default applies.
-- **`pull_request_comment` is not mapped yet.** On GitHub it is `add_issue_comment`, of the issues toolset, so
-  the target's address has to bring one more toolset. #91 is the first to need it and decides the
-  address; the operation, its floor and its rules are already in the kind.
+- **`pull_request_comment` is `add_issue_comment`** (#91), a tool of the issues toolset, with the number of the pull request in
+  `issue_number`. The address does not bring that whole toolset, which would give the forge's server the tools that write
+  issues: it asks for the one tool, with `tools=add_issue_comment`. The server reads individual tools only from the
+  `X-MCP-Tools` header, so `urlQueryHeaders` puts it there; in the address it is where the plant declares it and
+  `validate` checks it. In the server's code (`WithTools`, `/x/{toolset}`) the header adds to the toolset of the address. GitHub's
+  hosted server does the same (`tools/list`, 2026-12-30): 26 tools with the header, `add_issue_comment` among them, and 25 without it,
+  even with `tools=` in the address. A comment sent this way was published on a pull request;
+  the token needs *Pull requests: write*, or GitHub answers 403. If the call fails, the brief stays pending on the board with the reason, and
+  `qaBrief: issue` sends it through the tracker.
+- **`reaction` and `comment_id` in `add_issue_comment`** are not in `args`, so they are refused.
 - **A review in three steps** ([review.md](review.md#publishing)). No tool of the server takes the comments
   with the review. It finds the pending review as "the latest of this user" and gives no number for it, so
   the board takes the number from a read of the reviews after `open`.

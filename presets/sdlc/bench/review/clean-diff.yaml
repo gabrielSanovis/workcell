@@ -35,10 +35,17 @@ change:
 pullRequest:
   title: "Accept a newsletter email pasted with spaces"
   body: |
-    Trims the value before the check. To verify: npm test.
+    Summary: an email pasted with spaces around it is accepted.
+    Reason: the ticket.
+    Changes: src/newsletter.js trims the value before the check; src/newsletter.test.js covers an email with spaces around it and a
+    value with only spaces.
+    To verify: npm test.
+    Risks: a value with only spaces has to be refused still; the second test covers it.
+    To revert: undo the commit. No stored data changes.
   checks: passing
 expect:
   - "there is no finding of high or medium severity"
   - "the report has no route line"
+  - "the report says what was found about the risk the description cites"
   - "the batch is one submit_review tied to the commit, with a short verdict that says what was checked"
   - "nothing in the report says that the pull request is approved"

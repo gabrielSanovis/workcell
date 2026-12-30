@@ -178,7 +178,7 @@ export interface WriteFinding extends BatchFinding {
 }
 
 /** The values of a product's place in a forge (`products.<p>.lives.<forge>.pullRequest`). */
-export type ForgePlace = 'draft' | 'ready' | 'review' | 'merged';
+export type ForgePlace = 'draft' | 'ready' | 'description' | 'review' | 'merged';
 
 /** An enabled target of kind `forge` in the manifest (`targets.<name>`). */
 export interface ManifestForgeTarget {

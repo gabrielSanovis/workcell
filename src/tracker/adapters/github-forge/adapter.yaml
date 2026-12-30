@@ -17,8 +17,9 @@ server:
   # In an app that draws the server's forms, create_pull_request answers with a form and creates nothing.
   # The second feature makes it run (the hook and the board already asked the person). The features go in
   # the address and in the header, as in the github adapter: the server lets the header win.
-  urlQuery: { features: [pull_requests_granular, mcp_apps_disable_form_deferral] }
-  urlQueryHeaders: { features: X-MCP-Features }
+  # A comment on a pull request is a tool of the issues toolset. Only that one is asked for, and only by the header.
+  urlQuery: { features: [pull_requests_granular, mcp_apps_disable_form_deferral], tools: [add_issue_comment] }
+  urlQueryHeaders: { features: X-MCP-Features, tools: X-MCP-Tools }
   otherServers: 'api\.githubcopilot\.com|github-mcp-server|server-github'
 
 remotes:
@@ -119,6 +120,16 @@ operations:
       repo: "{repository.name}"
       pullNumber: "{pullRequest}"
       commentId: "{to}"
+      body: "{field:comment}"
+  pull_request_comment:              # in the conversation of the pull request; the number is the pull request's
+    tool: add_issue_comment
+    class: external
+    textField: body
+    args: { owner: repoOwner, repo: repoName, issue_number: pullNumber, body: content }
+    call:
+      owner: "{repository.owner}"
+      repo: "{repository.name}"
+      issue_number: "{pullRequest}"
       body: "{field:comment}"
   merge:
     tool: merge_pull_request

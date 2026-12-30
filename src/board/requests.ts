@@ -147,7 +147,7 @@ function givenKeys(item: Item, outcomes: RequestOutcome[]): Record<string, strin
  * The keys go to the map before the item is saved, under the item's lock. If the process dies in between, or
  * the map is busy, the request is still on the item, and the next hook confirms it again from the start.
  */
-async function confirmItem(store: BoardStore, item: Item, asked: Asked[]): Promise<RequestOutcome[]> {
+async function confirmItem(store: BoardStore, item: Item, asked: Asked[], after: (item: Item) => Item): Promise<RequestOutcome[]> {
   // With nothing confirmed or dropped, nothing changes: the lock is not taken.
   if (!asked.some(({ answer, last }) => answer.confirmed || last)) return settleAll(item, asked).outcomes;
   let outcomes: RequestOutcome[] = [];
@@ -157,7 +157,7 @@ async function confirmItem(store: BoardStore, item: Item, asked: Asked[]): Promi
       outcomes = settled.outcomes;
       const keys = givenKeys(settled.item, outcomes);
       if (Object.keys(keys).length) await store.addKeys(keys);
-      return settled.item;
+      return after(settled.item);
     });
     return outcomes;
   } catch (e) {
@@ -169,15 +169,16 @@ async function confirmItem(store: BoardStore, item: Item, asked: Asked[]): Promi
 
 /**
  * Confirms the requests of the scope. `ask` reads the conversation, so it runs before the lock; the line
- * is checked again on the item read under it. Another session's requests are left alone.
+ * is checked again on the item read under it. Another session's requests are left alone. `after` is what else
+ * changes in an item whose writes the lines closed.
  */
-export async function confirmRequests(store: BoardStore, of: RequestScope, ask: (request: LineRequest) => RequestAnswer): Promise<RequestOutcome[]> {
+export async function confirmRequests(store: BoardStore, of: RequestScope, ask: (request: LineRequest) => RequestAnswer, after: (item: Item) => Item = (item) => item): Promise<RequestOutcome[]> {
   const items = of.item === undefined ? await store.listItems<Item>() : [await store.readItem<Item>(of.item)];
   const outcomes: RequestOutcome[] = [];
   for (const item of items) {
     const requests = item ? requestsOf(item, of.session).filter((r) => r.message !== of.sending) : [];
     const asked = requests.map((request) => ({ request, answer: ask(request), last: of.sending !== undefined }));
-    if (item && asked.length) outcomes.push(...(await confirmItem(store, item, asked)));
+    if (item && asked.length) outcomes.push(...(await confirmItem(store, item, asked, after)));
   }
   return outcomes;
 }

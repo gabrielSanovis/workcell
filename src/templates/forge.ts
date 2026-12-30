@@ -56,7 +56,8 @@ export function repositorySection(model: FactoryModel, setup: StationSetup): str
 export function exampleKey({ machine }: StationSetup): MessageKey {
   if (machine.can.includes('submit_review')) return 'generated.example.review';
   if (machine.can.includes('merge')) return 'generated.example.merge';
-  return machine.can.includes('open_pull_request') ? 'generated.example.pullRequest' : 'generated.example.issue';
+  if (machine.can.includes('open_pull_request')) return 'generated.example.pullRequest';
+  return machine.can.includes('update_pull_request') ? 'generated.example.description' : 'generated.example.issue';
 }
 
 /** Whether the machine changes code, which decides the rule about it. */
@@ -81,7 +82,13 @@ export function codeRule(setup: StationSetup, locale: Locale): string {
   return t('generated.rule.code', { merge: t(merges ? 'generated.rule.code.merge' : 'generated.rule.code.noMerge', {}, locale) }, locale);
 }
 
-const DELIVERY: Record<ForgePlace, MessageKey> = { draft: 'generated.delivery.pullRequest', ready: 'generated.delivery.pullRequest', review: 'generated.delivery.review', merged: 'generated.delivery.merge' };
+const DELIVERY: Record<ForgePlace, MessageKey> = {
+  draft: 'generated.delivery.pullRequest',
+  ready: 'generated.delivery.pullRequest',
+  description: 'generated.delivery.description',
+  review: 'generated.delivery.review',
+  merged: 'generated.delivery.merge',
+};
 
 /**
  * How the product the station delivers gets to the pull request; nothing when it lives only in the tracker.

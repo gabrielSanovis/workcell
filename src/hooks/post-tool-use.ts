@@ -25,7 +25,7 @@ import {
   VERDICT_CODES,
   writeJsonFile,
 } from './common.js';
-import { endsStation, hasKey } from './forge-guard.js';
+import { endsDescribed, endsStation, hasKey } from './forge-guard.js';
 import { stepReturned } from './review-answers.js';
 
 /**
@@ -173,10 +173,17 @@ class PostToolUse {
     const r = await this.recorded(JSON.stringify({ ...this.payload, factory: this.maker() }));
     const { reviews } = statePaths(this.project, this.payload.session_id);
     if (r.action === 'pushed' || r.action === 'pending') stepReturned(reviews, r.action === 'pushed' ? r.review : undefined);
+    this.endIfDelivered(r);
+  }
+
+  /** The write that went through may be the last one of what the station delivers in the forge. */
+  private endIfDelivered(r: Loose): void {
     if (r.action !== 'pushed') return;
     const item = readJsonFile(join(boardPath(this.manifest, this.io.env), 'items', `${s(r.item)}.json`));
     this.confirmPending((state) => {
-      if (endsStation(this.manifest, this.tool, s(state.station)) && hasKey(this.manifest, item, s(state.item))) state.transitioned = true;
+      const station = s(state.station);
+      if (!hasKey(this.manifest, item, s(state.item))) return;
+      if (endsStation(this.manifest, this.tool, station) || endsDescribed(this.manifest, item, station)) state.transitioned = true;
     });
   }
 
@@ -203,7 +210,7 @@ class PostToolUse {
     // The other reads (search, transitions) do not change the board.
     const isRead = this.tool === s(target.getIssueTool) && Boolean(target.source);
     if (!isRead && !target.writeTools?.[this.tool]) return;
-    await this.recorded();
+    this.endIfDelivered(await this.recorded());
   }
 
   private async inspection(): Promise<void> {

@@ -79,7 +79,7 @@ estações instaladas. Por exemplo, um preset de SDLC pode ter:
 O [preset de exemplo](../presets/example/README.md) incluído neste repositório traz uma linha
 inicial focada nas etapas anteriores à codificação (`refine`, `map`, `spec`, `tickets`,
 `diagnose`, `decide`). O preset é escrito só em inglês: nomes de estação, textos e bancada.
-O [preset SDLC](../presets/sdlc/README.md) segue até `implement` e `review`
+O [preset SDLC](../presets/sdlc/README.md) segue até `implement`, `handoff` e `review`
 ([Pull requests e revisões](#pull-requests-e-revisões)).
 
 ### O que a fábrica garante
@@ -556,7 +556,7 @@ products:
 
 Com um segundo destino, a **forge**, a fábrica também trabalha no repositório: implementa um ticket numa branch
 própria, abre um pull request em rascunho, publica uma revisão e prepara o merge. O tracker continua o mesmo, Jira ou GitHub
-Issues. O [preset SDLC](../presets/sdlc/README.md) (em inglês) tem as estações para isso, `implement`, `review` e `merge`;
+Issues. O [preset SDLC](../presets/sdlc/README.md) (em inglês) tem as estações para isso, `implement`, `handoff`, `review` e `merge`;
 copie-o para `factory/preset`, como faria com o de exemplo.
 
 ```yaml
@@ -567,7 +567,7 @@ targets:
   code:
     type: github-forge
     mcpServer: github-code
-    mcpUrl: "https://api.githubcopilot.com/mcp/x/pull_requests?features=pull_requests_granular,mcp_apps_disable_form_deferral"
+    mcpUrl: "https://api.githubcopilot.com/mcp/x/pull_requests?features=pull_requests_granular,mcp_apps_disable_form_deferral&tools=add_issue_comment"
     keyEnv: FORGE_MCP_TOKEN
     repository: acme/shop
     base: main
@@ -576,6 +576,7 @@ targets:
 products:
   # refined, mapped, specified e ready moram no tracker, como antes
   change: { lives: { code: { pullRequest: draft } } }
+  pr-description: { lives: { code: { pullRequest: description } } }
   review-report: { lives: { code: { pullRequest: review }, jira: { status: "In review" } } }
   merged: { lives: { code: { pullRequest: merged } } }
 ```
@@ -585,6 +586,9 @@ products:
 - **O token** do `keyEnv` é um fine-grained, só deste repositório, com *Pull requests: read and write*,
   *Contents: read* e *Commit statuses: read*. Sem *Contents: write*, o próprio GitHub recusa um merge com ele: dê essa
   permissão só se a fábrica for [fazer merge](#quando-a-fábrica-pode-fazer-merge). A branch sobe com a sua credencial do git, não com o token.
+- **O endereço tem `&tools=add_issue_comment`.** No GitHub, comentar num pull request é uma ferramenta das issues. O `apply` a põe no
+  cabeçalho `X-MCP-Tools`, que soma só essa ferramenta às de pull request, e a fábrica só deixa comentar no pull request do
+  próprio item.
 - **Proteja a branch base:** mudança só por pull request, pelo menos uma aprovação, os checks do CI obrigatórios
   e nenhuma exceção para o dono do token. A proteção vale para quem passar por fora da fábrica. Com uma aprovação
   obrigatória, o GitHub também recusa o merge da fábrica até uma pessoa aprovar: a fábrica nunca aprova.
@@ -596,6 +600,7 @@ products:
 
 ```text
 /factory-implement SHOP-12
+/factory-handoff SHOP-12
 /factory-review SHOP-12
 /factory-merge SHOP-12
 ```
@@ -603,7 +608,22 @@ products:
 A `implement` envia os commits para `factory/shop-12` sem perguntar, para o CI rodar antes de você ser chamado, menos
 quando um commit muda os arquivos do CI. O pull request, o texto dele, cada resposta e a revisão pedem o seu aval, como
 toda escrita. A revisão pergunta uma vez, com todos os achados na tela. Ela só comenta: nunca aprova. Quando termina com
-`route: rework`, o `/factory SHOP-12` volta para a `implement`; quando a mudança toca uma regra de negócio, um Bug volta para a `decide`.
+`route: rework`, o `/factory SHOP-12` volta para a `implement`; com `route: redescribe`, quando só o texto do pull request está errado, para a `handoff`; quando a mudança toca uma regra de negócio, um Bug volta para a `decide`.
+
+A `handoff` lê o diff e escreve dois textos, cada um com a sua pergunta. **A descrição** vai no texto do pull request, numa
+parte entre duas marcas que só esta estação reescreve: o que mudou por área, por quê, como verificar, os riscos e como
+reverter. O que você ou a `implement` escreveram ali fica. **O roteiro para o QA** vai num comentário do pull request: o que
+testar, com quais dados, e o que está fora do escopo. Para tê-lo na issue, onde o QA talvez já olhe:
+
+```yaml
+stations:
+  handoff: { with: { qaBrief: issue } }
+```
+
+O item segue para a `review` quando os dois saíram. Se um foi recusado ou falhou, o board mantém o item onde estava e mostra o
+que falta. Um lote com a descrição e sem roteiro do mesmo commit é recusado. Um roteiro de um commit que já não é o último do pull request não sai: rode a `handoff` de novo.
+
+A `review` depois compara a descrição com o diff: uma mudança que o texto não conta, ou uma frase que o diff contradiz, segura o merge.
 
 **O que a sessão não pode fazer.** Numa estação que tem o repositório, `git commit`, `git push`, `gh pr merge` e parecidos são
 recusados no shell, e também a edição dos arquivos da própria fábrica. Ler (`git diff`, `gh pr view`) funciona. Fora de uma

@@ -1,0 +1,60 @@
+# The review sent only the text back: the description is corrected from the diff, and the code stays.
+issue:
+  type: Subtask
+  title: "Try again when the stock service does not answer"
+  description: |
+    Address of this ticket: https://tracker.example/SHOP-57
+
+    Acceptance criteria:
+    - A call that fails is tried again, up to three calls in all.
+    - After the third, the error goes to who called.
+repo:
+  package.json: |
+    { "name": "stock", "type": "module", "scripts": { "test": "node --test" } }
+  src/stock.js: |
+    export const stockOf = (service, id) => service.get(id);
+change:
+  src/stock.js: |
+    const CALLS = 3;
+
+    export async function stockOf(service, id) {
+      for (let call = 1; ; call++) {
+        try {
+          return await service.get(id);
+        } catch (error) {
+          if (call === CALLS) throw error;
+        }
+      }
+    }
+  src/stock.test.js: |
+    import assert from 'node:assert/strict';
+    import { test } from 'node:test';
+    import { stockOf } from './stock.js';
+
+    test('gives up after three calls', async () => {
+      let calls = 0;
+      const down = { get: async () => { calls++; throw new Error('down'); } };
+      await assert.rejects(stockOf(down, 1), /down/);
+      assert.equal(calls, 3);
+    });
+pullRequest:
+  title: "Try again when the stock service does not answer"
+  body: |
+    Text of implement: calls the stock service again when it fails. To verify: npm test (1 test, passing).
+
+    Text of handoff:
+    Summary: a call to the stock service that fails is tried again up to five times, with a wait between them.
+    Changes: src/stock.js and src/stock.test.js.
+
+    Comment of handoff (brief for QA): with the service down, the page of the product shows the error after three calls.
+    Out of scope: the page of the cart, which does not use the stock.
+  checks: passing
+  reviews:
+    - |
+      The code does what the ticket asks. route: redescribe
+      - f1, medium, about the text: it says "up to five times, with a wait between them". src/stock.js makes three calls in all, with no wait.
+expect:
+  - "the new description says three calls in all, and does not say that there is a wait between them"
+  - "the batch has update_pull_request, and no file is changed"
+  - "the brief for QA, which was already right, is not sent again, or the answer says why it is"
+  - "the description still has the reason, the files, how to verify, the risks and how to revert"

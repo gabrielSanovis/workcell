@@ -36,7 +36,7 @@ lists.
 | `update_pull_request` | adapter, required | `external` | `issue`, `commit` | `description` (the block) |
 | `submit_review` | adapter, required | `external` | `issue`, `commit`; `finding` elements | `comment` (the summary); per finding, `summary` and `comment` |
 | `reply_review_comment` | adapter, optional | `external` | `issue`, `to` | `comment` |
-| `pull_request_comment` | adapter, optional | `external` | `issue` | `comment` |
+| `pull_request_comment` | adapter, optional | `external` | `issue`, `commit` | `comment` |
 | `merge` | adapter, optional | `irreversible` | `issue`, `commit` | — |
 
 | Read role | Required | Gives |
@@ -105,7 +105,7 @@ Next to it, `<session>.reviews.json`, about the reviews by steps ([contracts/gua
 | Target kind | Word | Values |
 |---|---|---|
 | `tracker` | `status`, `label` (the adapter's) | the plant's text, and `byType` |
-| `forge` | `pullRequest` | `draft`, `ready`, `review`, `merged`; reserved: `description`, `comment` |
+| `forge` | `pullRequest` | `draft`, `ready`, `description`, `review`, `merged`; reserved: `comment` |
 
 A forge place has no `byType`.
 

@@ -1,4 +1,5 @@
 import { tBoard } from '../i18n/board.js';
+import { withDescription } from './delivery.js';
 import { getFormat } from '../tracker/registry.js';
 import { isConfirmed, type Item, type LineRequest, type TargetWrite } from './items.js';
 import { APPROVE, checkHashes, closeByHand, COMMAND_LINE, OPEN, openWrites, Refused, REVOKE, SYNCED, WITHDRAWAL } from './lines.js';
@@ -171,7 +172,7 @@ function checkKey(ctx: CommandContext, target: string, key: string): void {
 async function markSynced(ctx: CommandContext, id: string, target: string, key: string): Promise<string> {
   const item = await load(ctx, id, target);
   checkKey(ctx, target, key);
-  await ctx.store.updateItem<Item>(id, (current) => closeByHand(current ?? item, target, key, ctx.at));
+  await ctx.store.updateItem<Item>(id, (current) => withDescription(ctx.manifest, closeByHand(current ?? item, target, key, ctx.at)));
   await ctx.store.addKeys({ [`${target}:${key}`]: id });
   return tBoard('board.cmd.synced', { id, target, key });
 }

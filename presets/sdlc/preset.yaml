@@ -5,14 +5,15 @@ presetSchema: 2
 name: preset-sdlc
 version: 1.0.0
 motor: ">=0.44.0 <1.0.0"
-# The order is the board's columns. `change`, `review-report` and `merged` live in the forge; the plant may also give
-# them a status in the tracker.
+# The order is the board's columns. `change`, `pr-description`, `review-report` and `merged` live in the forge; the plant
+# may also give them a status in the tracker.
 products:
   refined: { description: "A story with testable criteria and its open questions listed" }
   mapped: { description: "An epic with its decisions and their order" }
   specified: { description: "A story or epic with a spec" }
   ready: { description: "Work ready for development" }
   change: { description: "The ticket's change, in a pull request" }
+  pr-description: { description: "What the change does, why, its risks and how to verify it, in the text of the pull request" }
   review-report: { description: "The review of a change, tied to the commit it read" }
   merged: { description: "The change in the base branch" }
 lines:
@@ -22,20 +23,23 @@ lines:
   # business rule stops with a comment, and the person takes the parent issue back.
   build:
     type: Subtask
-    stations: [implement, review, merge]
+    stations: [implement, handoff, review, merge]
     delivers: merged
+    # `rework` goes through `handoff` again, since the change is another one. `redescribe` is for when only the text is wrong.
     loops:
       rework: { from: review, to: implement }
+      redescribe: { from: review, to: handoff }
   # `rethink-change` is early: `implement` leaves with only a comment, before any pull request.
   bug:
     type: Bug
     stations: [diagnose, decide]
     delivers: ready
     routes:
-      direct: { stations: [implement, review, merge], delivers: merged }
+      direct: { stations: [implement, handoff, review, merge], delivers: merged }
       spec: { stations: [spec], delivers: specified }
     loops:
       rework: { from: review, to: implement }
+      redescribe: { from: review, to: handoff }
       rethink-change: { from: implement, to: decide, early: true }
       rethink-review: { from: review, to: decide }
 packs:
