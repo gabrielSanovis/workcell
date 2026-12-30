@@ -253,8 +253,9 @@ createdKey:
   `issue_number`. The address does not bring that whole toolset, which would give the forge's server the tools that write
   issues: it asks for the one tool, with `tools=add_issue_comment`. The server reads individual tools only from the
   `X-MCP-Tools` header, so `urlQueryHeaders` puts it there; in the address it is where the plant declares it and
-  `validate` checks it. In the server's code (`WithTools`, `/x/{toolset}`) the header adds to the toolset of the address. **Not
-  tried on GitHub's hosted server**: if it does not give the tool, the call fails, the brief stays pending on the board with the reason, and
+  `validate` checks it. In the server's code (`WithTools`, `/x/{toolset}`) the header adds to the toolset of the address. GitHub's
+  hosted server does the same (`tools/list`, 2026-12-30): 26 tools with the header, `add_issue_comment` among them, and 25 without it,
+  even with `tools=` in the address. **No comment was sent through it yet**: if the call fails, the brief stays pending on the board with the reason, and
   `qaBrief: issue` sends it through the tracker.
 - **`reaction` and `comment_id` in `add_issue_comment`** are not in `args`, so they are refused.
 - **A review in three steps** ([review.md](review.md#publishing)). No tool of the server takes the comments
