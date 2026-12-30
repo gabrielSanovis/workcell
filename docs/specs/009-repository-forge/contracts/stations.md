@@ -129,9 +129,13 @@ params:
 The lines `build` and the route `direct` are `implement → handoff → review → merge`, both with one more loop,
 `redescribe: { from: review, to: handoff }`. `rework` goes to `implement` and through `handoff` again, because the diff changed.
 
-- **One product, two texts.** A station delivers one product: `pr-description`, in `{ pullRequest: description }`. The brief for QA
-  (`qa-brief`) is another write of the same batch and has no state on the board: no station waits for it. It goes
-  first, since `update_pull_request` ends the station.
+- **One product on the board, two texts to deliver.** The state is `pr-description`, in `{ pullRequest: description }`, and the brief
+  for QA (`qa-brief`) has no state of its own. The item takes the state, and the station ends, only when the description is out
+  and no brief waits, in any order and wherever `qaBrief` sends it (`src/board/delivery.ts`). A batch without a brief counts on the
+  one that went out before; one that never did still holds the item. A brief the person marks as synced by hand is out.
+- **The brief is of one commit.** `pull_request_comment` has a `commit`, and is held like the description when the head of the pull
+  request is another one; a new text of the pull request does not hold it. In the issue, the comment has no commit, so it goes
+  after the description, and waits while that one is held. The transition waits for both.
 - **The description is a block of the body** ([R8](../research.md#r8-the-pull-request-body-is-written-by-blocks)), so nothing of
   `implement` nor of a person is rewritten.
 - **The session of `handoff` counts as one of the change** for the merge: it enters `code.deliveries`, and a review made in it does

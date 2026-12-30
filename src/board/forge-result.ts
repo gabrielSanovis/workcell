@@ -8,6 +8,7 @@ import { normalizeText } from '../lote/normalize.js';
 import { type ByStation, type ItemCode, type ItemPullRequest, type ItemReview, type ItemThread, type OpenReview, type ReviewOrigin, type StepCall, stepDone } from './code.js';
 import { addCommit, applyChecks, applyPullRequest, applyReviews, applyThreads, openedPullRequest, type PageAsked, setRemote, startCode } from './code-state.js';
 import { compareArg, type Match, stampTest } from './compare.js';
+import { withDescription } from './delivery.js';
 import type { ContainsCommit } from './diff.js';
 import { bodyHash, branchName, type Forge, forgeOf, mapOpen, openCommits, placeOf, withOrder } from './forge.js';
 import { submitWithLinks } from './forge-batch.js';
@@ -414,9 +415,9 @@ function done(call: Call, item: Item, write: ItemWrite, tw: TargetWrite): Item {
   }
 }
 
-const MOVES: Record<string, readonly string[]> = { open_pull_request: ['draft', 'ready'], update_pull_request: ['draft', 'ready', 'description'], submit_review: ['review'], merge: ['merged'] };
+const MOVES: Record<string, readonly string[]> = { open_pull_request: ['draft', 'ready'], update_pull_request: ['draft', 'ready'], submit_review: ['review'], merge: ['merged'] };
 
-/** The column changes when the product is in the forge, and only for a product that lives there (R17). */
+/** The column changes when the product is in the forge, and only for a product that lives there (R17). A description has a rule of its own (delivery.ts). */
 function moveState({ manifest }: Call, item: Item, write: ItemWrite): Item {
   const place = placeOf(manifest, write.station);
   return place !== undefined && MOVES[write.op]?.includes(place) ? { ...item, state: manifest.stations[write.station]!.produces } : item;
@@ -431,7 +432,7 @@ function pushed(call: Call, item: Item, index: number): Item {
   const next = moveState(call, done(call, item, write, tw), write);
   const key = next.keys[name];
   const sentTw = moveTarget(tw, 'pushed', { sentAt: call.at, ...(key === undefined ? {} : { key }) });
-  return setWrite(next, index, name, sentTw.approval ? { ...sentTw, approval: { ...sentTw.approval, used: true } } : sentTw);
+  return withDescription(call.manifest, setWrite(next, index, name, sentTw.approval ? { ...sentTw, approval: { ...sentTw.approval, used: true } } : sentTw));
 }
 
 /** A step that is not the last one: the review stays open on the board, and the write goes on. */

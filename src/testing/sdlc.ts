@@ -118,7 +118,7 @@ export type SdlcSession = Awaited<ReturnType<typeof sdlcSession>>;
 export const opened = (commit: string): string => `<write op="open_pull_request" issue="${KEY}" commit="${commit}"><field name="summary">Accept a pasted email</field><field name="description"><p>Trims the email. To verify: npm test.</p></field></write>`;
 
 export const described = (commit: string, words = 'An email pasted with spaces is accepted. src/login.ts trims it.'): string => `<write op="update_pull_request" issue="${KEY}" commit="${commit}"><field name="description"><p>${words}</p></field></write>`;
-export const brief = (commit: string): string => `<write op="pull_request_comment" issue="${KEY}"><field name="comment"><p>To test, at ${commit}: paste an email with spaces.</p></field></write>`;
+export const brief = (commit: string): string => `<write op="pull_request_comment" issue="${KEY}" commit="${commit}"><field name="comment"><p>To test, at ${commit}: paste an email with spaces.</p></field></write>`;
 
 /** What a session does in each station, checking on the way that nothing else merges. */
 export function flowOf(kind: ForgeKind) {
@@ -182,7 +182,7 @@ export function flowOf(kind: ForgeKind) {
   const handedOff = async (p: SdlcSession, commit: string, words?: string): Promise<void> => {
     await begin(p, 'handoff');
     await p.readAll();
-    assert.equal(await deliver(p, 'handoff', brief(commit) + described(commit, words)), 2, 'one question for each text');
+    assert.equal(await deliver(p, 'handoff', described(commit, words) + brief(commit)), 2, 'one question for each text');
     assert.equal((await p.item()).state, 'pr-description');
     await p.readAll();
   };

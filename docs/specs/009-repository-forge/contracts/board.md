@@ -50,7 +50,7 @@ LOTE>>>
 The board stores in the write when the pull request it was built on was read (`basedOn`); a later read
 with another number, another body, another state, or a head that is neither that one nor the write's `commit`,
 marks the write `pending` with `stale-pull-request`, and the station prepares the batch again. A new
-comment or a check that finished does not. An
+comment or a check that finished does not, and another body does not hold a `pull_request_comment`, which is about the commit. An
 approval does not pass to the new write unless its text and arguments are the same (today's
 `keepApproval`, now also comparing the arguments of a forge call).
 
@@ -62,7 +62,8 @@ its approval.
 
 **The calls are given in the order of the batch.** A write of the tracker that comes after one of the forge waits
 for it, with no call in `record_batch` nor in `pending`, while that one has no call to make now, is a review with
-steps to go, or failed: the comment on the issue does not say that a pull request exists before it does.
+steps to go, or failed: the comment on the issue does not say that a pull request exists before it does. In a batch
+with a write of the forge, the transition also waits for the comments on the issue before it.
 
 The text to copy by hand has the place of each finding (`path:line`), without the marks the approved text has where
 the links go.

@@ -20,7 +20,7 @@ inspection:
     - the reason links to the ticket, and to the spec or the decision when there is one
     - the commands to verify are the ones of the project, and nothing is said to have been run or tested that was not
     - a change to a business rule, a contract or stored data is a risk in the description and in the brief for QA
-    - "the brief for QA names the commit, covers each acceptance criterion and says what is out of the scope of the test; it is in the {qaBrief}. When one already there still holds, the batch has none and the answer says so"
+    - "the brief for QA names the commit of the batch, covers each acceptance criterion and says what is out of the scope of the test; it is in the {qaBrief}. When one already there still holds, the batch has none and the answer says so"
     - "no marketing text: each sentence states a fact of the change or tells the reader what to do"
 ---
 **Accepts** an item whose change `implement` just delivered in an open pull request, or one the `review` station
@@ -49,8 +49,9 @@ sent back with `route: redescribe`, because the text and the change do not say t
 3. Groups the files by area and writes. A change nobody mentioned, or outside the ticket, is told as it is: hiding it
    is the worst thing this station can do. It does not judge the code: that is for `review`.
 4. What is missing to test (data, an account, an environment) is asked to the person, or written as missing. It is not made up.
-5. Prepares the batch, in this order: the brief for QA, and then `update_pull_request`, which delivers the description
-   and ends the station. After a `route: redescribe`, the brief goes again only if what it says changed.
+5. Prepares the batch, in this order: `update_pull_request` with the description, the brief for QA, and the transition when
+   the product has a status of its own. The station ends when both texts are out: one that was refused or failed leaves the
+   item where it was. After a `route: redescribe`, the brief goes again only if what it says changed.
 
 It does not touch the code, nor the text others wrote in the pull request.
 

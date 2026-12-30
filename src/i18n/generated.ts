@@ -18,7 +18,7 @@ export const en = {
   'generated.delivery.pullRequest': `- \`{produces}\` is in the pull request: \`open_pull_request\` delivers it, in the state \`{place}\`, or
   \`update_pull_request\` when the item already has one open.`,
   'generated.delivery.description': `- \`{produces}\` is the part of this station in the text of the pull request: \`update_pull_request\`
-  delivers it, and is the last write to the pull request.`,
+  writes it. It is delivered when that write and the comment of the same batch, if there is one, are out.`,
   'generated.delivery.review': '- `{produces}` is a review of the pull request: `submit_review` delivers it.',
   'generated.delivery.merge': '- `{produces}` is the merged pull request: `merge` delivers it.',
   'generated.delivery.andStatus': ` The transition to \`{produces}\` is the
@@ -30,7 +30,7 @@ export const en = {
   'generated.op.update_pull_request': '`issue="<key>" commit="<full hash>"`; field `description` (required), which replaces only the part this station wrote',
   'generated.op.submit_review': '`issue="<key>" commit="<full hash>"`; field `comment` (required), then one `<finding id="f1" severity="high|medium|low" path="<file>" line="<n>">` per finding, with the fields `summary` and `comment`. Optional: `start-line` for a range, `side="old"` for a removed line; without `path` and `line`, the finding goes in the summary',
   'generated.op.reply_review_comment': '`issue="<key>" to="<id of the comment>"`; field `comment` (required)',
-  'generated.op.pull_request_comment': '`issue="<key>"`; field `comment` (required)',
+  'generated.op.pull_request_comment': '`issue="<key>" commit="<full hash>"`; field `comment` (required)',
   'generated.op.merge': '`issue="<key>" commit="<full hash>"`; no field',
   'generated.git.start_branch': 'creates the branch of the item from the base, or goes to it',
   'generated.git.commit': 'commits only the files in `paths`',
@@ -474,7 +474,7 @@ export const ptBR: Record<keyof typeof en, string> = {
   'generated.delivery.pullRequest': `- \`{produces}\` está no pull request: \`open_pull_request\` o entrega, no estado \`{place}\`, ou
   \`update_pull_request\` quando o item já tem um aberto.`,
   'generated.delivery.description': `- \`{produces}\` é a parte desta estação no texto do pull request: \`update_pull_request\`
-  o entrega, e é a última escrita no pull request.`,
+  o escreve. Ele está entregue quando essa escrita e o comentário do mesmo lote, se houver, tiverem saído.`,
   'generated.delivery.review': '- `{produces}` é uma revisão do pull request: `submit_review` o entrega.',
   'generated.delivery.merge': '- `{produces}` é o pull request com o merge feito: `merge` o entrega.',
   'generated.delivery.andStatus': ` A transição para \`{produces}\` é a
@@ -486,7 +486,7 @@ export const ptBR: Record<keyof typeof en, string> = {
   'generated.op.update_pull_request': '`issue="<chave>" commit="<hash completo>"`; campo `description` (obrigatório), que troca só a parte que esta estação escreveu',
   'generated.op.submit_review': '`issue="<chave>" commit="<hash completo>"`; campo `comment` (obrigatório), depois um `<finding id="f1" severity="high|medium|low" path="<arquivo>" line="<n>">` por achado, com os campos `summary` e `comment`. Opcionais: `start-line` para um trecho, `side="old"` para uma linha removida; sem `path` e `line`, o achado vai no resumo',
   'generated.op.reply_review_comment': '`issue="<chave>" to="<id do comentário>"`; campo `comment` (obrigatório)',
-  'generated.op.pull_request_comment': '`issue="<chave>"`; campo `comment` (obrigatório)',
+  'generated.op.pull_request_comment': '`issue="<chave>" commit="<hash completo>"`; campo `comment` (obrigatório)',
   'generated.op.merge': '`issue="<chave>" commit="<hash completo>"`; sem campo',
   'generated.git.start_branch': 'cria a branch do item a partir da base, ou vai para ela',
   'generated.git.commit': 'commita só os arquivos de `paths`',

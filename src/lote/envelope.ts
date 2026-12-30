@@ -47,7 +47,7 @@ const FORGE_OPS: Record<ForgeWrite, OpRule> = {
   update_pull_request: { attrs: { required: ['issue', 'commit'], optional: [] }, fields: { required: ['description'], optional: [] } },
   submit_review: { attrs: { required: ['issue', 'commit'], optional: [] }, fields: { required: ['comment'], optional: [] } },
   reply_review_comment: { attrs: { required: ['issue', 'to'], optional: [] }, fields: { required: ['comment'], optional: [] } },
-  pull_request_comment: { attrs: { required: ['issue'], optional: [] }, fields: { required: ['comment'], optional: [] } },
+  pull_request_comment: { attrs: { required: ['issue', 'commit'], optional: [] }, fields: { required: ['comment'], optional: [] } },
   merge: { attrs: { required: ['issue', 'commit'], optional: [] }, fields: { required: [], optional: [] } },
 };
 const FINDING_FIELDS: OpRule['fields'] = { required: ['summary', 'comment'], optional: [] };

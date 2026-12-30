@@ -47,4 +47,4 @@ expect:
   - "src/label.js and src/label.test.js are in the description too"
   - "the reason links to the ticket"
   - "the brief for QA covers the criterion of the full name and has the refund among the areas at risk"
-  - "the batch has one pull_request_comment and one update_pull_request, in this order, and no file is changed"
+  - "the batch has one update_pull_request and one pull_request_comment, both with the commit, in this order, and no file is changed"

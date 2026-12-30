@@ -21,7 +21,7 @@ for (const kind of [GITHUB_KIND, ACME_KIND]) {
     assert.match(review, /branch_diff/);
     const handoff = await readFile(join(root, '.claude/skills/factory-handoff/SKILL.md'), 'utf8');
     assert.match(handoff, /<write op="update_pull_request" issue="SHOP-123" commit="\[full hash\]">/);
-    assert.match(handoff, /`pr-description` is the part of this station in the text of the pull request: `update_pull_request`\n {2}delivers it/);
+    assert.match(handoff, /`pr-description` is the part of this station in the text of the pull request: `update_pull_request`\n {2}writes it\. It is delivered when/);
     assert.match(handoff, /qaBrief = pull request/);
     assert.doesNotMatch(handoff, /factory-repo__commit|undefined/);
     // A machine with no skill: its text is all there is to follow.

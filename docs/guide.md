@@ -627,6 +627,9 @@ stations:
   handoff: { with: { qaBrief: issue } }
 ```
 
+The item goes to `review` when both are out. If one was refused or failed, the board keeps the item where it was and shows what
+is missing. A brief for a commit that is no longer the head of the pull request does not go out: run `handoff` again.
+
 `review` then compares the description with the diff: a change the text does not tell, or a statement the diff contradicts, holds the merge.
 
 **What the session cannot do.** In a station that has the repository, `git commit`, `git push`, `gh pr merge` and the like are

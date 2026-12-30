@@ -16,7 +16,7 @@ export interface Hold {
 
 const hold = (code: HoldCode, key: Parameters<typeof tBoard>[0], params: Record<string, string> = {}): Hold => ({ code, reason: `${code}: ${tBoard(key, params)}` });
 
-const COMMIT_OPS = ['open_pull_request', 'update_pull_request', 'submit_review', 'merge'];
+const COMMIT_OPS = ['open_pull_request', 'update_pull_request', 'submit_review', 'pull_request_comment', 'merge'];
 
 /** What changed since the write was built, as the end of the message's key. */
 function changed(code: ItemCode, write: ItemWrite, tw: TargetWrite): 'alreadyOpen' | 'state' | 'body' | 'head' | undefined {
@@ -28,7 +28,8 @@ function changed(code: ItemCode, write: ItemWrite, tw: TargetWrite): 'alreadyOpe
 function differs(pr: ItemPullRequest, basedOn: BasedOn, write: ItemWrite): 'state' | 'body' | 'head' | undefined {
   if (pr.number !== basedOn.number || pr.state !== basedOn.state) return 'state';
   if (!COMMIT_OPS.includes(write.op)) return undefined;
-  if (bodyHash(pr.body) !== basedOn.body) return 'body';
+  // A comment is about the commit: a new text of the pull request does not change it.
+  if (write.op !== 'pull_request_comment' && bodyHash(pr.body) !== basedOn.body) return 'body';
   return pr.headSha === basedOn.headSha || pr.headSha === write.attrs?.commit ? undefined : 'head';
 }
 

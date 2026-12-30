@@ -2,6 +2,7 @@ import { tBoard } from '../i18n/board.js';
 import { setLocale } from '../i18n/locale.js';
 import { reserveApproval, runCommands } from './commands.js';
 import { BoardConfigError, readBoardConfig, readBoardLocale } from './config.js';
+import { withDescription } from './delivery.js';
 import { gitContains } from './diff.js';
 import type { LineRequest } from './items.js';
 import { renderForHook } from './render.js';
@@ -111,7 +112,10 @@ export async function confirmRequests(
   env: NodeJS.ProcessEnv,
   ask: (request: LineRequest) => RequestAnswer,
 ): Promise<{ outcomes: RequestOutcome[]; error?: string }> {
-  const out = await answer(JSON.stringify(of), root, async () => ({ outcomes: await confirmInStore((await openStore(root, env)).store, of, ask) }));
+  const out = await answer(JSON.stringify(of), root, async () => {
+    const { store, manifest } = await openStore(root, env);
+    return { outcomes: await confirmInStore(store, of, ask, (item) => withDescription(manifest, item)) };
+  });
   return { outcomes: (out.outcomes as RequestOutcome[] | undefined) ?? [], ...(out.error === undefined ? {} : { error: String(out.error) }) };
 }
 

@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { markSyncedByTool } from '../board/commands.js';
+import { readBoardConfig } from '../board/config.js';
 import type { MergeReport } from '../repository/merge-conditions.js';
-import { gitTool, KEY, reviewLote } from '../testing/forge-session.js';
+import { denied, gitTool, ITEM, KEY, reviewLote } from '../testing/forge-session.js';
 import { ACME_KIND, brief, described, flowOf, GITHUB_KIND, sdlcSession, type SdlcSession } from '../testing/sdlc.js';
 
 /**
@@ -116,12 +118,82 @@ for (const kind of [GITHUB_KIND, ACME_KIND]) {
     const commit = await implemented(p);
     await begin(p, 'handoff');
     await p.readAll();
-    await p.batch('handoff', brief(commit) + described(commit));
-    const { tool, args } = (await p.item()).writes.at(-2)!.targets.code!.call!;
+    await p.batch('handoff', described(commit) + brief(commit));
+    const { tool, args } = (await p.item()).writes.at(-1)!.targets.code!.call!;
     const number = Object.entries(args).find(([, value]) => value === p.forge.pull.number)![0];
     assert.equal((await p.ask(tool, { ...args, [number]: 58 })).decision, 'deny');
     assert.equal((await p.ask(tool, { ...args, reaction: 'heart' })).decision, 'deny');
     assert.equal((await p.ask(tool, args)).decision, 'ask');
+  });
+
+  test(`${kind.name}: handoff delivers with both texts out, in any order`, async (t) => {
+    const p = await sdlcSession(t, kind);
+    const commit = await implemented(p);
+    await begin(p, 'handoff');
+    await p.readAll();
+    await p.batch('handoff', described(commit) + brief(commit));
+    const callOf = async (at: number) => (await p.item()).writes.at(at)!.targets.code!.call!;
+    const [text, qa] = [await callOf(-2), await callOf(-1)];
+    await p.call(text.tool, text.args);
+    assert.equal((await p.item()).writes.at(-2)!.targets.code!.status, 'pushed');
+    assert.equal((await p.item()).state, 'change', 'QA has no brief yet');
+    assert.equal(p.state().transitioned, false, 'the station goes on');
+    await p.call(qa.tool, qa.args);
+    assert.equal((await p.item()).state, 'pr-description');
+    assert.equal(p.state().transitioned, true);
+
+    // The other order, in the next round.
+    await begin(p, 'review');
+    await p.readAll();
+    await deliver(p, 'review', write('submit_review', ` commit="${commit}"`, comment('<p>The text is wrong.</p><p>route: redescribe</p>')));
+    await begin(p, 'handoff');
+    await p.readAll();
+    await p.batch('handoff', brief(commit) + described(commit, 'Another text.'));
+    const [again, other] = [await callOf(-2), await callOf(-1)];
+    await p.call(again.tool, again.args);
+    assert.equal((await p.item()).state, 'review-report', 'the description of the round before does not count');
+    await p.call(other.tool, other.args);
+    assert.equal((await p.item()).state, 'pr-description');
+  });
+
+  test(`${kind.name}: the brief for QA in the issue counts too, and one marked by hand is out`, async (t) => {
+    const p = await sdlcSession(t, kind);
+    const commit = await implemented(p);
+    // Only now: a changed file of the engine stops the git server.
+    p.editManifest((m) => ((m.targets as unknown as { jira: { states: Record<string, string> } }).jira.states['pr-description'] = 'Described'));
+    await begin(p, 'handoff');
+    await p.readAll();
+    await p.batch('handoff', described(commit) + write('add_comment', '', comment('<p>To test: paste an email.</p>')) + `<write op="transition_issue" issue="${KEY}" state="pr-description" />`);
+    const { writes } = await p.item();
+    const [text, qa, status] = [writes.at(-3)!.targets.code!.call!, writes.at(-2)!.targets.jira!.call!, writes.at(-1)!.targets.jira!.call!];
+    denied(await p.ask(qa.tool, qa.args), /comes after write 1 of the same batch/);
+    await p.call(text.tool, text.args);
+    assert.equal((await p.item()).state, 'change');
+    denied(await p.ask(status.tool, { ...status.args, transition_id: '31' }), /comes after write 2 of the same batch \(add_comment\)/);
+    const { manifest } = await readBoardConfig(p.root);
+    const marked = await markSyncedByTool({ store: p.store, manifest, person: 'Ana', at: new Date().toISOString() }, ITEM, 'jira', KEY);
+    assert.ok(marked.ok, marked.message);
+    assert.equal((await p.item()).state, 'pr-description');
+  });
+
+  test(`${kind.name}: a brief for QA of a commit that is no longer the head does not go out`, async (t) => {
+    const p = await sdlcSession(t, kind);
+    const commit = await implemented(p);
+    await begin(p, 'handoff');
+    await p.readAll();
+    await p.batch('handoff', described(commit) + brief(commit));
+    const target = async () => (await p.item()).writes.at(-1)!.targets.code!;
+    const { tool, args } = (await target()).call!;
+    // Only the text of the pull request changed: the brief is still true.
+    p.forge.pull.body += '\n\nA note of a person.';
+    await p.readAll();
+    assert.equal((await p.item()).writes.at(-2)!.targets.code!.hold, 'stale-pull-request');
+    assert.equal((await target()).hold, undefined);
+    assert.equal((await p.ask(tool, args)).decision, 'ask');
+    p.forge.heads.set('factory/shop-12', 'b'.repeat(40));
+    await p.readAll();
+    assert.equal((await target()).hold, 'stale-pull-request');
+    assert.equal((await p.ask(tool, args)).decision, 'deny');
   });
 
   test(`${kind.name}: a Bug goes back to decide, before the pull request and after its review`, async (t) => {
