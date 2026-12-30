@@ -49,7 +49,7 @@ function fakeClaude(verdicts: string[]) {
     calls.push({ args, cwd, input, files });
     const isJudge = input!.startsWith('Você é o inspetor');
     const result = isJudge ? verdicts[judge++ % verdicts.length]! : 'Lote: atualizar a descrição de DEMO-1 com "Público: gerente".';
-    return JSON.stringify({ type: 'result', is_error: false, result, total_cost_usd: 0.25 });
+    return JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result, total_cost_usd: 0.25, permission_denials: [] });
   };
   return { runner, calls };
 }
@@ -109,6 +109,43 @@ test('bancada: cada caso N vezes, sem MCP e com as escritas bloqueadas, e o rela
   assert.match(io.out, /\n {2}caso-a: aprovado em 1\/2\n {4}1\/2 {2}inspeção: tem critério de aceite\n {10}motivo: sem critério de aceite\n {4}2\/2 {2}esperado: nomeia o gerente\n/);
   assert.match(io.out, /Nada foi gravado no tracker/);
   for (const c of calls) assert.equal(await stat(c.cwd!).catch(() => undefined), undefined, 'a pasta do caso é apagada');
+});
+
+test('bench: the exact calls of the machine and of the judge, with the prompt in the stdin and the filtered environment', async (t) => {
+  const { runner, calls } = fakeClaude([APPROVED]);
+  const envs: (NodeJS.ProcessEnv | undefined)[] = [];
+  const { root, io, deps } = await project(t, (cmd, args, cwd, input, env) => {
+    envs.push(env);
+    return runner(cmd, args, cwd, input, env);
+  });
+  process.env.BENCH_TEST_TOKEN = 'x';
+  t.after(() => delete process.env.BENCH_TEST_TOKEN);
+  assert.equal(await run(['bench', 'refinar', '--runs', '1', '--dir', root], deps), EXIT.ok, io.err);
+  const start = ['-p', '--output-format', 'json', '--model', 'sonnet', '--effort', 'medium', '--strict-mcp-config', '--permission-mode', 'acceptEdits'];
+  const writes = ['add_comment', 'create_issue', 'create_issue_link', 'transition_issue', 'update_issue'].map((w) => `mcp__mcp-atlassian__jira_${w}`).join(',');
+  assert.deepEqual(calls.map((c) => c.args), [
+    [...start, '--allowedTools', 'Read,Glob,Grep,Write,Edit,Bash(git status:*),Bash(git diff:*),Bash(npm test:*)', '--disallowedTools', writes],
+    [...start, '--disallowedTools', writes],
+  ]);
+  for (const env of envs) {
+    assert.ok(env && Object.keys(env).length > 0);
+    assert.equal(env.BENCH_TEST_TOKEN, undefined);
+  }
+});
+
+test('bench: an error of the provider keeps its text and its cost; an empty output is a failure', async (t) => {
+  let output = JSON.stringify({ type: 'result', subtype: 'success', is_error: true, result: 'Not logged in', total_cost_usd: 0.5 });
+  const { root, io, deps } = await project(t, () => Promise.resolve(output));
+  const bench = async () => {
+    io.out = '';
+    assert.equal(await run(['bench', 'refinar', '--runs', '1', '--dir', root], deps), EXIT.ok, io.err);
+    return io.out;
+  };
+  assert.match(await bench(), /US\$ 0\.50[\s\S]*aprovado em 0\/1[\s\S]*motivo: Not logged in\n/);
+  output = JSON.stringify({ type: 'result', is_error: true });
+  assert.match(await bench(), /motivo: o claude -p terminou com erro\n/);
+  output = '';
+  assert.match(await bench(), /US\$ 0\.00[\s\S]*motivo: o claude -p falhou: Unexpected end of JSON input\n/);
 });
 
 test('bancada com código: os arquivos do caso num git próprio; --json traz os resultados', async (t) => {

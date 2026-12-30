@@ -10,6 +10,7 @@ import { fillParams } from '../generate/text.js';
 import { t } from '../i18n/index.js';
 import { SKILLS_DIR } from '../generate/vendor.js';
 import type { Runner } from '../preset/remote.js';
+import { getProvider, type HeadlessRequest } from '../provider/registry.js';
 import { mcpToolName } from '../tracker/registry.js';
 import { sha256Text } from '../util/hash.js';
 import { insideRoot } from '../util/paths.js';
@@ -60,6 +61,7 @@ interface RunResult {
  */
 // Sem Bash(node:*): uma instrução de pacote ou de caso ("rode node scripts/x.js") não vira um programa
 // qualquer. O ambiente também vai sem as chaves dos destinos (benchEnv).
+// TODO(provedor): os nomes das ferramentas aqui e as credenciais do modelo abaixo ainda são do Claude Code.
 export const BENCH_ALLOWED = ['Read', 'Glob', 'Grep', 'Write', 'Edit', 'Bash(git status:*)', 'Bash(git diff:*)', 'Bash(npm test:*)'];
 
 /** Credenciais do modelo, que o claude -p precisa; o resto com cara de chave sai do ambiente da bancada. */
@@ -155,13 +157,13 @@ async function runCase(model: FactoryModel, setup: StationSetup, c: BenchCase, i
   try {
     const base = await prepare(model.root, work, side, setup, c, deps);
     const env = benchEnv(model);
-    const machine = await claude(run, work, machinePrompt(model, setup, c), claudeArgs(model, setup, BENCH_ALLOWED), env);
+    const machine = await ask(run, benchRequest(model, setup, work, machinePrompt(model, setup, c), BENCH_ALLOWED, env));
     const failed = (error: string): RunResult => ({ ok: items.map(() => false), why: items.map(() => error), costUsd: machine.costUsd, error });
     if (machine.error) return failed(machine.error);
     const diff = base === undefined ? { text: undefined } : await diffAgainst(base, work, side, deps);
     if (diff.error) return failed(diff.error);
     // With a diff, the judge runs outside the case folder: a CLAUDE.md the diff brings would be an instruction there.
-    const judge = await claude(run, base === undefined ? work : side, judgePrompt(setup, c, items, machine.text, diff.text), claudeArgs(model, setup, []), env);
+    const judge = await ask(run, benchRequest(model, setup, base === undefined ? work : side, judgePrompt(setup, c, items, machine.text, diff.text), [], env));
     const verdict = readVerdict(judge.text, items.length);
     return { ...verdict, costUsd: machine.costUsd + judge.costUsd, ...(judge.error ? { error: judge.error } : {}) };
   } finally {
@@ -247,32 +249,23 @@ async function writeTreeSafe(root: string, files: Record<string, string | null>)
   }
 }
 
-export function claudeArgs(model: FactoryModel, setup: StationSetup, allowed: string[]): string[] {
-  const writes = [...new Set(model.adapter.writes.map((w) => mcpToolName(model.config.tracker.mcpServer, model.adapter.writeTool(w).tool)))].sort();
-  return [
-    '-p',
-    '--output-format',
-    'json',
-    '--model',
-    setup.engine.model,
-    '--effort',
-    setup.engine.effort,
-    '--strict-mcp-config',
-    '--permission-mode',
-    'acceptEdits',
-    ...(allowed.length ? ['--allowedTools', allowed.join(',')] : []),
-    '--disallowedTools',
-    writes.join(','),
-  ];
+/** The target's writes are denied by name too, although no server is connected. */
+function benchRequest(model: FactoryModel, setup: StationSetup, dir: string, prompt: string, allow: string[], env: NodeJS.ProcessEnv): HeadlessRequest {
+  const deny = [...new Set(model.adapter.writes.map((w) => mcpToolName(model.config.tracker.mcpServer, model.adapter.writeTool(w).tool)))].sort();
+  return { tools: 'bench', dir, prompt, model: setup.engine.model, effort: setup.engine.effort, allow, deny, env };
 }
 
-async function claude(run: Runner, cwd: string, prompt: string, args: string[], env: NodeJS.ProcessEnv): Promise<{ text: string; costUsd: number; error?: string }> {
+async function ask(run: Runner, request: HeadlessRequest): Promise<{ text: string; costUsd: number; error?: string }> {
+  const failed = (detail: string) => ({ text: '', costUsd: 0, error: t('commands.bench.claudeFailed', { detail: detail.split('\n')[0] ?? '' }) });
+  const provider = getProvider();
+  const call = provider.headlessRun(request);
+  if ('refused' in call) return failed(call.refused);
   try {
-    const out = JSON.parse(await run('claude', args, cwd, prompt, env)) as { result?: string; total_cost_usd?: number; is_error?: boolean };
-    const text = out.result ?? '';
-    return { text, costUsd: out.total_cost_usd ?? 0, ...(out.is_error ? { error: text || t('commands.bench.claudeError') } : {}) };
+    const { text, costUsd = 0, error } = provider.headlessResult(await run(call.command, call.args, request.dir, call.input, call.env));
+    if (error?.reason === 'unreadable') return failed(error.detail);
+    return { text, costUsd, ...(error ? { error: error.detail || t('commands.bench.claudeError') } : {}) };
   } catch (e) {
-    return { text: '', costUsd: 0, error: t('commands.bench.claudeFailed', { detail: (e as Error).message.split('\n')[0] ?? '' }) };
+    return failed((e as Error).message);
   }
 }
 

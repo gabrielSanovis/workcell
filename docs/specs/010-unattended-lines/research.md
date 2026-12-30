@@ -198,6 +198,12 @@ helper. They too run outside the sandbox, and may call a script that the station
 which files they use, so a run does not start with them: `foreign-command-in-run`. Moving them out of the project's
 settings, or keeping that line for sessions, is the project's choice.
 
+**Settings that open the sandbox.** The lists of every settings file add up, so the run cannot undo a project's
+`excludedCommands`, which takes a command out of the sandbox, nor an extra host or folder. With a shell, the adapter starts
+only when the project's `sandbox` has nothing but keys that close it, and no permission rule that the provider adds to the sandbox
+(`WebFetch(domain:...)`, an `Edit` outside the folder): `sandbox-widened`. A key it does not know counts as one that opens.
+`scope-widened-by-settings` (R15) stays, as the check of the configuration that says it before a run.
+
 **Rejected for now:** running the hooks from a copy outside the checkout already in part 5. It needs a second way to
 load the settings, and it is not enough alone: the `.git` folder and the project's own commands stay open. Part 13
 does it, because there the files change with the branch.
@@ -432,12 +438,12 @@ calls that a defense, not a boundary.
 
 | Not documented | How the design does without it | To confirm in |
 |---|---|---|
-| Whether the user-prompt hook runs with `-p` | the runner writes the station's state; the hook does nothing in a run (R6) | part 1 |
+| Whether the user-prompt hook runs with `-p` | it does (seen, below); the runner writes the station's state, and the hook does nothing in a run (R6) | seen |
 | Whether the status line runs with `-p` (it records today's cost) | the cost comes from `--max-budget-usd` and the result | part 1 |
 | Whether the sandbox lists merge like the others | assumed so, and refused (`scope-widened-by-settings`) | part 11 |
-| The result's `subtype` when the budget ends | any end without a batch is `needs-person` | part 1 |
-| How the final result of `-p` says that the plan's usage limit ended, and when it resets | the adapter reads the documented messages and the `rate_limit` category; without a time, a new try in one hour (R17) | part 1 |
-| Whether a hook's `deny` holds in every mode | the runner uses one mode only, and the write tools are in no allow list | part 1 |
+| The result's `subtype` when the budget ends | documented by 2026-12-30: `error_max_budget_usd`; any end without a batch is `needs-person` | the script below |
+| How the final result of `-p` says that the plan's usage limit ended, and when it resets | the adapter reads the documented messages and the status 429 (`api_error_status`), since the result has no category; it gives no reset time, so a new try in one hour (R17) | the script below |
+| Whether a hook's `deny` holds in every mode | the runner uses one mode only, and the write tools are in no allow list. Seen under `dontAsk`: the hook's `deny` wins over an allow rule | seen |
 
 **Documented, and still checked in part 1**, because the push run and R7 stand on them (page `permission-modes`):
 
@@ -447,8 +453,16 @@ calls that a defense, not a boundary.
 - under `dontAsk`, every call that would ask is denied, which includes a file tool writing outside the working folder;
   writes to protected paths (`.claude`, `.git`, `.mcp.json`) are denied even with an allow rule.
 
-Part 1 brings a short script, outside the test suite, that checks these against the installed provider, and
-records the version it ran on.
+A short script, outside the test suite, checks these and the rows of part 1 against the installed provider, and
+records the version it ran on. It calls a real model, so it did not come with the adapter: it is still to be written and run,
+and part 5 does not start before it.
+
+**Seen on 2026-12-30**, on Windows, with Claude Code 2.1.332, the arguments of the adapter and a fake API on the same computer, which
+costs nothing: `--mcp-config` fills in `${VAR}` in a header; the session-start, prompt and before-tool hooks run with `-p`; under
+`dontAsk` a hook's `allow` lets a write of an MCP server run, and without it the write is denied; the closed paths are closed
+for the file tools, also by another case, a relative path or a junction; a project's `allow` is ignored in a folder that is not
+trusted; the end of the budget is `error_max_budget_usd`, with exit code 1. Not seen: the sandbox, the status line and the
+plan's usage limit.
 
 ## R17. Cost and time
 

@@ -111,6 +111,10 @@ estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração m
 - `/factory-review` warns when its session made the change, or is a copy of a conversation: that review does not count for a
   merge (#172).
 - For preset authors (#172): `tooling` is optional in a machine that has a text of its own.
+- The part of the engine that knows Claude Code can now start a run without a session and read its result (#78, spec 010):
+  nobody is asked, only the servers of that run connect, and it refuses to start without the factory's hooks or a spending
+  limit. **Only `workcell bench` goes through it today,** with the same call as before; no command runs a line without a
+  session yet. In `bench`, an output that does not say it is a success now counts as a failure of the run, with the reason.
 - **The preset `presets/sdlc` has a station `handoff`** between `implement` and `review` (#91). It reads the diff and writes the description
   of the pull request, in a part of its text that only this station rewrites, and a brief for QA, in a comment of the pull
   request or, with `qaBrief: issue`, of the issue. The item goes on only when both are out and about the same commit, and a brief for a commit that is no
