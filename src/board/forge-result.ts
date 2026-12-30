@@ -414,7 +414,7 @@ function done(call: Call, item: Item, write: ItemWrite, tw: TargetWrite): Item {
   }
 }
 
-const MOVES: Record<string, readonly string[]> = { open_pull_request: ['draft', 'ready'], update_pull_request: ['draft', 'ready'], submit_review: ['review'], merge: ['merged'] };
+const MOVES: Record<string, readonly string[]> = { open_pull_request: ['draft', 'ready'], update_pull_request: ['draft', 'ready', 'description'], submit_review: ['review'], merge: ['merged'] };
 
 /** The column changes when the product is in the forge, and only for a product that lives there (R17). */
 function moveState({ manifest }: Call, item: Item, write: ItemWrite): Item {

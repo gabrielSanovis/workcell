@@ -21,8 +21,9 @@ inspection:
 **Accepts** a new ticket (a subtask with acceptance criteria), a Bug whose fix decision ends with
 `route: direct`, or an item the `review` station sent back with `route: rework`.
 
-**Produces** the ticket's change, and nothing beyond it, in a draft pull request: a summary, how to verify
-it, and the result of the project's checks. The factory adds the link to the ticket.
+**Produces** the ticket's change, and nothing beyond it, in a draft pull request. Its text is short: one
+sentence on what changed, how to verify it, and the result of the project's checks. The factory adds the link to the
+ticket, and `handoff` writes, in a part of its own, the description for who reviews.
 
 **How it works**:
 
@@ -38,7 +39,7 @@ it, and the result of the project's checks. The factory adds the link to the tic
    sends the branch.
 6. Prepares the batch. The first time, `open_pull_request`. On a rework, one `reply_review_comment` for each
    finding, saying what changed and where, or why it stays as it is, and `update_pull_request`, also when no new
-   commit was needed: it is what returns the item to the review.
+   commit was needed: it is what returns the item to `handoff`, and from there to the review.
 
 A finding is a claim to check, not an order. One that is wrong, or that asks for something outside the
 ticket, is answered with the evidence, and the code stays.

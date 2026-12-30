@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { MergeReport } from '../repository/merge-conditions.js';
 import { gitTool, KEY, reviewLote } from '../testing/forge-session.js';
-import { ACME_KIND, flowOf, GITHUB_KIND, sdlcSession, type SdlcSession } from '../testing/sdlc.js';
+import { ACME_KIND, brief, described, flowOf, GITHUB_KIND, sdlcSession, type SdlcSession } from '../testing/sdlc.js';
 
 /**
- * `implement`, `review` and `merge` of `presets/sdlc`, end to end and with no network (spec 009, SC-006): the hook decides
+ * `implement`, `handoff`, `review` and `merge` of `presets/sdlc`, end to end and with no network (spec 009, SC-006): the hook decides
  * each call, git runs for real against a folder, and the forge is a fake one. The same test runs with a
  * forge that comes from the preset (SC-007): only the adapter changes.
  */
@@ -18,10 +18,10 @@ const comment = (html: string): string => `<field name="comment">${html}</field>
 const toReady = `<write op="transition_issue" issue="${KEY}" state="ready" />`;
 
 for (const kind of [GITHUB_KIND, ACME_KIND]) {
-  const { deliver, begin, pushed, implemented } = flowOf(kind);
+  const { deliver, begin, pushed, implemented, handedOff } = flowOf(kind);
   const routeOf = async (p: Session): Promise<string | undefined> => (await p.item()).code!.reviews?.at(-1)?.route;
 
-  test(`${kind.name}: a ticket goes to a draft pull request, a review, a rework, a second review and the merge`, async (t) => {
+  test(`${kind.name}: a ticket goes to a draft pull request, its description, a review, a rework, a second review and the merge`, async (t) => {
     const p = await sdlcSession(t, kind);
     p.forge.checks = [{ name: 'test', ok: true }];
     const first = await implemented(p);
@@ -29,6 +29,16 @@ for (const kind of [GITHUB_KIND, ACME_KIND]) {
     assert.deepEqual(p.forge.pulls.map(({ draft, state, branch }) => ({ draft, state, branch })), [{ draft: true, state: 'open', branch: 'factory/shop-12' }]);
     assert.match(p.forge.pull.body, STAMP);
     assert.ok(p.forge.pull.body.includes(first), 'the text says which commit it delivers');
+
+    const byImplement = p.forge.pull.body;
+    await handedOff(p, first);
+    const partOf = (station: string): string => new RegExp(`<!-- workcell:${station}:begin -->[^]*<!-- workcell:${station}:end -->`).exec(p.forge.pull.body)?.[0] ?? '';
+    assert.ok(byImplement.includes(partOf('implement')) && partOf('implement') !== '', 'the part of implement stays as it was');
+    assert.match(partOf('handoff'), /src\/login\.ts trims it/);
+    assert.match(partOf('handoff'), STAMP);
+    assert.equal(p.forge.conversation.length, 1);
+    assert.match(p.forge.conversation[0]!, new RegExp(`at ${first}: paste`));
+    assert.match(p.forge.conversation[0]!, STAMP);
 
     await begin(p, 'review');
     await p.readAll();
@@ -52,7 +62,10 @@ for (const kind of [GITHUB_KIND, ACME_KIND]) {
     ].join(''));
     assert.equal((await p.item()).state, 'change');
     assert.deepEqual([p.forge.pulls.length, p.forge.head()], [1, second]);
-    assert.ok(p.forge.pull.body.includes(second) && !p.forge.pull.body.includes(first));
+    assert.ok(partOf('implement').includes(second) && !partOf('implement').includes(first));
+    assert.ok(partOf('handoff').includes(first), 'only handoff rewrites its part, so it is of the old commit until then');
+    await handedOff(p, second, 'An email pasted with spaces is accepted, and checked. src/login.ts does both.');
+    assert.ok(!p.forge.pull.body.includes(first) && p.forge.pull.body.split('workcell:handoff:begin').length === 2);
 
     await begin(p, 'review');
     await p.readAll();
@@ -74,6 +87,43 @@ for (const kind of [GITHUB_KIND, ACME_KIND]) {
     assert.deepEqual([p.forge.pull.state, (await p.item()).state], ['merged', 'merged']);
   });
 
+  test(`${kind.name}: a review that finds only the text wrong goes back to handoff, and the commit stays`, async (t) => {
+    const p = await sdlcSession(t, kind);
+    const commit = await implemented(p);
+    await handedOff(p, commit, 'Refuses the email.');
+    await begin(p, 'review');
+    await p.readAll();
+    const wrong = '<p>The text says the email is refused, and the diff accepts it.</p><p>route: redescribe</p>';
+    await deliver(p, 'review', write('submit_review', ` commit="${commit}"`, comment(wrong)));
+    assert.deepEqual([(await p.item()).state, await routeOf(p)], ['review-report', 'redescribe']);
+
+    // The brief for QA was right: only the description goes again.
+    await begin(p, 'handoff');
+    await p.readAll();
+    assert.equal(await deliver(p, 'handoff', described(commit)), 1);
+    assert.deepEqual([(await p.item()).state, p.forge.head(), p.forge.conversation.length], ['pr-description', commit, 1]);
+    assert.ok(!p.forge.pull.body.includes('Refuses the email.'));
+
+    // The same commit is reviewed again, now with nothing to send back.
+    await begin(p, 'review');
+    await p.readAll();
+    await deliver(p, 'review', write('submit_review', ` commit="${commit}"`, comment('<p>The text says what the diff does.</p>')));
+    assert.deepEqual([(await p.item()).state, await routeOf(p)], ['review-report', undefined]);
+  });
+
+  test(`${kind.name}: the brief for QA goes to the pull request of the item and to no other`, async (t) => {
+    const p = await sdlcSession(t, kind);
+    const commit = await implemented(p);
+    await begin(p, 'handoff');
+    await p.readAll();
+    await p.batch('handoff', brief(commit) + described(commit));
+    const { tool, args } = (await p.item()).writes.at(-2)!.targets.code!.call!;
+    const number = Object.entries(args).find(([, value]) => value === p.forge.pull.number)![0];
+    assert.equal((await p.ask(tool, { ...args, [number]: 58 })).decision, 'deny');
+    assert.equal((await p.ask(tool, { ...args, reaction: 'heart' })).decision, 'deny');
+    assert.equal((await p.ask(tool, args)).decision, 'ask');
+  });
+
   test(`${kind.name}: a Bug goes back to decide, before the pull request and after its review`, async (t) => {
     const p = await sdlcSession(t, kind);
     const decision = async (why: string, route: string): Promise<void> => {
@@ -92,6 +142,7 @@ for (const kind of [GITHUB_KIND, ACME_KIND]) {
 
     await decision('The rule stays, and the fix is in the banner.', 'direct');
     const commit = await implemented(p);
+    await handedOff(p, commit);
     await begin(p, 'review');
     await p.readAll();
     await deliver(p, 'review', reviewLote(commit).replace('route: rework', 'route: rethink-review'));

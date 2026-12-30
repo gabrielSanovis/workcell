@@ -455,7 +455,7 @@ function putWrite(step: Step, item: Item, write: LoteWrite, index: number, prior
 type ForgeLoteWrite = Parameters<typeof forgeWrite>[1];
 
 /** The item has one of each at a time, so a new batch takes the place of the one that did not go out yet. */
-const ONE_AT_A_TIME = ['open_pull_request', 'update_pull_request', 'submit_review', 'reply_review_comment', 'merge'];
+const ONE_AT_A_TIME = ['open_pull_request', 'update_pull_request', 'submit_review', 'reply_review_comment', 'pull_request_comment', 'merge'];
 
 function priorForgeWrite(step: Step, name: string, item: Item, write: ForgeLoteWrite, index: number): ItemWrite | undefined {
   const again = item.writes.find((w) => w.batch === step.batch && w.batchIndex === index);

@@ -50,7 +50,7 @@ test('hideKeys: on by default; off, the warning of the key says what it leaves o
 });
 
 test("a forge of the preset is recognized by the block's keys and checked against its adapter", async (t) => {
-  const block = 'type: github-forge\n    mcpServer: github-code\n    mcpUrl: https://api.githubcopilot.com/mcp/x/pull_requests?features=pull_requests_granular,mcp_apps_disable_form_deferral';
+  const block = 'type: github-forge\n    mcpServer: github-code\n    mcpUrl: https://api.githubcopilot.com/mcp/x/pull_requests?features=pull_requests_granular,mcp_apps_disable_form_deferral&tools=add_issue_comment';
   const config = FORGE_CONFIG.replace(block, 'type: acme-forge\n    mcpServer: acme');
   assert.notEqual(config, FORGE_CONFIG);
   const writes = Object.fromEntries(['stations/implement.md', 'machines/implement-machine.md', 'stations/review.md', 'machines/review-machine.md'].map((f) => [f, forgePreset()[f]!.replace(' reply_review_comment,', '')]));
@@ -96,13 +96,14 @@ const CASES: [name: string, files: () => Files, expected: string[]][] = [
   ['a word that is not of the forge', () => changed('{ pullRequest: draft }', '{ status: draft }'), ['unsupported-place products.change.lives.code.status']],
   ['a place by type in the forge', () => changed('{ pullRequest: draft }', '{ pullRequest: draft, byType: { Story: ready } }'), ['unsupported-place products.change.lives.code.byType']],
   ['pullRequest in the tracker', () => changed('jira: { status: "In review" }', 'jira: { pullRequest: ready }'), ['unsupported-place products.review-report.lives.jira.pullRequest']],
-  ...['comment', 'description', 'open'].map(
+  ...['comment', 'open'].map(
     (word): (typeof CASES)[number] => [`the place value ${word}`, () => changed('pullRequest: draft', `pullRequest: ${word}`), ['invalid-place-value products.change.lives.code.pullRequest']],
   ),
   ['an empty place', () => changed('{ pullRequest: draft }', '{}'), ['unmapped-product products.change.lives.code']],
   ['a product that lives nowhere', () => changed('  change:\n    lives: { code: { pullRequest: draft } }\n', ''), ['unmapped-product products.change.lives']],
   ['a target that does not exist', () => changed('{ code: { pullRequest: draft } }', '{ other: { pullRequest: draft } }'), ['unknown-field products.change.lives.other']],
   ['a draft nobody opens', () => withPresetPair('implement', 'open_pull_request, ', ''), ['place-without-write products.change.lives.code']],
+  ['a description nobody writes', () => changed('pullRequest: review', 'pullRequest: description'), ['place-without-write products.review-report.lives.code']],
   ['a review nobody sends', () => withPresetPair('review', 'submit_review, ', ''), ['place-without-write products.review-report.lives.code']],
   ['a merge nobody makes', () => changed('pullRequest: draft', 'pullRequest: merged'), ['place-without-write products.change.lives.code']],
   ['an operation of no kind', () => withPreset('stations/implement.md', 'start_branch', 'rebase'), ['unknown-write writes']],
@@ -118,7 +119,7 @@ for (const [name, files, expected] of CASES) {
 }
 
 test('a reserved place says which issue brings it', async (t) => {
-  assert.match((await report(t, changed('pullRequest: draft', 'pullRequest: description'))).text, /reserved for a later version \(#91\)/);
+  assert.match((await report(t, changed('pullRequest: draft', 'pullRequest: comment'))).text, /reserved for a later version \(#92\)/);
 });
 
 test('without a forge, or with it disabled, nothing receives the operations of a pull request', async (t) => {

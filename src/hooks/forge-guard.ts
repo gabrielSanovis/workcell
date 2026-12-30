@@ -167,5 +167,6 @@ export function endsStation(manifest: Loose, tool: string, station: string): boo
 function deliveries({ ops }: ManifestForgeTarget, place: string | undefined): (string | undefined)[] {
   if (place === undefined) return [];
   if (place === 'merged') return [ops.merge];
+  if (place === 'description') return [ops.update_pull_request];
   return place === 'review' ? [ops['submit_review.submit'] ?? ops.submit_review] : [ops.open_pull_request, ops.update_pull_request];
 }

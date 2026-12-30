@@ -30,7 +30,7 @@ const shell = (command: string) => ({ tool: 'Bash', args: { command } });
 
 export const GITHUB_KIND: ForgeKind = {
   name: 'github-forge',
-  target: 'type: github-forge\n    mcpUrl: https://api.githubcopilot.com/mcp/x/pull_requests?features=pull_requests_granular,mcp_apps_disable_form_deferral',
+  target: 'type: github-forge\n    mcpUrl: https://api.githubcopilot.com/mcp/x/pull_requests?features=pull_requests_granular,mcp_apps_disable_form_deferral&tools=add_issue_comment',
   preset: {},
   answer: githubAnswer,
   reads: ({ pull }) => ['get_check_runs', 'get_status', 'get_reviews', 'get_review_comments', 'get'].map((method) => ({ tool: 'pull_request_read', args: { method, owner, repo, pullNumber: pull.number, ...(method === 'get' || method === 'get_status' ? {} : { perPage: 100 }) } })),
@@ -77,6 +77,7 @@ products:
   specified: ${lives('Specified')}
   ready: ${lives('Ready for dev')}
   change: { lives: { code: { pullRequest: draft } } }
+  pr-description: { lives: { code: { pullRequest: description } } }
   review-report: { lives: { code: { pullRequest: review } } }
   merged: { lives: { ${mergedStatus === undefined ? '' : `jira: { status: "${mergedStatus}" }, `}code: { pullRequest: merged } } }
 `;
@@ -115,6 +116,9 @@ async function readAll(p: ForgeSession, kind: ForgeKind): Promise<void> {
 export type SdlcSession = Awaited<ReturnType<typeof sdlcSession>>;
 
 export const opened = (commit: string): string => `<write op="open_pull_request" issue="${KEY}" commit="${commit}"><field name="summary">Accept a pasted email</field><field name="description"><p>Trims the email. To verify: npm test.</p></field></write>`;
+
+export const described = (commit: string, words = 'An email pasted with spaces is accepted. src/login.ts trims it.'): string => `<write op="update_pull_request" issue="${KEY}" commit="${commit}"><field name="description"><p>${words}</p></field></write>`;
+export const brief = (commit: string): string => `<write op="pull_request_comment" issue="${KEY}"><field name="comment"><p>To test, at ${commit}: paste an email with spaces.</p></field></write>`;
 
 /** What a session does in each station, checking on the way that nothing else merges. */
 export function flowOf(kind: ForgeKind) {
@@ -174,5 +178,14 @@ export function flowOf(kind: ForgeKind) {
     return commit;
   };
 
-  return { noMerge, nextCall, deliver, begin, pushed, implemented };
+  /** The two texts of `handoff`, about the commit at the head. */
+  const handedOff = async (p: SdlcSession, commit: string, words?: string): Promise<void> => {
+    await begin(p, 'handoff');
+    await p.readAll();
+    assert.equal(await deliver(p, 'handoff', brief(commit) + described(commit, words)), 2, 'one question for each text');
+    assert.equal((await p.item()).state, 'pr-description');
+    await p.readAll();
+  };
+
+  return { noMerge, nextCall, deliver, begin, pushed, implemented, handedOff };
 }

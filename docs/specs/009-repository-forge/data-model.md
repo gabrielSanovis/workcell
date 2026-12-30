@@ -105,7 +105,7 @@ Next to it, `<session>.reviews.json`, about the reviews by steps ([contracts/gua
 | Target kind | Word | Values |
 |---|---|---|
 | `tracker` | `status`, `label` (the adapter's) | the plant's text, and `byType` |
-| `forge` | `pullRequest` | `draft`, `ready`, `review`, `merged`; reserved: `description`, `comment` |
+| `forge` | `pullRequest` | `draft`, `ready`, `description`, `review`, `merged`; reserved: `comment` |
 
 A forge place has no `byType`.
 
