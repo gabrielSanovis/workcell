@@ -435,8 +435,8 @@ calls that a defense, not a boundary.
 | Whether the user-prompt hook runs with `-p` | the runner writes the station's state; the hook does nothing in a run (R6) | part 1 |
 | Whether the status line runs with `-p` (it records today's cost) | the cost comes from `--max-budget-usd` and the result | part 1 |
 | Whether the sandbox lists merge like the others | assumed so, and refused (`scope-widened-by-settings`) | part 11 |
-| The result's `subtype` when the budget ends | any end without a batch is `needs-person` | part 1 |
-| How the final result of `-p` says that the plan's usage limit ended, and when it resets | the adapter reads the documented messages and the `rate_limit` category; without a time, a new try in one hour (R17) | part 1 |
+| The result's `subtype` when the budget ends | documented by 2026-12-30: `error_max_budget_usd`; any end without a batch is `needs-person` | the script below |
+| How the final result of `-p` says that the plan's usage limit ended, and when it resets | the adapter reads the documented messages and the status 429 (`api_error_status`), since the result has no category; it gives no reset time, so a new try in one hour (R17) | the script below |
 | Whether a hook's `deny` holds in every mode | the runner uses one mode only, and the write tools are in no allow list | part 1 |
 
 **Documented, and still checked in part 1**, because the push run and R7 stand on them (page `permission-modes`):
@@ -447,8 +447,10 @@ calls that a defense, not a boundary.
 - under `dontAsk`, every call that would ask is denied, which includes a file tool writing outside the working folder;
   writes to protected paths (`.claude`, `.git`, `.mcp.json`) are denied even with an allow rule.
 
-Part 1 brings a short script, outside the test suite, that checks these against the installed provider, and
-records the version it ran on.
+A short script, outside the test suite, checks these and the rows of part 1 against the installed provider, and
+records the version it ran on. It calls a real model, so it did not come with the adapter: it is still to be written and run,
+and part 5 does not start before it. It also checks that `--mcp-config` fills in `${VAR}`, which the
+documentation says only of `.mcp.json`.
 
 ## R17. Cost and time
 

@@ -8,11 +8,18 @@ import { t } from '../i18n/index.js';
 import { FIND_RUNNER, POWERSHELL_RUNNERS, UNIX_RUNNERS, WINDOWS_RUNNERS } from '../util/shell-runners.js';
 import type { HookProbe, McpServerConfig, ProviderAdapter } from './adapter.js';
 import { GUARD_FILES } from './claude-code-guard-files.js';
+import { headlessResult, headlessRun } from './claude-code-headless.js';
 import { EDIT_TOOLS, editedFile, SHELL_TOOLS, shellCommand, shellTextRules, variableRules, withoutVariablesLine, withShellCommand } from './claude-code-shell.js';
 import { isCopy, personMessage, userHome } from './claude-code-transcript.js';
 
 /** The hooks' `onFailure: block` (https://code.claude.com/docs/en/hooks) exists from 2.1.295 on. */
 const FAIL_CLOSED_SINCE: Version = parseVersion('2.1.295')!;
+
+/**
+ * What a run without a person stands on (https://code.claude.com/docs/en/changelog): before 2.1.314 a settings
+ * file left out by `--setting-sources` still gave some settings, and a command of Monitor did not run the hooks.
+ */
+const HEADLESS_SINCE: Version = parseVersion('2.1.314')!;
 
 interface Hook {
   type?: unknown;
@@ -180,6 +187,12 @@ function factoryHook(dir: string, event: string, matches: (matcher: unknown) => 
     .find((h): h is Hook => isRecord(h) && JSON.stringify(h).includes(FACTORY_PATH_MARK));
 }
 
+/** Whether a session in `dir` would run the factory's hooks at its start and before a tool. */
+function hasFactoryHooks(dir: string): boolean {
+  const starts = factoryHook(dir, 'SessionStart', (matcher) => covers(matcher, 'startup'));
+  return starts !== undefined && factoryHook(dir, 'PreToolUse', () => true) !== undefined && !readSettings(dir)?.disableAllHooks;
+}
+
 /** The hook in exec form, with the project folder in place of `${CLAUDE_PROJECT_DIR}`, and the input. */
 function probe(hook: Hook | undefined, dir: string, input: Record<string, unknown>): HookProbe | null {
   if (!hook || typeof hook.command !== 'string' || !Array.isArray(hook.args)) return null;
@@ -282,5 +295,17 @@ export const claudeCode: ProviderAdapter = {
     const version = parseVersion(/\b\d+\.\d+\.\d+\b/.exec(output)?.[0] ?? '');
     if (!version || compareVersions(version, FAIL_CLOSED_SINCE) >= 0) return null;
     return t('provider.claudeCode.failsOpen', { version: version.join('.'), minimum: FAIL_CLOSED_SINCE.join('.') });
+  },
+
+  headlessRun(request) {
+    if (request.tools !== 'bench' && !hasFactoryHooks(request.dir)) return { refused: 'hooks-missing' };
+    return headlessRun(request, (name) => serverIn(readJson(join(request.dir, PROJECT_SERVERS)), name));
+  },
+  headlessResult,
+  headlessGap(output) {
+    const version = parseVersion(/\b\d+\.\d+\.\d+\b/.exec(output)?.[0] ?? '');
+    const minimum = HEADLESS_SINCE.join('.');
+    if (!version) return t('provider.claudeCode.versionUnknown', { minimum });
+    return compareVersions(version, HEADLESS_SINCE) >= 0 ? null : t('provider.claudeCode.notHeadless', { version: version.join('.'), minimum });
   },
 };

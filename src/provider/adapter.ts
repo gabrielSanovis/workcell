@@ -71,6 +71,78 @@ export type PersonMessageReason =
 
 export type PersonMessageAnswer = { confirmed: true } | { confirmed: false; reason: PersonMessageReason };
 
+interface HeadlessBase {
+  /** The folder the run works in; the caller starts the program there. */
+  dir: string;
+  /** Text of the engine, never of an event. */
+  prompt: string;
+  model: string;
+  effort: string;
+  /** The provider's permission rules of this run, besides the project's. */
+  allow: readonly string[];
+  deny: readonly string[];
+  /** Already filtered: the program gets exactly this. */
+  env: NodeJS.ProcessEnv;
+}
+
+/** A call of the bench: a throwaway folder, no server, no factory hook. */
+export interface BenchRequest extends HeadlessBase {
+  tools: 'bench';
+}
+
+/** A run of the factory with nobody watching (spec 010, data-model.md#headless-run). */
+export interface UnattendedRequest extends HeadlessBase {
+  /** `station`: what the machine may do. `push`: only the servers' tools, with no shell, file tool or subagent. */
+  tools: 'station' | 'push';
+  /** A new UUID. */
+  session: string;
+  usd: number;
+  /** The names, in the project's configuration, of the only MCP servers the run connects. */
+  servers: readonly string[];
+  /** With `hosts`, a shell only inside the provider's sandbox, with no network beyond them. */
+  shell: 'none' | { hosts: readonly string[] };
+  /** Paths the run cannot read nor change, and paths it cannot change; a relative one is of `dir`. */
+  hidden: readonly string[];
+  readOnly: readonly string[];
+}
+
+export type HeadlessRequest = BenchRequest | UnattendedRequest;
+
+/** The program to start in the request's `dir`, with `input` as its stdin. */
+export interface HeadlessCommand {
+  command: string;
+  args: string[];
+  env: NodeJS.ProcessEnv;
+  input: string;
+}
+
+/**
+ * Why a run cannot start as asked; a stable code, for the caller to translate.
+ * - `hooks-missing`: the project's configuration does not register the factory's hooks, or turns hooks off;
+ * - `no-limit`: `usd` is not a positive amount;
+ * - `push-with-shell`: a push run never has one;
+ * - `sandbox-unavailable`: this system has no sandbox for the shell;
+ * - `server-missing`: the project's configuration does not have one of `servers`;
+ * - `path-not-closable`: a path of `hidden` or `readOnly` has characters that a rule reads as a pattern.
+ */
+export interface HeadlessRefusal {
+  refused: 'hooks-missing' | 'no-limit' | 'push-with-shell' | 'sandbox-unavailable' | 'server-missing' | 'path-not-closable';
+}
+
+export interface HeadlessResult {
+  /** The agent's last answer. */
+  text: string;
+  /** The provider's estimate; absent when the output does not say it, which is not the same as zero. */
+  costUsd?: number;
+  /** The tools whose calls were refused, one entry per call. */
+  denied: string[];
+  /**
+   * Absent only when the output says the run ended well. `budget`: the run's own limit; `usage-limit`: the
+   * provider refuses requests for now, as when the plan's allowance ends; `unreadable`: not a result.
+   */
+  error?: { reason: 'budget' | 'usage-limit' | 'failed' | 'unreadable'; detail: string };
+}
+
 /**
  * O que depende do provedor de agente (o Claude Code hoje), no mesmo formato do adaptador do
  * tracker. O motor pede em termos da fábrica; o adaptador traduz. Começa pequeno: só o que o
@@ -137,4 +209,13 @@ export interface ProviderAdapter {
    * output cannot be read.
    */
   versionGap(output: string): string | null;
+  /** The call that starts a run without a session, or why this project or computer cannot give what was asked. */
+  headlessRun(request: HeadlessRequest): HeadlessCommand | HeadlessRefusal;
+  /** What the output of that program says. Never throws: what is not a result comes back as an error. */
+  headlessResult(output: string): HeadlessResult;
+  /**
+   * Why the installed version (the output of `versionCommand`) does not serve runs without a person; `null`
+   * when it does. Unlike `versionGap`, an output that cannot be read is a gap: nobody would see the failure.
+   */
+  headlessGap(output: string): string | null;
 }

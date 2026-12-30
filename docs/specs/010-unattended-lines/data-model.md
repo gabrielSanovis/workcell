@@ -154,14 +154,17 @@ What the engine asks of `ProviderAdapter` ([R5](research.md#r5-the-provider-adap
 |---|---|
 | `dir`, `session`, `prompt` | checkout, a new id, the engine's fixed text |
 | `model`, `effort`, `usd` | from the machine and the limits |
-| `tools` | `station` (what the machine may do) or `push` |
-| `servers` | the MCP servers of this run |
+| `tools` | `station` (what the machine may do), `push`, or `bench` (a throwaway folder, with no server and no factory hook), which takes only `dir`, `prompt`, `model`, `effort`, `allow`, `deny` and `env` |
+| `allow`, `deny` | the provider's permission rules of this run, besides the project's |
+| `servers` | the names, in the checkout's configuration, of the MCP servers of this run |
 | `shell` | `none` \| `{ hosts }` |
 | `hidden`, `readOnly` | for the shell and the file tools: the data folder, and the guards' files ([R7](research.md#r7-a-shell-without-a-person-only-in-the-sandbox)) |
 | `env` | already filtered |
 
-It returns `{ command, args, env, input }`, or a refusal when this computer cannot give what was asked
-(a sandbox, a version). `headlessResult` returns `{ costUsd, denied[], error? }`.
+It returns `{ command, args, env, input }`, or a refusal with a code when the checkout or this computer cannot give what
+was asked (the factory's hooks, a sandbox); the version is `headlessGap`'s. `headlessResult` returns
+`{ text, costUsd?, denied[], error?: { reason, detail } }`. `reason` is `budget`, `usage-limit`, `failed` or `unreadable`, and a
+`costUsd` that is absent is not known, which is not zero ([R17](research.md#r17-cost-and-time)).
 
 ## Graph
 
