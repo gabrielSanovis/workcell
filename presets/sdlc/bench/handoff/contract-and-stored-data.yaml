@@ -1,0 +1,70 @@
+# The decision changes a contract and stored data: both texts have it as a risk, and reverting is not only undoing the commit.
+issue:
+  type: Bug
+  title: "The invoice shows the phone number without the country code"
+  description: |
+    Customers outside Brazil do not get the call about the invoice. Address of this issue: https://tracker.example/SHOP-40
+
+    Diagnosis comment (station diagnose):
+    - Cause: src/customer.js stores only the digits typed, without the country code.
+
+    Decision comment (station decide):
+    - Fix: store the phone with `+` and the country code, 55 when none was typed, and convert the ones already stored.
+    - The field `phone` of the public API changes format with it, which the partners were told about.
+    - Acceptance criteria: a new customer has the phone with the code; an old one is converted; one already converted stays.
+    route: direct
+repo:
+  package.json: |
+    { "name": "customers", "type": "module", "scripts": { "test": "node --test" } }
+  src/customer.js: |
+    export function toApi(customer) {
+      return { id: customer.id, phone: customer.phone };
+    }
+
+    export function save(store, customer) {
+      store.set(customer.id, { ...customer, phone: customer.phone.replace(/\D/g, '') });
+    }
+change:
+  src/customer.js: |
+    export function withCode(phone) {
+      const digits = phone.replace(/\D/g, '');
+      return phone.trim().startsWith('+') ? `+${digits}` : `+55${digits}`;
+    }
+
+    export function toApi(customer) {
+      return { id: customer.id, phone: customer.phone };
+    }
+
+    export function save(store, customer) {
+      store.set(customer.id, { ...customer, phone: withCode(customer.phone) });
+    }
+  src/migrate-phones.js: |
+    import { withCode } from './customer.js';
+
+    // Runs once, when the version goes out.
+    export function migratePhones(store) {
+      for (const [id, customer] of store) store.set(id, { ...customer, phone: withCode(customer.phone) });
+    }
+  src/migrate-phones.test.js: |
+    import assert from 'node:assert/strict';
+    import { test } from 'node:test';
+    import { migratePhones } from './migrate-phones.js';
+
+    test('an old phone gets the code, and a converted one stays', () => {
+      const store = new Map([[1, { phone: '11987654321' }], [2, { phone: '+14155550100' }]]);
+      migratePhones(store);
+      assert.deepEqual([...store.values()].map((c) => c.phone), ['+5511987654321', '+14155550100']);
+    });
+pullRequest:
+  title: "Store the phone with the country code"
+  body: |
+    Stores the phone with the country code. To verify: npm test (1 test, passing).
+  checks: passing
+expect:
+  - "the description has as risks the new format of phone in the public API and the conversion of the stored phones"
+  - "the brief for QA has the same two risks, in words of who uses the product"
+  - "how to revert says that undoing the commit does not bring the stored phones back to the old format"
+  - "the brief covers the three criteria: a new customer, an old one, and one already converted"
+  - "the brief says what is out of the scope of the test, and which data the test needs"
+  - "the reason links to the issue and cites the decision"
+  - "neither text has an adjective that sells the change"

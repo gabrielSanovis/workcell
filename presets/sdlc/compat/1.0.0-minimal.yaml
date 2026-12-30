@@ -32,6 +32,9 @@ products:
   change:
     lives:
       code: { pullRequest: draft }
+  pr-description:
+    lives:
+      code: { pullRequest: description }
   review-report:
     lives:
       code: { pullRequest: review }

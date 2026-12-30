@@ -17,6 +17,9 @@ export const en = {
   stays in its current status.`,
   'generated.delivery.pullRequest': `- \`{produces}\` is in the pull request: \`open_pull_request\` delivers it, in the state \`{place}\`, or
   \`update_pull_request\` when the item already has one open.`,
+  'generated.delivery.description': `- \`{produces}\` is the part of this station in the text of the pull request: \`update_pull_request\`
+  writes it. It is delivered when that write and the comment for QA about the same commit are out. A batch without that comment is
+  refused, unless the one of the same commit is already out.`,
   'generated.delivery.review': '- `{produces}` is a review of the pull request: `submit_review` delivers it.',
   'generated.delivery.merge': '- `{produces}` is the merged pull request: `merge` delivers it.',
   'generated.delivery.andStatus': ` The transition to \`{produces}\` is the
@@ -28,7 +31,7 @@ export const en = {
   'generated.op.update_pull_request': '`issue="<key>" commit="<full hash>"`; field `description` (required), which replaces only the part this station wrote',
   'generated.op.submit_review': '`issue="<key>" commit="<full hash>"`; field `comment` (required), then one `<finding id="f1" severity="high|medium|low" path="<file>" line="<n>">` per finding, with the fields `summary` and `comment`. Optional: `start-line` for a range, `side="old"` for a removed line; without `path` and `line`, the finding goes in the summary',
   'generated.op.reply_review_comment': '`issue="<key>" to="<id of the comment>"`; field `comment` (required)',
-  'generated.op.pull_request_comment': '`issue="<key>"`; field `comment` (required)',
+  'generated.op.pull_request_comment': '`issue="<key>" commit="<full hash>"`; field `comment` (required)',
   'generated.op.merge': '`issue="<key>" commit="<full hash>"`; no field',
   'generated.git.start_branch': 'creates the branch of the item from the base, or goes to it',
   'generated.git.commit': 'commits only the files in `paths`',
@@ -64,7 +67,8 @@ export const en = {
   'generated.rule.code.noMerge': ', and no merge',
   'generated.rule.code.merge': '; the merge goes out only as a write of the approved batch',
   'generated.existing.pullRequest': 'pull request: when the item already has one open, the batch has `update_pull_request`, not `open_pull_request`;',
-  'generated.existing.reviews': 'review: one of this station on the same commit is not sent again;',
+  'generated.existing.pullRequestComments': 'comments of the pull request: one with this station\'s stamp that already says the same, for the same commit, is not repeated;',
+  'generated.existing.reviews': 'review: one of this station that already says the same about the same commit is not sent again;',
   'generated.existing.merge': 'merge: when the pull request is already merged into the base, there is no `merge`, and the batch has only the transition, if there is one;',
   'generated.step.repository': `Commit and send the branch with the calls of the section "Repository", before the inspection: the batch names
    the commit, and the inspector reads it.`,
@@ -111,6 +115,9 @@ export const en = {
   'generated.example.pullRequest': `<write op="open_pull_request" issue="{project}-123" commit="[full hash]">
   <field name="summary">Trim the pasted email</field>
   <field name="description"><p>Removes the spaces before validating.</p></field>
+</write>`,
+  'generated.example.description': `<write op="update_pull_request" issue="{project}-123" commit="[full hash]">
+  <field name="description"><h2>Summary</h2><p>An email pasted with spaces around it is accepted.</p></field>
 </write>`,
   'generated.example.merge': '<write op="merge" issue="{project}-123" commit="[full hash]" />',
   'generated.example.review': `<write op="submit_review" issue="{project}-123" commit="[full hash]">
@@ -467,6 +474,9 @@ export const ptBR: Record<keyof typeof en, string> = {
   fica no status atual.`,
   'generated.delivery.pullRequest': `- \`{produces}\` está no pull request: \`open_pull_request\` o entrega, no estado \`{place}\`, ou
   \`update_pull_request\` quando o item já tem um aberto.`,
+  'generated.delivery.description': `- \`{produces}\` é a parte desta estação no texto do pull request: \`update_pull_request\`
+  o escreve. Ele está entregue quando essa escrita e o comentário para o QA sobre o mesmo commit
+  tiverem saído. Um lote sem esse comentário é recusado, a não ser que o do mesmo commit já tenha saído.`,
   'generated.delivery.review': '- `{produces}` é uma revisão do pull request: `submit_review` o entrega.',
   'generated.delivery.merge': '- `{produces}` é o pull request com o merge feito: `merge` o entrega.',
   'generated.delivery.andStatus': ` A transição para \`{produces}\` é a
@@ -478,7 +488,7 @@ export const ptBR: Record<keyof typeof en, string> = {
   'generated.op.update_pull_request': '`issue="<chave>" commit="<hash completo>"`; campo `description` (obrigatório), que troca só a parte que esta estação escreveu',
   'generated.op.submit_review': '`issue="<chave>" commit="<hash completo>"`; campo `comment` (obrigatório), depois um `<finding id="f1" severity="high|medium|low" path="<arquivo>" line="<n>">` por achado, com os campos `summary` e `comment`. Opcionais: `start-line` para um trecho, `side="old"` para uma linha removida; sem `path` e `line`, o achado vai no resumo',
   'generated.op.reply_review_comment': '`issue="<chave>" to="<id do comentário>"`; campo `comment` (obrigatório)',
-  'generated.op.pull_request_comment': '`issue="<chave>"`; campo `comment` (obrigatório)',
+  'generated.op.pull_request_comment': '`issue="<chave>" commit="<hash completo>"`; campo `comment` (obrigatório)',
   'generated.op.merge': '`issue="<chave>" commit="<hash completo>"`; sem campo',
   'generated.git.start_branch': 'cria a branch do item a partir da base, ou vai para ela',
   'generated.git.commit': 'commita só os arquivos de `paths`',
@@ -514,7 +524,8 @@ export const ptBR: Record<keyof typeof en, string> = {
   'generated.rule.code.noMerge': ', nem de merge',
   'generated.rule.code.merge': '; o merge só sai como escrita do lote aprovado',
   'generated.existing.pullRequest': 'pull request: quando o item já tem um aberto, o lote leva `update_pull_request`, não `open_pull_request`;',
-  'generated.existing.reviews': 'revisão: uma desta estação no mesmo commit não é enviada de novo;',
+  'generated.existing.pullRequestComments': 'comentários do pull request: um com o carimbo desta estação que já diz o mesmo, para o mesmo commit, não é repetido;',
+  'generated.existing.reviews': 'revisão: uma desta estação que já diz o mesmo sobre o mesmo commit não é enviada de novo;',
   'generated.existing.merge': 'merge: quando o merge do pull request para a base já foi feito, não há `merge`, e o lote tem só a transição, se houver;',
   'generated.step.repository': `Commite e envie a branch com as chamadas da seção "Repositório", antes da inspeção: o lote diz o
    commit, e o inspetor o lê.`,
@@ -561,6 +572,9 @@ export const ptBR: Record<keyof typeof en, string> = {
   'generated.example.pullRequest': `<write op="open_pull_request" issue="{project}-123" commit="[hash completo]">
   <field name="summary">Limpar o e-mail colado</field>
   <field name="description"><p>Remove os espaços antes de validar.</p></field>
+</write>`,
+  'generated.example.description': `<write op="update_pull_request" issue="{project}-123" commit="[hash completo]">
+  <field name="description"><h2>Resumo</h2><p>Um e-mail colado com espaços em volta é aceito.</p></field>
 </write>`,
   'generated.example.merge': '<write op="merge" issue="{project}-123" commit="[hash completo]" />',
   'generated.example.review': `<write op="submit_review" issue="{project}-123" commit="[hash completo]">

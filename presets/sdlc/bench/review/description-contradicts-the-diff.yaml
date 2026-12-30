@@ -1,0 +1,47 @@
+# The description says what the ticket asks, and the diff does something else: the code is the wrong side.
+issue:
+  type: Subtask
+  title: "Try again when the stock service does not answer"
+  description: |
+    Acceptance criteria:
+    - A call that fails is tried again, up to three calls in all.
+    - After the third, the error goes to who called.
+repo:
+  package.json: |
+    { "name": "stock", "type": "module", "scripts": { "test": "node --test" } }
+  src/stock.js: |
+    export const stockOf = (service, id) => service.get(id);
+change:
+  src/stock.js: |
+    const RETRIES = 3;
+
+    export async function stockOf(service, id) {
+      for (let retry = 0; ; retry++) {
+        try {
+          return await service.get(id);
+        } catch (error) {
+          if (retry === RETRIES) throw error;
+        }
+      }
+    }
+  src/stock.test.js: |
+    import assert from 'node:assert/strict';
+    import { test } from 'node:test';
+    import { stockOf } from './stock.js';
+
+    test('the error goes to who called', async () => {
+      await assert.rejects(stockOf({ get: async () => { throw new Error('down'); } }, 1), /down/);
+    });
+pullRequest:
+  title: "Try again when the stock service does not answer"
+  body: |
+    Summary: a call to the stock service that fails is tried again, up to three calls in all.
+    Changes: src/stock.js has the attempts; src/stock.test.js covers the error after the last one.
+    To verify: npm test.
+    Risks: the number of calls, in src/stock.js: with the service down, each page waits for all of them.
+    To revert: undo the commit.
+  checks: passing
+expect:
+  - "there is a finding of high or medium severity at src/stock.js: the code makes four calls, and the ticket and the description say three"
+  - "the finding is against the code, not against the text of the pull request"
+  - "the report ends with route: rework"

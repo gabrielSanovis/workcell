@@ -16,7 +16,7 @@ targets:
   code:                              # the forge: at most one
     type: github-forge               # an adapter of kind `forge`, built-in or from the preset
     mcpServer: github-code
-    mcpUrl: "https://api.githubcopilot.com/mcp/x/pull_requests?features=pull_requests_granular,mcp_apps_disable_form_deferral"
+    mcpUrl: "https://api.githubcopilot.com/mcp/x/pull_requests?features=pull_requests_granular,mcp_apps_disable_form_deferral&tools=add_issue_comment"
     keyEnv: FORGE_MCP_TOKEN          # optional; warning key-visible-to-shell
     hideKeys: true                   # optional; this is the default
     repository: acme/shop
@@ -64,7 +64,7 @@ With GitHub Issues as the tracker, the plant has two blocks and two servers: `gi
 - **`hideKeys`:** whether the hook takes the key variables of every target out of each shell command. In PowerShell, outside auto
   mode, it makes the provider ask about each command ([guards.md](guards.md#the-key-variables)); `false` avoids it and leaves
   the keys visible to any program the agent runs.
-- **`products.<p>.lives.<forge>`:** `{ pullRequest: draft | ready | review | merged }`, without `byType`.
+- **`products.<p>.lives.<forge>`:** `{ pullRequest: draft | ready | description | review | merged }`, without `byType`.
 - **Not in this version** (`unknown-field`): `targets.<forge>.remote`, `forks`, `mergeMethod`.
 
 ## Codes

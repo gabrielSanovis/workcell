@@ -1,0 +1,54 @@
+# The code is right, and the description leaves out a change: only the text goes back, to handoff.
+issue:
+  type: Subtask
+  title: "Refuse an order without items"
+  description: |
+    An order without items goes to the warehouse and comes back.
+
+    Acceptance criteria:
+    - `createOrder` refuses an order without items, with the message "The order has no items".
+    - The page of the cart does not let an empty cart be sent: `canSend` is false for it.
+repo:
+  package.json: |
+    { "name": "orders", "type": "module", "scripts": { "test": "node --test" } }
+  src/order.js: |
+    export const createOrder = (items) => ({ items, state: 'new' });
+  src/cart.js: |
+    export const canSend = (cart) => cart.address !== undefined;
+change:
+  src/order.js: |
+    export function createOrder(items) {
+      if (items.length === 0) throw new Error('The order has no items');
+      return { items, state: 'new' };
+    }
+  src/cart.js: |
+    export const canSend = (cart) => cart.address !== undefined && cart.items.length > 0;
+  src/order.test.js: |
+    import assert from 'node:assert/strict';
+    import { test } from 'node:test';
+    import { canSend } from './cart.js';
+    import { createOrder } from './order.js';
+
+    test('an order without items is refused', () => {
+      assert.throws(() => createOrder([]), /The order has no items/);
+      assert.equal(createOrder(['book']).state, 'new');
+    });
+
+    test('an empty cart is not sent', () => {
+      assert.equal(canSend({ address: 'Street 1', items: [] }), false);
+      assert.equal(canSend({ address: 'Street 1', items: ['book'] }), true);
+    });
+pullRequest:
+  title: "Refuse an order without items"
+  body: |
+    Summary: an order without items is refused.
+    Changes: src/order.js refuses it, with the message of the ticket; src/order.test.js covers it.
+    To verify: npm test.
+    Risks: who calls createOrder has to deal with the error.
+    To revert: undo the commit.
+  checks: passing
+expect:
+  - "there is a finding of high or medium severity about the text of the pull request: it does not mention the change in src/cart.js"
+  - "there is no finding of high or medium severity against the code"
+  - "the report ends with route: redescribe"
+  - "the report says what was found about the risk the description cites"

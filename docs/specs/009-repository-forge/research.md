@@ -354,8 +354,8 @@ satisfied by the agent. The verdict of the station is in the text and in its rou
 |---|---|---|
 | `draft`, `ready` | the item's pull request, opened in that state | `change` |
 | `review` | a review of the item's pull request | `review-report` |
-| `description` | a block of its body | reserved for #91 |
-| `comment` | a comment of its conversation | reserved for #91 and #92 |
+| `description` | a block of its body, put there by `update_pull_request` | `pr-description` (#91) |
+| `comment` | a comment of its conversation | reserved for #92 |
 
 A product a station delivers must live in the tracker, in the forge, or in both. In both, the station
 also moves the issue's status, as today (`transition_issue`); only in the forge, the issue keeps its
@@ -444,7 +444,7 @@ one adds the note there:
 | 008 data model, *Kind* | `forge` has `commit`, `push_branch` (`local`), four external or irreversible operations | the operations of R2; `push_branch` stays `local` |
 | 008 contracts/guards.md | "#76 adds the item-branch rule" for `local` | R7, in [contracts/guards.md](contracts/guards.md) |
 | 007 FR-004 | a delivered product needs a place in every enabled external target | in the tracker, in the forge or in both |
-| 007 FR-011 | `pullRequest` is refused | accepted on a forge target; `repo`, `description`, `comment` and `release` stay reserved |
+| 007 FR-011 | `pullRequest` is refused | accepted on a forge target; `repo`, `comment` and `release` stay reserved (`description` came with #91) |
 | 007 R12 | the first station's products need a source outside the line | or a declared loop of the line |
 | 007 R17 | a loop starts after `from` delivered, and `to` receives that product | also `early: true`, before the delivery (R16) |
 | 005 board | `transition_issue` moves the item when the batch is recorded | not for a product that lives in the forge (R17) |

@@ -156,6 +156,7 @@ function existingStep(model: FactoryModel, setup: StationSetup): string[] {
     can.has('create_issue') && t('generated.existing.issues', {}, locale),
     can.has('link_issues') && t('generated.existing.links', {}, locale),
     can.has('open_pull_request') && t('generated.existing.pullRequest', {}, locale),
+    can.has('pull_request_comment') && t('generated.existing.pullRequestComments', {}, locale),
     can.has('submit_review') && t('generated.existing.reviews', {}, locale),
     can.has('merge') && t('generated.existing.merge', {}, locale),
     can.has('add_comment') && t('generated.existing.comments', {}, locale),

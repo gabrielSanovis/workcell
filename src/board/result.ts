@@ -1,6 +1,7 @@
 import { tBoard } from '../i18n/board.js';
 import { isRecord } from '../tracker/read.js';
 import { compareArg, type Match, stampTest } from './compare.js';
+import { withDescription } from './delivery.js';
 import type { ContainsCommit } from './diff.js';
 import { recordForgeResult } from './forge-result.js';
 import { moveTarget, recordSourceRead, type Item, type SourceRead, type TargetWrite } from './items.js';
@@ -140,7 +141,7 @@ async function recordWrite(store: BoardStore, manifest: Manifest, name: string, 
     await store.updateItem<Item>(item.id, (current) => {
       const base = current ?? item;
       const writes = base.writes.map((w, i) => (i !== index ? w : { ...w, targets: { ...w.targets, [name]: settle(w.targets[name]!, failed, reason, at, key) } }));
-      return { ...base, writes, keys: key ? { ...base.keys, [name]: key } : base.keys };
+      return withDescription(manifest, { ...base, writes, keys: key ? { ...base.keys, [name]: key } : base.keys });
     });
     if (key) await store.addKeys({ [`${name}:${key}`]: item.id });
     return failed ? { action: 'pending', item: item.id, target: name, reason } : { action: 'pushed', item: item.id, target: name, ...(key ? { key } : {}) };

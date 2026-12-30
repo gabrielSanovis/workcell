@@ -78,7 +78,7 @@ The project's `CLAUDE.md` lists the installed stations. For example, an SDLC pre
 
 The included [example preset](../presets/example/README.md) ships a starter line focused on the
 pre-coding stages (`refine`, `map`, `spec`, `tickets`, `diagnose`, `decide`). The
-[SDLC preset](../presets/sdlc/README.md) goes on to `implement` and `review`
+[SDLC preset](../presets/sdlc/README.md) goes on to `implement`, `handoff` and `review`
 ([Pull requests and reviews](#pull-requests-and-reviews)).
 
 ### What the factory guarantees
@@ -563,7 +563,7 @@ products:
 
 With a second target, the **forge**, the factory also works on the repository: it implements a ticket on a
 branch of its own, opens a draft pull request, publishes a review and prepares the merge. The tracker stays the same, Jira or GitHub
-Issues. The [SDLC preset](../presets/sdlc/README.md) has the stations for it, `implement`, `review` and `merge`; copy it to
+Issues. The [SDLC preset](../presets/sdlc/README.md) has the stations for it, `implement`, `handoff`, `review` and `merge`; copy it to
 `factory/preset` as you would the example one.
 
 ```yaml
@@ -574,7 +574,7 @@ targets:
   code:
     type: github-forge
     mcpServer: github-code
-    mcpUrl: "https://api.githubcopilot.com/mcp/x/pull_requests?features=pull_requests_granular,mcp_apps_disable_form_deferral"
+    mcpUrl: "https://api.githubcopilot.com/mcp/x/pull_requests?features=pull_requests_granular,mcp_apps_disable_form_deferral&tools=add_issue_comment"
     keyEnv: FORGE_MCP_TOKEN
     repository: acme/shop
     base: main
@@ -583,6 +583,7 @@ targets:
 products:
   # refined, mapped, specified and ready live in the tracker, as before
   change: { lives: { code: { pullRequest: draft } } }
+  pr-description: { lives: { code: { pullRequest: description } } }
   review-report: { lives: { code: { pullRequest: review }, jira: { status: "In review" } } }
   merged: { lives: { code: { pullRequest: merged } } }
 ```
@@ -592,6 +593,9 @@ products:
 - **The token** in `keyEnv` is a fine-grained one, of this repository only, with *Pull requests: read and
   write*, *Contents: read* and *Commit statuses: read*. Without *Contents: write*, GitHub itself refuses a merge with it: give it
   only if the factory is to [merge](#when-the-factory-may-merge). The branch goes up with your own git credentials, not with the token.
+- **The address has `&tools=add_issue_comment`.** On GitHub a comment on a pull request is a tool of the issues. `apply` puts it in
+  the `X-MCP-Tools` header, which adds that one tool to the ones of pull requests, and the factory only lets it comment on
+  the item's own pull request.
 - **Protect the base branch:** changes only by pull request, at least one approval, the checks of the CI required,
   and no exception for the owner of the token. The protection holds for whoever goes around the factory. With a
   required approval, GitHub also refuses the merge of the factory until a person gives it: the factory never approves.
@@ -603,6 +607,7 @@ products:
 
 ```text
 /factory-implement SHOP-12
+/factory-handoff SHOP-12
 /factory-review SHOP-12
 /factory-merge SHOP-12
 ```
@@ -610,7 +615,22 @@ products:
 `implement` pushes its commits to `factory/shop-12` without asking, so that the CI runs before you are asked, except when
 a commit changes the files of the CI. The pull request, its text, each answer and the review ask you, as any write
 does. A review asks once, with every finding on the screen. It only comments: it never approves. When it ends with
-`route: rework`, `/factory SHOP-12` goes back to `implement`; when the change touches a business rule, a Bug goes back to `decide`.
+`route: rework`, `/factory SHOP-12` goes back to `implement`; with `route: redescribe`, when only the text of the pull request is wrong, to `handoff`; when the change touches a business rule, a Bug goes back to `decide`.
+
+`handoff` reads the diff and writes two texts, each with its own question. **The description** goes in the text of the pull request, in
+a part between two marks that only this station rewrites: what changed by area, why, how to verify, the risks and how to
+revert. What you or `implement` wrote there stays. **The brief for QA** goes in a comment of the pull request: what to
+test, with which data, and what is out of scope. To have it on the issue, where QA may already look:
+
+```yaml
+stations:
+  handoff: { with: { qaBrief: issue } }
+```
+
+The item goes to `review` when both are out. If one was refused or failed, the board keeps the item where it was and shows what
+is missing. A batch with the description and no brief of the same commit is refused. A brief for a commit that is no longer the head of the pull request does not go out: run `handoff` again.
+
+`review` then compares the description with the diff: a change the text does not tell, or a statement the diff contradicts, holds the merge.
 
 **What the session cannot do.** In a station that has the repository, `git commit`, `git push`, `gh pr merge` and the like are
 refused in the shell, and so is the edit of the factory's own files. Reading (`git diff`, `gh pr view`) works. Outside a

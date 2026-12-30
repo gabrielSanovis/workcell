@@ -54,7 +54,7 @@ The provider gives each hook call the id of its session. The model does not writ
 it. The hook stores it on the board with what the session did:
 
 - `code.commits[].session`: the session that made each commit;
-- `code.deliveries[].session`: the one that opened or updated the pull request;
+- `code.deliveries[].session`: the one that opened or updated the pull request, the session of `handoff` included;
 - `code.reviews[].session`: the one that published the review, and `origin`, how: `station` when the same session
   recorded the batch of that review, `other-batch` when it sent the one of another session, `fork` or `subagent`. Only `station` counts.
 

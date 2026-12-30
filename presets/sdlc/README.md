@@ -1,7 +1,7 @@
 # SDLC preset
 
 From the issue to a merged pull request. It has the lines, stations and machines of the
-[example preset](../example/README.md) and adds `implement`, `review` and `merge`, which work on the repository of
+[example preset](../example/README.md) and adds `implement`, `handoff`, `review` and `merge`, which work on the repository of
 the project and on its forge. Data only; copy it into your project (`preset.uses: ./factory/preset`)
 or publish your own version. A plant uses this preset or the example, not both.
 
@@ -15,14 +15,15 @@ and what the factory refuses are in the guide, under
 |---|---|---|---|
 | story | Story | refine → spec → tickets | ready |
 | epic | Epic | map → spec → tickets | ready |
-| build | Subtask | implement → review → merge | merged |
-| bug | Bug | diagnose → decide, then by route: `direct` → implement → review → merge, or `spec` → spec | `direct`: merged; `spec`: specified |
+| build | Subtask | implement → handoff → review → merge | merged |
+| bug | Bug | diagnose → decide, then by route: `direct` → implement → handoff → review → merge, or `spec` → spec | `direct`: merged; `spec`: specified |
 
 The ways back, each one picked by the `route` line that ends a comment or a report the person approved:
 
 | Loop | From → to | When |
 |---|---|---|
-| `rework` | review → implement | a finding of high or medium severity |
+| `rework` | review → implement | a finding of high or medium severity in the change; it goes through `handoff` again |
+| `redescribe` | review → handoff | the change is right, and the text of the pull request does not say what it does |
 | `rethink-change` | implement → decide | the fix would change a business rule, a contract or stored data; no pull request is opened |
 | `rethink-review` | review → decide | the same, found in the review |
 
@@ -32,11 +33,16 @@ the parent issue up again.
 | Station | Default machine | Skill ([mattpocock/skills](https://github.com/mattpocock/skills) v1.3.2) | Engine |
 |---|---|---|---|
 | implement | implement | tdd | opus high |
+| handoff | handoff | none: only the text of the machine | opus medium |
 | review | review | code-review | opus high |
 | merge | merge | none: only the text of the machine | sonnet medium |
 
 The other stations are the example's. Only `decide` differs: it also receives an issue that came back, and moves it to
 `ready` again.
+
+`handoff` writes two texts from the diff. The description, for who reviews, goes in a part of the pull request's text that only this station
+rewrites. The brief for QA goes in a comment of the pull request, or of the issue, with
+`stations.handoff.with: { qaBrief: issue }` in the plant. `review` compares the description with the diff, both ways.
 
 `merge` prepares the merge, and the engine decides whether it may happen: the pull request is open and not a draft, another
 session reviewed that commit and found nothing above `low`, its checks pass, and every changed path has low impact in the
@@ -45,7 +51,7 @@ plant. A person confirms each one. When a condition does not hold, a person merg
 [When the factory may merge](../../docs/guide.md#when-the-factory-may-merge).
 
 `review` should run in a session of its own, so that the reviewer does not carry the context of who wrote the
-change. The factory warns when it does not, and that review does not count for a merge.
+change or its description. The factory warns when it does not, and that review does not count for a merge.
 
 ## Compatibility
 

@@ -15,7 +15,7 @@ import { fakeGit, projectFixture, tempDir, writeTree } from './fixtures.js';
 export const FORGE_BLOCK = `  code:
     type: github-forge
     mcpServer: github-code
-    mcpUrl: https://api.githubcopilot.com/mcp/x/pull_requests?features=pull_requests_granular,mcp_apps_disable_form_deferral
+    mcpUrl: https://api.githubcopilot.com/mcp/x/pull_requests?features=pull_requests_granular,mcp_apps_disable_form_deferral&tools=add_issue_comment
     keyEnv: FORGE_MCP_TOKEN
     repository: acme/shop
     base: main

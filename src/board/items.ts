@@ -104,6 +104,8 @@ export interface ItemWrite {
   batchIndex?: number;
   /** The attributes of a write of a forge (`commit`, `to`), which a tracker's call has in it. */
   attrs?: Record<string, string>;
+  /** The commit a comment on the issue is about, when it is the brief for QA of a description (delivery.ts). */
+  about?: string;
   /** The findings of a review; the text of each one is in `html`, as `finding:<id>`. */
   findings?: WriteFinding[];
 }

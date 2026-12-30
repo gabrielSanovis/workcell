@@ -284,10 +284,19 @@ test('the key of a new pull request comes from the address in the answer', () =>
 });
 
 test('the address of the server needs the features, and they go in the header too', () => {
-  assert.match(github.mcpUrlProblem(new URL('https://api.githubcopilot.com/mcp/x/pull_requests?features=pull_requests_granular'))!, /mcp_apps_disable_form_deferral/);
-  const url = new URL('https://api.githubcopilot.com/mcp/x/pull_requests?features=pull_requests_granular,mcp_apps_disable_form_deferral');
+  const features = 'https://api.githubcopilot.com/mcp/x/pull_requests?features=pull_requests_granular';
+  assert.match(github.mcpUrlProblem(new URL(features))!, /mcp_apps_disable_form_deferral/);
+  assert.match(github.mcpUrlProblem(new URL(`${features},mcp_apps_disable_form_deferral`))!, /tools=add_issue_comment/);
+  const url = new URL(`${features},mcp_apps_disable_form_deferral&tools=add_issue_comment`);
   assert.equal(github.mcpUrlProblem(url), undefined);
-  assert.deepEqual(github.mcpUrlHeaders(url), { 'X-MCP-Features': 'pull_requests_granular,mcp_apps_disable_form_deferral' });
+  assert.deepEqual(github.mcpUrlHeaders(url), { 'X-MCP-Features': 'pull_requests_granular,mcp_apps_disable_form_deferral', 'X-MCP-Tools': 'add_issue_comment' });
+});
+
+test('a comment goes only to the conversation of the pull request of the item, with no reaction', () => {
+  const { tool, args } = github.buildCall('pull_request_comment', input({ number: 57, body: '' }));
+  assert.deepEqual([tool, args], ['add_issue_comment', { owner: 'example-org', repo: 'app', issue_number: 57, body: 'Fixed.' }]);
+  const rules = github.writeTools('pull_request_comment').call!.args;
+  assert.deepEqual(Object.keys(rules).filter((arg) => ['reaction', 'comment_id'].includes(arg)), []);
 });
 
 test('conformance: each problem the shape of the file cannot tell', () => {

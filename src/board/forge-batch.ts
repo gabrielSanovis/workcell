@@ -9,6 +9,7 @@ import type { ForgeAdapter, ForgeCallInput, ReviewCall } from '../tracker/declar
 import type { ForgeWrite } from '../tracker/declarative/spec.js';
 import { type BasedOn, type ItemCode, stepDone, type StepCall, type WriteFinding } from './code.js';
 import { LEGACY_LOCALE } from './config.js';
+import { BRIEF_OPS, isBriefed, isDescribing } from './delivery.js';
 import { type DiffLines, type DiffReader, inDiff, parseDiff } from './diff.js';
 import { bodyHash, type Forge, forgeOf, forgeTool, placeOf, remotePast } from './forge.js';
 import type { Item, ItemWrite, TargetWrite } from './items.js';
@@ -66,6 +67,17 @@ function checkRoutes(manifest: Manifest, station: string, writes: LoteWrite[]): 
   if (other) throw new BatchError(tBoard('board.batch.earlyRoute', { route: routes[0]!, op: other.op, line: other.line }));
 }
 
+/** A description goes with a brief for QA about the same commit: one of the batch, whose writes name one commit, or one that is already out (#91). */
+function checkBrief(manifest: Manifest, { station, issue }: { station: string; issue: string }, writes: LoteWrite[], item: Item): void {
+  const description = writes.find((w) => w.op === 'update_pull_request');
+  if (!description || !isDescribing(manifest, station)) return;
+  const { commit } = description.attrs;
+  const names = [issue, item.id, ...Object.values(item.keys)];
+  const isBrief = (w: LoteWrite): boolean => BRIEF_OPS.includes(w.op) && names.includes(w.attrs.issue ?? '');
+  if (writes.some(isBrief) || isBriefed(manifest, item, station, commit)) return;
+  throw new BatchError(tBoard('board.batch.noBrief', { commit: commit ?? '', line: description.line }));
+}
+
 /** The review sends the change back: its route is a way back from the station, not a way out of it. */
 function isBack(manifest: Manifest, station: string, comment: Block[]): boolean {
   const { last } = routesOf(comment);
@@ -92,6 +104,7 @@ export async function prepareForge(manifest: Manifest, input: { station: string;
   const forge = forgeOf(manifest);
   if (!forge) return undefined;
   checkRoutes(manifest, input.station, writes);
+  checkBrief(manifest, input, writes, item);
   const batch: ForgeBatch = { forge, manifest, ...input, item };
   const review = writes.find((w, i) => !isSent(i) && w.findings?.some((f) => f.line !== undefined));
   // Without a pull request the review waits, and the station prepares it again.

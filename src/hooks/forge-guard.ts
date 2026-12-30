@@ -1,4 +1,5 @@
 import type { ItemCode, ManifestForgeTarget, StepCall } from '../board/code.js';
+import { isDescribed } from '../board/delivery.js';
 import type { Item, ItemWrite, TargetWrite } from '../board/items.js';
 import { openReviewOf, writeTurn } from '../board/review-turn.js';
 import { normalizeText } from '../lote/normalize.js';
@@ -152,6 +153,8 @@ export function reviewsOwn(manifest: Loose, items: Loose[], state: { station: st
 
 // ---- after the call ----
 
+const hasStatus = (manifest: Loose, station: string): boolean => trackers(manifest).some(([, t]) => t?.states?.[s(manifest?.stations?.[station]?.produces)] !== undefined);
+
 /**
  * Whether this tool, once it goes through, delivers what the station produces and so ends it (research.md,
  * R17). A product that also has a status in a tracker ends with the transition, as in a plant without a forge.
@@ -159,13 +162,19 @@ export function reviewsOwn(manifest: Loose, items: Loose[], state: { station: st
 export function endsStation(manifest: Loose, tool: string, station: string): boolean {
   const target = forgeOf(manifest)?.target;
   const product = s(manifest?.stations?.[station]?.produces);
-  const hasStatus = trackers(manifest).some(([, t]) => t?.states?.[product] !== undefined);
-  return target !== undefined && !hasStatus && deliveries(target, target.places?.[product]).includes(tool);
+  return target !== undefined && !hasStatus(manifest, station) && deliveries(target, target.places?.[product]).includes(tool);
+}
+
+/** The same for a station that describes the pull request: it ends with both texts out, whichever goes last (#91). */
+export function endsDescribed(manifest: Loose, item: Loose, station: string): boolean {
+  return item !== null && !hasStatus(manifest, station) && isDescribed(manifest, item as Item, station);
 }
 
 /** The tools that finish the delivery of a product, by where it lives. */
 function deliveries({ ops }: ManifestForgeTarget, place: string | undefined): (string | undefined)[] {
   if (place === undefined) return [];
   if (place === 'merged') return [ops.merge];
+  // Two texts, and neither ends it alone: `endsDescribed` looks at the item.
+  if (place === 'description') return [];
   return place === 'review' ? [ops['submit_review.submit'] ?? ops.submit_review] : [ops.open_pull_request, ops.update_pull_request];
 }

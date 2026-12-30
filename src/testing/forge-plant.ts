@@ -123,6 +123,8 @@ export class FakeForge {
   pulls: Pull[] = [];
   reviews: Review[] = [];
   checks: { name: string; ok: boolean | undefined }[] = [];
+  /** The comments of the conversation, in order. */
+  conversation: string[] = [];
   /** Whether the read of the comments shows the ones of a pending review to its owner. */
   showsPending = true;
   /** The next write goes through, and its answer never arrives. */
@@ -167,6 +169,12 @@ export class FakeForge {
     const comment: Comment = { ...answered, id: this.id(), author: this.me, body };
     this.reviews.push({ id: this.id(), author: this.me, state: 'COMMENTED', body: '', commit: this.head(), comments: [comment] });
     return comment;
+  }
+
+  /** A comment in the conversation of the pull request, out of any review. */
+  say(body: string): number {
+    this.conversation.push(body);
+    return this.id();
   }
 
   open(pull: Omit<Pull, 'number' | 'state'>): Pull {
@@ -245,6 +253,7 @@ const GITHUB: Record<string, Tool> = {
     return 'pending pull request review successfully submitted';
   },
   // An answer is published at once, and is a comment of the token's owner like any other.
+  add_issue_comment: (f, a) => ({ id: String(f.say(text(a.body))), html_url: `${pullUrl(f.pull.number)}#issuecomment` }),
   add_reply_to_pull_request_comment: (f, a) => ({ id: f.reply(Number(a.commentId), text(a.body)).id, in_reply_to: a.commentId }),
   merge_pull_request: (f, a) => {
     f.merge(text(a.expectedHeadSha));
@@ -282,6 +291,7 @@ const ACME: Record<string, Tool> = {
     state: f.pull.state === 'open' ? 'opened' : f.pull.state, is_draft: f.pull.draft, source: { branch: f.pull.branch, sha: f.head() }, target: { branch: f.pull.base ?? 'main' },
   }),
   get_change_builds: (f) => ({ count: f.checks.length, builds: f.checks.map((c) => ({ name: c.name, sha: f.head(), status: c.ok === undefined ? 'running' : c.ok ? 'ok' : 'failed' })) }),
+  say_in_change: (f, a) => ({ id: f.say(text(a.text)) }),
   answer_note: (f, a) => ({ id: f.reply(Number(a.note), text(a.text)).id }),
   get_change_notes: (f) => {
     const notes = f.seen().flatMap((r) => r.comments);

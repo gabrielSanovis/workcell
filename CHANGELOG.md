@@ -115,6 +115,17 @@ estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração m
   nobody is asked, only the servers of that run connect, and it refuses to start without the factory's hooks or a spending
   limit. **Only `workcell bench` goes through it today,** with the same call as before; no command runs a line without a
   session yet. In `bench`, an output that does not say it is a success now counts as a failure of the run, with the reason.
+- **The preset `presets/sdlc` has a station `handoff`** between `implement` and `review` (#91). It reads the diff and writes the description
+  of the pull request, in a part of its text that only this station rewrites, and a brief for QA, in a comment of the pull
+  request or, with `qaBrief: issue`, of the issue. The item goes on only when both are out and about the same commit, and a brief for a commit that is no
+  longer the head of the pull request is held. `review` now compares the description with the diff: a change it does not
+  mention, or a statement the diff contradicts, is a finding that holds the merge. When only the text is wrong, the new loop
+  `redescribe` goes back to `handoff`; `rework` goes through it again. The session that described the change does not count
+  as another session for the merge.
+- `pullRequest: description` is now a place for a product (#91): a part of the text of the pull request, written by
+  `update_pull_request` and delivered when a comment about the same commit is out too, if the station writes comments. `comment` stays reserved, for #92.
+- `github-forge` can comment on a pull request (#91). The `mcpUrl` of a GitHub forge now needs `&tools=add_issue_comment`, which
+  `validate` asks for and `apply` sends in the `X-MCP-Tools` header.
 
 ## 0.43.1
 
