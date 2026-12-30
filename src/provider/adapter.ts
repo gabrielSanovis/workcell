@@ -78,7 +78,7 @@ interface HeadlessBase {
   prompt: string;
   model: string;
   effort: string;
-  /** The provider's permission rules of this run, besides the project's. */
+  /** The provider's permission rules of this run. The project's `allow` may not count: the folder is new, and nobody said it is trusted. */
   allow: readonly string[];
   deny: readonly string[];
   /** Already filtered: the program gets exactly this. */
@@ -118,15 +118,17 @@ export interface HeadlessCommand {
 
 /**
  * Why a run cannot start as asked; a stable code, for the caller to translate.
- * - `hooks-missing`: the project's configuration does not register the factory's hooks, or turns hooks off;
+ * - `hooks-missing`: the project's configuration does not register the factory's hooks for the tools they guard, or
+ *   turns hooks off;
  * - `no-limit`: `usd` is not a positive amount;
  * - `push-with-shell`: a push run never has one;
  * - `sandbox-unavailable`: this system has no sandbox for the shell;
+ * - `sandbox-widened`: the project's configuration opens the sandbox, or has a key of it the engine does not know;
  * - `server-missing`: the project's configuration does not have one of `servers`;
- * - `path-not-closable`: a path of `hidden` or `readOnly` has characters that a rule reads as a pattern.
+ * - `path-not-closable`: a path of `hidden` or `readOnly` has characters that a rule reads in another way.
  */
 export interface HeadlessRefusal {
-  refused: 'hooks-missing' | 'no-limit' | 'push-with-shell' | 'sandbox-unavailable' | 'server-missing' | 'path-not-closable';
+  refused: 'hooks-missing' | 'no-limit' | 'push-with-shell' | 'sandbox-unavailable' | 'sandbox-widened' | 'server-missing' | 'path-not-closable';
 }
 
 export interface HeadlessResult {

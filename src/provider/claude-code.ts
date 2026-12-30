@@ -1,10 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { isRecord, looksLikeSecret } from '../config/check.js';
-import { FACTORY_PATH_MARK } from '../generate/hooks.js';
+import { FACTORY_PATH_MARK, RECORD_BATCH } from '../generate/hooks.js';
 import { SETTINGS } from '../generate/settings-path.js';
 import { compareVersions, parseVersion, type Version } from '../config/semver.js';
 import { t } from '../i18n/index.js';
+import { BOARD_SERVER } from '../board/config.js';
+import { REPO_SERVER } from '../repository/names.js';
+import { mcpToolName } from '../tracker/adapter.js';
 import { FIND_RUNNER, POWERSHELL_RUNNERS, UNIX_RUNNERS, WINDOWS_RUNNERS } from '../util/shell-runners.js';
 import type { HookProbe, McpServerConfig, ProviderAdapter } from './adapter.js';
 import { GUARD_FILES } from './claude-code-guard-files.js';
@@ -187,10 +190,21 @@ function factoryHook(dir: string, event: string, matches: (matcher: unknown) => 
     .find((h): h is Hook => isRecord(h) && JSON.stringify(h).includes(FACTORY_PATH_MARK));
 }
 
-/** Whether a session in `dir` would run the factory's hooks at its start and before a tool. */
-function hasFactoryHooks(dir: string): boolean {
-  const starts = factoryHook(dir, 'SessionStart', (matcher) => covers(matcher, 'startup'));
-  return starts !== undefined && factoryHook(dir, 'PreToolUse', () => true) !== undefined && !readSettings(dir)?.disableAllHooks;
+const projectServer = (dir: string, name: string): Record<string, unknown> | undefined => serverIn(readJson(join(dir, PROJECT_SERVERS)), name);
+
+/**
+ * The tools the factory's hook has to see in a run, the same that `apply` writes in its matcher: every tool of the
+ * servers of the run, of the board's only the record of a batch, and in a plant with a forge the shells and the edits.
+ */
+function guardedTools(dir: string, servers: readonly string[]): string[] {
+  const ofServers = servers.filter((name) => name !== BOARD_SERVER).map((name) => mcpToolName(name.replace(/[^\w-]/g, '_'), 'any'));
+  return [RECORD_BATCH, ...ofServers, ...(projectServer(dir, REPO_SERVER) ? [...SHELL_TOOLS, ...EDIT_TOOLS] : [])];
+}
+
+/** Whether a run in `dir` would go through the factory's hooks at its start and before each tool they guard. */
+function hasFactoryHooks(dir: string, servers: readonly string[]): boolean {
+  if (readSettings(dir)?.disableAllHooks || !factoryHook(dir, 'SessionStart', (matcher) => covers(matcher, 'startup'))) return false;
+  return guardedTools(dir, servers).every((tool) => factoryHook(dir, 'PreToolUse', (matcher) => covers(matcher, tool)) !== undefined);
 }
 
 /** The hook in exec form, with the project folder in place of `${CLAUDE_PROJECT_DIR}`, and the input. */
@@ -298,8 +312,8 @@ export const claudeCode: ProviderAdapter = {
   },
 
   headlessRun(request) {
-    if (request.tools !== 'bench' && !hasFactoryHooks(request.dir)) return { refused: 'hooks-missing' };
-    return headlessRun(request, (name) => serverIn(readJson(join(request.dir, PROJECT_SERVERS)), name));
+    if (request.tools !== 'bench' && !hasFactoryHooks(request.dir, request.servers)) return { refused: 'hooks-missing' };
+    return headlessRun(request, { settings: readSettings(request.dir) ?? {}, serverOf: (name) => projectServer(request.dir, name) });
   },
   headlessResult,
   headlessGap(output) {

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
-import { join, resolve } from 'node:path';
+import { join, resolve, sep } from 'node:path';
 import { type TestContext, test } from 'node:test';
+import { preToolUseMatcher } from '../generate/hooks.js';
 import { setLocale } from '../i18n/index.js';
 import { tempDir, writeTree } from '../testing/fixtures.js';
 import type { HeadlessCommand, UnattendedRequest } from './adapter.js';
@@ -119,6 +120,55 @@ test('Claude Code headless: without the hooks, a limit, a server or a path it ca
   for (const usd of [0, -1, NaN, Infinity]) assert.equal(refusal(request(dir, { usd })), 'no-limit', String(usd));
   assert.equal(refusal(request(dir, { servers: ['board', 'other'] })), 'server-missing');
   assert.equal(refusal(request(dir, { hidden: ['data[1]'] })), 'path-not-closable');
+});
+
+test('Claude Code headless: a hook that does not see every tool it guards is a hook that is missing', async (t) => {
+  const guarded = (matcher: string) => ({ hooks: { ...HOOKS, PreToolUse: [{ matcher, ...hook('pre-tool-use')[0] }] } });
+  const servers = ['factory-board', 'tracker'];
+  const dirOf = async (matcher: string, more: string[] = []): Promise<string> => {
+    const dir = await checkout(t, guarded(matcher));
+    await writeTree(dir, { '.mcp.json': JSON.stringify({ mcpServers: Object.fromEntries([...servers, 'code', ...more].map((name) => [name, BOARD])) }) });
+    return dir;
+  };
+  // What `apply` writes, without a forge and with one.
+  const [plain, forge] = [preToolUseMatcher('tracker'), preToolUseMatcher('tracker', ['code', 'factory-repo'])];
+  started(request(await dirOf(plain), { servers }));
+  started(request(await dirOf(forge, ['factory-repo']), { servers: [...servers, 'code', 'factory-repo'] }));
+
+  assert.equal(refusal(request(await dirOf('Read'), { servers })), 'hooks-missing');
+  assert.equal(refusal(request(await dirOf(plain.replace('mcp__tracker__.*|', '')), { servers })), 'hooks-missing', 'the tracker is not guarded');
+  assert.equal(refusal(request(await dirOf(plain), { servers: [...servers, 'code'] })), 'hooks-missing', 'another server is not guarded');
+  for (const tool of ['Bash', 'Edit', 'NotebookEdit']) {
+    assert.equal(refusal(request(await dirOf(forge.replace(`|${tool}`, ''), ['factory-repo']), { servers })), 'hooks-missing', tool);
+  }
+});
+
+test('Claude Code headless: with a shell, a project that opens the sandbox does not start', async (t) => {
+  onPlatform(t, 'linux');
+  const shell = { hosts: [] };
+  const run = async (more: object, asked: Partial<UnattendedRequest> = { shell }) => refusal(request(await checkout(t, { hooks: HOOKS, ...more }), asked));
+  for (const sandbox of [
+    { excludedCommands: ['npm *'] },
+    { filesystem: { allowWrite: ['/data'] } },
+    { filesystem: { allowRead: ['/data'] } },
+    { network: { allowedDomains: ['x.example'] } },
+    { network: { allowAllUnixSockets: true } },
+    { enableWeakerNestedSandbox: true },
+    { aKeyOfALaterVersion: true },
+    'on',
+  ]) {
+    assert.equal(await run({ sandbox }), 'sandbox-widened', JSON.stringify(sandbox));
+  }
+  for (const allow of ['WebFetch(domain:x.example)', 'Edit(//data/**)', 'Edit(~/x)', 'Write(../x)', 'Edit(docs/../../x)']) assert.equal(await run({ permissions: { allow: [allow] } }), 'sandbox-widened', allow);
+  assert.equal(await run({ permissions: { additionalDirectories: ['../x'] } }), 'sandbox-widened');
+
+  const closing = { enabled: false, excludedCommands: [], filesystem: { denyRead: ['/x'], denyWrite: ['/x'] }, network: { deniedDomains: ['x.example'] } };
+  assert.equal(await run({ sandbox: closing, permissions: { allow: ['Edit(./docs/**)', 'Edit(a..b)', 'Bash(npm test)', 'WebFetch'] } }), undefined);
+  assert.equal(await run({ sandbox: { excludedCommands: ['npm *'] } }, {}), undefined, 'without a shell there is nothing to take out of the sandbox');
+});
+
+test('Claude Code headless: a path with a backslash in its name is not closable', { skip: sep === '\\' && 'on Windows it separates folders' }, async (t) => {
+  assert.equal(refusal(request(await checkout(t), { hidden: ['a\\b'] })), 'path-not-closable');
 });
 
 const RESULT = { type: 'result', subtype: 'success', is_error: false, result: 'Done.', total_cost_usd: 0.25, permission_denials: [] };
