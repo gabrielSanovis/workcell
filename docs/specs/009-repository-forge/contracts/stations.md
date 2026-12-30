@@ -131,10 +131,12 @@ The lines `build` and the route `direct` are `implement → handoff → review �
 
 - **One product on the board, two texts to deliver.** The state is `pr-description`, in `{ pullRequest: description }`, and the brief
   for QA (`qa-brief`) has no state of its own. The item takes the state, and the station ends, only when the description is out
-  and no brief waits, in any order and wherever `qaBrief` sends it (`src/board/delivery.ts`). A batch without a brief counts on the
-  one that went out before; one that never did still holds the item. A brief the person marks as synced by hand is out.
+  and so is a brief about the same commit, in any order and wherever `qaBrief` sends it (`src/board/delivery.ts`). A batch with a
+  description and no brief is refused, unless the last brief is out and about that commit: the case of `redescribe`. A brief the
+  person marks as synced by hand is out. A station of another preset that cannot write comments delivers with the description alone.
 - **The brief is of one commit.** `pull_request_comment` has a `commit`, and is held like the description when the head of the pull
-  request is another one; a new text of the pull request does not hold it. In the issue, the comment has no commit, so it goes
+  request is another one; a new text of the pull request does not hold it. In the issue, the comment has no commit in its call: the
+  board keeps the one of the description it goes with (`about`), to know which brief is of an older commit. It goes
   after the description, and waits while that one is held. The transition waits for both.
 - **The description is a block of the body** ([R8](../research.md#r8-the-pull-request-body-is-written-by-blocks)), so nothing of
   `implement` nor of a person is rewritten.

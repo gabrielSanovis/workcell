@@ -628,7 +628,7 @@ stations:
 ```
 
 The item goes to `review` when both are out. If one was refused or failed, the board keeps the item where it was and shows what
-is missing. A brief for a commit that is no longer the head of the pull request does not go out: run `handoff` again.
+is missing. A batch with the description and no brief of the same commit is refused. A brief for a commit that is no longer the head of the pull request does not go out: run `handoff` again.
 
 `review` then compares the description with the diff: a change the text does not tell, or a statement the diff contradicts, holds the merge.
 

@@ -18,7 +18,8 @@ export const en = {
   'generated.delivery.pullRequest': `- \`{produces}\` is in the pull request: \`open_pull_request\` delivers it, in the state \`{place}\`, or
   \`update_pull_request\` when the item already has one open.`,
   'generated.delivery.description': `- \`{produces}\` is the part of this station in the text of the pull request: \`update_pull_request\`
-  writes it. It is delivered when that write and the comment of the same batch, if there is one, are out.`,
+  writes it. It is delivered when that write and the comment for QA about the same commit are out. A batch without that comment is
+  refused, unless the one of the same commit is already out.`,
   'generated.delivery.review': '- `{produces}` is a review of the pull request: `submit_review` delivers it.',
   'generated.delivery.merge': '- `{produces}` is the merged pull request: `merge` delivers it.',
   'generated.delivery.andStatus': ` The transition to \`{produces}\` is the
@@ -474,7 +475,8 @@ export const ptBR: Record<keyof typeof en, string> = {
   'generated.delivery.pullRequest': `- \`{produces}\` está no pull request: \`open_pull_request\` o entrega, no estado \`{place}\`, ou
   \`update_pull_request\` quando o item já tem um aberto.`,
   'generated.delivery.description': `- \`{produces}\` é a parte desta estação no texto do pull request: \`update_pull_request\`
-  o escreve. Ele está entregue quando essa escrita e o comentário do mesmo lote, se houver, tiverem saído.`,
+  o escreve. Ele está entregue quando essa escrita e o comentário para o QA sobre o mesmo commit
+  tiverem saído. Um lote sem esse comentário é recusado, a não ser que o do mesmo commit já tenha saído.`,
   'generated.delivery.review': '- `{produces}` é uma revisão do pull request: `submit_review` o entrega.',
   'generated.delivery.merge': '- `{produces}` é o pull request com o merge feito: `merge` o entrega.',
   'generated.delivery.andStatus': ` A transição para \`{produces}\` é a

@@ -45,6 +45,7 @@ LOTE>>>
 | `reply_review_comment` to a comment the board has not read on this pull request | refused |
 | `reply_review_comment`, and a review of the factory is half published | waits (`review-in-progress`) |
 | `update_pull_request`, and the body has a broken block | refused (`broken-block`) |
+| `update_pull_request` of a station that describes (`{ pullRequest: description }`), with no brief for QA of the same commit in the batch nor already out | refused ([stations.md](stations.md#handoff)) |
 | a write whose `commit` the board does not have in `code.commits` nor read as the head of the pull request | refused |
 
 The board stores in the write when the pull request it was built on was read (`basedOn`); a later read

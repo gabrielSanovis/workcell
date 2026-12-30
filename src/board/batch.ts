@@ -9,6 +9,7 @@ import { getAdapter, UnsupportedWrite, type CallContext } from '../tracker/regis
 import { sourceItemId, type Item, type ItemWrite, type TargetWrite } from './items.js';
 import { forgeTarget, stationStamp, trackerTargets, type Manifest, type ManifestTarget } from './manifest.js';
 import { renderLote, type LoteRender } from './render.js';
+import { describedCommit, isDescribing } from './delivery.js';
 import { withHolds } from './holds.js';
 import { afterText, comesAfter, isGone, openReviewOf, writeTurn } from './review-turn.js';
 import type { BoardStore } from './store.js';
@@ -436,7 +437,14 @@ async function addWrite(step: Step, write: LoteWrite, index: number): Promise<vo
     if (tw) targets[target[0]] = tw;
   }
   if (isCreate(write) && (Object.keys(targets).length || prior)) step.created.add(item.id);
-  putWrite(step, item, write, index, prior, targets);
+  putWrite(step, item, write, index, prior, targets, aboutCommit(step, item, write));
+}
+
+/** A comment on the issue has no commit of its own: the one of a station that describes is about the commit described. */
+function aboutCommit({ ctx, input, render }: Step, item: Item, write: LoteWrite): Partial<ItemWrite> {
+  if (write.op !== 'add_comment' || !isDescribing(ctx.manifest, input.station)) return {};
+  const about = render.lote.writes.find((w) => w.op === 'update_pull_request')?.attrs.commit ?? describedCommit(item, input.station);
+  return about === undefined ? {} : { about };
 }
 
 /** The write in the item's history: a new one, or in the place of the one it redoes. */

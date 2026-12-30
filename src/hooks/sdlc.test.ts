@@ -176,6 +176,54 @@ for (const kind of [GITHUB_KIND, ACME_KIND]) {
     assert.equal((await p.item()).state, 'pr-description');
   });
 
+  test(`${kind.name}: a description without a brief for QA of its commit is refused`, async (t) => {
+    const p = await sdlcSession(t, kind);
+    const missing = /no brief for QA|não há roteiro para o QA/;
+    const inIssue = write('add_comment', '', comment('<p>To test: paste an email.</p>'));
+    const sendBack = async (commit: string, route: string): Promise<void> => {
+      await begin(p, 'review');
+      await p.readAll();
+      await deliver(p, 'review', write('submit_review', ` commit="${commit}"`, comment(`<p>Not yet.</p><p>route: ${route}</p>`)));
+    };
+    const rework = async (code: string): Promise<string> => {
+      await begin(p, 'implement');
+      await p.readAll();
+      const commit = await pushed(p, code);
+      await deliver(p, 'implement', described(commit, 'Checks the email.'));
+      await begin(p, 'handoff');
+      await p.readAll();
+      return commit;
+    };
+
+    // The first round: nothing went out for QA.
+    const first = await implemented(p);
+    await begin(p, 'handoff');
+    await p.readAll();
+    const before = (await p.item()).writes.length;
+    await assert.rejects(p.batch('handoff', described(first)), missing);
+    assert.deepEqual([(await p.item()).writes.length, (await p.item()).state], [before, 'change']);
+    await deliver(p, 'handoff', described(first) + brief(first));
+    assert.equal((await p.item()).state, 'pr-description');
+
+    // A rework: the brief that is out is of the commit before.
+    await sendBack(first, 'rework');
+    const second = await rework('const a = 1;\nconst b = 20;\nconst c = 3;\n');
+    await assert.rejects(p.batch('handoff', described(second)), missing);
+    await deliver(p, 'handoff', described(second) + inIssue);
+    assert.equal((await p.item()).state, 'pr-description');
+
+    // The one on the issue holds for the same commit, and not for the next one.
+    await sendBack(second, 'redescribe');
+    await begin(p, 'handoff');
+    await p.readAll();
+    await deliver(p, 'handoff', described(second, 'Another text.'));
+    assert.equal((await p.item()).state, 'pr-description');
+    await sendBack(second, 'rework');
+    const third = await rework('const a = 1;\nconst b = 30;\nconst c = 3;\n');
+    await assert.rejects(p.batch('handoff', described(third)), missing);
+    assert.equal((await p.item()).state, 'change');
+  });
+
   test(`${kind.name}: a brief for QA of a commit that is no longer the head does not go out`, async (t) => {
     const p = await sdlcSession(t, kind);
     const commit = await implemented(p);

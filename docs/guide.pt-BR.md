@@ -621,7 +621,7 @@ stations:
 ```
 
 O item segue para a `review` quando os dois saíram. Se um foi recusado ou falhou, o board mantém o item onde estava e mostra o
-que falta. Um roteiro de um commit que já não é o último do pull request não sai: rode a `handoff` de novo.
+que falta. Um lote com a descrição e sem roteiro do mesmo commit é recusado. Um roteiro de um commit que já não é o último do pull request não sai: rode a `handoff` de novo.
 
 A `review` depois compara a descrição com o diff: uma mudança que o texto não conta, ou uma frase que o diff contradiz, segura o merge.
 
