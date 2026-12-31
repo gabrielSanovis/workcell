@@ -26,7 +26,7 @@ export function parseMachine(
   const version = readVersion(r, head.version, 'version');
   // Without a skill, the text of the machine is all the agent has.
   const isText = head.tooling === undefined && parsed.body.trim() !== '';
-  const tooling = isText ? undefined : readTooling(r, head.tooling);
+  const tooling = isText ? undefined : readToolings(r, head.tooling);
   const engine = head.engine === undefined ? undefined : readEngine(r, head.engine, 'engine');
   if (head.operator !== 'claude-code') diag.error(file, 'operator', 'invalid-operator', t('config.machine.operatorInvalid'));
   const can = readWrites(r, head.can, 'can');
@@ -60,21 +60,41 @@ function writesNotAllowed(station: Station, extra: Operation[]): string {
   return t('config.machine.writesNotAllowed', { ...params, allowed: station.writes.join(', ') });
 }
 
-function readTooling(r: Reader, value: unknown): Tooling | undefined {
-  const tooling = r.record(value, 'tooling');
+/** One skill, or a list of them for a machine that works in steps, each with its own (#92). */
+function readToolings(r: Reader, value: unknown): Tooling[] | undefined {
+  const list = Array.isArray(value) ? (value as unknown[]) : [value];
+  if (list.length === 0) r.missing('tooling');
+  const read = list.map((one, i) => readTooling(r, one, toolingField(list, i)));
+  return read.length > 0 && read.every((one) => one !== undefined) ? read : undefined;
+}
+
+/** Where a skill of the machine is in its file: the list has a position, and a single one does not. */
+export const toolingField = (list: readonly unknown[], index: number): string => (list.length === 1 ? 'tooling' : `tooling[${index}]`);
+
+function readLocalSkill(r: Reader, tooling: Record<string, unknown>, field: string): Tooling | undefined {
+  r.onlyKeys(tooling, field, ['local']);
+  const local = r.string(tooling.local, `${field}.local`);
+  if (local === undefined || /^\.\.?\//.test(local)) return local === undefined ? undefined : { local };
+  r.diag.error(r.file, `${field}.local`, 'invalid-path', t('config.machine.toolingPath'));
+  return undefined;
+}
+
+function readPresetSkill(r: Reader, tooling: Record<string, unknown>, field: string): Tooling | undefined {
+  r.onlyKeys(tooling, field, ['preset']);
+  const preset = r.string(tooling.preset, `${field}.preset`);
+  if (preset === undefined || MACHINE_NAME.test(preset)) return preset === undefined ? undefined : { preset };
+  r.diag.error(r.file, `${field}.preset`, 'invalid-name', t('config.machine.toolingPreset'));
+  return undefined;
+}
+
+function readTooling(r: Reader, value: unknown, field: string): Tooling | undefined {
+  const tooling = r.record(value, field);
   if (!tooling) return undefined;
-  if ('local' in tooling) {
-    r.onlyKeys(tooling, 'tooling', ['local']);
-    const local = r.string(tooling.local, 'tooling.local');
-    if (local !== undefined && !/^\.\.?\//.test(local)) {
-      r.diag.error(r.file, 'tooling.local', 'invalid-path', t('config.machine.toolingPath'));
-      return undefined;
-    }
-    return local === undefined ? undefined : { local };
-  }
-  r.onlyKeys(tooling, 'tooling', ['pack', 'skill']);
-  const pack = r.string(tooling.pack, 'tooling.pack');
-  const skill = r.string(tooling.skill, 'tooling.skill');
+  if ('local' in tooling) return readLocalSkill(r, tooling, field);
+  if ('preset' in tooling) return readPresetSkill(r, tooling, field);
+  r.onlyKeys(tooling, field, ['pack', 'skill']);
+  const pack = r.string(tooling.pack, `${field}.pack`);
+  const skill = r.string(tooling.skill, `${field}.skill`);
   return pack && skill ? { pack, skill } : undefined;
 }
 

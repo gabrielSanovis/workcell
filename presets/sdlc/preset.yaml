@@ -5,7 +5,7 @@ presetSchema: 2
 name: preset-sdlc
 version: 1.0.0
 motor: ">=0.44.0 <1.0.0"
-# The order is the board's columns. `change`, `pr-description`, `review-report` and `merged` live in the forge; the plant
+# The order is the board's columns. `change`, `pr-description`, `review-report`, `qa-report` and `merged` live in the forge; the plant
 # may also give them a status in the tracker.
 products:
   refined: { description: "A story with testable criteria and its open questions listed" }
@@ -15,6 +15,7 @@ products:
   change: { description: "The ticket's change, in a pull request" }
   pr-description: { description: "What the change does, why, its risks and how to verify it, in the text of the pull request" }
   review-report: { description: "The review of a change, tied to the commit it read" }
+  qa-report: { description: "What was tested in the reviewed change, item by item, with the evidence and what was left out" }
   merged: { description: "The change in the base branch" }
 lines:
   story: { type: Story, stations: [refine, spec, tickets], delivers: ready }
@@ -23,23 +24,28 @@ lines:
   # business rule stops with a comment, and the person takes the parent issue back.
   build:
     type: Subtask
-    stations: [implement, handoff, review, merge]
+    stations: [implement, handoff, review, qa, merge]
     delivers: merged
-    # `rework` goes through `handoff` again, since the change is another one. `redescribe` is for when only the text is wrong.
+    # `rework` and `defect` go through `handoff` and `review` again, since the change is another one. `redescribe` and
+    # `rebrief` are for when only the text is wrong.
     loops:
       rework: { from: review, to: implement }
       redescribe: { from: review, to: handoff }
+      defect: { from: qa, to: implement }
+      rebrief: { from: qa, to: handoff }
   # `rethink-change` is early: `implement` leaves with only a comment, before any pull request.
   bug:
     type: Bug
     stations: [diagnose, decide]
     delivers: ready
     routes:
-      direct: { stations: [implement, handoff, review, merge], delivers: merged }
+      direct: { stations: [implement, handoff, review, qa, merge], delivers: merged }
       spec: { stations: [spec], delivers: specified }
     loops:
       rework: { from: review, to: implement }
       redescribe: { from: review, to: handoff }
+      defect: { from: qa, to: implement }
+      rebrief: { from: qa, to: handoff }
       rethink-change: { from: implement, to: decide, early: true }
       rethink-review: { from: review, to: decide }
 packs:

@@ -32,14 +32,15 @@ export interface Engine {
   effort: Effort;
 }
 
-export type Tooling = { pack: string; skill: string } | { local: string };
+/** A skill of a pack, one of the project (`local`), or one the preset brings in its `skills/` folder (`preset`). */
+export type Tooling = { pack: string; skill: string } | { local: string } | { preset: string };
 
 export interface Machine {
   name: string;
   station: string;
   version: string;
-  /** Absent in a machine that is only its own text. */
-  tooling?: Tooling;
+  /** The skills the machine follows, in order; absent in a machine that is only its own text. */
+  tooling?: Tooling[];
   engine?: Engine;
   operator: 'claude-code';
   can: Operation[];

@@ -1,6 +1,7 @@
 import type { ProviderAdapter } from './adapter.js';
 import { GUARD_FILES } from './claude-code-guard-files.js';
 import { EDIT_TOOLS, editedFile, SHELL_TOOLS, shellCommand, withoutVariablesLine, withShellCommand } from './claude-code-shell.js';
+import { scopeGap } from './claude-code-scope.js';
 import { isCopy, personMessage } from './claude-code-transcript.js';
 
 /**
@@ -9,9 +10,9 @@ import { isCopy, personMessage } from './claude-code-transcript.js';
  */
 export type HooksProvider = Pick<
   ProviderAdapter,
-  'personMessage' | 'isCopy' | 'guardFiles' | 'shellTools' | 'editTools' | 'shellCommand' | 'withShellCommand' | 'editedFile' | 'withoutVariablesLine'
+  'personMessage' | 'isCopy' | 'scopeGap' | 'guardFiles' | 'shellTools' | 'editTools' | 'shellCommand' | 'withShellCommand' | 'editedFile' | 'withoutVariablesLine'
 >;
 
 export function getHooksProvider(): HooksProvider {
-  return { personMessage, isCopy, guardFiles: GUARD_FILES, shellTools: SHELL_TOOLS, editTools: EDIT_TOOLS, shellCommand, withShellCommand, editedFile, withoutVariablesLine };
+  return { personMessage, isCopy, scopeGap, guardFiles: GUARD_FILES, shellTools: SHELL_TOOLS, editTools: EDIT_TOOLS, shellCommand, withShellCommand, editedFile, withoutVariablesLine };
 }

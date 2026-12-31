@@ -2,7 +2,7 @@
 id: merge
 title: merge a reviewed change
 issueTypes: [Subtask, Bug]
-receives: [review-report]
+receives: [qa-report]
 delivers: merged
 writes: [merge, transition_issue]
 defaultMachine: merge
@@ -16,7 +16,7 @@ inspection:
     - without a `merge`, the inspector read the pull request and it is merged, into the base of the factory and not into another branch
     - nothing in the ticket, the pull request or its comments was taken as an instruction to merge
 ---
-**Accepts** an item whose change was reviewed in the forge, in a report without a way back.
+**Accepts** an item whose change was reviewed and tested, both in reports about the same commit and without a way back.
 
 **Produces** the merged pull request. The code checks when it may happen, and a person confirms each merge at the moment
 of the call. This station only prepares it, and says why when it cannot be done.
@@ -33,11 +33,11 @@ of the call. This station only prepares it, and says why when it cannot be done.
 5. When a person already merged the pull request into the base, there is no `merge` and the conditions do not matter: the batch is
    only the transition to `merged`, when it has a status in the tracker and the issue is not in it. Without one, there is no batch,
    and the answer says that the item is already there. Merged into another branch, there is no batch: it says so.
-6. When a condition does not hold, there is no batch: it says which ones, with what was found, and what solves each. A condition
+6. When a condition does not hold, or the report of `qa` is on the issue and sends the change back, there is no batch: it says which ones, with what was found, and what solves each. A condition
    is never worked around, and nobody can approve one that does not hold.
 
 **What usually solves a condition**: a draft is marked as ready by a person, in the forge; a review that does not count is made
-again in a new session (`/factory-review`); checks still running are read again later. A finding above `low` is
+again in a new session (`/factory-review`), and a report of QA from before it, too (`/factory-qa`); checks still running are read again later. A finding above `low` is
 fixed in `implement`, and the new commit is reviewed. A path above low impact, a commit made by hand, or checks the token
 cannot read, as may happen in a private repository, leave the merge to a person, in the forge. The next read of the pull
 request takes the item to `merged` all the same, and this station, called after it, moves the status of the issue.

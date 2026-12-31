@@ -1,11 +1,11 @@
 import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Diagnostics } from './config/diagnostics.js';
+import { toolingField } from './config/machine.js';
 import { CONFIG_FILE, checkAgainstPreset, parseFactoryConfig, type FactoryConfig, type StationSetup } from './config/factory-config.js';
-import type { Machine, Preset } from './preset/model.js';
+import type { Machine, Preset, Tooling } from './preset/model.js';
 import { adaptersOf, forgeOf } from './preset/adapters.js';
-import { readMachines } from './preset/preset.js';
-import { loadPreset } from './preset/preset.js';
+import { checkPresetSkills, loadPreset, readMachines } from './preset/preset.js';
 import { LocalPresetMissing, resolvePreset, type RemoteFetcher, type ResolvedPreset } from './preset/resolve.js';
 import { t } from './i18n/index.js';
 import { insideRoot } from './util/paths.js';
@@ -52,6 +52,7 @@ export async function loadFactory(root: string, deps: LoadDeps, diag: Diagnostic
   const projectMachines = await readMachines(join(root, 'factory', 'machines'), 'factory/machines', 'projeto', diag);
   const setups = checkAgainstPreset(config, preset, presetRef.label, projectMachines, diag);
   await checkLocalTooling(root, setups.map((s) => s.machine), diag);
+  await checkPresetSkills(preset.dir, projectMachines, diag);
   await checkProjectSkills(root, config, setups.map((s) => s.machine), diag);
   // The target's type is known only now: the adapter may be one of the preset's (spec 008, "Load order").
   const adapter = getAdapter(config.tracker.type, adaptersOf(preset));
@@ -76,9 +77,11 @@ async function resolveOrReport(config: FactoryConfig, root: string, deps: LoadDe
 
 async function checkLocalTooling(root: string, machines: Machine[], diag: Diagnostics): Promise<void> {
   for (const m of machines) {
-    if (!m.tooling || !('local' in m.tooling)) continue;
-    const skill = await stat(join(root, m.tooling.local, 'SKILL.md')).catch(() => undefined);
-    if (!skill?.isFile()) diag.error(m.file, 'tooling.local', 'missing-skill', t('config.localSkillMissing', { path: m.tooling.local }));
+    for (const [i, tooling] of (m.tooling ?? []).entries()) {
+      if (!('local' in tooling)) continue;
+      const skill = await stat(join(root, tooling.local, 'SKILL.md')).catch(() => undefined);
+      if (!skill?.isFile()) diag.error(m.file, `${toolingField(m.tooling!, i)}.local`, 'missing-skill', t('config.localSkillMissing', { path: tooling.local }));
+    }
   }
 }
 
@@ -111,7 +114,7 @@ const engineDirs = (): string[] => OWNED_ROOTS.map((r) => r.replace(/\/$/, '')).
  * A folder the engine writes, or one that holds something it writes: hashing it would never settle,
  * since every apply changes what is inside (the lockfile itself, for a folder that holds it).
  * In the skills folder the engine writes one level down: the generated `factory` and
- * `factory-<station>` skills and each machine's skill (copied from its pack or from `tooling.local`).
+ * `factory-<station>` skills and each machine's skill (copied from its pack, from the preset or from `tooling.local`).
  * Skills a pack only pulls in as dependencies are known after vendoring, and the plan checks them.
  */
 function isEngineSkill(path: string, machines: Machine[]): boolean {
@@ -119,11 +122,14 @@ function isEngineSkill(path: string, machines: Machine[]): boolean {
   if ([SKILLS_DIR, LOCK_FILE].some(holds) || engineDirs().some((dir) => holds(dir) || path.startsWith(`${dir}/`))) return true;
   if (!path.startsWith(`${SKILLS_DIR}/`)) return false;
   const name = path.slice(SKILLS_DIR.length + 1).split('/')[0]!;
-  return /^factory(-.*)?$/.test(name) || machines.some((m) => toolingSkill(m) === name);
+  return /^factory(-.*)?$/.test(name) || machines.some((m) => toolingSkills(m).includes(name));
 }
 
-/** Nome da skill que a máquina usa: a do pacote ou o nome da pasta local; `undefined` na que só tem o próprio texto. */
-export function toolingSkill({ tooling }: Machine): string | undefined {
-  if (!tooling) return undefined;
-  return 'pack' in tooling ? tooling.skill : tooling.local.replace(/\/+$/, '').split('/').pop()!;
+/** The name of a skill where the factory copies it: the one of the pack or of the preset, or the local folder's. */
+export function skillOf(tooling: Tooling): string {
+  if ('pack' in tooling) return tooling.skill;
+  return 'preset' in tooling ? tooling.preset : tooling.local.replace(/\/+$/, '').split('/').pop()!;
 }
+
+/** The skills the machine uses, in order; none in the one that only has its own text. */
+export const toolingSkills = ({ tooling = [] }: Machine): string[] => tooling.map(skillOf);

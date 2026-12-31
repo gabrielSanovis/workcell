@@ -2,7 +2,7 @@
 id: handoff
 title: describe a change for who reviews and who tests it
 issueTypes: [Subtask, Bug]
-receives: [change, review-report]
+receives: [change, review-report, qa-report]
 delivers: pr-description
 writes: [pull_request_comment, update_pull_request, add_comment, transition_issue]
 defaultMachine: handoff
@@ -24,7 +24,7 @@ inspection:
     - "no marketing text: each sentence states a fact of the change or tells the reader what to do"
 ---
 **Accepts** an item whose change `implement` just delivered in an open pull request, or one the `review` station
-sent back with `route: redescribe`, because the text and the change do not say the same.
+sent back with `route: redescribe`, or `qa` with `route: rebrief`, because the text and the change do not say the same.
 
 **Produces** two texts about the same commit:
 
@@ -43,7 +43,7 @@ sent back with `route: redescribe`, because the text and the change do not say t
 **How it works**:
 
 1. Reads the pull request, the ticket, and the spec or the decision it comes from. After a `route: redescribe`, also the
-   last review: each finding about the text is a claim to check against the diff.
+   last review, and after a `route: rebrief`, the report of QA: each finding about the text is a claim to check against the diff.
 2. Reads the whole diff of the head commit against the base, starting from the list of its files. **The diff is the
    source**: what the commits, the ticket or the text of `implement` say was done is checked there.
 3. Groups the files by area and writes. A change nobody mentioned, or outside the ticket, is told as it is: hiding it
@@ -51,7 +51,7 @@ sent back with `route: redescribe`, because the text and the change do not say t
 4. What is missing to test (data, an account, an environment) is asked to the person, or written as missing. It is not made up.
 5. Prepares the batch, in this order: `update_pull_request` with the description, the brief for QA, and the transition when
    the product has a status of its own. The station ends when both texts are out: one that was refused or failed leaves the
-   item where it was. After a `route: redescribe`, the brief goes again only if what it says changed.
+   item where it was. After a `route: redescribe` or `route: rebrief`, the brief goes again only if what it says changed.
    With a new commit it always goes again: the board refuses a description without a brief of its commit.
 
 It does not touch the code, nor the text others wrote in the pull request.

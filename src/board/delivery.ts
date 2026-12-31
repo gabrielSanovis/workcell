@@ -23,6 +23,12 @@ export function isDescribing(manifest: Plant, station: string): boolean {
   return product !== undefined && forgeTarget(manifest)?.target.places?.[product] === 'description';
 }
 
+/** Whether the product of the station is a report, in a comment of the pull request. */
+export function isReporting(manifest: Plant, station: string): boolean {
+  const product = manifest.stations[station]?.produces;
+  return product !== undefined && forgeTarget(manifest)?.target.places?.[product] === 'comment';
+}
+
 /** Whether the station has a tool for the brief; one of another preset may only describe. */
 function writesBrief(manifest: Plant, station: string): boolean {
   const ops = [forgeTarget(manifest)?.target.ops.pull_request_comment, ...Object.values(trackerTargets(manifest)).map((t) => t.ops.add_comment)];

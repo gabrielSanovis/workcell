@@ -114,7 +114,7 @@ Who fills it: `PostToolUse` gives the call and its answer to the board, as today
 | `update_pull_request` | `deliveries`; the write is `pushed` |
 | a `comment` step with no `openReview` (the result of `open` was lost) | nothing is counted as done: the write is `pending` and waits for new reads ([review.md](review.md#the-persons-own-draft)) |
 | a step of `submit_review` | `openReview`; with `submit`, the write is `pushed` and the review enters `reviews`, with its `route` if it has one |
-| answers and comments | the write is `pushed`; an answer also sets `repliedAt` |
+| answers and comments | the write is `pushed`; an answer also sets `repliedAt`; the comment of a station whose product lives in `comment` enters `reports`, with its `route` if it has one |
 | `merge` | `pullRequest.state: merged`; the write is `pushed` |
 | the first read of the pull request as merged, into the target's `base` | the item enters the product that lives in `merged` ([R17](../research.md#r17-what-moves-the-item)) |
 | the read roles | `pullRequest`, `checks`, `threads`; a read review never enters `reviews`, which is only what the factory published |

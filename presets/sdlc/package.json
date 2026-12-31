@@ -2,7 +2,7 @@
   "name": "@acme/preset-sdlc",
   "version": "1.0.0",
   "private": true,
-  "description": "workcell SDLC preset: the example's lines plus implement and review, up to a reviewed pull request. Data only; copy it and adapt it for your team.",
+  "description": "workcell SDLC preset: the example's lines plus implement, handoff, review and qa, up to a reviewed and tested pull request. Data only; copy it and adapt it for your team.",
   "license": "MIT",
-  "files": ["preset.yaml", "stations", "machines", "bench", "compat", "README.md"]
+  "files": ["preset.yaml", "stations", "machines", "skills", "bench", "compat", "README.md"]
 }

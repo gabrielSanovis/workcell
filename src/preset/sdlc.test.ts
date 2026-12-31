@@ -8,7 +8,7 @@ import { exampleEngine, presetExampleDir, presetSdlcDir } from '../testing/fixtu
 import { checkCompatConfigs } from './compat.js';
 import { loadPreset } from './preset.js';
 
-/** `presets/sdlc` (docs/specs/009-repository-forge/contracts/stations.md): the example's lines, with implement, handoff, review and merge. */
+/** `presets/sdlc` (docs/specs/009-repository-forge/contracts/stations.md): the example's lines, with implement, handoff, review, qa and merge. */
 
 async function load() {
   const diag = new Diagnostics();
@@ -22,26 +22,27 @@ test('the SDLC preset passes validation, with its lines, routes and loops', asyn
   assert.deepEqual(preset.lines.map((l) => [l.name, l.type, l.stations.join(' '), l.delivers]), [
     ['story', 'Story', 'refine spec tickets', 'ready'],
     ['epic', 'Epic', 'map spec tickets', 'ready'],
-    ['build', 'Subtask', 'implement handoff review merge', 'merged'],
+    ['build', 'Subtask', 'implement handoff review qa merge', 'merged'],
     ['bug', 'Bug', 'diagnose decide', 'ready'],
   ]);
   const bug = preset.lines.find((l) => l.name === 'bug')!;
-  assert.deepEqual(bug.routes!.map((r) => [r.name, r.stations.join(' '), r.delivers]), [['direct', 'implement handoff review merge', 'merged'], ['spec', 'spec', 'specified']]);
-  assert.deepEqual(bug.loops!.map((l) => [l.name, l.from, l.to, l.early === true]), [['rework', 'review', 'implement', false], ['redescribe', 'review', 'handoff', false], ['rethink-change', 'implement', 'decide', true], ['rethink-review', 'review', 'decide', false]]);
+  assert.deepEqual(bug.routes!.map((r) => [r.name, r.stations.join(' '), r.delivers]), [['direct', 'implement handoff review qa merge', 'merged'], ['spec', 'spec', 'specified']]);
+  assert.deepEqual(bug.loops!.map((l) => [l.name, l.from, l.to, l.early === true]), [['rework', 'review', 'implement', false], ['redescribe', 'review', 'handoff', false], ['defect', 'qa', 'implement', false], ['rebrief', 'qa', 'handoff', false], ['rethink-change', 'implement', 'decide', true], ['rethink-review', 'review', 'decide', false]]);
   const build = preset.lines.find((l) => l.name === 'build')!;
-  assert.deepEqual(build.loops!.map((l) => [l.name, l.from, l.to]), [['rework', 'review', 'implement'], ['redescribe', 'review', 'handoff']]);
+  assert.deepEqual(build.loops!.map((l) => [l.name, l.from, l.to]), [['rework', 'review', 'implement'], ['redescribe', 'review', 'handoff'], ['defect', 'qa', 'implement'], ['rebrief', 'qa', 'handoff']]);
   const diag = new Diagnostics();
   assert.equal(await checkCompatConfigs(preset, 'presets/sdlc', diag), 1);
   assert.deepEqual([...diag.errors, ...diag.warnings], []);
 });
 
-test('each machine does what its station writes, and neither the review nor the handoff touches the code', async () => {
+test('each machine does what its station writes, and neither the review, the handoff nor qa touches the code', async () => {
   const { stations, machines } = await load();
   const machine = (id: string) => machines.find((m) => m.name === stations.find((s) => s.id === id)!.defaultMachine)!;
-  for (const id of ['implement', 'handoff', 'review', 'merge', 'decide']) assert.deepEqual([...machine(id).can].sort(), [...stations.find((s) => s.id === id)!.writes].sort(), id);
-  for (const id of ['review', 'handoff']) assert.deepEqual(machine(id).can.filter((w) => ['start_branch', 'commit', 'push_branch', 'open_pull_request', 'merge'].includes(w)), [], id);
+  for (const id of ['implement', 'handoff', 'review', 'qa', 'merge', 'decide']) assert.deepEqual([...machine(id).can].sort(), [...stations.find((s) => s.id === id)!.writes].sort(), id);
+  for (const id of ['review', 'handoff', 'qa']) assert.deepEqual(machine(id).can.filter((w) => ['start_branch', 'commit', 'push_branch', 'open_pull_request', 'merge'].includes(w)), [], id);
   assert.deepEqual(stations.filter((s) => s.writes.includes('merge')).map((s) => s.id), ['merge']);
   assert.deepEqual([machine('merge').can, machine('merge').tooling], [['merge', 'transition_issue'], undefined]);
+  assert.deepEqual(machine('qa').tooling, [{ preset: 'qa-plan' }, { preset: 'qa-run' }, { preset: 'qa-evidence' }]);
 });
 
 const text = async (dir: string, file: string): Promise<string> => (await readFile(join(dir, file), 'utf8')).replaceAll('\r\n', '\n');
@@ -63,7 +64,7 @@ interface Case {
   expect: string[];
 }
 
-for (const [station, types] of [['implement', ['Subtask', 'Bug']], ['handoff', ['Subtask', 'Bug']], ['review', ['Subtask', 'Bug']], ['merge', ['Subtask', 'Bug']], ['decide', ['Bug']]] as const) {
+for (const [station, types] of [['implement', ['Subtask', 'Bug']], ['handoff', ['Subtask', 'Bug']], ['review', ['Subtask', 'Bug']], ['qa', ['Subtask', 'Bug']], ['merge', ['Subtask', 'Bug']], ['decide', ['Bug']]] as const) {
   test(`the bench of the ${station} station has at least three cases, with the code they need`, async () => {
     const dir = join(presetSdlcDir(), 'bench', station);
     const names = (await readdir(dir)).filter((name) => name.endsWith('.yaml'));

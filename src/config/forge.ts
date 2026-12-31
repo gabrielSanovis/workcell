@@ -130,11 +130,9 @@ export function readPlantTargets(r: Reader, value: unknown): PlantTargets | unde
 }
 
 const PLACE = 'pullRequest';
-const PLACES: readonly ForgePlace[] = ['draft', 'ready', 'description', 'review', 'merged'];
-/** Places the spec keeps for an issue that is not done: refused now, saying which one brings them. */
-const RESERVED_PLACES: Readonly<Record<string, string>> = { comment: '#92' };
+const PLACES: readonly ForgePlace[] = ['draft', 'ready', 'description', 'review', 'comment', 'merged'];
 
-/** `products.<p>.lives.<forge>`: `{ pullRequest: draft | ready | description | review | merged }`, the same for every issue type. */
+/** `products.<p>.lives.<forge>`: `{ pullRequest: draft | ready | description | review | comment | merged }`, the same for every issue type. */
 export function readForgePlace(r: Reader, product: string, field: string, value: unknown, forge: ForgeTarget): void {
   const place = r.record(value, field);
   if (!place) return;
@@ -148,9 +146,5 @@ export function readForgePlace(r: Reader, product: string, field: string, value:
   if (word === undefined) return;
   const found = PLACES.find((p) => p === word);
   if (found) forge.places[product] = found;
-  else {
-    const issues = Object.hasOwn(RESERVED_PLACES, word) ? RESERVED_PLACES[word]! : undefined;
-    const message = issues ? t('config.forge.placeReserved', { value: word, issues, values: PLACES.join(', ') }) : t('config.forge.placeInvalid', { values: PLACES.join(', ') });
-    r.diag.error(r.file, `${field}.${PLACE}`, 'invalid-place-value', message);
-  }
+  else r.diag.error(r.file, `${field}.${PLACE}`, 'invalid-place-value', t('config.forge.placeInvalid', { values: PLACES.join(', ') }));
 }

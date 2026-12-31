@@ -79,7 +79,7 @@ estações instaladas. Por exemplo, um preset de SDLC pode ter:
 O [preset de exemplo](../presets/example/README.md) incluído neste repositório traz uma linha
 inicial focada nas etapas anteriores à codificação (`refine`, `map`, `spec`, `tickets`,
 `diagnose`, `decide`). O preset é escrito só em inglês: nomes de estação, textos e bancada.
-O [preset SDLC](../presets/sdlc/README.md) segue até `implement`, `handoff` e `review`
+O [preset SDLC](../presets/sdlc/README.md) segue até `implement`, `handoff`, `review`, `qa` e `merge`
 ([Pull requests e revisões](#pull-requests-e-revisões)).
 
 ### O que a fábrica garante
@@ -486,7 +486,7 @@ limits:
 
   O `validate` acusa pasta sem `SKILL.md` (`missing-skill`) e pasta que a própria fábrica grava ou
   que guarda o que ela grava, como uma skill `factory-*`, a skill de uma máquina copiada de um
-  pacote ou do `tooling.local`, ou a `factory/` com o lockfile (`reserved-name`). O lockfile guarda
+  pacote, do preset ou do `tooling.local`, ou a `factory/` com o lockfile (`reserved-name`). O lockfile guarda
   um hash de cada pasta, contando só os arquivos que o git versiona ou não ignora: depois de editar
   uma dessas skills, o `plan --check` falha até um novo `apply`. O `workcell bench` também as
   carrega e as copia para a pasta do caso.
@@ -556,7 +556,7 @@ products:
 
 Com um segundo destino, a **forge**, a fábrica também trabalha no repositório: implementa um ticket numa branch
 própria, abre um pull request em rascunho, publica uma revisão e prepara o merge. O tracker continua o mesmo, Jira ou GitHub
-Issues. O [preset SDLC](../presets/sdlc/README.md) (em inglês) tem as estações para isso, `implement`, `handoff`, `review` e `merge`;
+Issues. O [preset SDLC](../presets/sdlc/README.md) (em inglês) tem as estações para isso, `implement`, `handoff`, `review`, `qa` e `merge`;
 copie-o para `factory/preset`, como faria com o de exemplo.
 
 ```yaml
@@ -578,6 +578,7 @@ products:
   change: { lives: { code: { pullRequest: draft } } }
   pr-description: { lives: { code: { pullRequest: description } } }
   review-report: { lives: { code: { pullRequest: review }, jira: { status: "In review" } } }
+  qa-report: { lives: { code: { pullRequest: comment } } }
   merged: { lives: { code: { pullRequest: merged } } }
 ```
 
@@ -602,6 +603,7 @@ products:
 /factory-implement SHOP-12
 /factory-handoff SHOP-12
 /factory-review SHOP-12
+/factory-qa SHOP-12
 /factory-merge SHOP-12
 ```
 
@@ -625,6 +627,21 @@ que falta. Um lote com a descrição e sem roteiro do mesmo commit é recusado. 
 
 A `review` depois compara a descrição com o diff: uma mudança que o texto não conta, ou uma frase que o diff contradiz, segura o merge.
 
+A `qa` testa o commit que a revisão deixou passar. Ela escreve antes um plano, com um item para cada critério de aceite e cada área de
+risco do roteiro; depois roda as suítes do projeto e os outros itens; e publica **um relatório** no pull request, com a evidência do que
+falhou, do que foi visto numa tela e, num Bug, da reprodução antes e depois. Ela não escreve teste: um critério que nenhum teste
+automatizado cobre é um achado. Com `route: defect` o item volta para a `implement`; com `route: rebrief`, quando só o texto está
+errado, para a `handoff`. A pasta de trabalho precisa estar no commit do relatório, e a estação pede que você a ponha nele. Um relatório sobre um commit que não é o último do pull request, ou que a
+última revisão mandou de volta, é recusado. A planta diz o que rodar:
+
+```yaml
+stations:
+  qa: { with: { suites: "npm test, npm run e2e", tools: "Playwright", accounts: "SHOP_TEST_USER, SHOP_TEST_PASSWORD" } }
+```
+
+O `accounts` tem nomes de variáveis, nunca um valor. Com `qaReport: issue` o relatório vai para a issue, e então o `qa-report` precisa de
+um status no tracker em vez de um lugar no pull request. Esse a fábrica não confere antes de um merge.
+
 **O que a sessão não pode fazer.** Numa estação que tem o repositório, `git commit`, `git push`, `gh pr merge` e parecidos são
 recusados no shell, e também a edição dos arquivos da própria fábrica. Ler (`git diff`, `gh pr view`) funciona. Fora de uma
 estação, um `git push` pergunta. A trava lê o comando; um programa que escreve por conta própria, como um script do projeto,
@@ -644,10 +661,42 @@ desliga a trava, e qualquer programa que o agente rodar consegue ler as chaves. 
   para a `decide`.
 - **Um commit feito à mão na branch do item** também sobe à mão. A próxima `implement` continua a partir dele.
 
+### Onde uma estação testa
+
+O `environment` diz onde uma estação trabalha e os únicos hosts que os comandos dela podem acessar:
+
+```yaml
+stations:
+  qa:
+    environment: { name: staging, hosts: [staging.shop.example] }
+```
+
+- **`name`** é `local`, `preview` ou `staging`. `production` é recusado (`production-scope`).
+- **`hosts`** são nomes exatos: uma estrela, um endereço, uma porta ou `localhost` é recusado (`scope-too-wide`). `preview` e `staging`
+  precisam de pelo menos um (`missing-hosts`).
+- **`local` sem `hosts`** é só dito ao agente, e nada limita a rede. Com `hosts`, mesmo uma lista vazia, vale o limite abaixo.
+
+Com `hosts`, o `workcell apply` grava um arquivo de configurações para a estação, e ela só começa numa sessão aberta com ele:
+
+```bash
+claude --settings .claude/factory/scopes/qa.json
+```
+
+Nessa sessão, o sandbox do Claude Code recusa qualquer outro host aos comandos do shell, sem perguntar, e as ferramentas de web ficam
+desligadas. Em outra sessão, a fábrica recusa a estação e mostra esse comando. Faz o mesmo quando as suas configurações ou as do projeto
+abrem o sandbox: `excludedCommands` em qualquer uma delas ou, nas suas, `allowedDomains` ou uma regra `WebFetch(domain:…)`. Depois de mudar os hosts, rode o `apply` e abra outra sessão.
+
+**O que isso não cobre:**
+
+- **O Windows nativo não tem esse sandbox:** o Claude Code se recusa a começar. Use o WSL2, ou `local` sem `hosts`.
+- **Servidores MCP não passam pelo sandbox,** como um que controla um navegador. Limite esses nas configurações deles.
+- **No Linux e no WSL2, cada comando tem o seu próprio `localhost`:** suba o servidor e rode o teste no mesmo comando.
+- **As configurações que a sua organização instala** não são olhadas.
+
 ### Quando a fábrica pode fazer merge
 
 A estação `merge` prepara o merge de um pull request revisado, e **você confirma cada um**, na hora: um aval dado
-antes não vale, e nada na planta desliga a pergunta. Antes de perguntar, a fábrica confere seis condições sobre o commit
+antes não vale, e nada na planta desliga a pergunta. Antes de perguntar, a fábrica confere sete condições sobre o commit
 na ponta do pull request. Uma que não vale recusa o merge, com o que foi encontrado, e nenhum aval contorna isso. Você
 ainda pode fazer o merge no GitHub, e a próxima leitura do pull request leva o item para `merged` do mesmo jeito, se ele foi
 para a `base`.
@@ -657,6 +706,7 @@ para a `base`.
 | o pull request está aberto, não é rascunho, vai para a `base` e foi lido depois da revisão e da gravação do lote do merge | marque o rascunho como pronto no GitHub: a fábrica não marca. Uma planta com `change` em `pullRequest: ready` já o abre pronto |
 | a fábrica revisou este commit, e a última revisão não tem `route` de volta nem achado acima de `low` | corrija o que ela achou na `/factory-implement`, e `/factory-review` de novo depois de cada push |
 | a revisão veio de uma sessão que não fez a mudança | uma sessão nova para cada estação |
+| a `qa` publicou um relatório deste commit, depois da última revisão dele, sem `route` de volta (só numa planta com o `qa-report` no pull request) | a `/factory-qa`; depois de uma revisão nova, outra vez |
 | há checks neste commit, eles passam e foram lidos depois da gravação do lote do merge | espere por eles e leia de novo os checks e o pull request |
 | todo caminho alterado tem impacto baixo | nada: uma pessoa faz o merge |
 | o commit e a base estão no seu clone, e há uma mudança entre eles | a `/factory-implement` os traz |
@@ -827,7 +877,8 @@ can: [create_subtask, link_issues, add_comment, transition_issue]
 Quebra a spec em fatias verticais com a skill to-tickets, no haiku.
 ```
 
-O `tooling` pode ficar de fora: nesse caso a máquina segue só o próprio texto.
+O `tooling` pode ficar de fora: nesse caso a máquina segue só o próprio texto. Também pode ser uma lista, para uma máquina que trabalha em passos, cada um
+com a sua skill, e `{ preset: <nome> }` é uma skill que o preset traz em `skills/<nome>/`.
 
 Mude `stations.tickets.machine`, rode `apply` e só os arquivos daquela estação mudam. Antes de
 abrir o PR, compare na bancada (o `claude -p` roda sem servidor MCP; nada vai para o tracker):

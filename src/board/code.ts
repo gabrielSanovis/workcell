@@ -65,6 +65,12 @@ export interface ItemReview extends ByStation {
   findings: ItemFinding[];
 }
 
+/** A report a station published as a comment of the pull request (#92), about the commit it read. */
+export interface ItemReport extends ByStation {
+  /** The way back it ends with. */
+  route?: string;
+}
+
 /** A review being published by steps. */
 export interface OpenReview {
   /** The identity of the write it belongs to. */
@@ -138,6 +144,8 @@ export interface ItemCode {
   pullRequest?: ItemPullRequest;
   checks?: ItemChecks;
   reviews: ItemReview[];
+  /** Absent until the first one. */
+  reports?: ItemReport[];
   openReview?: OpenReview;
   threads: ItemThread[];
   /** The last answer of the factory to a comment: the comments read before it do not have it. */
@@ -178,7 +186,7 @@ export interface WriteFinding extends BatchFinding {
 }
 
 /** The values of a product's place in a forge (`products.<p>.lives.<forge>.pullRequest`). */
-export type ForgePlace = 'draft' | 'ready' | 'description' | 'review' | 'merged';
+export type ForgePlace = 'draft' | 'ready' | 'description' | 'review' | 'comment' | 'merged';
 
 /** An enabled target of kind `forge` in the manifest (`targets.<name>`). */
 export interface ManifestForgeTarget {

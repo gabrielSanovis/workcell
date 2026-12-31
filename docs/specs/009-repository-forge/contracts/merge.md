@@ -18,6 +18,7 @@ All are about one commit, the head of the pull request, which is also the `commi
 | 4 | the checks of this commit pass, and there is at least one | `code.checks`, [read after](#when-the-reads-are-made) the batch of the merge | `checks` |
 | 5 | every changed path has low impact | see [Impact](#impact) | `impact`, with the paths |
 | 6 | the commit and the base's commit on the remote are here, and the diff between them is not empty | git, see [Impact](#impact) | `commits` |
+| 7 | only in a plant with a product in `pullRequest: comment`: the last report of each such station about this commit exists, came after the review of 2, and has no route back (#92) | `code.reports` | `report` |
 
 Anything not known fails: a read that was not made, a commit without a session, a path without a level. When
 git cannot tell the change, 3 and 5 fail with 6. With two factory reviews of the same commit, the last one counts.
@@ -25,6 +26,9 @@ git cannot tell the change, 3 and 5 fail with 6. With two factory reviews of the
 **A serious finding refuses the merge by itself.** The review's inspection asks for a route back with a `high` or
 `medium` finding, but an inspector is a model: a report without the line would pass as clean. The severities are on the
 board, so the code looks at them too.
+
+**A report that lives on the issue is not checked.** The engine only knows the route of what it published in the forge, so with
+`qaReport: issue` the seventh condition does not exist, and the machine of `merge` is the one that reads that report.
 
 ### When the reads are made
 
@@ -123,7 +127,7 @@ reads. The levels are the owner's judgment, by folder.
 ## A person confirms
 
 **Decided by the owner:** when every condition holds, the hook answers `ask`, and the merge happens only if a
-person accepts it at that moment. The question shows the commit, the six conditions and what each one found.
+person accepts it at that moment. The question shows the commit, every condition and what each one found.
 
 `merge` stays `irreversible` like any other: a board approval is quoted and not spent, the tool is in the
 generated `permissions.ask`, and nothing in a preset or in the plant turns it off (#74, spec 008 R5 and R6).
@@ -136,7 +140,7 @@ so they are strong as a filter before a person and would be weak alone.
 
 ## The station
 
-`merge`, the last of the line, receives `review-report` and delivers `merged`, a
+`merge`, the last of the line, receives `qa-report` and delivers `merged`, a
 product that lives in `pullRequest: merged`. Its batch is one write:
 
 ```html

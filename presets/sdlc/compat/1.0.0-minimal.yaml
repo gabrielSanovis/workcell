@@ -38,6 +38,9 @@ products:
   review-report:
     lives:
       code: { pullRequest: review }
+  qa-report:
+    lives:
+      code: { pullRequest: comment }
   merged:
     lives:
       code: { pullRequest: merged }

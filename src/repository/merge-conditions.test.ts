@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import type { ItemCode, ItemFinding, ItemPullRequest, Severity } from '../board/code.js';
+import type { ItemCode, ItemFinding, ItemPullRequest, ItemReport, Severity } from '../board/code.js';
 import { setLocale } from '../i18n/locale.js';
-import { type Changed, changing, check, failing, fails, ready, recorded, T, withImpact } from '../testing/merge.js';
+import { type Changed, changing, check, failing, fails, ready, recorded, T, withImpact, withReport } from '../testing/merge.js';
 import { KEY, oneCommit, scenario } from '../testing/repository.js';
 
 /** `merge_check` (docs/specs/009-repository-forge/contracts/merge.md): what the board says. Each condition fails alone, and all of them hold (SC-009). */
@@ -55,6 +55,28 @@ scenario('the review: a finding above low refuses it, even with no way back', as
   await ready(p, commit, { review: { findings: [finding('f1', 'low')] } });
   assert.deepEqual(await failing(p, commit), [], 'a low finding blocks nothing');
 }, withImpact());
+
+scenario('the report of qa: of this commit, after its review and with no way back, in a plant that has one', async (p) => {
+  const commit = await oneCommit(p);
+  const names = ['pullRequest', 'review', 'session', 'report', 'checks', 'impact', 'commits'];
+  const [before, after] = ['2026-12-28T10:30:00.000Z', '2026-12-28T11:30:00.000Z'];
+  const report = (at: string, more: Partial<ItemReport> = {}): ItemReport => ({ station: 'implement', session: 'tester', sha: commit, at, ...more });
+  const cases: [ItemReport[] | undefined, RegExp | undefined][] = [
+    [undefined, /has not published a report/],
+    [[report(after, { sha: p.first })], /has not published a report/],
+    [[report(after, { station: 'other' })], /has not published a report/],
+    [[report(before)], /from before its last review/],
+    [[report(T.review)], /from before its last review/],
+    [[report(before), report(after, { route: 'defect' })], /sends it back \(defect\)/],
+    [[report(before, { route: 'defect' }), report(after)], undefined],
+  ];
+  for (const [reports, why] of cases) {
+    await ready(p, commit, { code: reports ? { reports } : {} });
+    const failed = await failing(p, commit, names);
+    assert.deepEqual(failed.map(([name]) => name), why ? ['report'] : [], JSON.stringify(failed));
+    if (why) assert.match(failed[0]![1], why);
+  }
+}, withReport);
 
 scenario('the reads: once the merge is on the board, the pull request and every part of the checks are read after it', async (p) => {
   const commit = await oneCommit(p);

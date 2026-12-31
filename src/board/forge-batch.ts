@@ -7,9 +7,9 @@ import { textHash } from '../lote/normalize.js';
 import { UnsupportedWrite } from '../tracker/adapter.js';
 import type { ForgeAdapter, ForgeCallInput, ReviewCall } from '../tracker/declarative/forge-adapter.js';
 import type { ForgeWrite } from '../tracker/declarative/spec.js';
-import { type BasedOn, type ItemCode, stepDone, type StepCall, type WriteFinding } from './code.js';
+import { type BasedOn, type ItemCode, type ItemPullRequest, stepDone, type StepCall, type WriteFinding } from './code.js';
 import { LEGACY_LOCALE } from './config.js';
-import { BRIEF_OPS, isBriefed, isDescribing } from './delivery.js';
+import { BRIEF_OPS, isBriefed, isDescribing, isReporting } from './delivery.js';
 import { type DiffLines, type DiffReader, inDiff, parseDiff } from './diff.js';
 import { bodyHash, type Forge, forgeOf, forgeTool, placeOf, remotePast } from './forge.js';
 import type { Item, ItemWrite, TargetWrite } from './items.js';
@@ -47,11 +47,11 @@ export interface ForgeBatch {
 
 const blocksOf = (write: LoteWrite, field: string): Block[] => write.fields.flatMap((f) => (f.name === field && f.kind === 'html' ? f.blocks : []));
 
-/** The route of a review or of a comment, which is its last line and the only one. */
-function routeOf(write: LoteWrite): string | undefined {
+/** The route of a review, of a report or of a comment on the issue, which is its last line and the only one. */
+function routeOf(write: LoteWrite, routed: readonly string[]): string | undefined {
   const inside = [...(write.findings ?? []).flatMap((f) => f.fields.flatMap((x) => (x.kind === 'html' ? routesOf(x.blocks).names : []))), ...routesOf(blocksOf(write, 'description')).names];
   if (isForgeOp(write.op) && inside.length > 0) throw new BatchError(tBoard('board.batch.routeOutside', { route: inside[0]!, line: write.line }));
-  if (write.op !== 'submit_review' && write.op !== 'add_comment') return undefined;
+  if (!routed.includes(write.op)) return undefined;
   const { names, last } = routesOf(blocksOf(write, 'comment'));
   if (names.length > 1) throw new BatchError(tBoard('board.batch.twoRoutes', { routes: names.join(', ') }));
   if (names.length === 1 && last === undefined) throw new BatchError(tBoard('board.batch.routeNotLast', { route: names[0]!, line: write.line }));
@@ -60,7 +60,9 @@ function routeOf(write: LoteWrite): string | undefined {
 
 /** One route per batch; one that leaves before the delivery comes in a comment, with nothing else. */
 function checkRoutes(manifest: Manifest, station: string, writes: LoteWrite[]): void {
-  const routes = writes.flatMap((w) => routeOf(w) ?? []);
+  // A comment of the pull request only has a route when it is the report of its station: a brief has none.
+  const routed = ['submit_review', 'add_comment', ...(isReporting(manifest, station) ? ['pull_request_comment'] : [])];
+  const routes = writes.flatMap((w) => routeOf(w, routed) ?? []);
   if (routes.length > 1) throw new BatchError(tBoard('board.batch.twoRoutes', { routes: routes.join(', ') }));
   const early = manifest.stations[station]!.loops?.some((l) => l.early && l.name === routes[0]);
   const other = early ? writes.find((w) => w.op !== 'add_comment') : undefined;
@@ -78,11 +80,44 @@ function checkBrief(manifest: Manifest, { station, issue }: { station: string; i
   throw new BatchError(tBoard('board.batch.noBrief', { commit: commit ?? '', line: description.line }));
 }
 
+/**
+ * A report is about the head of the pull request, and about a commit the last review of the factory did not send
+ * back (#92). A plant whose reviews do not live in the forge has none to compare with.
+ */
+function checkReport(manifest: Manifest, station: string, writes: LoteWrite[], item: Item): void {
+  const report = isReporting(manifest, station) ? writes.find((w) => w.op === 'pull_request_comment') : undefined;
+  if (!report) return;
+  // A route of another station would be read as no way back, and let the merge go on.
+  const { last } = routesOf(blocksOf(report, 'comment'));
+  if (last !== undefined && !isWayBack(manifest, station, last)) {
+    const routes = manifest.stations[station]!.loops!.map((l) => l.name).join(', ');
+    throw new BatchError(tBoard('board.batch.otherRoute', { route: last, station, routes, line: report.line }));
+  }
+  // Without a pull request the report waits, like every write about one.
+  if (item.code?.pullRequest) checkReported(manifest, report, item.code, item.code.pullRequest);
+}
+
+function checkReported(manifest: Manifest, report: LoteWrite, code: ItemCode, { headSha: head }: ItemPullRequest): void {
+  const commit = report.attrs.commit!;
+  if (head !== commit) throw new BatchError(tBoard('board.batch.notHead', { commit, head }));
+  if (Object.values(forgeOf(manifest)!.target.places ?? {}).includes('review')) checkReviewed(manifest, code, commit, report.line);
+}
+
+function checkReviewed(manifest: Manifest, { reviews }: ItemCode, commit: string, line: number): void {
+  const review = reviews.filter((r) => r.sha === commit).at(-1);
+  if (!review) throw new BatchError(tBoard('board.batch.notReviewed', { commit, line }));
+  if (isWayBack(manifest, review.station, review.route)) throw new BatchError(tBoard('board.batch.sentBack', { commit, route: review.route!, line }));
+}
+
+/** Whether a route goes back from the station; without its ways back in the manifest, any does. */
+function isWayBack(manifest: Manifest, station: string, route: string | undefined): boolean {
+  const loops = manifest.stations[station]?.loops;
+  return route !== undefined && (loops === undefined || loops.some((l) => l.name === route));
+}
+
 /** The review sends the change back: its route is a way back from the station, not a way out of it. */
 function isBack(manifest: Manifest, station: string, comment: Block[]): boolean {
-  const { last } = routesOf(comment);
-  const loops = manifest.stations[station]?.loops;
-  return last !== undefined && (loops === undefined || loops.some((l) => l.name === last));
+  return isWayBack(manifest, station, routesOf(comment).last);
 }
 
 // ---- preparing ----
@@ -105,6 +140,7 @@ export async function prepareForge(manifest: Manifest, input: { station: string;
   if (!forge) return undefined;
   checkRoutes(manifest, input.station, writes);
   checkBrief(manifest, input, writes, item);
+  checkReport(manifest, input.station, writes.filter((_w, i) => !isSent(i)), item);
   const batch: ForgeBatch = { forge, manifest, ...input, item };
   const review = writes.find((w, i) => !isSent(i) && w.findings?.some((f) => f.line !== undefined));
   // Without a pull request the review waits, and the station prepares it again.

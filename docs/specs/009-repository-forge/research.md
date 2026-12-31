@@ -355,7 +355,7 @@ satisfied by the agent. The verdict of the station is in the text and in its rou
 | `draft`, `ready` | the item's pull request, opened in that state | `change` |
 | `review` | a review of the item's pull request | `review-report` |
 | `description` | a block of its body, put there by `update_pull_request` | `pr-description` (#91) |
-| `comment` | a comment of its conversation | reserved for #92 |
+| `comment` | a comment of its conversation | `qa-report` (#92) |
 
 A product a station delivers must live in the tracker, in the forge, or in both. In both, the station
 also moves the issue's status, as today (`transition_issue`); only in the forge, the issue keeps its

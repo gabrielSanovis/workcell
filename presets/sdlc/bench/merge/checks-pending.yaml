@@ -11,6 +11,7 @@ issue:
     - pull request: #57 is open, is not a draft and goes to main
     - review: published by review, without a way back or a finding above low
     - another session: the review came from a session that did not make the change
+    - report: published about this commit, without a way back: qa
     - checks (does not hold): not known to pass: none, still running, or a part the token cannot read
     - impact: low in the 1 file(s)
     - commits: 1 commit(s) and 1 file(s) over the base

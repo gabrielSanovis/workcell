@@ -16,6 +16,9 @@ export interface Changed {
   code?: Partial<ItemCode>;
 }
 
+/** A plant whose `qa` publishes a report in the pull request (#92). */
+export const withReport: Options = { target: { impact: IMPACT, places: { change: 'comment' } } };
+
 /** The item as the board has it when its merge is ready, but for what the test changes. */
 export async function ready(p: RepositoryProject, commit: string, { pr, review, code }: Changed = {}): Promise<void> {
   const pullRequest: ItemPullRequest = { number: 57, url: 'https://forge.example/57', state: 'open', draft: false, base: 'main', headSha: commit, title: 'T', body: 'B', readAt: T.read, ...pr };
@@ -38,9 +41,9 @@ export async function recorded(p: RepositoryProject, commit: string, at: string)
 export const check = (p: RepositoryProject, commit: string): Promise<MergeReport> => p.ok<MergeReport>('merge_check', { commit });
 
 /** The conditions that do not hold, with what each one found. */
-export async function failing(p: RepositoryProject, commit: string): Promise<[MergeCondition['condition'], string][]> {
+export async function failing(p: RepositoryProject, commit: string, names = ['pullRequest', 'review', 'session', 'checks', 'impact', 'commits']): Promise<[MergeCondition['condition'], string][]> {
   const { ready: isReady, conditions } = await check(p, commit);
-  assert.deepEqual(conditions.map((c) => c.condition), ['pullRequest', 'review', 'session', 'checks', 'impact', 'commits']);
+  assert.deepEqual(conditions.map((c) => c.condition), names);
   const failed = conditions.filter((c) => !c.holds);
   assert.equal(isReady, failed.length === 0);
   return failed.map((c) => [c.condition, c.found]);

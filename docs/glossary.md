@@ -171,6 +171,7 @@ this table in step with `src/config/codes.ts` (a test checks it).
 | `manual-migration` | `migracao-manual` |
 | `markup-rejected` | `marcacao-recusada` |
 | `merge-without-head` | — |
+| `missing-hosts` | — |
 | `missing-batch` | `lote-ausente` |
 | `missing-config` | `configuracao-ausente` |
 | `missing-engine` | `motor-ausente` |
@@ -205,6 +206,7 @@ this table in step with `src/config/codes.ts` (a test checks it).
 | `preset-structure` | `estrutura-do-preset` |
 | `preset-without-version` | `preset-sem-versao` |
 | `product-without-origin` | — |
+| `production-scope` | — |
 | `provider-fails-open` | — |
 | `read-pattern-matches-operation` | — |
 | `read-tool-is-operation` | — |
@@ -218,6 +220,7 @@ this table in step with `src/config/codes.ts` (a test checks it).
 | `route-delivers-mismatch` | — |
 | `route-lost-station` | `roteiro-perdeu-estacao` |
 | `route-without-final-product` | — |
+| `scope-too-wide` | — |
 | `route-without-type` | `roteiro-sem-tipo` |
 | `secret` | `segredo` |
 | `secret-in-generated` | `segredo-no-gerado` |

@@ -7,6 +7,7 @@ import { resolve, sep } from 'node:path';
 import { isRecord } from '../config/check.js';
 import { t } from '../i18n/index.js';
 import type { HeadlessCommand, HeadlessRefusal, HeadlessRequest, HeadlessResult, UnattendedRequest } from './adapter.js';
+import { closedSandbox } from './claude-code-scope.js';
 import { SHELL_TOOLS } from './claude-code-shell.js';
 
 const COMMAND = 'claude';
@@ -37,15 +38,7 @@ function runSettings(request: UnattendedRequest, hidden: string[], readOnly: str
   const tools = shell === 'none' ? SHELL_TOOLS : ['PowerShell'];
   const permissions = { allow, deny: [...deny, ...tools, ...closed('Read', hidden), ...closed('Edit', [...hidden, ...readOnly])] };
   if (shell === 'none') return { permissions };
-  const sandbox = {
-    enabled: true,
-    // Without these two, a command runs outside the sandbox when it cannot start, or when the agent asks.
-    failIfUnavailable: true,
-    allowUnsandboxedCommands: false,
-    autoAllowBashIfSandboxed: false,
-    filesystem: { denyRead: hidden, denyWrite: [...hidden, ...readOnly] },
-    network: { allowedDomains: shell.hosts },
-  };
+  const sandbox = { ...closedSandbox(shell.hosts), filesystem: { denyRead: hidden, denyWrite: [...hidden, ...readOnly] } };
   return { permissions, sandbox };
 }
 

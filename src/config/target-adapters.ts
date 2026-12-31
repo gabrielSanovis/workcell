@@ -106,7 +106,7 @@ function reportUnmapped(r: Reader, station: Station, type: string, operations: O
 }
 
 /** The operation that puts a product in each place of a forge. */
-const PLACED_BY = { draft: 'open_pull_request', ready: 'open_pull_request', description: 'update_pull_request', review: 'submit_review', merged: 'merge' } as const;
+const PLACED_BY = { draft: 'open_pull_request', ready: 'open_pull_request', description: 'update_pull_request', review: 'submit_review', comment: 'pull_request_comment', merged: 'merge' } as const;
 
 /** A product that lives in the pull request needs the station that delivers it to put it there. */
 export function checkPlaceWrites(r: Reader, forge: ForgeTarget | undefined, preset: Preset): void {

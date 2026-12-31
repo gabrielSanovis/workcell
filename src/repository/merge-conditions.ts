@@ -18,7 +18,8 @@ import { fetchHeads, hasCommit } from './remote.js';
  * condition holds, and `merge_check` shows the same ones before it. What is not known does not hold.
  */
 
-export const MERGE_CONDITIONS = ['pullRequest', 'review', 'session', 'checks', 'impact', 'commits'] as const;
+/** `report` only in a plant with a report in the pull request, such as the one of `qa` (#92). */
+export const MERGE_CONDITIONS = ['pullRequest', 'review', 'session', 'report', 'checks', 'impact', 'commits'] as const;
 
 export interface MergeCondition {
   condition: (typeof MERGE_CONDITIONS)[number];
@@ -45,7 +46,7 @@ export interface MergeReport {
 export interface MergeInput {
   git: Git;
   target: ManifestForgeTarget;
-  stations: Record<string, Pick<ManifestStation, 'loops'>>;
+  stations: Record<string, Pick<ManifestStation, 'loops' | 'produces'>>;
   /** The project's folder in the repository, ending in `/`, or ''. */
   prefix: string;
   isGuardFile: (path: string) => boolean;
@@ -93,17 +94,39 @@ function pullRequestAnswer({ code, target, commit, recordedAt }: MergeInput): An
   return yes('merge.pullRequest.ok', { number: pr.number, base: target.base });
 }
 
-function reviewAnswer({ code, stations, commit }: MergeInput): Answer {
-  const review = reviewOf(code, commit);
-  if (!review) return no('merge.review.none');
-  const { route, station } = review;
+/** The way back a review or a report ends with. Without the ways back of its station, any route counts as one. */
+function wayBack({ stations }: MergeInput, { route, station }: { route?: string; station: string }): string | undefined {
   const loops = stations[station]?.loops;
-  // Without the ways back of the station, any route counts as one.
-  const isBack = route !== undefined && (loops === undefined || loops.some((loop) => loop.name === route));
-  if (isBack) return no('merge.review.back', { route });
+  return loops === undefined || loops.some((loop) => loop.name === route) ? route : undefined;
+}
+
+function reviewAnswer(input: MergeInput): Answer {
+  const review = reviewOf(input.code, input.commit);
+  if (!review) return no('merge.review.none');
+  const { station } = review;
+  const route = wayBack(input, review);
+  if (route !== undefined) return no('merge.review.back', { route });
   // A report may have left the way back out: what it found still counts.
   const serious = review.findings.filter(({ severity }) => severity !== 'low').map(({ id, severity }) => `${id} (${severity})`);
   return serious.length > 0 ? no('merge.review.findings', { findings: serious.join(', ') }) : yes('merge.review.ok', { station, at: review.at });
+}
+
+/** The stations whose product is a report in the pull request. */
+const reporters = ({ stations, target }: MergeInput): string[] => Object.keys(stations).filter((id) => target.places?.[stations[id]!.produces] === 'comment');
+
+/** Every report the plant has in the pull request is about this commit, came after its review and sends nothing back. */
+function reportAnswer(input: MergeInput): Answer {
+  const { code, commit } = input;
+  const review = reviewOf(code, commit);
+  const names = reporters(input);
+  for (const station of names) {
+    const report = code?.reports?.filter((one) => one.station === station && one.sha === commit).at(-1);
+    if (!report) return no('merge.report.none', { station });
+    const route = wayBack(input, report);
+    if (route !== undefined) return no('merge.report.back', { station, route });
+    if (review && report.at <= review.at) return no('merge.report.old', { station });
+  }
+  return yes('merge.report.ok', { stations: names.join(', ') });
 }
 
 /** Whether a part of the checks was read before the batch of the merge: the state is of all of them. */
@@ -231,7 +254,7 @@ function impactAnswer(paths: PathsByLevel | undefined, rules: Rules | undefined)
   return no('merge.impact.above', { paths: parts.join('; ') });
 }
 
-// ---- the six ----
+// ---- all of them ----
 
 export async function mergeReport(input: MergeInput): Promise<MergeReport> {
   const { base, change, answer: commits } = await readChange(input);
@@ -241,11 +264,12 @@ export async function mergeReport(input: MergeInput): Promise<MergeReport> {
     pullRequest: pullRequestAnswer(input),
     review: reviewAnswer(input),
     session: sessionAnswer(input, change),
+    report: reportAnswer(input),
     checks: checksAnswer(input),
     impact: impactAnswer(paths, rules),
     commits,
   };
-  const conditions = MERGE_CONDITIONS.map((condition) => ({ condition, ...answers[condition] }));
+  const conditions = MERGE_CONDITIONS.filter((condition) => condition !== 'report' || reporters(input).length > 0).map((condition) => ({ condition, ...answers[condition] }));
   return { commit: input.commit, baseCommit: base ?? null, ready: conditions.every(({ holds }) => holds), conditions, paths: paths ?? null };
 }
 
@@ -253,6 +277,7 @@ const NAMES: Record<MergeCondition['condition'], RepoMessageKey> = {
   pullRequest: 'merge.name.pullRequest',
   review: 'merge.name.review',
   session: 'merge.name.session',
+  report: 'merge.name.report',
   checks: 'merge.name.checks',
   impact: 'merge.name.impact',
   commits: 'merge.name.commits',
