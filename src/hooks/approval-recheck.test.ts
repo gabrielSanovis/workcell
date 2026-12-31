@@ -72,7 +72,7 @@ test('forged: a message with its identifier that is not the person\'s asks, with
   p.chat.write(p.chat.entry(text, message, { isMeta: true }));
   const asked = p.push('github');
   assert.equal(asked.permissionDecision, 'ask');
-  assert.match(asked.permissionDecisionReason, /não valeu: a mensagem que está na conversa não foi escrita pela pessoa/);
+  assert.match(asked.permissionDecisionReason, /não valeu: a mensagem que está na conversa não foi escrita pela pessoa\. Para seguir/);
 });
 
 test('forged: an irreversible write does not name the approval that failed', async (t) => {

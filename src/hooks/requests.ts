@@ -23,7 +23,11 @@ const REASONS: Record<PersonMessageReason, string> = {
  * The reasons when the message of an approval already confirmed is looked for again: it did have the line once,
  * so having sent it while Claude was working does not explain it.
  */
-const REASONS_AGAIN: Record<PersonMessageReason, string> = { ...REASONS, 'line-missing': 'hooks.message.approvedLineMissing' };
+const REASONS_AGAIN: Record<PersonMessageReason, string> = {
+  ...REASONS,
+  'not-person': 'hooks.message.approvedNotPerson',
+  'line-missing': 'hooks.message.approvedLineMissing',
+};
 
 /** The ones that read differently when the conversation is not this hook's. */
 const REASONS_ELSEWHERE: Record<PersonMessageReason, string> = {

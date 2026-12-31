@@ -120,7 +120,10 @@ const REASONS: Record<PersonMessageReason, { 'pt-BR': RegExp; en: RegExp }> = {
   unreadable: { 'pt-BR': /não deu para ler o arquivo da conversa/, en: /the conversation file could not be read/ },
   'path-refused': { 'pt-BR': /não é o desta sessão/, en: /is not the one of this session/ },
   'not-found': { 'pt-BR': /ainda não está no arquivo da conversa/, en: /is not in the conversation file yet/ },
-  'not-person': { 'pt-BR': /não foi escrita pela pessoa/, en: /was not written by the person/ },
+  'not-person': {
+    'pt-BR': /a mensagem conferida é um comando de barra ou não foi escrita pela pessoa; se você enviou a frase com o Claude trabalhando, espere o fim do turno e envie de novo\./,
+    en: /the message that was checked is a slash command or was not written by the person; if you sent the line while Claude was working, wait for the end of the turn and send it again\./,
+  },
   'other-session': { 'pt-BR': /é de outra sessão/, en: /is of another session/ },
   'unknown-format': { 'pt-BR': /não conhece o formato da mensagem/, en: /does not know the format of the message/ },
   'line-missing': {
@@ -164,15 +167,23 @@ for (const locale of ['pt-BR', 'en'] as const) {
 /**
  * Measured on 2.1.355, in the terminal (issue #152): the submit hook of a message sent while Claude works gets
  * the identifier of the turn in progress, and the message goes into the transcript later, with another one.
+ * The message checked is the one that started the turn, whatever it is.
  */
-for (const locale of ['pt-BR', 'en'] as const) {
-  test(`sent while Claude works, ${locale}: the write asks, nothing is approved, and the reason says to wait and send it again`, async (t) => {
+const TURNS: { by: string; text: string; over?: Record<string, unknown>; reason: PersonMessageReason }[] = [
+  { by: 'a message', text: 'Olá.', reason: 'line-missing' },
+  { by: 'a slash command', text: '<command-message>factory-refine</command-message>\n<command-name>/factory-refine</command-name>\n<command-args>12</command-args>', reason: 'not-person' },
+  { by: 'a task notice', text: '<task-notification>ok</task-notification>', over: { origin: { kind: 'task-notification' }, promptSource: 'system' }, reason: 'not-person' },
+];
+
+for (const locale of ['pt-BR', 'en'] as const) for (const { by, text, over, reason: why } of TURNS) {
+  test(`sent while Claude works in a turn started by ${by}, ${locale}: the write asks, nothing is approved, and the reason says to wait and send it again`, async (t) => {
     const p = await boardProject(t, { locale });
     const { chat } = p;
     const line = await p.line();
-    const turn = chat.say('Olá.').message;
+    const turn = randomUUID();
+    chat.write(chat.entry(text, turn, over));
     chat.submit(line, turn);
-    const reason = REASONS['line-missing'][locale];
+    const reason = REASONS[why][locale];
     await assertWaiting(p, reason, 'the message is not in the transcript yet');
     chat.write(chat.entry(line, randomUUID(), { entrypoint: 'cli', promptSource: 'queued' }));
     await assertWaiting(p, reason, 'the message is there, with another identifier');
