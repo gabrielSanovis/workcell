@@ -34,8 +34,8 @@ ends the line in `specified`; `direct` ends the line, and the fix is implemented
 until implementation joins it (issue #76). The Bug keeps the `ready` status after `decide`: the
 route is in the decision, not in the status. The `spec` route does not go on to `tickets` yet:
 `tickets` delivers `ready`, which `decide` takes, so the Bug would come back to `decide`. It goes on
-when the Bug line gets a product of its own after `decide`. No loop back to `decide` is declared yet: the stations that
-would send a Bug back (`implement`, `review`, `qa`) come with issues #76 and #92.
+when the Bug line gets a product of its own after `decide`. No loop back to `decide` is declared here: the stations that
+send work back (`implement`, `review`, `qa`) are in the [SDLC preset](../sdlc/README.md).
 
 | Station | Default machine | Skill ([mattpocock/skills](https://github.com/mattpocock/skills) v1.3.2) | Engine |
 |---|---|---|---|

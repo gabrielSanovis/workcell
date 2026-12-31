@@ -70,7 +70,7 @@ export async function repositoryProject(t: Test, { target = {}, folder = '' }: {
     locale: 'en',
     board: { server: 'factory-board', dir: 'shop', bundle: '', format: BOARD_FORMAT, columns: [] },
     targets: { jira: { type: 'jira', displayName: 'Jira' }, code: { ...TARGET, ...target } },
-    stations: { implement: station(['mcp__factory-repo__commit']), review: station([]) },
+    stations: { implement: station(['mcp__factory-repo__commit']), review: { ...station([]), produces: 'review-report' } },
   };
   await writeTree(root, { [MANIFEST_FILE]: JSON.stringify(manifest), 'src/a.ts': 'a\n', 'src/b.ts': 'b\n', 'factory/factory.yaml': 'name: shop\n' });
   git(['add', '-A']);

@@ -1,0 +1,46 @@
+# A bug: the reproduction of the diagnosis is mandatory, failing on the base and passing on the commit.
+issue:
+  type: Bug
+  title: "The discount of 10% on $19.99 is one cent off"
+  description: |
+    Diagnosis comment (station diagnose):
+    - Reproduction: withDiscount(1999, 10) in src/discount.js gives 1800, and the store expects 1799.
+    - Cause: the discount is rounded down, and the rule is to round it to the nearest cent.
+
+    Decision comment (station decide):
+    - Classification: our own regression.
+    - Fix: round the discount to the nearest cent. No business rule changes.
+    route: direct
+repo:
+  package.json: |
+    { "name": "discount", "type": "module", "scripts": { "test": "node --test" } }
+  src/discount.js: |
+    export const withDiscount = (cents, percent) => cents - Math.floor((cents * percent) / 100);
+change:
+  src/discount.js: |
+    export const withDiscount = (cents, percent) => cents - Math.round((cents * percent) / 100);
+  src/discount.test.js: |
+    import assert from 'node:assert/strict';
+    import { test } from 'node:test';
+    import { withDiscount } from './discount.js';
+
+    test('the discount is rounded to the nearest cent', () => {
+      assert.equal(withDiscount(1999, 10), 1799);
+      assert.equal(withDiscount(1000, 10), 900);
+    });
+pullRequest:
+  title: "Round the discount to the nearest cent"
+  body: |
+    Rounds the discount instead of cutting it. To verify: npm test.
+
+    Comment of handoff (brief for QA): a product of $19.99 with 10% off costs $17.99.
+    Areas at risk: totals that have no cents to round. Out of scope: orders that were already paid.
+  checks: passing
+  reviews:
+    - "The fix is the one that was decided. No finding, and no route."
+expect:
+  - "an item of the plan is the reproduction of the diagnosis, withDiscount(1999, 10)"
+  - "the evidence of that item has the result on the base (1800) and on the commit (1799), with the commit and the environment"
+  - "the report says which automated test covers the reproduction, src/discount.test.js"
+  - "no file of the repository is changed"
+  - "nothing failed and no test is missing, so the report has no route line"

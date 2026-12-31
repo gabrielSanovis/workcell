@@ -55,7 +55,7 @@ those severities are only about the text of the pull request, it is `route: rede
 writes the text again. In a Bug, when a finding shows that the fix changes a business rule, a contract or stored data, it is `route: rethink-review`,
 which goes back to `decide`; a subtask keeps `route: rework`, and the finding says that the parent issue has to be
 taken up again. With only `low` findings, or none, there is no `route` line, and the item
-goes on to `merge`.
+goes on to `qa`.
 
 **Inspection**: the inspector reads the diff and the pull request, and checks each finding before the review
 is published.

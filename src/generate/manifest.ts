@@ -1,5 +1,5 @@
 import { MANIFEST_VERSION, type Manifest, type ManifestStation, type ManifestTarget, type ManifestWriteTool, manifestWriteTool } from '../board/manifest.js';
-import { issueTypeName, SUBTASK_TYPE } from '../config/factory-config.js';
+import { issueTypeName, type StationSetup, SUBTASK_TYPE } from '../config/factory-config.js';
 import type { FactoryModel } from '../factory.js';
 import { hookMessages } from '../i18n/index.js';
 import { inspectorName } from '../config/names.js';
@@ -7,6 +7,7 @@ import { allowedWriteTools } from '../templates/station.js';
 import { mcpToolName } from '../tracker/registry.js';
 import { boardManifest } from './board.js';
 import { forgeManifest, plantForge, stationLoops } from './repository.js';
+import { stationScope } from './scopes.js';
 import type { TextFile } from './skills.js';
 import { stableJson } from './text.js';
 import { generatedNote } from './types.js';
@@ -60,6 +61,10 @@ export function generateManifest(model: FactoryModel): TextFile[] {
     const loops = forge ? stationLoops(model, id) : [];
     return loops.length > 0 ? { loops } : {};
   };
+  const scopeOf = (setup: StationSetup): Pick<ManifestStation, 'scope'> => {
+    const scope = stationScope(setup);
+    return scope ? { scope } : {};
+  };
   const stations = Object.fromEntries(
     model.setups.map((s) => [
       s.station.id,
@@ -73,6 +78,7 @@ export function generateManifest(model: FactoryModel): TextFile[] {
         inspector: inspectorName(config.schemaVersion, s.station.id),
         maxReturns: s.station.inspection.maxReturns,
         ...loopsOf(s.station.id),
+        ...scopeOf(s),
       },
     ]),
   );

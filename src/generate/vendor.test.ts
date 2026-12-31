@@ -66,6 +66,16 @@ test('máquina com skill local: copiada da pasta do projeto', async (t) => {
   assert.deepEqual(v.roots, ['fatiador', 'propria']);
 });
 
+test('a machine with several skills: each one is copied, the preset\'s from its own folder', async (t) => {
+  const machine = projectFixture()['factory/preset/machines/fatiador.md']!.replace(/^tooling.*$/m, 'tooling: [{ preset: plan }, { pack: exemplo, skill: fatiador }, { preset: absent }]');
+  const files = { 'factory/preset/machines/fatiador.md': machine, 'factory/preset/skills/plan/SKILL.md': '---\nname: plan\n---\nPlan.\n', 'factory/preset/skills/plan/more/case.md': 'A case.\n' };
+  await assert.rejects(setup(t, files), /skills\/absent/);
+  const { model, cacheDir } = await setup(t, { ...files, 'factory/preset/machines/fatiador.md': machine.replace(', { preset: absent }', '') });
+  const v = await vendorOnline(model, { git: fakeGit().git, cacheDir }, new Diagnostics());
+  assert.deepEqual(v.files.filter((f) => f.origin === 'local').map((f) => f.path).sort(), ['.claude/skills/plan/SKILL.md', '.claude/skills/plan/more/case.md']);
+  assert.deepEqual(v.roots, ['entrevista', 'fatiador', 'plan']);
+});
+
 test('sem rede (--check): cópias e hashes vêm do lockfile; lockfile desatualizado é erro', async (t) => {
   const { model } = await setup(t);
   const lock = {

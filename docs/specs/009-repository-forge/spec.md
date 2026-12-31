@@ -267,7 +267,7 @@ number in place of the pull request number runs the same station tests with no e
 - **FR-028**: The board MUST say the checks pass only for a commit it knows they are of, and only with
   the whole list read.
 - **FR-019**: A write of a batch MUST go only to the targets whose kind has its operation.
-- **FR-020**: A product MAY live in the forge (`pullRequest: draft | ready | description | review`), in the tracker,
+- **FR-020**: A product MAY live in the forge (`pullRequest: draft | ready | description | review | comment`), in the tracker,
   or in both; one that a station delivers MUST live in at least one of them (`unmapped-product`).
 - **FR-021**: The pull request body, each review and each comment MUST carry the stamp. Each commit
   MUST carry the trailers `Factory-Item`, `Factory-Station` and `Factory-Machine`, and no approval,

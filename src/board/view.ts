@@ -75,6 +75,7 @@ export interface CardCode {
   remote?: string;
   commits?: ItemCode['commits'];
   reviews?: ItemCode['reviews'];
+  reports?: ItemCode['reports'];
   threads?: ItemCode['threads'];
 }
 
@@ -168,13 +169,13 @@ function cardSource(item: Item, detail: boolean): Card['source'] {
 }
 
 function cardCode(code: ItemCode, detail: boolean): CardCode {
-  const { branch, base, remote, commits, reviews, threads, pullRequest: pr, checks } = code;
+  const { branch, base, remote, commits, reviews, reports, threads, pullRequest: pr, checks } = code;
   const { title, body } = pr ?? {};
   return {
     branch,
     ...(pr ? { pullRequest: { number: pr.number, url: pr.url, state: pr.state, draft: pr.draft, headSha: pr.headSha, ...(detail ? { title: title!, body: body! } : {}) } } : {}),
     ...(checks ? { checks: { ...(checks.sha === undefined ? {} : { sha: checks.sha }), state: checks.state, failing: checks.failing } } : {}),
-    ...(detail ? { base, ...(remote ? { remote: remote.sha } : {}), commits, reviews, threads } : {}),
+    ...(detail ? { base, ...(remote ? { remote: remote.sha } : {}), commits, reviews, ...(reports ? { reports } : {}), threads } : {}),
   };
 }
 
@@ -413,7 +414,7 @@ const pullRequestLine = ({ number, state, draft, headSha, url, title }: NonNulla
 const threadLine = ({ comment, author, path, line, resolved, url }: ItemCode['threads'][number]): string => `- comment: ${comment} · ${author ?? ''} · ${path ?? ''}:${line ?? ''}${resolved ? ' (resolved)' : ''} · ${url}`;
 
 /** The branch, the pull request and the reviews. The titles, the names and the body came from the forge. */
-function codeLines({ branch, base, remote, commits = [], pullRequest: pr, checks, reviews, threads = [] }: CardCode): string[] {
+function codeLines({ branch, base, remote, commits = [], pullRequest: pr, checks, reviews, reports, threads = [] }: CardCode): string[] {
   return [
     tBoard('board.view.code'),
     `- branch: ${branch} · base: ${base ?? ''}${remote === undefined ? '' : ` · remote: ${remote}`}`,
@@ -421,10 +422,13 @@ function codeLines({ branch, base, remote, commits = [], pullRequest: pr, checks
     ...(pr ? [pullRequestLine(pr)] : []),
     ...(checks ? [`- checks: ${checksText(checks)}`] : []),
     ...reviewLines(reviews ?? []),
+    ...reportLines(reports),
     ...threads.map(threadLine),
     ...(pr?.body ? ['', pr.body] : []),
   ];
 }
+
+const reportLines = (reports: ItemCode['reports'] = []): string[] => reports.map((r) => `- report: ${r.sha} · ${r.station} · ${r.at}${r.route === undefined ? '' : ` · route: ${r.route}`}`);
 
 function reviewLines(reviews: ItemCode['reviews']): string[] {
   const findings = (r: ItemCode['reviews'][number]): string[] => r.findings.map((f) => `  ${f.id} · ${f.severity}${f.path === undefined ? '' : ` · ${f.path}:${f.line ?? ''}`}${f.comment === undefined ? '' : ` · ${f.comment}`}`);

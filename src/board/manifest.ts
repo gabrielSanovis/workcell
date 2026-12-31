@@ -73,6 +73,15 @@ export interface ManifestTarget {
   subtaskType: string;
 }
 
+/** Where a station with hosts in the plant runs (#92): only in a session that started with its settings file. */
+export interface ManifestScope {
+  environment: string;
+  /** What the provider gives the hooks of that session, and of no other. */
+  mark: string;
+  /** How the person starts it. */
+  command: string;
+}
+
 export interface ManifestStation {
   machine: string;
   version: string;
@@ -85,6 +94,7 @@ export interface ManifestStation {
   maxReturns: number;
   /** The routes back that leave this station, only in a plant with a forge; `early` leaves before the delivery. */
   loops?: { name: string; early?: boolean }[];
+  scope?: ManifestScope;
 }
 
 export interface ManifestBoard {

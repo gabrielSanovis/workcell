@@ -57,7 +57,8 @@ export function exampleKey({ machine }: StationSetup): MessageKey {
   if (machine.can.includes('submit_review')) return 'generated.example.review';
   if (machine.can.includes('merge')) return 'generated.example.merge';
   if (machine.can.includes('open_pull_request')) return 'generated.example.pullRequest';
-  return machine.can.includes('update_pull_request') ? 'generated.example.description' : 'generated.example.issue';
+  if (machine.can.includes('update_pull_request')) return 'generated.example.description';
+  return machine.can.includes('pull_request_comment') ? 'generated.example.report' : 'generated.example.issue';
 }
 
 /** Whether the machine changes code, which decides the rule about it. */
@@ -87,6 +88,7 @@ const DELIVERY: Record<ForgePlace, MessageKey> = {
   ready: 'generated.delivery.pullRequest',
   description: 'generated.delivery.description',
   review: 'generated.delivery.review',
+  comment: 'generated.delivery.report',
   merged: 'generated.delivery.merge',
 };
 

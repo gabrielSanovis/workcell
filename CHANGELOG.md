@@ -123,9 +123,20 @@ estiver na 0.x, uma MINOR pode trazer mudança incompatível; a configuração m
   `redescribe` goes back to `handoff`; `rework` goes through it again. The session that described the change does not count
   as another session for the merge.
 - `pullRequest: description` is now a place for a product (#91): a part of the text of the pull request, written by
-  `update_pull_request` and delivered when a comment about the same commit is out too, if the station writes comments. `comment` stays reserved, for #92.
+  `update_pull_request` and delivered when a comment about the same commit is out too, if the station writes comments.
 - `github-forge` can comment on a pull request (#91). The `mcpUrl` of a GitHub forge now needs `&tools=add_issue_comment`, which
   `validate` asks for and `apply` sends in the `X-MCP-Tools` header.
+- **The preset `presets/sdlc` has a station `qa`** between `review` and `merge` (#92). It writes a test plan from the ticket and the brief,
+  runs the project's suites and the other items, and publishes one report in the pull request, with evidence. It writes no test: a criterion
+  without an automated one goes back to `implement` by the new loop `defect`, and a wrong text goes to `handoff` by `rebrief`. A plant
+  that uses this preset declares the new product: `qa-report: { lives: { code: { pullRequest: comment } } }`.
+- `pullRequest: comment` is now a place for a product (#92): a comment of the pull request, about its head and about a commit the last review did
+  not send back. In a plant with one, the merge has a seventh condition: the last report of the commit exists, came after its review, and sends nothing back.
+- **`stations.<id>.environment`** says where a station tests and the only hosts its commands may reach (#92). With `hosts`, `apply` writes
+  `.claude/factory/scopes/<station>.json`, and the station only starts in a session opened with that file, whose sandbox refuses any
+  other host. `production` and anything wider than an exact host are refused. MCP servers are not covered, and native Windows has no such sandbox.
+- For preset authors (#92): `tooling` may be a list of skills, one for each step of the machine, and `{ preset: <name> }` is a skill of the preset's own
+  `skills/` folder.
 
 ## 0.43.1
 

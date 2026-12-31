@@ -5,10 +5,10 @@ import { ENGINE_OPERATIONS } from '../tracker/declarative/spec.js';
 import { mcpToolName } from '../tracker/adapter.js';
 import { isRecord } from '../tracker/read.js';
 import { normalizeText } from '../lote/normalize.js';
-import { type ByStation, type ItemCode, type ItemPullRequest, type ItemReview, type ItemThread, type OpenReview, type ReviewOrigin, type StepCall, stepDone } from './code.js';
+import { type ByStation, type ItemCode, type ItemPullRequest, type ItemReport, type ItemReview, type ItemThread, type OpenReview, type ReviewOrigin, type StepCall, stepDone } from './code.js';
 import { addCommit, applyChecks, applyPullRequest, applyReviews, applyThreads, openedPullRequest, type PageAsked, setRemote, startCode } from './code-state.js';
 import { compareArg, type Match, stampTest } from './compare.js';
-import { withDescription } from './delivery.js';
+import { isReporting, withDescription } from './delivery.js';
 import type { ContainsCommit } from './diff.js';
 import { bodyHash, branchName, type Forge, forgeOf, mapOpen, openCommits, placeOf, withOrder } from './forge.js';
 import { submitWithLinks } from './forge-batch.js';
@@ -377,6 +377,12 @@ function published(call: Call, write: ItemWrite, tw: TargetWrite, code: ItemCode
   };
 }
 
+/** A report that was published, with the way back it ends with. */
+function reported(call: Call, write: ItemWrite): ItemReport {
+  const { last } = routesOf(reviewOfWrite(write).comment);
+  return { ...byStation(call, write), ...(last === undefined ? {} : { route: last }) };
+}
+
 /** What a review that was published leaves on the board. */
 function reviewed(call: Call, write: ItemWrite, tw: TargetWrite, code: ItemCode): ItemCode {
   const next: ItemCode = { ...code, reviews: [...code.reviews, published(call, write, tw, code)] };
@@ -384,6 +390,19 @@ function reviewed(call: Call, write: ItemWrite, tw: TargetWrite, code: ItemCode)
   // The pending review the board read was this one.
   if (next.reviewsRead) next.reviewsRead = { at: next.reviewsRead.at, complete: next.reviewsRead.complete, usable: next.reviewsRead.usable };
   return next;
+}
+
+/** The body of the pull request the factory just wrote. */
+function updated(call: Call, item: Item, code: ItemCode): Item {
+  const before = code.pullRequest;
+  if (!before) return { ...item, code };
+  const body = sent(call, 'block');
+  return rebase({ ...item, code: { ...code, pullRequest: { ...before, body } } }, call.forge.name, before.body, body);
+}
+
+/** A comment of the pull request leaves something on the board only when it is the report of its station. */
+function commented(call: Call, item: Item, write: ItemWrite, code: ItemCode): Item {
+  return isReporting(call.manifest, write.station) ? { ...item, code: { ...code, reports: [...(code.reports ?? []), reported(call, write)] } } : item;
 }
 
 /** What a write that went through changes in the item, besides its own status. */
@@ -398,16 +417,14 @@ function done(call: Call, item: Item, write: ItemWrite, tw: TargetWrite): Item {
       if (!pullRequest) return { ...item, code: delivered(code) };
       return { ...item, code: delivered(openedPullRequest(code, pullRequest)), keys: { ...item.keys, [name]: keyOf(call.forge, pullRequest) } };
     }
-    case 'update_pull_request': {
-      const before = code.pullRequest;
-      const body = sent(call, 'block');
-      if (!before) return { ...item, code: delivered(code) };
-      return rebase({ ...item, code: delivered({ ...code, pullRequest: { ...before, body } }) }, name, before.body, body);
-    }
+    case 'update_pull_request':
+      return updated(call, item, delivered(code));
     case 'submit_review':
       return { ...item, code: reviewed(call, write, tw, code) };
     case 'reply_review_comment':
       return { ...item, code: { ...code, repliedAt: call.at } };
+    case 'pull_request_comment':
+      return commented(call, item, write, code);
     case 'merge':
       return code.pullRequest ? { ...item, code: { ...code, pullRequest: { ...code.pullRequest, state: 'merged' } } } : item;
     default:
@@ -415,7 +432,7 @@ function done(call: Call, item: Item, write: ItemWrite, tw: TargetWrite): Item {
   }
 }
 
-const MOVES: Record<string, readonly string[]> = { open_pull_request: ['draft', 'ready'], update_pull_request: ['draft', 'ready'], submit_review: ['review'], merge: ['merged'] };
+const MOVES: Record<string, readonly string[]> = { open_pull_request: ['draft', 'ready'], update_pull_request: ['draft', 'ready'], submit_review: ['review'], pull_request_comment: ['comment'], merge: ['merged'] };
 
 /** The column changes when the product is in the forge, and only for a product that lives there (R17). A description has a rule of its own (delivery.ts). */
 function moveState({ manifest }: Call, item: Item, write: ItemWrite): Item {

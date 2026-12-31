@@ -1,9 +1,9 @@
-import { readdir, readFile } from 'node:fs/promises';
+import { readdir, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { allDefined, Reader, readMarkdownHead } from '../config/check.js';
 import { Diagnostics, UNKNOWN_SCHEMA } from '../config/diagnostics.js';
 import { FileFormatError, parseYamlText } from '../config/files.js';
-import { checkMachineFitsStation, parseMachine, readVersion, readWrites } from '../config/machine.js';
+import { checkMachineFitsStation, parseMachine, readVersion, readWrites, toolingField } from '../config/machine.js';
 import { isValidRange, satisfies } from '../config/semver.js';
 import { t } from '../i18n/index.js';
 import { readPresetAdapters } from './adapters.js';
@@ -39,6 +39,7 @@ export async function loadPreset(dir: string, label: string, motorVersion: strin
   const beforeParts = diag.errors.length;
   const stations = await readStations(dir, label, head.presetSchema, diag);
   const machines = await readMachines(join(dir, 'machines'), `${label}/machines`, 'preset', diag);
+  await checkPresetSkills(dir, machines, diag);
   const preset: Preset = { dir, ...head, lines: head.lines ?? linesFromRoutes(head.routes, stations), stations, machines, adapters: await readPresetAdapters(dir, label) };
   // Com estação ou máquina ilegível, a coerência entre as partes só repetiria o mesmo erro.
   if (diag.errors.length === beforeParts) checkPreset(preset, file, diag);
@@ -288,8 +289,22 @@ function checkStation(s: Station, preset: Preset, byId: Map<string, Station>, ma
 }
 
 export function checkTooling(m: Machine, preset: Pick<Preset, 'packs'>, diag: Diagnostics): void {
-  if (m.tooling && 'pack' in m.tooling && !preset.packs[m.tooling.pack]) {
-    diag.error(m.file, 'tooling.pack', 'unknown-pack', t('preset.packUnknown', { pack: m.tooling.pack }));
+  for (const [i, tooling] of (m.tooling ?? []).entries()) {
+    if ('pack' in tooling && !preset.packs[tooling.pack]) diag.error(m.file, `${toolingField(m.tooling!, i)}.pack`, 'unknown-pack', t('preset.packUnknown', { pack: tooling.pack }));
+  }
+}
+
+/** The folder of a skill the preset brings, in the preset's own folder. */
+export const presetSkillDir = (dir: string, name: string): string => join(dir, 'skills', name);
+
+/** Every skill a machine takes from the preset is there. */
+export async function checkPresetSkills(dir: string, machines: Machine[], diag: Diagnostics): Promise<void> {
+  for (const m of machines) {
+    for (const [i, tooling] of (m.tooling ?? []).entries()) {
+      if (!('preset' in tooling)) continue;
+      const skill = await stat(join(presetSkillDir(dir, tooling.preset), 'SKILL.md')).catch(() => undefined);
+      if (!skill?.isFile()) diag.error(m.file, `${toolingField(m.tooling!, i)}.preset`, 'missing-skill', t('config.localSkillMissing', { path: `skills/${tooling.preset}` }));
+    }
   }
 }
 

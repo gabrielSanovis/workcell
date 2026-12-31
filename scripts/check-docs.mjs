@@ -48,6 +48,7 @@ const PAIRS = [
       [2, "Configuring a project's factory", 'Configurar a fábrica de um projeto'],
       [3, 'GitHub Issues as the tracker', 'GitHub Issues como tracker'],
       [3, 'Pull requests and reviews', 'Pull requests e revisões'],
+      [3, 'Where a station tests', 'Onde uma estação testa'],
       [3, 'When the factory may merge', 'Quando a fábrica pode fazer merge'],
       [3, 'Generate, validate, and check', 'Gerar, validar e conferir'],
       [3, 'The plant graph', 'O grafo da planta'],

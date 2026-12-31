@@ -2,7 +2,9 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Diagnostics } from '../config/diagnostics.js';
 import type { FactoryModel } from '../factory.js';
-import { toolingSkill } from '../factory.js';
+import { skillOf, toolingSkills } from '../factory.js';
+import { toolingField } from '../config/machine.js';
+import { presetSkillDir } from '../preset/preset.js';
 import type { Machine } from '../preset/model.js';
 import { fetchPack, indexSkills, resolveClosure, vendorFiles, type PackDeps } from '../packs/packs.js';
 import { listFiles, sha256Text } from '../util/hash.js';
@@ -19,19 +21,21 @@ export interface Vendored {
 }
 
 /** Máquinas em uso agrupadas por pacote, com as skills pedidas. */
-function rootsByPack(model: FactoryModel): Map<string, { skill: string; machine: Machine }[]> {
-  const byPack = new Map<string, { skill: string; machine: Machine }[]>();
+function rootsByPack(model: FactoryModel): Map<string, { skill: string; machine: Machine; field: string }[]> {
+  const byPack = new Map<string, { skill: string; machine: Machine; field: string }[]>();
   for (const { machine } of model.setups) {
-    if (!machine.tooling || !('pack' in machine.tooling)) continue;
-    const list = byPack.get(machine.tooling.pack) ?? [];
-    list.push({ skill: machine.tooling.skill, machine });
-    byPack.set(machine.tooling.pack, list);
+    for (const [i, tooling] of (machine.tooling ?? []).entries()) {
+      if (!('pack' in tooling)) continue;
+      const list = byPack.get(tooling.pack) ?? [];
+      list.push({ skill: tooling.skill, machine, field: `${toolingField(machine.tooling!, i)}.skill` });
+      byPack.set(tooling.pack, list);
+    }
   }
   return new Map([...byPack.entries()].sort(([a], [b]) => (a < b ? -1 : 1)));
 }
 
 export function rootSkills(model: FactoryModel): string[] {
-  return [...new Set(model.setups.flatMap((s) => toolingSkill(s.machine) ?? []))].sort();
+  return [...new Set(model.setups.flatMap((s) => toolingSkills(s.machine)))].sort();
 }
 
 /**
@@ -49,7 +53,7 @@ export async function vendorOnline(model: FactoryModel, deps: PackDeps, diag: Di
     const index = await indexSkills(pack.dir);
     const closure = await resolveClosure(pack.dir, index, roots.map((r) => r.skill), source.exclude);
     for (const r of roots.filter((r) => closure.missing.includes(r.skill))) {
-      diag.error(r.machine.file, 'tooling.skill', 'skill-missing-from-pack', t('generate.skillMissingInPack', { pack: name, ref: source.ref, skill: r.skill }));
+      diag.error(r.machine.file, r.field, 'skill-missing-from-pack', t('generate.skillMissingInPack', { pack: name, ref: source.ref, skill: r.skill }));
     }
     const copied = await vendorFiles(pack.dir, index, closure.skills);
     packs[name] = { source: pack.source, ref: pack.ref, commit: pack.commit, files: Object.fromEntries(copied.map((f) => [f.path, sha256Text(f.content)])) };
@@ -86,14 +90,18 @@ function filesThatDiffer(now: Record<string, string>, locked: Record<string, str
   return [...paths].filter((p) => now[p] !== locked[p]).sort();
 }
 
+/** The skills of the project's folders and of the preset's, which are on this computer already. */
 async function localSkills(model: FactoryModel): Promise<OwnedFile[]> {
+  const dirs = new Map<string, string>();
+  for (const tooling of model.setups.flatMap(({ machine }) => machine.tooling ?? [])) {
+    if ('pack' in tooling) continue;
+    dirs.set('preset' in tooling ? presetSkillDir(model.preset.dir, tooling.preset) : join(model.root, tooling.local), skillOf(tooling));
+  }
   const out: OwnedFile[] = [];
-  for (const { machine } of model.setups) {
-    if (!machine.tooling || !('local' in machine.tooling)) continue;
-    const dir = join(model.root, machine.tooling.local);
+  for (const [dir, skill] of dirs) {
     for (const rel of await listFiles(dir)) {
       const content = await readFile(join(dir, rel));
-      out.push({ path: `${SKILLS_DIR}/${toolingSkill(machine)}/${rel}`, content, sha256: sha256Text(content), origin: 'local' });
+      out.push({ path: `${SKILLS_DIR}/${skill}/${rel}`, content, sha256: sha256Text(content), origin: 'local' });
     }
   }
   return out;

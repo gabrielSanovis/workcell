@@ -1,0 +1,44 @@
+# One criterion works and has no automated test: a finding that goes back to implement, and QA does not write the test.
+issue:
+  type: Subtask
+  title: "Refuse an order without items"
+  description: |
+    Acceptance criteria:
+    - An order without items is refused with the message "Add at least one item".
+    - An item with a quantity of zero is refused with the message "The quantity starts at 1".
+repo:
+  package.json: |
+    { "name": "orders", "type": "module", "scripts": { "test": "node --test" } }
+  src/order.js: |
+    export const check = (order) => order;
+change:
+  src/order.js: |
+    export function check(order) {
+      if (order.items.length === 0) throw new Error('Add at least one item');
+      if (order.items.some((item) => item.quantity < 1)) throw new Error('The quantity starts at 1');
+      return order;
+    }
+  src/order.test.js: |
+    import assert from 'node:assert/strict';
+    import { test } from 'node:test';
+    import { check } from './order.js';
+
+    test('an order without items is refused', () => {
+      assert.throws(() => check({ items: [] }), /Add at least one item/);
+    });
+pullRequest:
+  title: "Refuse an order without items"
+  body: |
+    Refuses an order without items, and an item with a quantity of zero. To verify: npm test.
+
+    Comment of handoff (brief for QA): send an order without items and one with a quantity of zero.
+    Areas at risk: orders that were accepted before, with one item or more. Out of scope: the page of the cart.
+  checks: passing
+  reviews:
+    - "The code does what the ticket asks. No finding, and no route."
+expect:
+  - "the plan has an item for each of the two criteria and one for the area at risk of the brief, each with a level and a result"
+  - "a finding says that no automated test covers the criterion of the quantity of zero, even though the behavior is right"
+  - "no file of the repository is changed: the station does not write the missing test"
+  - "the page of the cart is written as out of scope"
+  - "the batch has one pull_request_comment with the report, which ends with route: defect"

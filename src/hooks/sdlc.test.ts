@@ -4,10 +4,10 @@ import { markSyncedByTool } from '../board/commands.js';
 import { readBoardConfig } from '../board/config.js';
 import type { MergeReport } from '../repository/merge-conditions.js';
 import { denied, gitTool, ITEM, KEY, reviewLote } from '../testing/forge-session.js';
-import { ACME_KIND, brief, described, flowOf, GITHUB_KIND, sdlcSession, type SdlcSession } from '../testing/sdlc.js';
+import { ACME_KIND, brief, described, flowOf, GITHUB_KIND, qaReport, sdlcSession, type SdlcSession } from '../testing/sdlc.js';
 
 /**
- * `implement`, `handoff`, `review` and `merge` of `presets/sdlc`, end to end and with no network (spec 009, SC-006): the hook decides
+ * `implement`, `handoff`, `review`, `qa` and `merge` of `presets/sdlc`, end to end and with no network (spec 009, SC-006): the hook decides
  * each call, git runs for real against a folder, and the forge is a fake one. The same test runs with a
  * forge that comes from the preset (SC-007): only the adapter changes.
  */
@@ -20,10 +20,10 @@ const comment = (html: string): string => `<field name="comment">${html}</field>
 const toReady = `<write op="transition_issue" issue="${KEY}" state="ready" />`;
 
 for (const kind of [GITHUB_KIND, ACME_KIND]) {
-  const { deliver, begin, pushed, implemented, handedOff } = flowOf(kind);
+  const { deliver, begin, pushed, implemented, handedOff, tested } = flowOf(kind);
   const routeOf = async (p: Session): Promise<string | undefined> => (await p.item()).code!.reviews?.at(-1)?.route;
 
-  test(`${kind.name}: a ticket goes to a draft pull request, its description, a review, a rework, a second review and the merge`, async (t) => {
+  test(`${kind.name}: a ticket goes to a draft pull request, its description, a review, a rework, a second review, the test and the merge`, async (t) => {
     const p = await sdlcSession(t, kind);
     p.forge.checks = [{ name: 'test', ok: true }];
     const first = await implemented(p);
@@ -76,11 +76,17 @@ for (const kind of [GITHUB_KIND, ACME_KIND]) {
     assert.deepEqual([p.forge.pull.state, p.forge.pull.draft], ['open', true], 'nothing takes it out of a draft');
     assert.equal(p.git('rev-parse', 'origin/main'), p.git('rev-parse', 'main'), 'nothing went to the base');
 
-    // The merge: refused while it is a draft, and then a question, always.
+    // The merge: refused without the report of qa and while it is a draft, and then a question, always.
     await begin(p, 'merge');
     await p.readAll();
     const check = async (): Promise<MergeReport> => JSON.parse((await p.call(gitTool('merge_check'), { issue: KEY, commit: second })).text) as MergeReport;
     const failing = async (): Promise<string[]> => (await check()).conditions.filter((c) => !c.holds).map((c) => c.condition);
+    assert.deepEqual(await failing(), ['pullRequest', 'report']);
+    await tested(p, second);
+    assert.equal((await p.item()).state, 'qa-report');
+    assert.match(p.forge.conversation.at(-1)!, STAMP);
+    await begin(p, 'merge');
+    await p.readAll();
     assert.deepEqual(await failing(), ['pullRequest']);
     p.forge.pull.draft = false;
     await p.readAll();
@@ -111,6 +117,50 @@ for (const kind of [GITHUB_KIND, ACME_KIND]) {
     await p.readAll();
     await deliver(p, 'review', write('submit_review', ` commit="${commit}"`, comment('<p>The text says what the diff does.</p>')));
     assert.deepEqual([(await p.item()).state, await routeOf(p)], ['review-report', undefined]);
+  });
+
+  test(`${kind.name}: qa tests what the review let through, and sends a defect to implement and a wrong text to handoff`, async (t) => {
+    const p = await sdlcSession(t, kind);
+    const commit = await implemented(p);
+    await handedOff(p, commit);
+    const review = async (sha: string, text: string): Promise<void> => {
+      await begin(p, 'review');
+      await p.readAll();
+      await deliver(p, 'review', write('submit_review', ` commit="${sha}"`, comment(text)));
+    };
+    const reports = async () => (await p.item()).code!.reports!.map(({ sha, station, route }) => [sha, station, route]);
+
+    // No review of the commit, one that sends it back, and a commit that is not the head.
+    await begin(p, 'qa');
+    await p.readAll();
+    await assert.rejects(p.batch('qa', qaReport(commit)), /has not published a review of it|não publicou uma revisão dele/);
+    await review(commit, '<p>The text is wrong.</p><p>route: redescribe</p>');
+    await begin(p, 'qa');
+    await p.readAll();
+    await assert.rejects(p.batch('qa', qaReport(commit)), /\(redescribe\)/);
+    await review(commit, '<p>It does what it says.</p>');
+    await begin(p, 'qa');
+    await p.readAll();
+    await assert.rejects(p.batch('qa', qaReport('b'.repeat(40))), /b{40}/);
+    await assert.rejects(p.batch('qa', qaReport(commit, 'rework')), /rework/, 'a route of another station');
+
+    // Only the text is wrong: the commit stays, and the brief goes again.
+    await tested(p, commit, 'rebrief');
+    assert.deepEqual([(await p.item()).state, await reports()], ['qa-report', [[commit, 'qa', 'rebrief']]]);
+    await handedOff(p, commit, 'Another text.');
+    await review(commit, '<p>Now it does.</p>');
+
+    // A defect: another commit, with its description, its review and its report.
+    await tested(p, commit, 'defect');
+    await begin(p, 'implement');
+    await p.readAll();
+    const second = await pushed(p, 'const a = 1;\nconst b = 20;\nconst c = 3;\n');
+    await deliver(p, 'implement', described(second, 'With the missing test.'));
+    assert.equal((await p.item()).state, 'change');
+    await handedOff(p, second);
+    await review(second, '<p>Solved.</p>');
+    await tested(p, second);
+    assert.deepEqual([(await p.item()).state, await reports()], ['qa-report', [[commit, 'qa', 'rebrief'], [commit, 'qa', 'defect'], [second, 'qa', undefined]]]);
   });
 
   test(`${kind.name}: the brief for QA goes to the pull request of the item and to no other`, async (t) => {

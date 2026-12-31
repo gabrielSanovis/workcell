@@ -64,7 +64,7 @@ With GitHub Issues as the tracker, the plant has two blocks and two servers: `gi
 - **`hideKeys`:** whether the hook takes the key variables of every target out of each shell command. In PowerShell, outside auto
   mode, it makes the provider ask about each command ([guards.md](guards.md#the-key-variables)); `false` avoids it and leaves
   the keys visible to any program the agent runs.
-- **`products.<p>.lives.<forge>`:** `{ pullRequest: draft | ready | description | review | merged }`, without `byType`.
+- **`products.<p>.lives.<forge>`:** `{ pullRequest: draft | ready | description | review | comment | merged }`, without `byType`.
 - **Not in this version** (`unknown-field`): `targets.<forge>.remote`, `forks`, `mergeMethod`.
 
 ## Codes
@@ -77,10 +77,11 @@ With GitHub Issues as the tracker, the plant has two blocks and two servers: `gi
 | `invalid-branch-template` | `branch` has no prefix, not exactly one `{key}`, or gives an invalid branch or the base |
 | `operation-without-target` | a station writes, or a machine can do, an operation of a kind with no enabled target |
 | `unsupported-place` (today's) | a word other than `pullRequest` on a forge target, or `pullRequest` on a tracker |
-| `invalid-place-value` | a `pullRequest` value outside the set; the reserved ones say which issue brings them |
+| `invalid-place-value` | a `pullRequest` value outside the set |
 | `invalid-impact` | a level other than `low`, `medium` and `high`, or an invalid pattern |
 | `impact-all-low` (warning) | a `low` pattern matches everything |
 | `place-without-write` | the product lives in the pull request, and the station that delivers it does not write the operation that puts it there |
+| `production-scope`, `scope-too-wide`, `missing-hosts` | `stations.<id>.environment` ([stations.md](stations.md#the-environment)): production, a host that is not an exact name, and another computer without its hosts |
 | `unmapped-product` (today's) | a delivered product with no place in the tracker nor in the forge |
 | `key-visible-to-shell` (warning) | a forge target with `keyEnv` |
 

@@ -7,7 +7,8 @@ import { isRecord, Reader, readLocale, rejectSecrets } from './check.js';
 import { type Diagnostics, UNKNOWN_SCHEMA } from './diagnostics.js';
 import { FileFormatError, parseYamlText } from './files.js';
 import { checkChain } from './chain.js';
-import { checkMachineFitsStation, readEngine } from './machine.js';
+import { readEnvironment, type StationEnvironment } from './environment.js';
+import { checkMachineFitsStation, readEngine, toolingField } from './machine.js';
 import { LATEST_SCHEMA, PRODUCTS_SCHEMA, SCHEMA_VERSIONS, type SchemaVersion } from './schema-version.js';
 import { type Origin, originOf, readOrigins, readProducts } from './products.js';
 import { checkForgeAdapters, checkOperations, checkPlaceWrites, checkTargetAdapters } from './target-adapters.js';
@@ -45,7 +46,7 @@ export interface FactoryConfig {
   /** The product names the plant gives a place, as written (`schemaVersion` 4 only). */
   products?: string[];
   /** Per station: the machine, its parameters and the project skills the plant adds on top (issue #84). */
-  stations: Record<string, { machine?: string; with: Record<string, unknown>; projectSkills?: string[] }>;
+  stations: Record<string, { machine?: string; with: Record<string, unknown>; projectSkills?: string[]; environment?: StationEnvironment }>;
   defaults: { engine?: Engine };
   limits?: Limits & { stations: Record<string, Limits>; enforce: { env?: string; default: boolean } };
 }
@@ -258,10 +259,10 @@ function readStations(r: Reader, value: unknown): FactoryConfig['stations'] | un
     const s = r.record(v ?? {}, field);
     if (!s) continue;
     rejectStructure(r, s, field);
-    r.onlyKeys(withoutStructure(s), field, ['machine', 'with', 'projectSkills']);
+    r.onlyKeys(withoutStructure(s), field, ['machine', 'with', 'projectSkills', 'environment']);
     const machine = r.string(s.machine, `${field}.machine`, false);
     const params = r.record(s.with ?? {}, `${field}.with`);
-    out[id] = { with: params ?? {}, ...(machine ? { machine } : {}), ...readProjectSkills(r, s.projectSkills, `${field}.projectSkills`) };
+    out[id] = { with: params ?? {}, ...(machine ? { machine } : {}), ...readProjectSkills(r, s.projectSkills, `${field}.projectSkills`), ...readEnvironment(r, s.environment, `${field}.environment`) };
   }
   return out;
 }
@@ -343,6 +344,8 @@ export interface StationSetup {
   params: Record<string, string | number | boolean>;
   /** The plant's project skills for this station, in the order given; loaded after the machine's. */
   projectSkills: string[];
+  /** Where the station tests, when the plant says it (#92). */
+  environment?: StationEnvironment;
 }
 
 /**
@@ -394,8 +397,8 @@ function machineCatalog(preset: Preset, projectMachines: Machine[], diag: Diagno
       continue;
     }
     if (!stations.has(m.station)) diag.error(m.file, 'station', 'unknown-station', t('config.machineStationUnknown', { station: m.station }));
-    if (m.tooling && 'pack' in m.tooling && !preset.packs[m.tooling.pack]) {
-      diag.error(m.file, 'tooling.pack', 'unknown-pack', t('config.machinePackUnknown', { pack: m.tooling.pack }));
+    for (const [i, tooling] of (m.tooling ?? []).entries()) {
+      if ('pack' in tooling && !preset.packs[tooling.pack]) diag.error(m.file, `${toolingField(m.tooling!, i)}.pack`, 'unknown-pack', t('config.machinePackUnknown', { pack: tooling.pack }));
     }
     catalog.set(m.name, m);
   }
@@ -555,10 +558,11 @@ function stationSetup(r: Reader, config: FactoryConfig, station: Station, catalo
   const params = readParamValues(r, station, chosen?.with ?? {}, `${field}.with`);
   const engine = engineFor(r, machine, config, field);
   if (r.diag.errors.length !== before || !engine) return undefined;
-  return { station, machine, engine, params, projectSkills: projectSkillsOf(config, station.id) };
+  return { station, machine, engine, params, ...ofPlant(chosen) };
 }
 
-const projectSkillsOf = (config: FactoryConfig, id: string): string[] => config.stations[id]?.projectSkills ?? [];
+/** What only the plant says of a station. */
+const ofPlant = ({ projectSkills = [], environment }: Partial<FactoryConfig['stations'][string]> = {}): Pick<StationSetup, 'projectSkills' | 'environment'> => ({ projectSkills, ...(environment ? { environment } : {}) });
 
 function engineFor(r: Reader, machine: Machine, config: FactoryConfig, field: string): Engine | undefined {
   const engine = machine.engine ?? config.defaults.engine;

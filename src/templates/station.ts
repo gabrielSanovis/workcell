@@ -3,7 +3,7 @@ import { VERDICT_TOOL } from '../board/verdict.js';
 import { isRouteAvailable, issueTypeName, statusText, type StationSetup } from '../config/factory-config.js';
 import type { FactoryModel } from '../factory.js';
 import { type ForgeWrite, isEngineOperation, isTrackerWrite, type Line, linePaths, type Write } from '../preset/model.js';
-import { toolingSkill } from '../factory.js';
+import { toolingSkills } from '../factory.js';
 import { inspectorName } from '../config/names.js';
 import { FORGE_DOC } from '../generate/repository.js';
 import { fillParams } from '../generate/text.js';
@@ -121,6 +121,14 @@ function entryState(model: FactoryModel, setup: StationSetup): string {
   return stated ? t('generated.entry.freshOr', { fresh, stated }, locale) : fresh;
 }
 
+/** Where the station tests (#92), when the plant says it: the hosts are the only ones its commands may reach. */
+function environmentText({ environment }: StationSetup, locale: Locale): string {
+  if (!environment) return '';
+  const { name, hosts } = environment;
+  if (!hosts) return t('generated.environment', { name }, locale);
+  return t('generated.environment.scoped', { name, hosts: hosts.length > 0 ? hosts.map((host) => `\`${host}\``).join(', ') : t('generated.environment.noHost', {}, locale) }, locale);
+}
+
 function paramsText(setup: StationSetup, locale: Locale): string {
   const entries = Object.entries(setup.params);
   if (entries.length === 0) return '';
@@ -207,6 +215,9 @@ function earlyExits(model: FactoryModel, setup: StationSetup): string {
  */
 const skillFile = (name: string): string => `${SKILLS_DIR}/${name}/SKILL.md`;
 
+/** What the machine follows: its text, one skill, or several, a step each. */
+const MACHINE_STEP: readonly MessageKey[] = ['generated.step.machineText', 'generated.step.machine', 'generated.step.machineSkills'];
+
 /** Os passos da skill de entrada, na ordem (o de conferir o que já está gravado só nas escritas que acumulam). */
 function steps(model: FactoryModel, setup: StationSetup): string[] {
   const { config, adapter } = model;
@@ -218,18 +229,18 @@ function steps(model: FactoryModel, setup: StationSetup): string[] {
   const recordBatch = `\`${mcpToolName(BOARD_SERVER, 'record_batch')}\``;
   const getIssue = tool(adapter.getIssueTool);
   const { maxReturns } = station.inspection;
-  const skill = toolingSkill(machine);
+  const skills = toolingSkills(machine);
   const body = machine.body.trim();
   const about = body ? t('generated.step.machineAbout', { body: body.replace(/\n/g, '\n   ') }, locale) : '';
   return [
     t('generated.step.read', { getIssue, getItem: mcpToolName(BOARD_SERVER, 'get_item'), tracker }, locale),
     t(
-      skill === undefined ? 'generated.step.machineText' : 'generated.step.machine',
+      MACHINE_STEP[Math.min(skills.length, 2)]!,
       {
-        skillFile: skillFile(skill ?? ''),
+        skillFile: skills.map(skillFile).join('`, `'),
         otherSkillFile: skillFile(t('generated.step.otherSkill', {}, locale)),
         projectSkills: projectSkillsText(setup, locale),
-        params: paramsText(setup, locale),
+        params: paramsText(setup, locale) + environmentText(setup, locale),
         about,
       },
       locale,

@@ -174,6 +174,7 @@ export function endsDescribed(manifest: Loose, item: Loose, station: string): bo
 function deliveries({ ops }: ManifestForgeTarget, place: string | undefined): (string | undefined)[] {
   if (place === undefined) return [];
   if (place === 'merged') return [ops.merge];
+  if (place === 'comment') return [ops.pull_request_comment];
   // Two texts, and neither ends it alone: `endsDescribed` looks at the item.
   if (place === 'description') return [];
   return place === 'review' ? [ops['submit_review.submit'] ?? ops.submit_review] : [ops.open_pull_request, ops.update_pull_request];

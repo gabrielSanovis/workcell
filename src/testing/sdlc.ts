@@ -50,8 +50,14 @@ export const ACME_KIND: ForgeKind = {
 
 const lives = (status: string): string => `{ lives: { jira: { status: "${status}" } } }`;
 
-/** `mergedStatus`: the status the plant gives to `merged` in the tracker; without it, the issue keeps the one it has. */
-const plantOf = ({ target }: ForgeKind, mergedStatus?: string): string => `schemaVersion: 4
+interface PlantOptions {
+  /** The status the plant gives to `merged` in the tracker; without it, the issue keeps the one it has. */
+  mergedStatus?: string;
+  /** Other keys of `factory.yaml`, such as `stations`. */
+  more?: string;
+}
+
+const plantOf = ({ target }: ForgeKind, { mergedStatus, more = '' }: PlantOptions): string => `schemaVersion: 4
 name: shop
 preset:
   uses: ./factory/preset
@@ -79,8 +85,9 @@ products:
   change: { lives: { code: { pullRequest: draft } } }
   pr-description: { lives: { code: { pullRequest: description } } }
   review-report: { lives: { code: { pullRequest: review } } }
+  qa-report: { lives: { code: { pullRequest: comment } } }
   merged: { lives: { ${mergedStatus === undefined ? '' : `jira: { status: "${mergedStatus}" }, `}code: { pullRequest: merged } } }
-`;
+${more}`;
 
 function filesOf(dir: string): Record<string, string> {
   const files = readdirSync(dir, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile());
@@ -94,17 +101,17 @@ function packOf(preset: Record<string, string>): Record<string, string> {
 }
 
 /** The files of the plant with its preset, the engine it asks for and its pack of skills. */
-export function sdlcPlant(kind: ForgeKind, mergedStatus?: string) {
+export function sdlcPlant(kind: ForgeKind, options: PlantOptions = {}) {
   const preset = filesOf(presetSdlcDir());
   const inPlant = Object.entries({ ...preset, ...kind.preset }).map(([path, text]) => [`factory/preset/${path}`, text]);
   return {
-    plant: { 'factory/factory.yaml': plantOf(kind, mergedStatus), ...(Object.fromEntries(inPlant) as Record<string, string>) },
+    plant: { 'factory/factory.yaml': plantOf(kind, options), ...(Object.fromEntries(inPlant) as Record<string, string>) },
     setting: { motorVersion: exampleEngine(presetSdlcDir()), pack: packOf(preset) },
   };
 }
 
-export async function sdlcSession(t: Parameters<typeof forgeSession>[0], kind: ForgeKind, mergedStatus?: string) {
-  const p = await forgeSession(t, { ...sdlcPlant(kind, mergedStatus), answer: kind.answer });
+export async function sdlcSession(t: Parameters<typeof forgeSession>[0], kind: ForgeKind, options: PlantOptions = {}) {
+  const p = await forgeSession(t, { ...sdlcPlant(kind, options), answer: kind.answer });
   return { ...p, readAll: () => readAll(p, kind) };
 }
 
@@ -119,6 +126,8 @@ export const opened = (commit: string): string => `<write op="open_pull_request"
 
 export const described = (commit: string, words = 'An email pasted with spaces is accepted. src/login.ts trims it.'): string => `<write op="update_pull_request" issue="${KEY}" commit="${commit}"><field name="description"><p>${words}</p></field></write>`;
 export const brief = (commit: string): string => `<write op="pull_request_comment" issue="${KEY}" commit="${commit}"><field name="comment"><p>To test, at ${commit}: paste an email with spaces.</p></field></write>`;
+
+export const qaReport = (commit: string, route?: string): string => `<write op="pull_request_comment" issue="${KEY}" commit="${commit}"><field name="comment"><p>At ${commit}: a pasted email, tested.</p>${route === undefined ? '' : `<p>route: ${route}</p>`}</field></write>`;
 
 /** What a session does in each station, checking on the way that nothing else merges. */
 export function flowOf(kind: ForgeKind) {
@@ -187,5 +196,13 @@ export function flowOf(kind: ForgeKind) {
     await p.readAll();
   };
 
-  return { noMerge, nextCall, deliver, begin, pushed, implemented, handedOff };
+  /** The report of `qa` about the commit; `route` is its last line. */
+  const tested = async (p: SdlcSession, commit: string, route?: string): Promise<void> => {
+    await begin(p, 'qa');
+    await p.readAll();
+    assert.equal(await deliver(p, 'qa', qaReport(commit, route)), 1);
+    await p.readAll();
+  };
+
+  return { noMerge, nextCall, tested, deliver, begin, pushed, implemented, handedOff };
 }

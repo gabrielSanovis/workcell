@@ -96,7 +96,7 @@ const CASES: [name: string, files: () => Files, expected: string[]][] = [
   ['a word that is not of the forge', () => changed('{ pullRequest: draft }', '{ status: draft }'), ['unsupported-place products.change.lives.code.status']],
   ['a place by type in the forge', () => changed('{ pullRequest: draft }', '{ pullRequest: draft, byType: { Story: ready } }'), ['unsupported-place products.change.lives.code.byType']],
   ['pullRequest in the tracker', () => changed('jira: { status: "In review" }', 'jira: { pullRequest: ready }'), ['unsupported-place products.review-report.lives.jira.pullRequest']],
-  ...['comment', 'open'].map(
+  ...['checks', 'open'].map(
     (word): (typeof CASES)[number] => [`the place value ${word}`, () => changed('pullRequest: draft', `pullRequest: ${word}`), ['invalid-place-value products.change.lives.code.pullRequest']],
   ),
   ['an empty place', () => changed('{ pullRequest: draft }', '{}'), ['unmapped-product products.change.lives.code']],
@@ -105,6 +105,7 @@ const CASES: [name: string, files: () => Files, expected: string[]][] = [
   ['a draft nobody opens', () => withPresetPair('implement', 'open_pull_request, ', ''), ['place-without-write products.change.lives.code']],
   ['a description nobody writes', () => changed('pullRequest: review', 'pullRequest: description'), ['place-without-write products.review-report.lives.code']],
   ['a review nobody sends', () => withPresetPair('review', 'submit_review, ', ''), ['place-without-write products.review-report.lives.code']],
+  ['a report nobody writes', () => changed('pullRequest: review', 'pullRequest: comment'), ['place-without-write products.review-report.lives.code']],
   ['a merge nobody makes', () => changed('pullRequest: draft', 'pullRequest: merged'), ['place-without-write products.change.lives.code']],
   ['an operation of no kind', () => withPreset('stations/implement.md', 'start_branch', 'rebase'), ['unknown-write writes']],
 ];
@@ -117,10 +118,6 @@ function withPresetPair(id: string, from: string, to: string): Files {
 for (const [name, files, expected] of CASES) {
   test(`validate refuses ${name}`, async (t) => assert.deepEqual((await report(t, files())).errors, expected));
 }
-
-test('a reserved place says which issue brings it', async (t) => {
-  assert.match((await report(t, changed('pullRequest: draft', 'pullRequest: comment'))).text, /reserved for a later version \(#92\)/);
-});
 
 test('without a forge, or with it disabled, nothing receives the operations of a pull request', async (t) => {
   const config = FORGE_CONFIG.replace(FORGE_BLOCK, '').replace('{ code: { pullRequest: draft } }', '{ jira: { status: "Doing" } }').replace('code: { pullRequest: review }, ', '');

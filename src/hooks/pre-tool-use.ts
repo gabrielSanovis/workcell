@@ -152,6 +152,7 @@ class PreToolUse {
     if (this.payload.hook_event_name === 'UserPromptSubmit') return this.userPrompt();
     this.tool = s(this.payload.tool_name);
     const state = readJsonFile(this.paths.state);
+    if (this.tool !== 'Skill') this.checkScope(state);
     if (await this.computerTool(state)) return;
     if (this.tool === 'Skill') return this.skill(state);
     if (state !== null) this.checkLimits(state);
@@ -208,8 +209,14 @@ class PreToolUse {
   private async userPrompt(): Promise<void> {
     const prompt = s(this.payload.prompt);
     const m = /^\s*\/factory-([a-z0-9-]+)([^]*)$/i.exec(prompt);
-    const own = m ? this.startStation(m[1]!, m[2]!) : '';
+    const outside = m ? this.outsideScope(m[1]!) : '';
+    const own = m && outside === '' ? this.startStation(m[1]!, m[2]!) : '';
     const dropped = await settleRequests(this.io, this.project, this.manifest, this.payload, { hook: 'pre-tool-use', sending: s(this.payload.prompt_id) });
+    if (outside !== '') {
+      // The prompt goes no further, so the station does not start; the requests above are settled all the same.
+      this.io.out(JSON.stringify({ decision: 'block', reason: [outside, dropped].filter((text) => text !== '').join('\n\n') }));
+      return;
+    }
     const context = [own, dropped && `${dropped}\n${this.msg('hooks.board.tellDropped')}`, await this.boardCommands(prompt)].filter((text) => text !== '');
     if (context.length === 0) return;
     this.io.out(JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: context.join('\n\n') }, ...this.toPerson(own, dropped) }));
@@ -234,6 +241,22 @@ class PreToolUse {
     return own && this.isReview(station) ? this.msg('hooks.forge.ownReview', { station: id }) : '';
   }
 
+  /** Why a station with hosts in the plant does not run in this session (#92), or ''. */
+  private outsideScope(id: string): string {
+    const scope = this.manifest.stations?.[id]?.scope;
+    if (!scope) return '';
+    const found = getHooksProvider().scopeGap(this.project, this.io.env, s(scope.mark));
+    if (!found) return '';
+    const params = { station: id, environment: s(scope.environment), command: s(scope.command) };
+    return found.gap === 'widened' ? this.msg('hooks.scope.widened', { ...params, file: found.file }) : this.msg('hooks.scope.notStarted', params);
+  }
+
+  /** A station that began in its scope may go on in a session without it, when the person resumes the conversation. */
+  private checkScope(state: Loose): void {
+    const outside = state === null ? '' : this.outsideScope(s(state.station));
+    if (outside !== '') this.deny(outside);
+  }
+
   private isReview(station: Loose): boolean {
     return forgeOf(this.manifest)?.target.places?.[s(station.produces)] === 'review';
   }
@@ -249,6 +272,8 @@ class PreToolUse {
     const m = /^(?:[^:]+:)?factory-([a-z0-9-]+)$/i.exec(s(this.payload.tool_input?.skill));
     if (!m) return;
     const id = m[1]!;
+    const outside = this.outsideScope(id);
+    if (outside !== '') this.deny(outside);
     if (state === null) {
       const said = this.toPerson(this.startStation(id, s(this.payload.tool_input?.args)));
       if (said.systemMessage) this.io.out(JSON.stringify(said));

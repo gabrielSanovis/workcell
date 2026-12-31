@@ -214,6 +214,15 @@ export interface ProviderAdapter {
    * output cannot be read.
    */
   versionGap(output: string): string | null;
+  /** The settings of a session whose shell only reaches these hosts; `mark` is what `scopeGap` finds in it. */
+  scopeSettings(hosts: readonly string[], mark: string): Record<string, unknown>;
+  /** The command a person starts that session with, `file` being the one with those settings. */
+  scopeCommand(file: string): string;
+  /**
+   * Why the session of a hook, by its environment, does not have that scope: it did not start with the file, or a
+   * settings file it also loads opens it. The settings an organization installs are not looked at.
+   */
+  scopeGap(dir: string, env: NodeJS.ProcessEnv, mark: string): { gap: 'not-started' } | { gap: 'widened'; file: string } | undefined;
   /** The call that starts a run without a session, or why this project or computer cannot give what was asked. */
   headlessRun(request: HeadlessRequest): HeadlessCommand | HeadlessRefusal;
   /** What the output of that program says. Never throws: what is not a result comes back as an error. */

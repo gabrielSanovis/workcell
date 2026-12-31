@@ -5,7 +5,7 @@ import { CONFIG_FILE, type StationSetup } from '../config/factory-config.js';
 import { Reader } from '../config/check.js';
 import { Diagnostics } from '../config/diagnostics.js';
 import { parseYamlText } from '../config/files.js';
-import { type FactoryModel, loadFactory, toolingSkill } from '../factory.js';
+import { type FactoryModel, loadFactory, toolingSkills } from '../factory.js';
 import { fillParams } from '../generate/text.js';
 import { t } from '../i18n/index.js';
 import { SKILLS_DIR } from '../generate/vendor.js';
@@ -106,8 +106,8 @@ async function benchSetup(model: FactoryModel, id: string, diag: Diagnostics): P
     diag.error(CONFIG_FILE, 'stations', 'unknown-station', t('commands.bench.unknownStation', { id, stations: model.setups.map((s) => s.station.id).join(', ') }));
     return undefined;
   }
-  const skill = toolingSkill(setup.machine);
-  if (skill !== undefined && !(await stat(join(model.root, SKILLS_DIR, skill, 'SKILL.md')).catch(() => undefined))) {
+  for (const skill of toolingSkills(setup.machine)) {
+    if (await stat(join(model.root, SKILLS_DIR, skill, 'SKILL.md')).catch(() => undefined)) continue;
     diag.error(
       setup.machine.file,
       'tooling',
@@ -298,10 +298,12 @@ function codeText(c: BenchCase): string {
   return `${pullRequestText(c.pullRequest)}${code}${data}`;
 }
 
-/** The skill the machine follows, when it has one. */
-function skillText(skill: string | undefined): string {
-  if (skill === undefined) return 'siga o que está em "Sobre a máquina".';
-  return `leia .claude/skills/${skill}/SKILL.md e siga as instruções dela; se ela pedir outra skill, leia .claude/skills/<nome>/SKILL.md do mesmo jeito.`;
+/** The skills the machine follows, when it has any. */
+function skillText(skills: string[]): string {
+  if (skills.length === 0) return 'siga o que está em "Sobre a máquina".';
+  const files = skills.map((skill) => `.claude/skills/${skill}/SKILL.md`).join(', ');
+  if (skills.length > 1) return `leia as skills dela, uma por passo e nesta ordem, e siga as instruções de cada uma: ${files}. Se uma pedir outra skill, leia .claude/skills/<nome>/SKILL.md do mesmo jeito.`;
+  return `leia ${files} e siga as instruções dela; se ela pedir outra skill, leia .claude/skills/<nome>/SKILL.md do mesmo jeito.`;
 }
 
 export function machinePrompt(model: FactoryModel, setup: StationSetup, c: BenchCase): string {
@@ -309,7 +311,7 @@ export function machinePrompt(model: FactoryModel, setup: StationSetup, c: Bench
   const params = Object.entries(setup.params).map(([k, v]) => `${k} = ${String(v)}`).join('; ');
   return `Você está na bancada da estação ${station.id} da fábrica ${model.config.name}. Não há tracker nem pessoa do outro lado: a issue abaixo é uma foto e nada é gravado.
 
-Trabalhe com a máquina ${machine.name}@${machine.version}: ${skillText(toolingSkill(machine))}${projectSkills(setup)} As regras do tracker estão em docs/agents/issue-tracker.md.${params ? ` Parâmetros: ${params}.` : ''}
+Trabalhe com a máquina ${machine.name}@${machine.version}: ${skillText(toolingSkills(machine))}${projectSkills(setup)} As regras do tracker estão em docs/agents/issue-tracker.md.${params ? ` Parâmetros: ${params}.` : ''}
 ${machine.body.trim() ? `\nSobre a máquina: ${machine.body.trim()}\n` : ''}
 Contrato da estação:
 ${fillParams(station.body, setup.params).trim()}

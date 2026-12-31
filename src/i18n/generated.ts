@@ -21,6 +21,8 @@ export const en = {
   writes it. It is delivered when that write and the comment for QA about the same commit are out. A batch without that comment is
   refused, unless the one of the same commit is already out.`,
   'generated.delivery.review': '- `{produces}` is a review of the pull request: `submit_review` delivers it.',
+  'generated.delivery.report': `- \`{produces}\` is a comment of the pull request: \`pull_request_comment\` delivers it. A batch about a commit that is
+  not the head of the pull request, or whose last review sends it back, is refused.`,
   'generated.delivery.merge': '- `{produces}` is the merged pull request: `merge` delivers it.',
   'generated.delivery.andStatus': ` The transition to \`{produces}\` is the
   last write.`,
@@ -120,6 +122,9 @@ export const en = {
   <field name="description"><h2>Summary</h2><p>An email pasted with spaces around it is accepted.</p></field>
 </write>`,
   'generated.example.merge': '<write op="merge" issue="{project}-123" commit="[full hash]" />',
+  'generated.example.report': `<write op="pull_request_comment" issue="{project}-123" commit="[full hash]">
+  <field name="comment"><h2>Report</h2><p>An email pasted with spaces around it is accepted: passed.</p></field>
+</write>`,
   'generated.example.review': `<write op="submit_review" issue="{project}-123" commit="[full hash]">
   <field name="comment"><p>The empty value passes.</p></field>
   <finding id="f1" severity="high" path="src/login.ts" line="42">
@@ -158,9 +163,16 @@ order they will be recorded, and the content of each field.
    \`{getItem}\`; the type is the one of the item's origin. It does not exist in
    {tracker} yet: use the key \`local-<n>\` in the batch, and its writes stay on the board to
    be pushed later, as a new issue, with the person's approval.`,
+  'generated.environment': ' Environment: `{name}`. Test on this computer only, and reach no other one.',
+  'generated.environment.scoped': ` Environment: \`{name}\`. The commands of this session reach only: {hosts}. A refused host
+   is outside the scope: say so in the result, and do not look for another way to it.`,
+  'generated.environment.noHost': 'no other computer',
   'generated.step.machineText': 'Work as the text about the machine says.{projectSkills}{params}{about}',
   'generated.step.machine': `Work with the machine: read \`{skillFile}\` and follow its instructions; if it
    asks for another skill, read \`{otherSkillFile}\` the same way.{projectSkills}{params}{about}`,
+  'generated.step.machineSkills': `Work with the machine: it has one skill for each of its steps, in this order: \`{skillFile}\`.
+   Read each one when its step starts and follow its instructions; if one asks for another skill, read
+   \`{otherSkillFile}\` the same way.{projectSkills}{params}{about}`,
   'generated.step.projectSkills': `
    Then read the project's skills, in this order, and follow them too: they hold rules of this
    project that apply whatever the machine: {files}.`,
@@ -478,6 +490,8 @@ export const ptBR: Record<keyof typeof en, string> = {
   o escreve. Ele está entregue quando essa escrita e o comentário para o QA sobre o mesmo commit
   tiverem saído. Um lote sem esse comentário é recusado, a não ser que o do mesmo commit já tenha saído.`,
   'generated.delivery.review': '- `{produces}` é uma revisão do pull request: `submit_review` o entrega.',
+  'generated.delivery.report': `- \`{produces}\` é um comentário do pull request: \`pull_request_comment\` o entrega. Um lote sobre um commit que
+  não é o head do pull request, ou que a última revisão manda de volta, é recusado.`,
   'generated.delivery.merge': '- `{produces}` é o pull request com o merge feito: `merge` o entrega.',
   'generated.delivery.andStatus': ` A transição para \`{produces}\` é a
   última escrita.`,
@@ -577,6 +591,9 @@ export const ptBR: Record<keyof typeof en, string> = {
   <field name="description"><h2>Resumo</h2><p>Um e-mail colado com espaços em volta é aceito.</p></field>
 </write>`,
   'generated.example.merge': '<write op="merge" issue="{project}-123" commit="[hash completo]" />',
+  'generated.example.report': `<write op="pull_request_comment" issue="{project}-123" commit="[hash completo]">
+  <field name="comment"><h2>Relatório</h2><p>Um e-mail colado com espaços em volta é aceito: passou.</p></field>
+</write>`,
   'generated.example.review': `<write op="submit_review" issue="{project}-123" commit="[hash completo]">
   <field name="comment"><p>O valor vazio passa.</p></field>
   <finding id="f1" severity="high" path="src/login.ts" line="42">
@@ -615,9 +632,16 @@ em que serão gravadas, e o conteúdo de cada campo.
    \`{getItem}\`; o tipo é o da origem do item. Ele ainda não existe no
    {tracker}: use a chave \`local-<n>\` no lote, e as escritas dele ficam no board para
    subir depois, como issue nova, com o aval da pessoa.`,
+  'generated.environment': ' Ambiente: `{name}`. Teste só neste computador, sem acessar nenhum outro.',
+  'generated.environment.scoped': ` Ambiente: \`{name}\`. Os comandos desta sessão só acessam: {hosts}. Um host recusado
+   está fora do escopo: diga isso no resultado, e não procure outro caminho até ele.`,
+  'generated.environment.noHost': 'nenhum outro computador',
   'generated.step.machineText': 'Trabalhe como diz o texto sobre a máquina.{projectSkills}{params}{about}',
   'generated.step.machine': `Trabalhe com a máquina: leia \`{skillFile}\` e siga as instruções dela; se ela
    pedir outra skill, leia \`{otherSkillFile}\` do mesmo jeito.{projectSkills}{params}{about}`,
+  'generated.step.machineSkills': `Trabalhe com a máquina: ela tem uma skill para cada um dos seus passos, nesta ordem: \`{skillFile}\`.
+   Leia cada uma quando o passo dela começar e siga as instruções; se uma pedir outra skill, leia
+   \`{otherSkillFile}\` do mesmo jeito.{projectSkills}{params}{about}`,
   'generated.step.projectSkills': `
    Depois leia as skills do projeto, nesta ordem, e siga-as também: elas têm regras deste
    projeto que valem qualquer que seja a máquina: {files}.`,

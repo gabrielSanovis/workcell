@@ -7,7 +7,7 @@ import { flowOf, GITHUB_KIND, sdlcSession, type SdlcSession } from '../testing/s
 
 /** The hook on a merge, and on the review it depends on (docs/specs/009-repository-forge/contracts/merge.md). */
 
-const { begin, deliver, implemented, nextCall } = flowOf(GITHUB_KIND);
+const { begin, deliver, implemented, nextCall, tested } = flowOf(GITHUB_KIND);
 const clean = (commit: string): string => `<write op="submit_review" issue="${KEY}" commit="${commit}"><field name="comment"><p>No finding.</p></field></write>`;
 const merge = (commit: string): string => `<write op="merge" issue="${KEY}" commit="${commit}" />`;
 
@@ -45,11 +45,12 @@ test('a merge asks with what each condition found, even with an approval or a pl
   await begin(p, 'review');
   await p.readAll();
   await deliver(p, 'review', clean(commit));
+  await tested(p, commit);
   const { tool, args } = await mergeCall(p, commit);
   p.editManifest((m) => (m.targets.code.writeTools[tool]!.approval = 'none' as never));
   const asked = await p.ask(tool, args);
   assert.equal(asked.decision, 'ask', asked.reason);
-  for (const found of [/Conditions of the merge:/, /- pull request: #57 is open/, /- review: published by review/, /- another session: /, /- checks: passing/, /- impact: low in the 1 file/, /- commits: 1 commit/]) assert.match(asked.reason, found);
+  for (const found of [/Conditions of the merge:/, /- pull request: #57 is open/, /- review: published by review/, /- another session: /, /- report: /, /- checks: passing/, /- impact: low in the 1 file/, /- commits: 1 commit/]) assert.match(asked.reason, found);
   // The checks of the commit run again: the same call is refused, and says only what is missing.
   p.forge.checks = [{ name: 'test', ok: undefined }];
   await p.readAll();
@@ -128,6 +129,7 @@ test('a base changed in the forge after the batch: the old read is refused, and 
   await begin(p, 'review');
   await p.readAll();
   await deliver(p, 'review', clean(commit));
+  await tested(p, commit);
   await begin(p, 'merge');
   await p.readAll();
   await p.batch('merge', merge(commit));
@@ -156,7 +158,7 @@ test('a merge into another branch does not take the item to its product', async 
 });
 
 test('a person already merged: the station moves only the status of the issue', async (t) => {
-  const p = await sdlcSession(t, GITHUB_KIND, 'Done');
+  const p = await sdlcSession(t, GITHUB_KIND, { mergedStatus: 'Done' });
   p.forge.checks = [{ name: 'test', ok: true }];
   const commit = await implemented(p);
   p.forge.pull.draft = false;

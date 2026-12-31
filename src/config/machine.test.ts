@@ -37,7 +37,7 @@ test('lê uma máquina válida', () => {
     name: 'tickets-haiku',
     station: 'tickets',
     version: '1.0.0',
-    tooling: { pack: 'mattpocock', skill: 'to-tickets' },
+    tooling: [{ pack: 'mattpocock', skill: 'to-tickets' }],
     engine: { model: 'haiku', effort: 'medium' },
     operator: 'claude-code',
     can: ['create_subtask', 'link_issues', 'add_comment', 'transition_issue'],
@@ -61,6 +61,19 @@ test('without tooling, a machine is only its text; without a text too, it is ref
   assert.equal(parse(OK.replace(/^tooling.*$/m, 'tooling: {}')).machine, undefined, 'one that is there has to be whole');
 });
 
+test('tooling: a list keeps its order, and each error says which one', () => {
+  const parse = (tooling: string) => {
+    const d = new Diagnostics();
+    const machine = parseMachine('qa', OK.replace(/^tooling.*$/m, `tooling: ${tooling}`), 'm.md', 'preset', d);
+    return { tooling: machine?.tooling, errors: d.errors.map((e) => `${e.field} ${e.code}`) };
+  };
+  assert.deepEqual(parse('[{ preset: qa-plan }, { pack: p, skill: s }, { local: ./x }]'), { tooling: [{ preset: 'qa-plan' }, { pack: 'p', skill: 's' }, { local: './x' }], errors: [] });
+  assert.deepEqual(parse('{ preset: qa-plan }').tooling, [{ preset: 'qa-plan' }]);
+  assert.deepEqual(parse('[{ preset: ../out }, { preset: ok, skill: s }]').errors, ['tooling[0].preset invalid-name', 'tooling[1].skill unknown-field']);
+  assert.deepEqual(parse('[]').tooling, undefined);
+  assert.equal(parse('[]').errors.length, 1);
+});
+
 test('tooling local e engine opcional', () => {
   const d = new Diagnostics();
   const m = parseMachine(
@@ -71,7 +84,7 @@ test('tooling local e engine opcional', () => {
     d,
   );
   assert.deepEqual(d.errors, []);
-  assert.deepEqual(m?.tooling, { local: './.claude/skills/qa-e2e' });
+  assert.deepEqual(m?.tooling, [{ local: './.claude/skills/qa-e2e' }]);
   assert.equal(m?.engine, undefined);
   assert.deepEqual(m?.can, []);
 });

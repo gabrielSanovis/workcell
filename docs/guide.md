@@ -78,7 +78,7 @@ The project's `CLAUDE.md` lists the installed stations. For example, an SDLC pre
 
 The included [example preset](../presets/example/README.md) ships a starter line focused on the
 pre-coding stages (`refine`, `map`, `spec`, `tickets`, `diagnose`, `decide`). The
-[SDLC preset](../presets/sdlc/README.md) goes on to `implement`, `handoff` and `review`
+[SDLC preset](../presets/sdlc/README.md) goes on to `implement`, `handoff`, `review`, `qa` and `merge`
 ([Pull requests and reviews](#pull-requests-and-reviews)).
 
 ### What the factory guarantees
@@ -492,7 +492,7 @@ limits:
 
   `validate` reports a folder without `SKILL.md` (`missing-skill`) and a folder the factory itself
   writes or that holds what it writes, such as a `factory-*` skill, a machine's skill copied from a
-  pack or `tooling.local`, or `factory/` with the lockfile (`reserved-name`). The lockfile keeps a
+  pack, the preset or `tooling.local`, or `factory/` with the lockfile (`reserved-name`). The lockfile keeps a
   hash of each folder, counting only the files git tracks or does not ignore, so after editing one
   of these skills `plan --check` fails until you run `apply` again. `workcell bench` also loads them
   and copies them into the case folder.
@@ -563,7 +563,7 @@ products:
 
 With a second target, the **forge**, the factory also works on the repository: it implements a ticket on a
 branch of its own, opens a draft pull request, publishes a review and prepares the merge. The tracker stays the same, Jira or GitHub
-Issues. The [SDLC preset](../presets/sdlc/README.md) has the stations for it, `implement`, `handoff`, `review` and `merge`; copy it to
+Issues. The [SDLC preset](../presets/sdlc/README.md) has the stations for it, `implement`, `handoff`, `review`, `qa` and `merge`; copy it to
 `factory/preset` as you would the example one.
 
 ```yaml
@@ -585,6 +585,7 @@ products:
   change: { lives: { code: { pullRequest: draft } } }
   pr-description: { lives: { code: { pullRequest: description } } }
   review-report: { lives: { code: { pullRequest: review }, jira: { status: "In review" } } }
+  qa-report: { lives: { code: { pullRequest: comment } } }
   merged: { lives: { code: { pullRequest: merged } } }
 ```
 
@@ -609,6 +610,7 @@ products:
 /factory-implement SHOP-12
 /factory-handoff SHOP-12
 /factory-review SHOP-12
+/factory-qa SHOP-12
 /factory-merge SHOP-12
 ```
 
@@ -632,6 +634,21 @@ is missing. A batch with the description and no brief of the same commit is refu
 
 `review` then compares the description with the diff: a change the text does not tell, or a statement the diff contradicts, holds the merge.
 
+`qa` tests the commit the review let through. It writes a plan first, with one item for each acceptance criterion and each area at risk of the
+brief; then runs the project's suites and the other items; and publishes **one report** in the pull request, with the evidence of what
+failed, of what was seen on a screen and, in a Bug, of its reproduction before and after. It writes no test: a criterion no automated
+test covers is a finding. With `route: defect` the item goes back to `implement`; with `route: rebrief`, when only the text is wrong, to
+`handoff`. The working folder has to be at the commit of the report, and the station asks you to put it there. A report about a commit that is not the head of the pull request, or that its last
+review sent back, is refused. The plant says what to run:
+
+```yaml
+stations:
+  qa: { with: { suites: "npm test, npm run e2e", tools: "Playwright", accounts: "SHOP_TEST_USER, SHOP_TEST_PASSWORD" } }
+```
+
+`accounts` has names of variables, never a value. With `qaReport: issue` the report goes to the issue, and then `qa-report` needs a status in
+the tracker instead of a place in the pull request. The factory does not check that one before a merge.
+
 **What the session cannot do.** In a station that has the repository, `git commit`, `git push`, `gh pr merge` and the like are
 refused in the shell, and so is the edit of the factory's own files. Reading (`git diff`, `gh pr view`) works. Outside a
 station, a `git push` asks. The guard reads the command, so a program that writes by itself, such as a script of the project,
@@ -651,10 +668,42 @@ off, and any program the agent runs can read the keys. A PowerShell command that
   for `decide`.
 - **A commit you made by hand on the item's branch** is pushed by hand too. The next `implement` takes it up.
 
+### Where a station tests
+
+`environment` says where a station works and the only hosts its commands may reach:
+
+```yaml
+stations:
+  qa:
+    environment: { name: staging, hosts: [staging.shop.example] }
+```
+
+- **`name`** is `local`, `preview` or `staging`. `production` is refused (`production-scope`).
+- **`hosts`** are exact names: a star, an address, a port or `localhost` is refused (`scope-too-wide`). `preview` and `staging` need at least one
+  (`missing-hosts`).
+- **`local` without `hosts`** is only told to the agent, and nothing limits the network. With `hosts`, even an empty list, the limit below holds.
+
+With `hosts`, `workcell apply` writes a settings file for that station, and the station only starts in a session opened with it:
+
+```bash
+claude --settings .claude/factory/scopes/qa.json
+```
+
+In that session, the sandbox of Claude Code refuses any other host to the commands of the shell, without asking, and the web tools are off. In
+another session, the factory refuses the station and shows this command. It does the same when your settings or the project's open the
+sandbox: `excludedCommands` in any of them, or, in yours, `allowedDomains` or a `WebFetch(domain:…)` rule. After changing the hosts, run `apply` and open another session.
+
+**What it does not cover:**
+
+- **Native Windows has no such sandbox:** Claude Code refuses to start. Use WSL2, or `local` without `hosts`.
+- **MCP servers do not go through the sandbox,** such as one that drives a browser. Limit those in their own settings.
+- **On Linux and WSL2, each command has its own `localhost`:** start the server and run the test in the same command.
+- **The settings your organization installs** are not looked at.
+
 ### When the factory may merge
 
 The station `merge` prepares the merge of a reviewed pull request, and **you confirm each one**, at that moment: no
-approval given before counts, and nothing in the plant turns the question off. Before asking, the factory checks six
+approval given before counts, and nothing in the plant turns the question off. Before asking, the factory checks seven
 conditions about the commit at the head of the pull request. One that does not hold refuses the merge, with what was
 found, and nobody can approve around it. You can still merge on GitHub, and the next read of the pull request takes the item to
 `merged` all the same, if it went to `base`.
@@ -664,6 +713,7 @@ found, and nobody can approve around it. You can still merge on GitHub, and the 
 | the pull request is open, is not a draft, goes to `base`, and was read after its review and after the batch of the merge | mark the draft as ready on GitHub: the factory does not. A plant with `change` in `pullRequest: ready` opens it ready |
 | the factory reviewed this commit, and the last review has no `route` back nor a finding above `low` | fix what it found in `/factory-implement`, and `/factory-review` again after each push |
 | the review came from a session that did not make the change | a new session for each station |
+| `qa` reported on this commit, after its last review, with no `route` back (only in a plant with `qa-report` in the pull request) | `/factory-qa`; after a new review, once more |
 | there are checks on this commit, they pass, and they were read after the batch of the merge | wait for them, and read them and the pull request again |
 | every changed path has low impact | nothing: a person merges |
 | the commit and the base are in your clone, and there is a change between them | `/factory-implement` brings them |
@@ -834,7 +884,8 @@ can: [create_subtask, link_issues, add_comment, transition_issue]
 Breaks the spec into vertical slices using the to-tickets skill on haiku.
 ```
 
-`tooling` may be left out: then the text of the machine is all it follows.
+`tooling` may be left out: then the text of the machine is all it follows. It may also be a list, for a machine that works in steps, each with its
+skill, and `{ preset: <name> }` is a skill the preset brings in `skills/<name>/`.
 
 Update `stations.tickets.machine`, run `apply`, and only that station's files change. Before
 opening a PR, compare on the bench (`claude -p` runs without an MCP server; nothing goes to the

@@ -65,7 +65,7 @@ found.
 | `hooks.forge.ciPush` | the question of a push that changes the CI's files: the commit, and each file |
 | `hooks.forge.ciUnknown` | the hook could not compare the push with the remote, so it is refused |
 | `hooks.forge.merge` | a merge with a condition that does not hold: the commit, and each one with what it found |
-| `hooks.forge.conditions` | the question of a merge: the six conditions, with what each one found |
+| `hooks.forge.conditions` | the question of a merge: every condition, with what each one found |
 | `hooks.forge.ownReview` | a station whose product is a review starts in a session that made the change, or in a copy of a conversation |
 | `hooks.forge.comesAfter` | a write of the batch that goes before this one is still open |
 | `hooks.shell.write` | a git or forge write in the shell, in a station; names the tool to use |
@@ -73,6 +73,8 @@ found.
 | `hooks.shell.ask` | a push or a write to the forge, outside a station |
 | `hooks.shell.denied` | a command of the tracker's `shellDenied`, in or out of a station |
 | `hooks.guardFile` | an edit of a guard file, in a station |
+| `hooks.scope.notStarted` | a station with `environment.hosts` in a session that did not start with its settings (#92) |
+| `hooks.scope.widened` | the same station, when a settings file the session also loads opens its sandbox |
 
 ## Shell
 

@@ -68,6 +68,7 @@ lists.
 | `pullRequest` | `{ number, url, state, draft, headSha, title, body, updated, readAt }` | created, or read |
 | `checks` | `{ sha?, state, failing[], readAt }` | read; `state` is `pending`, `passing` or `failing`; `sha` only when it is known ([contracts/board.md](contracts/board.md#the-commit-of-the-checks)) |
 | `reviews[]` | `{ sha, station, session, at, route?, url?, findings[] }` | `submit_review` went through; a finding is `{ id, severity, path?, line?, comment?, url? }` |
+| `reports[]` | `{ sha, station, session, at, route? }` | the comment of a station whose product lives in `comment` went through (#92) |
 | `openReview` | `{ write, sha, id?, done[], author?, openedAt, at, before?, unsure? }` | while the steps of a review run; `before` has the comments that were there at `open`; `unsure`, the step that failed and may have gone through |
 | `reviewsRead`, `threadsRead`, `checksRead` | when each list was last read, whether whole, and the pages read so far when it is not | what the steps of a review and the commit of the checks depend on |
 | `repliedAt` | instant | an answer to a comment was sent, or failed; the first step of a review needs reads after it |
