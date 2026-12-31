@@ -94,7 +94,7 @@ test('a submit hook called by hand, without the message in the transcript, does 
   p.chat.say('Olá.');
   const line = await p.line();
   const { message } = p.chat.submit(line);
-  await assertWaiting(p, /A linha "Aprovo subir" enviada na conversa não valeu: a mensagem ainda não está no arquivo da conversa\. Para seguir, confirme esta escrita agora; .* envie a linha de novo/, 'forged');
+  await assertWaiting(p, /A frase "Aprovo subir" enviada na conversa não valeu: a mensagem ainda não está no arquivo da conversa\. Para seguir, confirme esta escrita agora; .* envie a frase de novo/, 'forged');
   p.chat.arrive(line, message);
   assert.equal(p.push().permissionDecision, 'allow', 'the request was kept');
 });
@@ -112,7 +112,7 @@ test('the line only in a text of the model, of a tool, of a subagent or of a ski
   rmSync(p.chat.transcript);
   p.chat.arrive('Olá.', message);
   p.chat.write(...Object.values(notByThePerson(p.chat, line, message)));
-  await assertWaiting(p, /não tem a linha inteira/, 'all, after a message without the line');
+  await assertWaiting(p, /não tem a frase inteira/, 'all, after a message without the line');
 });
 
 const REASONS: Record<PersonMessageReason, { 'pt-BR': RegExp; en: RegExp }> = {
@@ -123,9 +123,12 @@ const REASONS: Record<PersonMessageReason, { 'pt-BR': RegExp; en: RegExp }> = {
   'not-person': { 'pt-BR': /não foi escrita pela pessoa/, en: /was not written by the person/ },
   'other-session': { 'pt-BR': /é de outra sessão/, en: /is of another session/ },
   'unknown-format': { 'pt-BR': /não conhece o formato da mensagem/, en: /does not know the format of the message/ },
-  'line-missing': { 'pt-BR': /não tem a linha inteira/, en: /does not have the whole line/ },
+  'line-missing': {
+    'pt-BR': /a mensagem conferida não tem a frase inteira; se você enviou a frase com o Claude trabalhando, espere o fim do turno e envie de novo\./,
+    en: /the message that was checked does not have the whole line; if you sent the line while Claude was working, wait for the end of the turn and send it again\./,
+  },
 };
-const HOW_TO = { 'pt-BR': /Para seguir, confirme esta escrita agora; .* envie a linha de novo como mensagem na conversa/, en: /To go on, confirm this write now; .* send the line again as a message in the chat/ };
+const HOW_TO = { 'pt-BR': /Para seguir, confirme esta escrita agora; .* envie a frase de novo como mensagem na conversa/, en: /To go on, confirm this write now; .* send the line again as a message in the chat/ };
 
 for (const locale of ['pt-BR', 'en'] as const) {
   test(`not confirmed, ${locale}: a missing or unreadable transcript, and every other reason, asks and says why and how to go on`, async (t) => {
@@ -158,6 +161,31 @@ for (const locale of ['pt-BR', 'en'] as const) {
   });
 }
 
+/**
+ * Measured on 2.1.355, in the terminal (issue #152): the submit hook of a message sent while Claude works gets
+ * the identifier of the turn in progress, and the message goes into the transcript later, with another one.
+ */
+for (const locale of ['pt-BR', 'en'] as const) {
+  test(`sent while Claude works, ${locale}: the write asks, nothing is approved, and the reason says to wait and send it again`, async (t) => {
+    const p = await boardProject(t, { locale });
+    const { chat } = p;
+    const line = await p.line();
+    const turn = chat.say('Olá.').message;
+    chat.submit(line, turn);
+    const reason = REASONS['line-missing'][locale];
+    await assertWaiting(p, reason, 'the message is not in the transcript yet');
+    chat.write(chat.entry(line, randomUUID(), { entrypoint: 'cli', promptSource: 'queued' }));
+    await assertWaiting(p, reason, 'the message is there, with another identifier');
+    const notice = (chat.say('Olá.').run.json as { systemMessage: string }).systemMessage;
+    assert.match(`${notice}.`, reason);
+    if (locale === 'pt-BR') assert.doesNotMatch(notice, /linha/);
+    assert.equal((await p.item()).requests, undefined);
+    assert.equal((await p.target()).approval, undefined);
+    chat.say(line);
+    assert.equal(p.push().permissionDecision, 'allow', 'sent again after the turn, it counts');
+  });
+}
+
 test('the text changes between the submit and the confirmation: the request is dropped, with the reason, and approves nothing', async (t) => {
   const p = await boardProject(t);
   const { call } = await p.target();
@@ -172,7 +200,7 @@ test('the text changes between the submit and the confirmation: the request is d
   const push = () => (p.chat.use(call!.tool, args).json as { hookSpecificOutput: ReturnType<P['push']> }).hookSpecificOutput;
   const asked = push();
   assert.equal(asked.permissionDecision, 'ask');
-  assert.match(asked.permissionDecisionReason, /não valeu: o texto de jira-DEMO-1 para jira não é o que a linha aprovou \(hash diferente\)/);
+  assert.match(asked.permissionDecisionReason, /não valeu: o texto de jira-DEMO-1 para jira não é o que a frase aprovou \(hash diferente\)/);
   assert.deepEqual([(await p.item()).requests, (await p.target()).approval], [undefined, undefined]);
   assert.doesNotMatch(push().permissionDecisionReason, /não valeu/, 'said once');
 });

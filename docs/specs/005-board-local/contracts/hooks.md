@@ -121,7 +121,7 @@ Não confirmam, e a escrita pergunta:
 |---|---|
 | sessão sem interface (`claude -p`, Agent SDK) | de propósito: o modelo pode iniciar uma com a linha |
 | linha em texto marcado como colado, ou em mensagem que é comando de barra | não dá para dizer que a pessoa quis aprovar |
-| mensagem entregue com o Claude trabalhando | a entrada fica sem o identificador da mensagem (medido no app desktop com mensagens de agentes e de tarefas; com a da pessoa, falta medir) |
+| mensagem entregue com o Claude trabalhando | a entrada não tem o identificador que o hook recebeu. No terminal (medido com mensagem da pessoa), o hook recebe o do turno em andamento, e a entrada chega depois com outro: a mensagem conferida é a que iniciou o turno, e o motivo diz para esperar o fim do turno e enviar de novo. No app desktop, a entrada fica sem identificador (medido com mensagens de agentes e de tarefas; com a da pessoa, falta medir) |
 | transcript ausente, ilegível ou em formato desconhecido | o formato é interno do Claude Code e pode mudar; foi medido na 2.1.355, no Windows, no app desktop e no terminal interativo |
 | conversa apagada, ou de outro `CLAUDE_CONFIG_DIR` | vale para o aval já confirmado: ele é procurado de novo antes de ser gasto |
 

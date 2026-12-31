@@ -24,7 +24,7 @@ function push(chat: Conversation, item: Item, write: number, target: string) {
 }
 
 const NOT_THERE = {
-  'pt-BR': /A linha "Aprovo subir" enviada na conversa não valeu: a mensagem ainda não está no arquivo da conversa\. Para seguir, confirme esta escrita agora/,
+  'pt-BR': /A frase "Aprovo subir" enviada na conversa não valeu: a mensagem ainda não está no arquivo da conversa\. Para seguir, confirme esta escrita agora/,
   en: /The "Aprovo subir" line sent in the chat did not count: the message is not in the conversation file yet\. To go on, confirm this write now/,
 };
 
@@ -154,6 +154,25 @@ for (const locale of ['pt-BR', 'en'] as const) {
     // Nor when the real one has the identifier in something the person did not write.
     real.write(real.entry(await q.line('github'), message, { isMeta: true }));
     await assertAsks(q, { 'pt-BR': /em outra conversa, e a mensagem que está na conversa não foi escrita pela pessoa/, en: /in another conversation, and the message in the conversation was not written by the person/ }[locale]);
+  });
+}
+
+const WITHOUT_THE_LINE = {
+  'pt-BR': /a mensagem que a pessoa enviou não tem a frase inteira\. Para seguir/,
+  en: /the message the person sent does not have the whole line\. To go on/,
+};
+
+for (const locale of ['pt-BR', 'en'] as const) {
+  test(`looked for again, ${locale}: a message without the line asks, and the reason does not say to wait for the turn`, async (t) => {
+    const p = await boardProject(t, { locale, github: true });
+    p.chat.arrive('Olá.', await leaveUnused(p, await forger(t, p)));
+    await assertAsks(p, WITHOUT_THE_LINE[locale]);
+
+    const q = await boardProject(t, { locale, github: true });
+    q.chat.say('Olá.');
+    const real = await inWorktree(t, q);
+    real.arrive('Olá.', await leaveUnused(q, await conversation(t, q.root, q.chat.env, real.session)));
+    await assertAsks(q, WITHOUT_THE_LINE[locale]);
   });
 }
 

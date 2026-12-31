@@ -57,7 +57,9 @@ export interface PersonMessageQuery {
  * - `not-person`: the entries that have it were not written by the person;
  * - `other-session`: the entry says it is of another session;
  * - `unknown-format`: the entry has a shape the adapter does not know;
- * - `line-missing`: the message is the person's, but does not have the whole line.
+ * - `line-missing`: the message is the person's, but does not have the whole line. It may not be the one that
+ *   brought the line: for a message sent while the agent works, the hook may get the identifier of the one that
+ *   started the turn.
  */
 export type PersonMessageReason =
   | 'path-refused'

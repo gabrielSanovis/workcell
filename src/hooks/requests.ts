@@ -19,8 +19,15 @@ const REASONS: Record<PersonMessageReason, string> = {
   'line-missing': 'hooks.message.lineMissing',
 };
 
-/** The reasons that read differently when the conversation is not this hook's. */
-const REASONS_ELSEWHERE: Partial<Record<PersonMessageReason, string>> = {
+/**
+ * The reasons when the message of an approval already confirmed is looked for again: it did have the line once,
+ * so having sent it while Claude was working does not explain it.
+ */
+const REASONS_AGAIN: Record<PersonMessageReason, string> = { ...REASONS, 'line-missing': 'hooks.message.approvedLineMissing' };
+
+/** The ones that read differently when the conversation is not this hook's. */
+const REASONS_ELSEWHERE: Record<PersonMessageReason, string> = {
+  ...REASONS_AGAIN,
   'path-refused': 'hooks.message.elsewherePathRefused',
   missing: 'hooks.message.elsewhereMissing',
   'not-found': 'hooks.message.elsewhereNotFound',
@@ -34,8 +41,8 @@ export function messageRefusal(io: HookIO, manifest: Loose, payload: Loose, of: 
   const here = of.session === s(payload?.session_id);
   const answer = getHooksProvider().personMessage({ ...of, ...(here ? { transcript: s(payload?.transcript_path) } : {}), env: io.env });
   if (answer.confirmed) return '';
-  if (here) return message(manifest, REASONS[answer.reason]);
-  return message(manifest, 'hooks.message.elsewhere', { why: message(manifest, REASONS_ELSEWHERE[answer.reason] ?? REASONS[answer.reason]) });
+  if (here) return message(manifest, REASONS_AGAIN[answer.reason]);
+  return message(manifest, 'hooks.message.elsewhere', { why: message(manifest, REASONS_ELSEWHERE[answer.reason]) });
 }
 
 export interface Confirmation {
