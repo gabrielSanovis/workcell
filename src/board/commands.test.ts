@@ -65,10 +65,10 @@ test('recusas: hash que não bate, item ou destino desconhecido, linha fora do f
   assert.deepEqual(
     results.map((r) => [r.ok, r.message]),
     [
-      [false, 'o texto de jira-DEMO-1 para jira não é o que a linha aprovou (hash diferente): abra o board de novo e use a linha do texto atual'],
+      [false, 'o texto de jira-DEMO-1 para jira não é o que a frase aprovou (hash diferente): abra o board de novo e use a frase do texto atual'],
       [false, 'o board não tem o item jira-DEMO-9'],
       [false, 'o destino trello não existe nesta fábrica; os destinos são jira'],
-      [false, 'a linha não está no formato do board; use o botão da tela ou copie a linha sem mudar'],
+      [false, 'a frase não está no formato do board; use o botão da tela ou copie a frase sem mudar'],
     ],
   );
   const [nobody] = await runCommands({ ...ctx, person: '' }, [`Aprovo subir jira-DEMO-1 para jira (sha256 ${line})`]);
@@ -84,8 +84,8 @@ test('informar a chave deixa um pedido, depois de conferir o formato e o texto; 
     `Sincronizei à mão jira-DEMO-1 no jira com a chave demo-1 ${sha}`,
   ]);
   // Sem os hashes do texto que a tela mostrou, uma linha colada de outro lugar não fecha a escrita.
-  assert.deepEqual([noHash!.ok, noHash!.message], [false, 'a linha não está no formato do board; use o botão da tela ou copie a linha sem mudar']);
-  assert.match(stale!.message, /não é o que a linha informou \(hash diferente\)/);
+  assert.deepEqual([noHash!.ok, noHash!.message], [false, 'a frase não está no formato do board; use o botão da tela ou copie a frase sem mudar']);
+  assert.match(stale!.message, /não é o que a frase informou \(hash diferente\)/);
   assert.deepEqual([bad!.ok, bad!.message], [false, 'a chave demo-1 não tem o formato do Jira']);
   const [ok] = await runCommands(ctx, [`Sincronizei à mão jira-DEMO-1 no jira com a chave DEMO-1 ${sha}.`]);
   assert.deepEqual([ok!.ok, ok!.waiting], [true, true], ok!.message);

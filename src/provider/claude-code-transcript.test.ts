@@ -329,6 +329,17 @@ test('transcript: lines and characters split between two reads are put back toge
 });
 
 /**
+ * Measured on 2.1.355, in the terminal, with a message of the person: the hook gets the identifier of the turn in
+ * progress, and the entry comes later, with one of its own (issue #152).
+ */
+test('transcript: a message queued in the terminal while Claude works has another id, and the line is missing in the one that started the turn', async (t) => {
+  const queued = terminal(LINE, { promptSource: 'queued', promptId: OTHER_ID, turnPromptId: OTHER_ID });
+  const content = jsonl(terminal('hello'), assistant('ok'), queued);
+  assert.deepEqual(await ask(t, content), no('line-missing'));
+  assert.deepEqual(await ask(t, content, { message: OTHER_ID }), YES, 'the line is whole in its own message');
+});
+
+/**
  * Measured on 2.1.355, in the desktop app: what arrives while Claude works and is delivered in the same
  * turn is a `queue-operation` and an `attachment` of type `queued_command`, and neither has the
  * `promptId`. The ones seen were of other agents and of tasks; of a person none was, so the human

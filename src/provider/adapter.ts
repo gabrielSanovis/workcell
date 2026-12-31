@@ -54,10 +54,13 @@ export interface PersonMessageQuery {
  * - `missing`: the file does not exist (yet);
  * - `unreadable`: it could not be read, or has a damaged line on the way to the answer;
  * - `not-found`: no entry has the message's identifier;
- * - `not-person`: the entries that have it were not written by the person;
+ * - `not-person`: the entries that have it were not written by the person, or are a slash command;
  * - `other-session`: the entry says it is of another session;
  * - `unknown-format`: the entry has a shape the adapter does not know;
  * - `line-missing`: the message is the person's, but does not have the whole line.
+ *
+ * With `not-person` and `line-missing`, the message may not be the one that brought the line: for one sent while
+ * the agent works, the hook may get the identifier of the message that started the turn.
  */
 export type PersonMessageReason =
   | 'path-refused'

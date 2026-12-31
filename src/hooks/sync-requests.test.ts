@@ -53,10 +53,10 @@ const TEXTS = {
     received: /- recebida, a confirmar \(Sincronizei à mão .*\): linha recebida; falta confirmar: antes da próxima escrita ou no fim do turno, .*só então marca jira-DEMO-1 como sincronizado à mão no jira, com a chave DEMO-130/,
     recorded: /gravada|- .*marcado como|aval/,
     again: /- recusada \(.*esta mensagem já disse que jira-DEMO-1 foi sincronizado à mão no jira, .*vale uma vez só/,
-    dropped: /^Fábrica, board: estas linhas "Sincronizei à mão" .*não fecharam escrita nem gravaram chave.*\n- jira-DEMO-1 para jira: a mensagem ainda não está no arquivo da conversa$/,
+    dropped: /^Fábrica, board: estas frases "Sincronizei à mão" .*não fecharam escrita nem gravaram chave.*\n- jira-DEMO-1 para jira: a mensagem ainda não está no arquivo da conversa$/,
     closed: /\n- jira-DEMO-1 para jira: o item jira-DEMO-1 não tem mais nada a subir para jira: .*a escrita chegou ao destino/,
     approved: /antes da próxima escrita ou no fim do turno, .*o aval de jira-DEMO-1 para jira/,
-    asked: /uma linha "Sincronizei à mão" .*não valeu: a mensagem ainda não está no arquivo da conversa\. Se já está lá, recuse esta escrita/,
+    asked: /uma frase "Sincronizei à mão" .*não valeu: a mensagem ainda não está no arquivo da conversa\. Se já está lá, recuse esta escrita/,
     denied: /não sobe: a linha "Sincronizei à mão" .*fechou a escrita no jira com a chave DEMO-130/,
   },
   en: {
@@ -158,7 +158,7 @@ test('submit: a key in the wrong format, an old hash, an unknown item or target,
   const line = await syncLine(p);
   const refused: [string, RegExp][] = [
     [line.replace(KEY, 'demo-130'), /a chave demo-130 não tem o formato do Jira/],
-    [line.replace(/sha256 [0-9a-f]{64}/, `sha256 ${'0'.repeat(64)}`), /não é o que a linha informou \(hash diferente\)/],
+    [line.replace(/sha256 [0-9a-f]{64}/, `sha256 ${'0'.repeat(64)}`), /não é o que a frase informou \(hash diferente\)/],
     [line.replace(ITEM, 'jira-DEMO-9'), /o board não tem o item jira-DEMO-9/],
     [line.replace('no jira', 'no trello'), /o destino trello não existe/],
     [`Sincronizei à mão ${ITEM} no jira com a chave ${KEY}`, /não está no formato do board/],
@@ -191,7 +191,7 @@ test('the text changes between the submit and the confirmation: the request is d
   await p.record(LOTE.replace('caixa', 'balcão'), '2026-11-27T12:00:00.000Z');
   const asked = p.push();
   assert.equal(asked.permissionDecision, 'ask');
-  assert.match(asked.permissionDecisionReason, /"Sincronizei à mão" .*não valeu: .*não é o que a linha informou/);
+  assert.match(asked.permissionDecisionReason, /"Sincronizei à mão" .*não valeu: .*não é o que a frase informou/);
   assert.deepEqual(await has(p), OPEN);
 });
 
@@ -236,7 +236,7 @@ test('approve and sync in one message: the write is closed in either order, and 
     p.chat.say((order === 'sync first' ? lines.reverse() : lines).join('\n'));
     assert.deepEqual((await has(p)).waiting.sort(), ['approve', 'synced'], order);
     const said = ended(p.chat);
-    if (order === 'sync first') assert.match(said, /^Fábrica, board: estas linhas "Aprovo subir" .*\n- jira-DEMO-1 para jira: .*foi marcada como sincronizada à mão/);
+    if (order === 'sync first') assert.match(said, /^Fábrica, board: estas frases "Aprovo subir" .*\n- jira-DEMO-1 para jira: .*foi marcada como sincronizada à mão/);
     else assert.equal(said, '');
     assert.deepEqual(await has(p), SYNCED, order);
     assert.equal(p.push().permissionDecision, 'deny', order);

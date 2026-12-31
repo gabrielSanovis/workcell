@@ -286,8 +286,8 @@ export const ptBR: Record<keyof typeof en, string> = {
   'board.cmd.noItem': 'o board não tem o item {id}',
   'board.cmd.nothingOpen': 'o item {id} não tem nada a subir para {target}',
   'board.cmd.noIdentity': 'o item {id} tem uma escrita sem texto e sem identidade para {target}: aprove-a na conversa',
-  'board.cmd.staleApprove': 'o texto de {id} para {target} não é o que a linha aprovou (hash diferente): abra o board de novo e use a linha do texto atual',
-  'board.cmd.staleInform': 'o texto de {id} para {target} não é o que a linha informou (hash diferente): abra o board de novo e use a linha do texto atual',
+  'board.cmd.staleApprove': 'o texto de {id} para {target} não é o que a frase aprovou (hash diferente): abra o board de novo e use a frase do texto atual',
+  'board.cmd.staleInform': 'o texto de {id} para {target} não é o que a frase informou (hash diferente): abra o board de novo e use a frase do texto atual',
   'board.cmd.received': 'linha recebida; falta confirmar: antes da próxima escrita ou no fim do turno, a fábrica confere sozinha que a mensagem com o aval de {id} para {target} é da pessoa',
   'board.cmd.syncReceived':
     'linha recebida; falta confirmar: antes da próxima escrita ou no fim do turno, a fábrica confere sozinha que a mensagem é da pessoa, e só então marca {id} como sincronizado à mão no {target}, com a chave {key}. Até lá a escrita continua aberta: não a suba',
@@ -300,7 +300,7 @@ export const ptBR: Record<keyof typeof en, string> = {
     'esta mensagem traz duas chaves diferentes para {id} no {target}, e nenhuma vale: a escrita continua aberta. Envie uma mensagem nova só com a linha da chave certa',
   'board.cmd.syncStays': '. A linha "Sincronizei à mão" enviada para {id} no {target} não é um aval: ela não foi cancelada e falta confirmar',
   'board.cmd.closedMeanwhile':
-    'o item {id} não tem mais nada a subir para {target}: antes de esta linha ser confirmada, a escrita chegou ao destino ou foi marcada como sincronizada à mão. A situação e a chave dela não mudaram',
+    'o item {id} não tem mais nada a subir para {target}: antes de esta frase ser confirmada, a escrita chegou ao destino ou foi marcada como sincronizada à mão. A situação e a chave dela não mudaram',
   'board.cmd.noMessage': 'o Claude Code não disse de que mensagem é a linha, e ela não pode ser confirmada: atualize o Claude Code, ou aprove a escrita na conversa quando ela perguntar',
   'board.cmd.lineRepeated': 'esta mensagem já tem o aval de {id} para {target}: ele conta uma vez só, e falta confirmar',
   'board.cmd.lineHandled':
@@ -309,7 +309,7 @@ export const ptBR: Record<keyof typeof en, string> = {
   'board.cmd.revoked': 'aval retirado: {id} volta a pedir aval na conversa para subir para {target}',
   'board.cmd.badKey': 'a chave {key} não tem o formato do {target}',
   'board.cmd.synced': '{id} marcado como sincronizado à mão no {target}, com a chave {key}',
-  'board.cmd.badLine': 'a linha não está no formato do board; use o botão da tela ou copie a linha sem mudar',
+  'board.cmd.badLine': 'a frase não está no formato do board; use o botão da tela ou copie a frase sem mudar',
   'board.cmd.noPerson': 'falta o seu nome em factory/local.yaml (person: "Seu Nome"): o board guarda quem enviou a linha',
   'board.cmd.noApprovalToUse': 'o item {item} não tem aval do board por usar para {target}',
   'board.cmd.approvalUsed': 'o aval foi usado por outra chamada',

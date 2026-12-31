@@ -106,7 +106,7 @@ test('interrupted turn: the request is confirmed before the new lines, which the
 
 const DISCARDED = {
   'pt-BR': {
-    notice: /^Fábrica, board: .*não valeram e foram descartadas; nada foi aprovado por elas\. Para aprovar, abra o board e envie a linha do texto atual como mensagem na conversa.*\n- jira-DEMO-1 para jira: a mensagem ainda não está no arquivo da conversa$/,
+    notice: /^Fábrica, board: .*não valeram e foram descartadas; nada foi aprovado por elas\. Para aprovar, abra o board e envie a frase do texto atual como mensagem na conversa.*\n- jira-DEMO-1 para jira: a mensagem ainda não está no arquivo da conversa$/,
     tell: /Avise a pessoa disto agora/,
     refused: /- recusada \(Aprovo subir jira-DEMO-9/,
   },
